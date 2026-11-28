@@ -286,7 +286,7 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
     : { category: tile.category, cuisine: '', keyword: '', purpose: '' })
 
   // 通常の検索とサンプル検索で共用する。サンプルは選択直後の範囲・条件を渡す。
-  const runTopSearch = (selection, areaBbox) => {
+  const runTopSearch = (selection, areaBbox, sample = null) => {
     if (state.status === 'loading') return
 
     if (!areaBbox || !isValidBbox(areaBbox)) {
@@ -348,7 +348,7 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
       })
       return
     }
-    search(criteria)
+    search({ ...criteria, sample })
   }
 
   const handleTopSearch = () => runTopSearch(selectedTemplate ?? selectedTile, bbox)
@@ -360,7 +360,7 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
     setSelectedTemplate(template)
     setMuniSectionOpen(false)
     confirmPlace({ query: template.place, displayName: template.place, bbox: areaBbox, remember: false })
-    runTopSearch(template, areaBbox)
+    runTopSearch(template, areaBbox, { place: template.place, label: template.label })
   }
 
   // (top) 地名入力欄の「地名検索」ボタン（または Enter）で実行する

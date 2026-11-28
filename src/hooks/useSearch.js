@@ -186,7 +186,7 @@ export function useSearch() {
       // 未選択時の表示順）。格納時に並べておけばフィルタ後も順序が保たれる。
       // 昇順・降順を明示選択した場合は表示側（applyResultFilters）で名前順に
       // 再並び替えられ、明示選択が優先される
-      dispatch({ type: 'SET_RESULTS', payload: sortResultsDefault(filtered, bbox) })
+      dispatch({ type: 'SET_RESULTS', payload: sortResultsDefault(filtered, bbox), sample: criteria?.sample })
       dispatch({ type: 'SET_RESULT_KIND', payload: queryKind })
       dispatch({ type: 'SET_FETCH_META', payload: meta })
       dispatch({ type: 'SET_STATUS', payload: 'success' })

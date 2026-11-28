@@ -1307,12 +1307,16 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
   }, IT_TIMEOUT)
 
   it.each([
-    [true, /車いす対応トイレ/, 'amenity=toilets', true, '34.841000,135.609000,34.857000,135.627000'],
-    [false, /高槻駅周辺のカフェ/, 'amenity=cafe', false, '34.850300,135.616100,34.852900,135.619300'],
-  ])('検索サンプルが設定済みの場所を置き換えて検索する（スマホ=%s）', async (mobile, title, categoryTag, wheelchairOnly, bbox) => {
+    [true, /車いす対応トイレ/, 'amenity=toilets', true, '34.841000,135.609000,34.857000,135.627000', '高槻市中心部'],
+    [false, /高槻駅周辺のカフェ/, 'amenity=cafe', false, '34.850300,135.616100,34.852900,135.619300', 'JR高槻駅周辺'],
+  ])('検索サンプルの場所を設定し、結果に案内を表示する（スマホ=%s）', async (mobile, title, categoryTag, wheelchairOnly, bbox, place) => {
     mediaMatches = mobile
+    overpassElements = [{
+      type: 'node', id: 5001, lat: 34.851, lon: 135.618,
+      tags: { name: 'テスト施設', amenity: wheelchairOnly ? 'toilets' : 'cafe', wheelchair: 'yes' },
+    }]
     renderApp()
-    await setAreaByGeocode()
+    if (!mobile) await setAreaByGeocode()
     const templates = screen.getByRole('region', { name: '検索サンプル' })
     expect(overpassCalls).toHaveLength(0)
     fireEvent.click(within(templates).getByRole('button', { name: title }))
@@ -1326,6 +1330,14 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
       if (mobile) expect(tabIsCurrent('一覧')).toBe(true)
       else expect(screen.getByTestId('pc-right-list').hidden).toBe(false)
     })
+    const guide = screen.getByRole('complementary', { name: '検索サンプルの案内' })
+    expect(within(guide).getByText(place)).toBeTruthy()
+    expect(within(guide).getByText(/まちメモ帳に保存/)).toBeTruthy()
+    fireEvent.click(within(guide).getByRole('button', { name: '検索サンプルの案内を閉じる' }))
+    expect(screen.queryByRole('complementary', { name: '検索サンプルの案内' })).toBeNull()
+
+    if (mobile) fireEvent.click(navButtons().getByRole('button', { name: '検索' }))
+    expect(screen.getByRole('textbox', { name: 'どこあたりの場所？' }).value).toBe(place)
     expect(overpassCalls).toHaveLength(1)
   }, IT_TIMEOUT)
 

@@ -52,10 +52,11 @@ export default function MobileListTab() {
 
 function PoiMobileList() {
   const { state, dispatch } = useApp()
-  const { results, status, resultFilters, searchSource } = state
+  const { results, status, resultFilters, searchSource, resultSample } = state
   const { nameFilter, sortDir } = resultFilters
   const { books } = useScrapbooks()
   const [registrationBookId, setRegistrationBookId] = useState(DEFAULT_BOOK_ID)
+  const [dismissedSample, setDismissedSample] = useState(null)
   const targetBookId = books.some((book) => book.id === registrationBookId)
     ? registrationBookId
     : DEFAULT_BOOK_ID
@@ -112,6 +113,29 @@ function PoiMobileList() {
 
   return (
     <div className="h-full flex flex-col bg-slate-100 [container-type:size]">
+      {status === 'success' && resultSample && resultSample !== dismissedSample && (
+        <aside aria-label="検索サンプルの案内" className="mx-3 mt-3 shrink-0 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-slate-700">
+          <div className="flex items-start justify-between gap-2">
+            <div role="status">
+              <p className="font-semibold text-primary-800">{resultSample.label}の検索結果</p>
+              <p>検索した場所 <strong>{resultSample.place}</strong></p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDismissedSample(resultSample)}
+              aria-label="検索サンプルの案内を閉じる"
+              className="-my-1 -mr-1 grid size-11 shrink-0 place-items-center rounded-lg text-lg text-primary-800 hover:bg-primary-100"
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+          {hasResults && (
+            <p className="mt-1">
+              <span aria-hidden="true">↓ </span>検索結果マップで施設の位置を確認し、施設カードの「＋」でまちメモ帳に保存できます。
+            </p>
+          )}
+        </aside>
+      )}
       {hasResults && (
         <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
           <CollapsibleResultsMap
