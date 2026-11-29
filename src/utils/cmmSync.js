@@ -488,14 +488,23 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     if (activity == null || typeof activity !== 'object') continue
     if (typeof activity.id === 'string' && activity.id !== '') remoteById.set(activity.id, activity)
     const osmid = typeof activity.osmid === 'string' ? activity.osmid : ''
-    if (osmid !== '' && !remoteByOsmid.has(osmid)) remoteByOsmid.set(osmid, activity)
+    if (osmid !== '') {
+      // (Issue #76 V4) 同じ osmid が複数の冊子に存在し得るため、Activity を配列で保持する。
+      if (!remoteByOsmid.has(osmid)) remoteByOsmid.set(osmid, [])
+      remoteByOsmid.get(osmid).push(activity)
+    }
     const ms = cmmToMs(activity.updated_at)
     if (ms !== null && (maxRemoteMs === null || ms > maxRemoteMs)) maxRemoteMs = ms
   }
 
   const validMemos = (Array.isArray(memos) ? memos : []).filter(isSyncableMemo)
   const memosByOsmid = new Map()
-  for (const memo of validMemos) memosByOsmid.set(memochoKeyOf(memo), memo)
+  for (const memo of validMemos) {
+    const key = memochoKeyOf(memo)
+    // (Issue #76 V4) 同じ osmid が複数の冊子に存在し得るため、メモを配列で保持する。
+    if (!memosByOsmid.has(key)) memosByOsmid.set(key, [])
+    memosByOsmid.get(key).push(memo)
+  }
 
   // 削除セット: トンブストーン ＋ 非公開ブック/ごみ箱の cmmId 付きメモ
   const deleteSet = new Set()
@@ -537,9 +546,23 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
         continue
       }
     } else {
-      const byOsmid = remoteByOsmid.get(memochoKeyOf(memo))
-      // 削除セット（トンブストーン等）に入っている Activity には対応付けない。
-      if (byOsmid && !deleteSet.has(byOsmid.id) && !matchedActivityIds.has(byOsmid.id)) paired = byOsmid
+      const osmid = memochoKeyOf(memo)
+      const candidates = remoteByOsmid.get(osmid) ?? []
+      // 削除セット（トンブストーン等）に入っている Activity や、既に別のメモに
+      // 対応付け済みの Activity は除外する。
+      const usable = candidates.filter((a) => !deleteSet.has(a.id) && !matchedActivityIds.has(a.id))
+      if (usable.length > 0) {
+        const memoBookName = bookNameOf(books, memo.bookId)
+        // 第2: book（冊子名）がメモの冊子名と一致するものを優先して対応付ける。
+        const byBook = usable.filter((a) => a.book === memoBookName)
+        if (byBook.length > 0) {
+          paired = byBook[0]
+        } else if (usable.length === 1) {
+          // 第3: book 一致なしだが未対応の Activity がちょうど1件だけの場合のみ対応付ける。
+          paired = usable[0]
+        }
+        // 複数あって book も一致しない場合は対応付けない（新規作成に降格）。
+      }
     }
 
     if (paired) {
@@ -571,8 +594,14 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     if (deleteSet.has(activity.id)) continue
     const osmid = typeof activity.osmid === 'string' ? activity.osmid : ''
     // ローカルに同じ osmid のメモ（非公開/ごみ箱含む）が在る場合は対応済み・
-    // 非同期対象なので、取り込まない
-    if (osmid !== '' && memosByOsmid.has(osmid)) continue
+    // 非同期対象なので、取り込まない。
+    // (Issue #76 V4) 冊子単位：同じ osmid でも冊子が違えば別登録として取り込む。
+    if (osmid !== '') {
+      const localMemos = memosByOsmid.get(osmid) ?? []
+      const activityBookId = resolveRemoteBook(activity.book, books).bookId
+      const sameBook = activityBookId !== null && localMemos.some((memo) => normalizeBookId(memo.bookId) === activityBookId)
+      if (sameBook) continue
+    }
     result.imported.push(newMemoEntry(activity, books))
   }
 

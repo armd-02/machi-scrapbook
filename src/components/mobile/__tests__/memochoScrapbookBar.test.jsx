@@ -299,7 +299,7 @@ describe('ブック絞り込み', () => {
     await waitFor(() => {
       expect(map._lastGeoJSON.data.features).toHaveLength(1)
     })
-    expect(map._lastGeoJSON.data.features[0].properties.key).toBe('node/1001')
+    expect(map._lastGeoJSON.data.features[0].properties.key).toBe('sb_cafe/node/1001')
   })
 })
 
@@ -583,7 +583,7 @@ describe('カード一覧の冊子編集ボタン', () => {
     renderSection()
 
     const editButton = screen.getByRole('button', { name: 'メモの冊子を変更' })
-    const cardList = document.getElementById('memocho-card-node/1001').parentElement
+    const cardList = document.getElementById('memocho-card-default/node/1001').parentElement
     expect(cardList.previousElementSibling.contains(editButton)).toBe(true)
 
     fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
@@ -729,6 +729,91 @@ describe('冊子編集モード（ピース3・カード側のブック変更）
     enterEditMode()
     expect(selectedText(cardSelect('テスト珈琲店'))).toBe('コーヒー')
     expect(JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))[0].bookId).toBe('sb_cafe')
+  })
+
+  it('冊子変更の衝突時は案内文が表示される', () => {
+    seedBooks([
+      { id: 'sb_cafe', name: 'カフェ' },
+      { id: 'sb_park', name: '公園' },
+    ])
+    seedMemos([
+      makeItem({ bookId: 'sb_cafe' }),
+      makeItem({ bookId: 'sb_park' }),
+    ])
+    renderSection()
+
+    enterEditMode()
+    // 同じ施設（node/1001）が2冊子に並ぶ。現在「カフェ」のセレクトを「公園」へ変更しようとする
+    const selects = screen.getAllByRole('combobox', { name: /の冊子を変更/ })
+    const cafeSelect = selects.find((s) => selectedText(s) === 'カフェ')
+    expect(cafeSelect).toBeTruthy()
+    fireEvent.change(cafeSelect, { target: { value: 'sb_park' } })
+
+    // 衝突案内が表示される
+    expect(screen.getByRole('status').textContent).toBe('移動先の冊子にすでに同じ施設が登録されています')
+    // カードの所属は変更されない（sb_cafe のまま）
+    const items = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(items.filter((it) => it.bookId === 'sb_cafe')).toHaveLength(1)
+    expect(items.filter((it) => it.bookId === 'sb_park')).toHaveLength(1)
+  })
+
+  it('「すべて」表示で同じ施設が2冊子に並ぶとき、一方のメモ編集が他方に影響しない', () => {
+    seedBooks([
+      { id: 'sb_cafe', name: 'カフェ' },
+      { id: 'sb_park', name: '公園' },
+    ])
+    seedMemos([
+      makeItem({ bookId: 'sb_cafe', memo: 'メモA' }),
+      makeItem({ bookId: 'sb_park', memo: 'メモB' }),
+    ])
+    renderSection()
+
+    // 同じ施設が2冊子に並ぶ。メモテキストで1つのカードを選んで編集する
+    const memos = screen.getAllByLabelText('テスト珈琲店のメモ')
+    const memoA = memos.find((el) => el.textContent === 'メモA')
+    expect(memoA).toBeTruthy()
+    fireEvent.click(memoA)
+    const textarea = screen.getAllByLabelText('テスト珈琲店のメモ')
+      .find((el) => el.tagName === 'TEXTAREA')
+    expect(textarea).toBeTruthy()
+    fireEvent.change(textarea, { target: { value: 'メモA2' } })
+    fireEvent.blur(textarea)
+
+    const items = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    const cafe = items.find((it) => it.bookId === 'sb_cafe')
+    const park = items.find((it) => it.bookId === 'sb_park')
+    expect(cafe.memo).toBe('メモA2')
+    expect(park.memo).toBe('メモB')
+  })
+
+  it('「すべて」表示で同じ施設が2冊子に並ぶとき、一方の削除が他方に影響しない', () => {
+    seedBooks([
+      { id: 'sb_cafe', name: 'カフェ' },
+      { id: 'sb_park', name: '公園' },
+    ])
+    seedMemos([
+      makeItem({ bookId: 'sb_cafe', memo: 'メモA' }),
+      makeItem({ bookId: 'sb_park', memo: 'メモB' }),
+    ])
+    renderSection()
+
+    // カードは複合キーで区別される。カフェ側のカードを削除する（2段階確認）
+    const cafeCard = document.getElementById('memocho-card-sb_cafe/node/1001')
+    expect(cafeCard).toBeTruthy()
+    fireEvent.click(cafeCard.querySelector('button[aria-label*="メモ帳から削除"]'))
+    const cafeCard2 = document.getElementById('memocho-card-sb_cafe/node/1001')
+    const confirmDeleteBtn = Array.from(cafeCard2.querySelectorAll('button'))
+      .find((b) => b.textContent.trim() === '削除')
+    fireEvent.click(confirmDeleteBtn)
+
+    const items = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    const cafe = items.find((it) => it.bookId === 'sb_cafe')
+    const park = items.find((it) => it.bookId === 'sb_park')
+    // cafe だけごみ箱へ移動、park はそのまま
+    expect(cafe.deletedAt).toBeTruthy()
+    expect(park.deletedAt).toBeUndefined()
+    // パーク側のカードは一覧に残る
+    expect(document.getElementById('memocho-card-sb_park/node/1001')).toBeTruthy()
   })
 })
 

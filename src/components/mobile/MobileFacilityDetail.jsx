@@ -14,7 +14,8 @@ import { formatOpeningHoursJa } from '../../utils/openingHours'
 import { memochoKeyOf } from '../../utils/memocho'
 import { useMemocho, isLastSaveOk } from '../../hooks/useMemocho'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
-import { DEFAULT_BOOK_ID } from '../../utils/scrapbooks'
+import { useRegistrationBook } from '../../hooks/useRegistrationBook'
+import { DEFAULT_BOOK_ID, normalizeBookId } from '../../utils/scrapbooks'
 import MiniLocationMap from './MiniLocationMap'
 
 /**
@@ -117,17 +118,37 @@ export default function MobileFacilityDetail({ detail, onClose }) {
   // まちメモ帳（第2ピース）: この施設が登録済みかどうか（フッターボタンで切替）
   const { has, toggle, items } = useMemocho()
   const { books } = useScrapbooks()
+  const { registrationBookId } = useRegistrationBook()
   const osmId = memochoKeyOf(result)
-  const registered = has(osmId)
 
-  // (#73 U1) 保存済み時の所属冊子名。アクティブ（ごみ箱でない）アイテムの bookId から
-  // 冊子名を引き、見つからなければ undefined（その場合は「保存済み」のみ表示）。
+  // (#76 V3) 保存判定・追加・削除は登録先冊子単位。登録先が冊子一覧に無い場合は既定冊子へ。
+  const targetBookId = books.some((b) => b.id === registrationBookId)
+    ? registrationBookId
+    : DEFAULT_BOOK_ID
+  const targetBookName = books.find((b) => b.id === targetBookId)?.name
+  const registered = has(osmId, targetBookId)
+
+  // (#73 U1) 保存済み時の所属冊子名。登録先冊子内のアクティブ（ごみ箱でない）アイテムの
+  // bookId から冊子名を引き、見つからなければ undefined（その場合は「保存済み」のみ表示）。
   const bookName = (() => {
-    const item = items.find((it) => memochoKeyOf(it) === osmId && !it.deletedAt)
+    const item = items.find(
+      (it) => memochoKeyOf(it) === osmId && !it.deletedAt && normalizeBookId(it.bookId) === normalizeBookId(targetBookId),
+    )
     if (!item) return undefined
     const book = books.find((b) => b.id === item.bookId)
     return book ? book.name : undefined
   })()
+
+  // (#76 V3) 登録先冊子以外の冊子にアクティブ登録がある場合の冊子名（『登録済みの冊子』行に使う）
+  const otherRegisteredBookNames = items
+    .filter(
+      (it) =>
+        memochoKeyOf(it) === osmId &&
+        !it.deletedAt &&
+        normalizeBookId(it.bookId) !== normalizeBookId(targetBookId),
+    )
+    .map((it) => books.find((b) => b.id === it.bookId)?.name)
+    .filter((n) => n != null)
 
   // (#73 U2) 保存済みボタンの誤削除防止: 確認表示しているか
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -139,9 +160,6 @@ export default function MobileFacilityDetail({ detail, onClose }) {
     return () => clearTimeout(t)
   }, [memoFeedback])
 
-  // (#73 U2) 詳細では登録先を指定しないためデフォルト冊子。保存成功フィードバックの文言に使う。
-  const defaultBookName = books.find((b) => b.id === DEFAULT_BOOK_ID)?.name
-
   // (#73 U2) 保存済みボタンのタップ: 誤削除防止のため即削除せず確認表示に切り替える。
   // 未保存のときは追加し、保存成功時はフィードバック、失敗時は案内を表示する。
   const onToggleMemo = () => {
@@ -149,10 +167,10 @@ export default function MobileFacilityDetail({ detail, onClose }) {
       setConfirmDelete(true)
       return
     }
-    const action = toggle(result)
+    const action = toggle(result, targetBookId)
     if (action === 'added') {
       if (isLastSaveOk()) {
-        setMemoFeedback({ kind: 'success', message: defaultBookName ? `『${defaultBookName}』に保存しました` : '保存しました' })
+        setMemoFeedback({ kind: 'success', message: targetBookName ? `『${targetBookName}』に保存しました` : '保存しました' })
       } else {
         setMemoFeedback({ kind: 'failure', message: '保存できませんでした。容量不足の可能性があります' })
       }
@@ -161,8 +179,9 @@ export default function MobileFacilityDetail({ detail, onClose }) {
 
   // (#73 U2) 確認表示の操作: 「削除する」で初めて toggle（ごみ箱へ移動）、
   // 「キャンセル」で確認表示を閉じる。
+  // (#76 V3) 削除も登録先冊子単位（他冊子の登録には影響しない）。
   const confirmRemoveMemo = () => {
-    toggle(result)
+    toggle(result, targetBookId)
     setConfirmDelete(false)
   }
   const cancelDeleteMemo = () => setConfirmDelete(false)
@@ -341,6 +360,13 @@ export default function MobileFacilityDetail({ detail, onClose }) {
           {/* 座標・OSMリンク */}
           {hasCoords && (
             <p className="text-xs text-slate-500 font-mono">🗺 {result.lat}, {result.lon}</p>
+          )}
+
+          {/* (#76 V3) 登録先冊子以外に同じ施設が登録されている場合の案内 */}
+          {otherRegisteredBookNames.length > 0 && (
+            <p className="text-xs text-slate-500">
+              {`登録済みの冊子：${otherRegisteredBookNames.join('、')}`}
+            </p>
           )}
 
           <a

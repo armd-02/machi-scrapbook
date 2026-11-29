@@ -37,6 +37,9 @@ export default function CollapsibleResultsMap({
   bbox = null,
   heightStorageKey = null,
   showWindowControls = false,
+  // (Issue #76) 選択用キーの関数。複数冊子で同一施設を登録した場合、
+  // bookId を含む複合キー（例: 'default/node/123'）を渡すことで選択を区別する
+  keyOf = (r) => `${r.type}/${r.id}`,
 }) {
   const [visible, setVisible] = useState(initiallyOpen)
   const [maximized, setMaximized] = useState(false)
@@ -116,6 +119,7 @@ export default function CollapsibleResultsMap({
             bbox={bbox}
             heightStorageKey={heightStorageKey}
             fillHeight={maximized}
+            keyOf={keyOf}
           />
         </div>
       )}

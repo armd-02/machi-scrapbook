@@ -17,6 +17,11 @@
  *   - bookId?: スクラップブック（分類）の ID（scrapbooks.js）。欠落・不正な場合は
  *     'default'（デフォルトブック）に属するものとして扱う（読み取り時に正規化）。
  *     登録先の指定がない新規スナップショットはデフォルト扱い
+ * 同一施設（同じキー）は複数冊子への登録を許可する（Issue #76 第1段階）。
+ * 重複を防ぐのは同一冊子内のみ（bookId でスコープする）。bookId の比較は
+ * 正規化（normalizeBookId）して行う。多くの関数は任意パラメータ bookId を
+ * 持ち、未指定の場合は従来どおりキー一致の全アイテムが対象（後方互換）。
+ *
  *   - cmmId? / cmmUpdatedAt?: CMM 同期用のフィールド（任意）。
  *     cmmId: 同期済み投稿の ID（文字列）。cmmUpdatedAt: 最終同期時刻（文字列）。
  *     値が無いメモは従来どおり（同期未対象）。正規化・書き出し・読み込みで
@@ -103,25 +108,55 @@ export function hasMemocho(items, key) {
 }
 
 /**
+ * 指定の冊子内に、キー一致かつアクティブ（ごみ箱でない）なアイテムが存在するかを返す。
+ * bookId は normalizeBookId で正規化して比較する。
+ */
+export function hasMemochoInBook(items, key, bookId) {
+  const target = normalizeBookId(bookId)
+  return items.some(
+    (item) => memochoKeyOf(item) === key && !isDeletedItem(item) && normalizeBookId(item.bookId) === target
+  )
+}
+
+/**
+ * bookId が指定された場合のみその冊子にスコープする（未指定なら全アイテムが対象）。
+ * @param {object} item
+ * @param {string} key
+ * @param {string|null|undefined} bookId
+ */
+function inBookScope(item, key, bookId) {
+  return (
+    memochoKeyOf(item) === key &&
+    (bookId == null || normalizeBookId(item.bookId) === normalizeBookId(bookId))
+  )
+}
+
+/**
  * 検索結果（{type, id, lat, lon, tags}）からスナップショットを作って追加し、
  * 新しい配列を返す。
  *
  * - name: tags.name → tags['name:ja'] → '名称なし' の優先順
  * - tags: 浅いコピー（元のオブジェクトと独立）
  * - memo: '' / rating: 0（未評価）/ addedAt: 現在時刻の ISO 文字列
- * - 同じキーのアクティブアイテムが存在するなら配列をそのまま返す（重複追加しない）
- * - アクティブは無理でも同じキーのごみ箱アイテムが存在するなら、それを
- *   復元（deletedAt を除去）して返す。重複キーの新規作成を避ける
- * - bookId が指定されていれば、追加・復元したアイテムをその冊子に入れる
+ * - 対象冊子（bookId、未指定なら 'default'）内に同じキーのアクティブアイテムが
+ *   あれば、配列をそのまま返す（同一冊子内の二重登録防止）。別冊子に同じ
+ *   施設が登録されていても、対象冊子への追加は妨げない
+ * - 対象冊子内に同じキーのごみ箱アイテムがあれば、それを復元（deletedAt を
+ *   除去）して返す。他冊子のごみ箱アイテムは復元しない
+ * - それ以外は従来どおりスナップショットを追加する（bookId は対象冊子）
  */
 export function addMemocho(items, result, bookId) {
   if (!isValidSource(result)) return items
 
   const key = memochoKeyOf(result)
-  if (hasMemocho(items, key)) return items
-  if (items.some((item) => memochoKeyOf(item) === key && isDeletedItem(item))) {
-    const restored = restoreMemocho(items, key)
-    return bookId == null ? restored : updateBook(restored, key, normalizeBookId(bookId))
+  const targetBookId = normalizeBookId(bookId)
+  if (hasMemochoInBook(items, key, targetBookId)) return items
+  if (
+    items.some(
+      (item) => memochoKeyOf(item) === key && isDeletedItem(item) && normalizeBookId(item.bookId) === targetBookId
+    )
+  ) {
+    return restoreMemocho(items, key, targetBookId)
   }
 
   const tags = result.tags && typeof result.tags === 'object' ? { ...result.tags } : null
@@ -138,74 +173,113 @@ export function addMemocho(items, result, bookId) {
     memo: '',
     rating: 0,
     addedAt: new Date().toISOString(),
+    bookId: targetBookId,
   }
-  if (bookId != null) snapshot.bookId = normalizeBookId(bookId)
   return [...items, snapshot]
 }
 
 /**
  * そのキーのアイテムを除いた新しい配列を返す（完全削除・ハード削除）。
  * ごみ箱（論理削除）は trashMemocho を使う。
+ * bookId が指定された場合は「キー一致かつその冊子」のアイテムだけを対象にする
+ * （未指定の場合は従来どおりキー一致の全アイテムが対象）。
  */
-export function removeMemocho(items, key) {
-  return items.filter((item) => memochoKeyOf(item) !== key)
+export function removeMemocho(items, key, bookId) {
+  return items.filter((item) => !(inBookScope(item, key, bookId)))
 }
 
 /**
  * そのキーのアクティブアイテムを deletedAt（現在時刻の ISO 文字列）を
  * 付けてごみ箱へ移動した新しい配列を返す（論理削除）。
  * 該当キーのアクティブアイテムが無い場合は配列をそのまま返す。
+ * bookId が指定された場合は「キー一致かつその冊子」のアイテムだけを対象にする
+ * （未指定の場合は従来どおりキー一致の全アイテムが対象）。
  */
-export function trashMemocho(items, key) {
-  const found = items.some((item) => memochoKeyOf(item) === key && !isDeletedItem(item))
+export function trashMemocho(items, key, bookId) {
+  const found = items.some((item) => inBookScope(item, key, bookId) && !isDeletedItem(item))
   if (!found) return items
   return items.map((item) =>
-    memochoKeyOf(item) === key && !isDeletedItem(item) ? { ...item, deletedAt: new Date().toISOString() } : item
+    inBookScope(item, key, bookId) && !isDeletedItem(item) ? { ...item, deletedAt: new Date().toISOString() } : item
   )
 }
 
 /**
  * そのキーのごみ箱アイテムを deletedAt を除去して復元した新しい配列を
  * 返す。該当キーのごみ箱アイテムが無い場合は配列をそのまま返す。
+ *
+ * 安全条件: 対象範囲（冊子スコープ指定時はその冊子、未指定時はメモ帳全体）に
+ * 同じキーのアクティブアイテムが既に存在する場合は復元しない（配列をそのまま
+ * 返す）。復元対象が複数ある場合は最初の1件だけを復元する。
+ * bookId が指定された場合は「キー一致かつその冊子」のアイテムだけを対象にする
+ * （未指定の場合は従来どおりキー一致の全アイテムが対象）。
  */
-export function restoreMemocho(items, key) {
-  const found = items.some((item) => memochoKeyOf(item) === key && isDeletedItem(item))
-  if (!found) return items
+export function restoreMemocho(items, key, bookId) {
+  if (items.some((item) => inBookScope(item, key, bookId) && !isDeletedItem(item))) return items
+  if (!items.some((item) => inBookScope(item, key, bookId) && isDeletedItem(item))) return items
+  let restored = false
   return items.map((item) => {
-    if (memochoKeyOf(item) !== key || !isDeletedItem(item)) return item
+    if (!inBookScope(item, key, bookId) || !isDeletedItem(item) || restored) return item
+    restored = true
     const { deletedAt, ...rest } = item
     return rest
   })
 }
 
-/** そのキーのアイテムの memo を差し替えた新しい配列を返す */
-export function updateMemo(items, key, memo) {
-  return items.map((item) => (memochoKeyOf(item) === key ? { ...item, memo } : item))
+/**
+ * そのキーのアイテムの memo を差し替えた新しい配列を返す。
+ * bookId が指定された場合は「キー一致かつその冊子」のアイテムだけを対象にする
+ * （未指定の場合は従来どおりキー一致の全アイテムが対象）。
+ */
+export function updateMemo(items, key, memo, bookId) {
+  return items.map((item) => (inBookScope(item, key, bookId) ? { ...item, memo } : item))
 }
 
-/** そのキーのアイテムの mapImage（地図サムネイル dataURL）を差し替えた新しい配列を返す */
-export function updateMapImage(items, key, mapImage) {
-  return items.map((item) => (memochoKeyOf(item) === key ? { ...item, mapImage } : item))
+/**
+ * そのキーのアイテムの mapImage（地図サムネイル dataURL）を差し替えた新しい配列を返す。
+ * bookId が指定された場合は「キー一致かつその冊子」のアイテムだけを対象にする
+ * （未指定の場合は従来どおりキー一致の全アイテムが対象）。
+ */
+export function updateMapImage(items, key, mapImage, bookId) {
+  return items.map((item) => (inBookScope(item, key, bookId) ? { ...item, mapImage } : item))
 }
 
 /**
  * そのキーのアイテムの rating（0〜5 の評価、0 ＝ 未評価）を差し替えた
  * 新しい配列を返す。rating が 0〜5 の整数以外の場合は変更しない。
+ * bookId が指定された場合は「キー一致かつその冊子」のアイテムだけを対象にする
+ * （未指定の場合は従来どおりキー一致の全アイテムが対象）。
  */
-export function updateRating(items, key, rating) {
+export function updateRating(items, key, rating, bookId) {
   if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 0 || rating > 5) {
     return items
   }
-  return items.map((item) => (memochoKeyOf(item) === key ? { ...item, rating } : item))
+  return items.map((item) => (inBookScope(item, key, bookId) ? { ...item, rating } : item))
 }
 
 /**
  * そのキーのアイテムの bookId（スクラップブックの所属）を差し替えた
  * 新しい配列を返す。bookId が空でない文字列以外の場合は変更しない。
+ *
+ * 衝突防止: 移動先の冊子に、同じキーのアイテム（アクティブ・ごみ箱を問わない）
+ * が既に存在する場合は、配列をそのまま返す（上書きしない）。
+ *
+ * fromBookId が指定された場合は、その冊子に所属するアイテムだけを変更する。
+ * 同じ施設が複数の冊子に登録されている場合、いずれか1冊子の登録だけを
+ * 移動したい（他冊子の登録を波及させない）ため、このスコープが必要。
+ * 指定されない場合は従来どおり、該当キーの全アイテムを変更する。
  */
-export function updateBook(items, key, bookId) {
+export function updateBook(items, key, bookId, fromBookId) {
   if (typeof bookId !== 'string' || bookId === '') return items
-  return items.map((item) => (memochoKeyOf(item) === key ? { ...item, bookId } : item))
+  const target = normalizeBookId(bookId)
+  if (items.some((item) => memochoKeyOf(item) === key && normalizeBookId(item.bookId) === target)) {
+    return items
+  }
+  const from = fromBookId != null ? normalizeBookId(fromBookId) : null
+  return items.map((item) => {
+    if (memochoKeyOf(item) !== key) return item
+    if (from != null && normalizeBookId(item.bookId) !== from) return item
+    return { ...item, bookId }
+  })
 }
 
 /**
@@ -215,15 +289,39 @@ export function updateBook(items, key, bookId) {
  * toBookId に置き換える。ブックを削除したとき（そのブックのメモを「デフォルト」
  * へ移す）に使う。該当アイテムが無ければ、あるいは引数が不正なら、元の配列を
  * そのまま返す（同じ参照）。
+ *
+ * 衝突処理: 移動先の冊子に同じキーのアクティブアイテムが存在するアイテムは、
+ * 移動先でごみ箱状態（deletedAt を現在時刻で設定。既にごみ箱ならそのまま）
+ * にして移動する（データを失わず、冊子内のアクティブ一意性を保つ）。
+ * 衝突しないアイテムは従来どおり移動する。
  */
 export function moveBookItems(items, fromBookId, toBookId) {
   if (typeof fromBookId !== 'string' || fromBookId === '') return items
   if (typeof toBookId !== 'string' || toBookId === '') return items
   const list = Array.isArray(items) ? items : []
-  if (!list.some((item) => item != null && item.bookId === fromBookId)) return items
-  return list.map((item) =>
-    item != null && item.bookId === fromBookId ? { ...item, bookId: toBookId } : item
+  const from = normalizeBookId(fromBookId)
+  const to = normalizeBookId(toBookId)
+  if (!list.some((item) => item != null && normalizeBookId(item.bookId) === from)) return items
+  // 移動先の冊子にあるアクティブアイテムのキー集合（移動するアイテム自身は除外）
+  const activeTargetKeys = new Set(
+    list
+      .filter(
+        (item) =>
+          item != null &&
+          normalizeBookId(item.bookId) === to &&
+          normalizeBookId(item.bookId) !== from &&
+          !isDeletedItem(item)
+      )
+      .map((item) => memochoKeyOf(item))
   )
+  return list.map((item) => {
+    if (item == null || normalizeBookId(item.bookId) !== from) return item
+    const next = { ...item, bookId: to }
+    if (!isDeletedItem(item) && activeTargetKeys.has(memochoKeyOf(item))) {
+      next.deletedAt = new Date().toISOString()
+    }
+    return next
+  })
 }
 
 /**
@@ -231,6 +329,8 @@ export function moveBookItems(items, fromBookId, toBookId) {
  * （浅いマージ）。
  *
  * - key: 'node/123' 形式。アクティブ・ごみ箱のアイテム両方が対象
+ * - bookId: 任意。指定された場合は「キー一致かつその冊子」のアイテムだけを対象にする
+ *   （未指定の場合は従来どおりキー一致の全アイテムが対象）
  * - patch: 置き替えるフィールドのオブジェクト（例: { cmmId, cmmUpdatedAt }）。
  *   undefined の値は無視される（既存値を潰さない）
  * - 該当キーのアイテムが無い・patch が空の場合は、元の配列をそのまま返す
@@ -238,7 +338,7 @@ export function moveBookItems(items, fromBookId, toBookId) {
  * CMM 同期の結果反映（cmmId/cmmUpdatedAt・name/memo/rating/bookId の
  * 複数フィールド同時更新）で使う。
  */
-export function updateItemFields(items, key, patch) {
+export function updateItemFields(items, key, patch, bookId) {
   if (key == null || patch == null || typeof patch !== 'object' || Array.isArray(patch)) {
     return items
   }
@@ -248,8 +348,8 @@ export function updateItemFields(items, key, patch) {
   }
   if (Object.keys(clean).length === 0) return items
   const list = Array.isArray(items) ? items : []
-  if (!list.some((item) => item != null && memochoKeyOf(item) === key)) return items
-  return list.map((item) => (item != null && memochoKeyOf(item) === key ? { ...item, ...clean } : item))
+  if (!list.some((item) => item != null && inBookScope(item, key, bookId))) return items
+  return list.map((item) => (item != null && inBookScope(item, key, bookId) ? { ...item, ...clean } : item))
 }
 
 /**
@@ -258,7 +358,8 @@ export function updateItemFields(items, key, patch) {
  * entry: { key: 'node/123', name, memo, rating, bookId, cmmId, cmmUpdatedAt, lat, lon, [tags] }
  *
  * - key を type/id に分解して検証（node/way/relation）。不正なら配列をそのまま返す
- * - 同じキーのアイテムが既にあれば（アクティブ・ごみ箱いずれも）配列をそのまま返す
+ * - entry.bookId（正規化後）とキーの両方が一致するアイテムが既にあれば
+ *   （アクティブ・ごみ箱いずれも）配列をそのまま返す。別冊子への取り込みは許可する
  * - フィールドは normalizeItem と同じ正規化: name が空なら '名称なし'、
  *   rating は 0〜5 の整数以外は 0、lat/lon は数値以外は null、
  *   tags はプレーンオブジェクトの場合のみ浅いコピー（無い・不正は null）、
@@ -271,7 +372,12 @@ export function addImportedMemo(items, entry) {
   const type = entry.key.slice(0, slash)
   const id = Number(entry.key.slice(slash + 1))
   if (!VALID_TYPES.has(type) || !Number.isFinite(id)) return items
-  if (items.some((item) => item != null && memochoKeyOf(item) === entry.key)) return items
+  const entryBookId = normalizeBookId(entry.bookId)
+  if (
+    items.some(
+      (item) => item != null && memochoKeyOf(item) === entry.key && normalizeBookId(item.bookId) === entryBookId
+    )
+  ) return items
 
   const snapshot = {
     type,
@@ -311,7 +417,9 @@ export function addImportedMemo(items, entry) {
  *   - skipped: 既存キーと重複して追加しなかった件数
  */
 /**
- * 読み込み用の合流（ごみ箱（論理削除）対応）。キーごとの規則:
+ * 読み込み用の合流（ごみ箱（論理削除）対応）。対応キーを「bookId（正規化後）＋キー」
+ * の複合にする。同じ施設でも冊子が違えば別登録として取り込む。
+ * 各冊子ごとの規則:
  *   - 既存がアクティブ              → スキップ（既存を優先）
  *   - 既存がごみ箱・読み込みがアクティブ → 復元（既存の条目を読み込み側で差し替える）
  *   - 既存がごみ箱・読み込みもごみ箱  → スキップ
@@ -325,14 +433,14 @@ export function mergeMemocho(current, imported) {
   const items = [...current]
   const indexByKey = new Map()
   items.forEach((item, i) => {
-    const key = memochoKeyOf(item)
+    const key = `${normalizeBookId(item.bookId)}/${memochoKeyOf(item)}`
     if (!indexByKey.has(key)) indexByKey.set(key, i)
   })
   const added = []
   let skipped = 0
 
   for (const item of imported) {
-    const key = memochoKeyOf(item)
+    const key = `${normalizeBookId(item.bookId)}/${memochoKeyOf(item)}`
     const i = indexByKey.get(key)
     if (i !== undefined) {
       const existing = items[i]

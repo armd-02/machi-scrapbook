@@ -102,6 +102,13 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
 // メモのリンクを押してもメモの編集モードに切り替えない。
 const stopMemoLink = (e) => e.stopPropagation()
 
+// (Issue #76 多冊子登録) アイテムの「選択用キー」。同一施設が複数冊子に登録
+// できるため、bookId と memochoKeyOf（type/id）の複合（例: 'default/node/123'）
+// で一意にする。カードの DOM id・選択状態・最大化対象・コンテキストメニュー
+// すべてがこのキーで区別される。bookId 無いアイテムは normalizeBookId で
+// 'default' として扱う。
+const memochoItemKey = (item) => `${normalizeBookId(item.bookId)}/${memochoKeyOf(item)}`
+
 /**
  * 表示モード用のメモ描画: 文字列を linkifySegments で分割し、
  * http:// / https:// で始まる URL を <a>（target=_blank・rel=noopener）に変換する。
@@ -165,6 +172,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   const [completingLogin, setCompletingLogin] = useState(false)
   // (U4) 「公開地図へ反映」前の確認パネルを表示するか
   const [showSyncConfirm, setShowSyncConfirm] = useState(false)
+  // (V5) 「公開を取り下げる」前の確認パネルを表示するか
+  const [showTakedownConfirm, setShowTakedownConfirm] = useState(false)
 
   useEffect(() => {
     const returned = takeCmmOsmReturn()
@@ -215,6 +224,24 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     setShowSyncConfirm(false)
   }
 
+  // (V5) 「公開を取り下げる」を押したときの入口: 確認パネルを出す
+  function handleTakedownClick() {
+    if (showTakedownConfirm) return
+    setShowTakedownConfirm(true)
+  }
+
+  // (V5) 確認パネルの「取り下げる」: パネルを閉じて同期を実行（認証→同期）。
+  // 公開冊子がゼロなので新規作成・更新は行われず、削除のみになる（cmmSync.js の設計）。
+  function handleTakedownConfirm() {
+    setShowTakedownConfirm(false)
+    runSyncFlow()
+  }
+
+  // (V5) 確認パネルの「キャンセル」: パネルを閉じる（何もしない）
+  function handleTakedownCancel() {
+    setShowTakedownConfirm(false)
+  }
+
   // (スクラップブックバー) 選択中のブック（'all' ＝ すべて）。localStorage に保存され、
   // 次回開いたときも維持される
   const [bookFilter, setBookFilter] = useState(() => {
@@ -248,6 +275,26 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   const handleDeleteBook = (bookId) => {
     if (bookId !== DEFAULT_BOOK_ID) moveBook(bookId, DEFAULT_BOOK_ID)
     return removeBook(bookId)
+  }
+
+  // (Issue #76) 冊子編集モード中のカード側ブック変更。setBook は衝突（指定ブックに
+  // 同じキーが既に登録済み）時に false を返すので、その場合はカードのすぐ横に
+  // メッセージを出す。「同じブック」への選択は衝突ではない（no-op）ので
+  // メッセージも出さない。編集モード終了（ボタンクリック）でもメッセージは消す
+  const [bookChangeError, setBookChangeError] = useState(null)
+  const handleSetBook = (key, bookId, fromBookId) => {
+    if (fromBookId != null && normalizeBookId(fromBookId) === normalizeBookId(bookId)) {
+      setBookChangeError(null)
+      return
+    }
+    const moved = setBook(key, bookId, fromBookId)
+    setBookChangeError(moved ? null : '移動先の冊子にすでに同じ施設が登録されています')
+  }
+
+  // (Issue #76) 冊子編集モードを開始・終了する。終了時は衝突メッセージを消す
+  const toggleCategoryEdit = () => {
+    if (categoryEdit) setBookChangeError(null)
+    setCategoryEdit((editing) => !editing)
   }
 
   // 選択中ブックのアクティブメモ件数（削除確認に表示する）
@@ -358,10 +405,13 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   }, [maximizedKey])
 
   // (ピースO) 削除実行時: 確認帯を閉じ、そのメモが最大化中ならオーバーレイも閉じる
-  const handleRemove = (key) => {
+  // (Issue #76) bookId を渡して削除する。削除するのはそのメモの所属冊子のみ
+  const handleRemove = (key, bookId) => {
     setDeleteConfirmKey(null)
-    if (maximizedKey === key) setMaximizedKey(null)
-    return trashItem(key)
+    // (Issue #76) maximizedKey は複合キーなので、bookId + key から複合キーを構成して比較する
+    const itemKey = `${normalizeBookId(bookId)}/${key}`
+    if (maximizedKey === itemKey) setMaximizedKey(null)
+    return trashItem(key, bookId)
   }
 
   // (メモマップ) ピンになるのは座標を持つアイテムのみ（無いものはカードだけ表示）
@@ -370,7 +420,9 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     [filtered]
   )
 
-  const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(filtered)
+  // (Issue #76) 同一施設が複数冊子に登録されている場合、bookId を含む複合キー
+  // でピン選択を区別する（カードとの対応を 1:1 に保つ）
+  const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(filtered, undefined, memochoItemKey)
 
   // メモマップのピンタップ: カードが表示されているならスクロールして選択する。
   // カードが非表示（フィルタ除外）なら何もしない。
@@ -393,13 +445,16 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         if (cancelled) return
         const key = memochoKeyOf(item)
         if (item.mapImage || item.lat == null || item.lon == null) continue
-        if (attemptedMapKeys.has(key)) continue
-        attemptedMapKeys.add(key)
+        // (Issue #76) 同一キーが複数冊子に登録されている場合は、各冊子の
+        // アイテムがそれぞれ画像を持つ必要がある（複合キーで判定）
+        const itemKey = memochoItemKey(item)
+        if (attemptedMapKeys.has(itemKey)) continue
+        attemptedMapKeys.add(itemKey)
         const url = await captureMapImage(item.lat, item.lon)
         // 生成中に items が変わり effect が再実行（クリーンアップ）されても、
         // 取得できた画像は保存する。キーが既に削除されていれば
         // updateMapImage 側で対象なしとなり無視される
-        if (url) setMapImage(key, url)
+        if (url) setMapImage(key, url, item.bookId)
       }
     })()
     return () => {
@@ -428,14 +483,17 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     setMemoDrafts((d) => ({ ...d, [key]: value }))
   }
 
-  // フォーカスを外した瞬間に保存（store・localStorage へ反映）
-  const onDraftCommit = (key, value) => {
+  // (Issue #76) フォーカスを外した瞬間に保存（store・localStorage へ反映）。
+  // bookId を渡してそのメモの所属冊子のみを更新する
+  const onDraftCommit = (itemKey, value) => {
     setMemoDrafts((d) => {
       const next = { ...d }
-      delete next[key]
+      delete next[itemKey]
       return next
     })
-    setMemo(key, value)
+    // 複合キーからデータキー（type/id）と bookId を解決して所属冊子のみを更新
+    const item = items.find((it) => memochoItemKey(it) === itemKey)
+    if (item) setMemo(memochoKeyOf(item), value, item.bookId)
   }
 
   return (
@@ -457,6 +515,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           onDelete={handleDeleteBook}
           bookCount={selectedBookCount}
           onSyncClick={handleSyncClick}
+          onTakedownClick={handleTakedownClick}
           loginError={loginError}
           syncing={completingLogin || cmmSync.syncing}
           lastSyncAt={cmmSync.lastSyncAt}
@@ -464,6 +523,11 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           onSyncClose={cmmSync.dismissResult}
           lastUserId={cmmSync.lastUserId}
         />
+        {/* (Issue #76) 冊子変更の衝突案内: setBook が false を返したときだけ、
+            冊子バーの下に一時表示（保存成功トーストと同様の role="status"） */}
+        {bookChangeError && (
+          <p role="status" className="mt-1 text-xs text-red-700">{bookChangeError}</p>
+        )}
       </div>
 
       {/* (メモマップ) スクラップブックバーの下（見出し・フィルタより上）に固定。
@@ -480,6 +544,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
             selection={selection}
             heightStorageKey="mapHeight.memocho"
             showWindowControls
+            // (Issue #76) 選択用キーは bookId を含む複合キーで管理（カードとの 1:1 対応）
+            keyOf={memochoItemKey}
           />
         </div>
       )}
@@ -577,29 +643,30 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         ) : (
           <div className="card-grid">
             {filtered.map((item) => {
-              const key = memochoKeyOf(item)
+              // (Issue #76) 選択・最大化・カード DOM id すべてを bookId:キー の複合キーで管理
+              const itemKey = memochoItemKey(item)
               // (ピースO) 最大化中のカードはオーバーレイに表示するため、一覧からは除外する
-              if (key === maximizedKey) return null
+              if (itemKey === maximizedKey) return null
               return (
                 <MemochoCard
-                  key={key}
+                  key={itemKey}
                   item={item}
                   onSelect={selectFacility}
-                  draft={memoDrafts[key]}
+                  draft={memoDrafts[itemKey]}
                   onDraftChange={onDraftChange}
                   onDraftCommit={onDraftCommit}
                   onSetRating={setRating}
                   // 論理削除: deletedAt を付けてごみ箱へ移動する
                   onRemove={handleRemove}
-                  selected={selectedKey === key}
+                  selected={selectedKey === itemKey}
                   // (冊子編集モード) ON のときだけカードに所属ブックの変更 UI を出す
                   books={books}
                   editMode={categoryEdit}
-                  onSetBook={setBook}
+                  onSetBook={handleSetBook}
                   // (ピースO) 削除の確認帯はセクション側で状態を管理（コンテキストメニューの
                   // 「登録削除」からも表示できるため）
-                  confirmDelete={deleteConfirmKey === key}
-                  onConfirmDeleteShow={() => setDeleteConfirmKey(key)}
+                  confirmDelete={deleteConfirmKey === itemKey}
+                  onConfirmDeleteShow={() => setDeleteConfirmKey(itemKey)}
                   onConfirmDeleteHide={() => setDeleteConfirmKey(null)}
                   // (ピースO) 右クリック/長押しでコンテキストメニューを開く
                   onOpenContextMenu={handleOpenContextMenu}
@@ -662,10 +729,10 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
             </button>
           </div>
           <div className="px-3 py-3">
-            {active.some((it) => memochoKeyOf(it) === maximizedKey) && (
+            {active.some((it) => memochoItemKey(it) === maximizedKey) && (
               <MemochoCard
                 key={maximizedKey}
-                item={active.find((it) => memochoKeyOf(it) === maximizedKey)}
+                item={active.find((it) => memochoItemKey(it) === maximizedKey)}
                 onSelect={selectFacility}
                 draft={memoDrafts[maximizedKey]}
                 onDraftChange={onDraftChange}
@@ -675,7 +742,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                 selected={selectedKey === maximizedKey}
                 books={books}
                 editMode={categoryEdit}
-                onSetBook={setBook}
+                onSetBook={handleSetBook}
                 maximized
                 confirmDelete={deleteConfirmKey === maximizedKey}
                 onConfirmDeleteShow={() => setDeleteConfirmKey(maximizedKey)}
@@ -743,6 +810,50 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           </div>
         </div>
       )}
+
+      {/* (V5) 公開取り下げの確認パネル: 公開マップに残っている投稿がすべて削除され、
+          新しく公開されるものは何もないことを予告。「取り下げる」で認証→同期を実行
+          （削除のみ）、「キャンセル」で何もしない。結果パネルと同時に表示されない */}
+      {showTakedownConfirm && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="takedown-confirm-title"
+            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg"
+          >
+            <div className="px-4 py-4">
+              <h2 id="takedown-confirm-title" className="text-sm font-semibold text-slate-800">
+                公開の取り下げを確認
+              </h2>
+              <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  公開マップに残っている自分の投稿（メモ）がすべて削除されます。
+                </p>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  新しく公開されるものは何もないです。
+                </p>
+              </div>
+              <div className="mt-4 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handleTakedownCancel}
+                  className="min-h-[44px] px-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTakedownConfirm}
+                  className="min-h-[44px] px-3 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
+                >
+                  取り下げる
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -772,6 +883,9 @@ function MemochoCard({
   onOpenContextMenu,
 }) {
   const key = memochoKeyOf(item)
+  // (Issue #76) 複合キー（bookId + type/id）。DOM id・編集ドラフト・コンテキストメニュー
+  // のすべてをこれで区別する（同一施設が複数冊子に登記された場合の区別用）
+  const itemKey = memochoItemKey(item)
   const memoValue = draft != null ? draft : item.memo || ''
   const rating = item.rating ?? 0 // 旧データ（rating 無し）は未評価として扱う
   // (冊子編集モード) 所属ブック ID。books に無い ID（例: 読み込みデータ）は
@@ -812,7 +926,7 @@ function MemochoCard({
       timer: setTimeout(() => {
         longPressRef.current = null
         suppressClickRef.current = true
-        if (onOpenContextMenu) onOpenContextMenu(key, e.clientX, e.clientY)
+        if (onOpenContextMenu) onOpenContextMenu(itemKey, e.clientX, e.clientY)
       }, LONG_PRESS_MS)
     }
   }
@@ -830,7 +944,7 @@ function MemochoCard({
   const handleContextMenu = (e) => {
     e.preventDefault()
     if (isInteractiveTarget(e.target)) return
-    if (onOpenContextMenu) onOpenContextMenu(key, e.clientX, e.clientY)
+    if (onOpenContextMenu) onOpenContextMenu(itemKey, e.clientX, e.clientY)
   }
 
   const handleClickCapture = (e) => {
@@ -853,7 +967,7 @@ function MemochoCard({
 
   return (
     <div
-      id={`memocho-card-${key}`}
+      id={`memocho-card-${itemKey}`}
       className={`relative bg-white border rounded-xl shadow-sm overflow-hidden ${
         selected ? 'border-primary-400 ring-2 ring-primary-500' : 'border-slate-200'
       }`}
@@ -877,7 +991,8 @@ function MemochoCard({
             type="button"
             onClick={() => {
               onConfirmDeleteHide && onConfirmDeleteHide()
-              onRemove && onRemove(key)
+              // (Issue #76) bookId を渡して所属冊子のみを削除する
+              onRemove && onRemove(key, item.bookId)
             }}
             className="shrink-0 min-h-[28px] px-2 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
           >
@@ -922,7 +1037,7 @@ function MemochoCard({
             <span className="shrink-0 text-[11px] font-medium text-slate-500" aria-hidden="true">冊子</span>
             <select
               value={bookValue}
-              onChange={(e) => onSetBook && onSetBook(key, e.target.value)}
+              onChange={(e) => onSetBook && onSetBook(key, e.target.value, item.bookId)}
               aria-label={`${item.name}の冊子を変更`}
               className="min-w-0 flex-1 min-h-[44px] px-2 border border-slate-200 rounded-lg text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
             >
@@ -944,7 +1059,8 @@ function MemochoCard({
               type="button"
               aria-label={`${item.name}を${i}つ星で評価する`}
               aria-pressed={rating === i}
-              onClick={() => onSetRating && onSetRating(key, rating === i ? 0 : i)}
+              // (Issue #76) bookId を渡して所属冊子のみを評価更新する
+              onClick={() => onSetRating && onSetRating(key, rating === i ? 0 : i, item.bookId)}
               className={`shrink-0 text-sm leading-none p-0.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
                 i <= rating ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'
               }`}
@@ -962,15 +1078,16 @@ function MemochoCard({
             placeholder="メモを追加"
             aria-label={`${item.name}のメモ`}
             rows={maximized ? 12 : 3}
-            onChange={(e) => onDraftChange(key, e.target.value)}
-            onBlur={(e) => onDraftCommit(key, e.currentTarget.value)}
+            // (Issue #76) 編集ドラフトは複合キーで管理する（各冊子のメモを独立に編集）
+            onChange={(e) => onDraftChange(itemKey, e.target.value)}
+            onBlur={(e) => onDraftCommit(itemKey, e.currentTarget.value)}
             className={`w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-slate-600 resize-none leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
               maximized ? 'text-sm' : 'text-xs'
             }`}
           />
         ) : (
           <div
-            onClick={() => onDraftChange(key, memoValue)}
+            onClick={() => onDraftChange(itemKey, memoValue)}
             aria-label={`${item.name}のメモ`}
             className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-600 whitespace-pre-wrap break-words leading-relaxed cursor-pointer active:bg-slate-50"
           >
@@ -1026,6 +1143,7 @@ function MemochoCard({
  * @param {(id: string) => boolean} onDelete 削除（メモは「デフォルト」へ移動済みであること）
  * @param {number} bookCount 選択中ブックのメモ件数（削除確認の案内に使う）
  * @param {() => void} onSyncClick 同期ボタンの押下
+ * @param {() => void} onTakedownClick 「公開を取り下げる」ボタンの押下（公開冊子がゼロで同期記録があるとき）
  * @param {string|null} loginError 認証の開始・完了に失敗したときのメッセージ
  * @param {boolean} syncing 同期実行中か
  * @param {string|null} lastSyncAt 最終同期時刻（RFC3339 文字列）
@@ -1036,7 +1154,7 @@ function MemochoCard({
 function ScrapbookBar({
   books, bookFilter, onSelectBook, onCreate, onRename, onSetPublic, onDelete,
   bookCount,
-  onSyncClick, loginError, syncing, lastSyncAt, syncResult, onSyncClose, lastUserId
+  onSyncClick, onTakedownClick, loginError, syncing, lastSyncAt, syncResult, onSyncClose, lastUserId
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [newName, setNewName] = useState('')
@@ -1056,6 +1174,12 @@ function ScrapbookBar({
   const publishDisabled = isPrivateSelected || isAllSelected
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）に達しているか
   const atBookLimit = (Array.isArray(books) ? books : []).length >= MAX_BOOKS
+  // (V5) 公開取り下げ導線の表示条件: 冊子が1つ以上存在し、公開設定の冊子が1つもない、
+  // かつ過去に同期した記録（最終同期日時）がある。その場合のみ「取り下げ」ボタンを出す。
+  const bookList = Array.isArray(books) ? books : []
+  const hasPublicBook = bookList.some((b) => b != null && b.public === true)
+  const hasSyncRecord = lastSyncAt != null
+  const showTakedown = bookList.length >= 1 && !hasPublicBook && hasSyncRecord
 
   const closeMenu = () => {
     setMenuOpen(false)
@@ -1264,6 +1388,22 @@ function ScrapbookBar({
             <span className="shrink-0 text-[11px] text-slate-400 whitespace-nowrap">未同期</span>
           )}
         </div>
+        {/* (V5) 公開取り下げ導線: 公開中の冊子がゼロで同期記録があるときだけ出す。 */}
+        {showTakedown && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-[11px] text-slate-500">
+              公開中の冊子がありません。以前に反映した内容が公開マップに残っている場合は、取り下げることができます。
+            </p>
+            <button
+              type="button"
+              onClick={onTakedownClick}
+              disabled={syncing}
+              className="shrink-0 min-h-[44px] px-3 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              公開を取り下げる
+            </button>
+          </div>
+        )}
         {loginError && <p role="alert" className="text-xs text-red-700">{loginError}</p>}
         {copyFeedback && <p role="status" className="text-xs text-slate-600">{copyFeedback}</p>}
       </div>

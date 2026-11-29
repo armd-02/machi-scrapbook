@@ -8,6 +8,7 @@ import * as memocho from '../../../utils/memocho'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
+import { REGISTRATION_BOOK_STORAGE_KEY, resetRegistrationBookStore } from '../../../hooks/useRegistrationBook'
 
 /**
  * (#59) 施設詳細ボトムシート
@@ -54,6 +55,7 @@ beforeEach(() => {
   localStorage.clear()
   resetMemochoStore()
   resetScrapbooksStore()
+  resetRegistrationBookStore()
 })
 
 afterEach(() => cleanup())
@@ -489,8 +491,8 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
 
     fireEvent.click(btn)
     // (#73 U1) 表示が即座に「保存済み」に変わる（メモ帳から削除にはしない）。
-    // 追加時は bookId が未指定なので所属冊子名は出ない
-    expect(within(dialog).getByRole('button', { name: /保存済み/ })).toBeTruthy()
+    // (#76 V3) 登録先は既定（default）で、追加先も default なので所属冊子名「デフォルト」が出る
+    expect(within(dialog).getByRole('button', { name: /保存済み（デフォルト）/ })).toBeTruthy()
     expect(within(dialog).queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
     // localStorage にも保存される
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
@@ -517,11 +519,32 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
       { id: 'default', name: 'デフォルト' },
       { id: 'sb_travel', name: '旅行' },
     ]))
+    // (#76 V3) 登録先を sb_travel にして、登録先冊子に登録済みなら「保存済み（旅行）」
+    localStorage.setItem(REGISTRATION_BOOK_STORAGE_KEY, 'sb_travel')
+    resetRegistrationBookStore()
     renderDetail()
     const dialog = screen.getByRole('dialog')
-    // bookId 'sb_travel' の冊子名「旅行」が保存済みボタンに表示される
+    // 登録先（sb_travel）にアクティブ登録があるため「保存済み（旅行）」
     expect(within(dialog).getByRole('button', { name: /保存済み（旅行）/ })).toBeTruthy()
     expect(within(dialog).queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
+  })
+
+  it('登録先冊子に未登録だが他冊子に登録がある場合は「登録済みの冊子」行が出る', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      { type: 'node', id: 1001, name: 'テスト珈琲店', lat: 34.85, lon: 135.5, tags: null, memo: '', addedAt: null, bookId: 'sb_travel' },
+    ]))
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+      { id: 'default', name: 'デフォルト' },
+      { id: 'sb_travel', name: '旅行' },
+    ]))
+    // (#76 V3) 登録先は既定（default）。施設は sb_travel にのみ登録済み
+    renderDetail()
+    const dialog = screen.getByRole('dialog')
+    // 登録先（default）に未登録なので「メモ帳に追加」ボタン（保存済みではない）
+    expect(within(dialog).getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: /保存済み/ })).toBeNull()
+    // 他冊子（旅行）に登録済みなので案内行が出る
+    expect(within(dialog).getByText('登録済みの冊子：旅行')).toBeTruthy()
   })
 
   it('既存アクション（経路検索・閉じる）はメモ帳ボタンの追加後も維持される', () => {

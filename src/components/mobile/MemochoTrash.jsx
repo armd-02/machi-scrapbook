@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { memochoKeyOf } from '../../utils/memocho'
+import { normalizeBookId } from '../../utils/scrapbooks'
 
 /**
  * (ごみ箱) まちメモ帳のごみ箱ビュー
@@ -37,14 +38,16 @@ export default function MemochoTrash({ items, onRestore, onRemove, onEmptyTrash,
   const [notice, setNotice] = useState(null)
 
   const handleRestore = (item) => {
-    onRestore(memochoKeyOf(item))
+    // (Issue #76) bookId を渡してその冊子のごみ箱から復元する
+    onRestore(memochoKeyOf(item), item.bookId)
     setConfirmRemove(null)
     setConfirmEmpty(false)
     setNotice({ text: `「${item.name}」を復元しました` })
   }
 
   const handleRemoveNow = (item) => {
-    onRemove(memochoKeyOf(item))
+    // (Issue #76) bookId を渡してその冊子にのみ完全削除する
+    onRemove(memochoKeyOf(item), item.bookId)
     setConfirmRemove(null)
     setConfirmEmpty(false)
     setNotice({ text: `「${item.name}」を完全に削除しました` })
@@ -118,7 +121,8 @@ export default function MemochoTrash({ items, onRestore, onRemove, onEmptyTrash,
         ) : (
           <ul className="grid grid-cols-1 gap-2">
             {items.map((item) => {
-              const key = memochoKeyOf(item)
+              // (Issue #76) 同一施設が複数冊子にごみ箱に入っている場合は、複合キーで React key を区別する
+              const key = `${normalizeBookId(item.bookId)}/${memochoKeyOf(item)}`
               return (
                 <li key={key} className="bg-white border border-slate-200 rounded-xl p-3">
                   <div className="flex items-start gap-2">

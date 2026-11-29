@@ -27,6 +27,7 @@ import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/re
 import PublicMapPage from '../PublicMapPage'
 import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
+import { REGISTRATION_BOOK_STORAGE_KEY, resetRegistrationBookStore } from '../../../hooks/useRegistrationBook'
 
 const mockState = vi.hoisted(() => ({ api: null }))
 vi.mock('maplibre-gl', async () => {
@@ -322,10 +323,12 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
   beforeEach(() => {
     localStorage.clear()
     resetMemochoStore()
+    resetRegistrationBookStore()
   })
   afterEach(() => {
     localStorage.clear()
     resetMemochoStore()
+    resetRegistrationBookStore()
   })
 
   it('キーワード絞り込みでカード一覧と地図ピンの両方が絞られる', async () => {
@@ -448,6 +451,41 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     const item = stored.find((i) => i.type === 'node' && i.id === 1001)
     expect(item.deletedAt).toBeTruthy()
+  })
+
+  it('公開地図は登録先冊子に依存せず default 冊子レベルで保存・チェックする（#76 V3）', async () => {
+    // 登録先を sb_travel に設定（検索結果カードなら sb_travel を使う）
+    localStorage.setItem(REGISTRATION_BOOK_STORAGE_KEY, 'sb_travel')
+    resetRegistrationBookStore()
+    // 施設は sb_travel にのみ登録済み（default には無い）
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      {
+        type: 'node',
+        id: 1001,
+        name: 'テスト珈琲店',
+        lat: 34.85,
+        lon: 135.5,
+        tags: { amenity: 'cafe', name: 'テスト珈琲店' },
+        memo: '',
+        rating: 0,
+        addedAt: '2026-01-01T00:00:00.000Z',
+        bookId: 'sb_travel',
+      },
+    ]))
+    mockFetch([makeActivity()])
+    setUrl('/map/?userid=testuser')
+    render(<PublicMapPage />)
+
+    // 登録先（sb_travel）に登録済みでも、公開地図は default を見るため「メモ帳に追加」
+    expect(await screen.findByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+
+    // タップで default 冊子に追加される（sb_travel の登録とは独立）
+    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    const items = stored.filter((i) => i.type === 'node' && i.id === 1001)
+    expect(items).toHaveLength(2)
+    expect(items.some((i) => i.bookId === 'default' && !i.deletedAt)).toBe(true)
+    expect(items.some((i) => i.bookId === 'sb_travel' && !i.deletedAt)).toBe(true)
   })
 })
 

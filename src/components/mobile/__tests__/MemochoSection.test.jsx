@@ -161,7 +161,7 @@ describe('MemochoSection: 基本表示', () => {
     const map = getMemoMap()
     await waitFor(() => expect(map._lastGeoJSON?.data.features).toHaveLength(1))
     expect(map._layers.find((layer) => layer.id === 'poi-selected-background').filter)
-      .toEqual(['==', ['get', 'key'], 'node/1001'])
+      .toEqual(['==', ['get', 'key'], 'default/node/1001'])
     expect(map._calls.filter((call) => call.name === 'easeTo').at(-1).args[0])
       .toMatchObject({ center: [135.5, 34.85], zoom: 17 })
   })
@@ -1128,9 +1128,9 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     await waitFor(() => {
       const features = map._lastGeoJSON.data.features
       expect(features).toHaveLength(2)
-      expect(features.map((f) => f.properties.key).sort()).toEqual(['node/1001', 'way/77'])
-      expect(features.find((f) => f.properties.key === 'node/1001').properties.icon).toBe('cafe.png')
-      expect(features.find((f) => f.properties.key === 'way/77').properties.icon).toBe('tree_and_bench.png')
+      expect(features.map((f) => f.properties.key).sort()).toEqual(['default/node/1001', 'default/way/77'])
+      expect(features.find((f) => f.properties.key === 'default/node/1001').properties.icon).toBe('cafe.png')
+      expect(features.find((f) => f.properties.key === 'default/way/77').properties.icon).toBe('tree_and_bench.png')
     })
   })
 
@@ -1149,7 +1149,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     await waitFor(() => {
       const features = map._lastGeoJSON.data.features
       expect(features).toHaveLength(1)
-      expect(features[0].properties.key).toBe('node/1001')
+      expect(features[0].properties.key).toBe('default/node/1001')
     })
   })
 
@@ -1161,7 +1161,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
 
     // 公園のピンをタップ
-    const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'way/77')
+    const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'default/way/77')
     act(() => {
       map.fire('click', 'poi-icon', {
         features: [feature],
@@ -1170,7 +1170,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     })
 
     // 対応するカードがハイライトされる
-    const card = document.getElementById('memocho-card-way/77')
+    const card = document.getElementById('memocho-card-default/way/77')
     expect(card).toBeTruthy()
     await waitFor(() => {
       expect(card.className).toContain('ring-primary-500')
@@ -1218,12 +1218,12 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     // 除外されたラーメン屋のピンをタップ → 選択されない
     act(() => {
       map.fire('click', 'poi-icon', {
-        features: [{ properties: { key: 'node/2002' } }],
+        features: [{ properties: { key: 'default/node/2002' } }],
         lngLat: { lat: 34.85, lng: 135.5 }
       })
     })
-    expect(document.getElementById('memocho-card-node/2002')).toBeNull()
-    expect(document.getElementById('memocho-card-node/1001').className).not.toContain('ring-primary-500')
+    expect(document.getElementById('memocho-card-default/node/2002')).toBeNull()
+    expect(document.getElementById('memocho-card-default/node/1001').className).not.toContain('ring-primary-500')
   })
 
   it('座標を持たないアイテムはピンにならない（全アイテムが座標なしなら地図は出ない）', () => {
@@ -1272,7 +1272,7 @@ describe('MemochoSection: レイアウト（メモマップを画面一番上に
     const scrollArea = heading.closest('.flex-1')
     expect(scrollArea.className).toContain('overflow-y-auto')
     expect(scrollArea.className).toContain('min-h-0')
-    const card = document.getElementById('memocho-card-node/1001')
+    const card = document.getElementById('memocho-card-default/node/1001')
     expect(scrollArea.contains(card)).toBe(true)
   })
 
@@ -1296,7 +1296,7 @@ describe('MemochoSection: レイアウト（メモマップを画面一番上に
 
 
 describe('MemochoSection: コンテキストメニューと最大化（ピースO）', () => {
-  const cardId = 'memocho-card-node/1001'
+  const cardId = 'memocho-card-default/node/1001'
 
   // 各テストは独立して1回だけ render（beforeEach で二重描画しない。
   // useMemocho はモジュールキャッシュ経由で読み込むため、localStorage 変更後に
@@ -1518,7 +1518,7 @@ describe('MemochoSection: カード列数の仕様を3画面で統一しCSSを�
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     resetMemochoStore()
     renderSection()
-    const card = document.getElementById('memocho-card-node/1001')
+    const card = document.getElementById('memocho-card-default/node/1001')
     const list = card.closest('.card-grid')
     expect(list).toBeTruthy()
     expect(list.className).not.toContain('grid-cols-2')

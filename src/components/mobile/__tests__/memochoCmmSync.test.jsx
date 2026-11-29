@@ -388,3 +388,75 @@ describe('同期実行', () => {
     expect(localStorage.getItem(CMM_LAST_USERID_KEY)).toBeNull()
   })
 })
+
+describe('公開取り下げ導線（V5）', () => {
+  // 公開冊子がゼロ＋同期記録がある状態をセットして描画する
+  function renderNoPublicBooks() {
+    seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false }])
+    localStorage.setItem(CMM_LAST_SYNC_KEY, JSON.stringify('2026-01-18T14:32:00Z'))
+    renderSection()
+  }
+
+  const TAKEDOWN_MSG = '公開中の冊子がありません。以前に反映した内容が公開マップに残っている場合は、取り下げることができます。'
+
+  it('公開冊子がゼロで同期記録があるときは、案内文と「公開を取り下げる」ボタンが出る', () => {
+    renderNoPublicBooks()
+
+    expect(screen.getByText(TAKEDOWN_MSG)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '公開を取り下げる' })).toBeTruthy()
+  })
+
+  it('公開冊子が1つあるときは、取り下げ導線は出ない', () => {
+    seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true }])
+    localStorage.setItem(CMM_LAST_SYNC_KEY, JSON.stringify('2026-01-18T14:32:00Z'))
+    renderSection()
+
+    expect(screen.queryByText(TAKEDOWN_MSG)).toBeNull()
+    expect(screen.queryByRole('button', { name: '公開を取り下げる' })).toBeNull()
+  })
+
+  it('同期記録がなくても公開冊子がゼロなら、取り下げ導線は出ない', () => {
+    seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false }])
+    renderSection()
+
+    expect(screen.queryByText(TAKEDOWN_MSG)).toBeNull()
+    expect(screen.queryByRole('button', { name: '公開を取り下げる' })).toBeNull()
+  })
+
+  it('「公開を取り下げる」を押すと確認パネルが出て、2点の予告と「取り下げる」「キャンセル」が出る', () => {
+    renderNoPublicBooks()
+
+    fireEvent.click(screen.getByRole('button', { name: '公開を取り下げる' }))
+
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByText('公開の取り下げを確認')).toBeTruthy()
+    expect(screen.getByText('公開マップに残っている自分の投稿（メモ）がすべて削除されます。')).toBeTruthy()
+    expect(screen.getByText('新しく公開されるものは何もないです。')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '取り下げる' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'キャンセル' })).toBeTruthy()
+  })
+
+  it('確認の「キャンセル」でパネルが閉じられ、同期は実行されない', async () => {
+    renderNoPublicBooks()
+
+    fireEvent.click(screen.getByRole('button', { name: '公開を取り下げる' }))
+    fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(syncMemos).not.toHaveBeenCalled()
+  })
+
+  it('確認の「取り下げる」でパネルが閉じられ、同期（syncMemos）が実行される', async () => {
+    renderNoPublicBooks()
+
+    // 認証セッションが既にあるので、ログイン画面は出ず直接同期が実行される
+    getCmmOsmSession.mockReturnValue({ userid: 'user1' })
+
+    fireEvent.click(screen.getByRole('button', { name: '公開を取り下げる' }))
+    fireEvent.click(screen.getByRole('button', { name: '取り下げる' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
+    expect(syncMemos).toHaveBeenCalledWith(expect.objectContaining({ session: { userid: 'user1' } }))
+  })
+})

@@ -3,6 +3,7 @@ import {
   addMemocho,
   activeItems,
   hasMemocho,
+  hasMemochoInBook,
   loadMemocho,
   memochoKeyOf,
   mergeMemocho,
@@ -20,6 +21,7 @@ import {
   addImportedMemo
 } from '../utils/memocho'
 import { addCmmTombstones, cmmIdsOf, isValidCmmId } from '../utils/cmmTombstones'
+import { normalizeBookId } from '../utils/scrapbooks'
 
 /**
  * まちメモ帳の状態管理フック（第2ピース）
@@ -85,20 +87,33 @@ export function resetMemochoStore() {
  *   items          現在のアイテム配列（React state。アクティブ＋ごみ箱。購読で自動更新）
  *   active         アクティブ（deletedAt が無い）アイテムの配列（表示・絞り込み・CSV の対象）
  *   trashItems     ごみ箱（deletedAt 付き）アイテムの配列
- *   has(key)       キー（'node/123' 形式）がアクティブに登録済みかを返す（ごみ箱は未登録扱い）
+ *   has(key, bookId?)       キー（'node/123' 形式）がアクティブに登録済みかを返す（ごみ箱は未登録扱い）。
+ *                           bookId を渡すとその冊子にのみ登録されているか返す（未指定なら全冊子）
  *   add(result)    検索結果を追加。追加・復元したら true（アクティブ重複なら false）
- *   remove(key)    キーのアイテムを完全に削除。削除できたら true（存在しなければ false）。
+ *   remove(key, bookId?)    キーのアイテムを完全に削除。削除できたら true（存在しなければ false）。
+ *                           bookId を渡すとその冊子にのみ削除する（未指定なら全冊子）
  *                  削除したアイテムに cmmId がある場合、墓碑リスト（cmmTombstones.js）に記録する
- *   trash(key)     論理削除（deletedAt を付けてごみ箱へ）。できたら true（墓碑は記録しない）
- *   restore(key)   ごみ箱から復元（deletedAt を除去）。できたら true
+ *   trash(key, bookId?)     論理削除（deletedAt を付けてごみ箱へ）。できたら true（墓碑は記録しない）
+ *                           bookId を渡すとその冊子にのみ適用する（未指定なら全冊子）
+ *   restore(key, bookId?)   ごみ箱から復元（deletedAt を除去）。できたら true
+ *                           bookId を渡すとその冊子のごみ箱から復元する（未指定なら全冊子）
  *   toggle(result, bookId?) 未登録なら追加、ごみ箱なら復元して指定冊子に入れる（'added'）。
- *                           登録済みならごみ箱へ（'removed'）。
- *   setMemo(key, text)  そのキーのメモ文字列を差し替える
+ *                           登録済みならごみ箱へ（'removed'）。bookId 未指定なら既定冊子（'default'）。
+ *                           指定冊子単位で動作し、他冊子の登録には影響しない（Issue #76 第3段階）
+ *   setMemo(key, text, bookId?)  そのキーのメモ文字列を差し替える（bookId 指定ならその冊子のみ）
+ *   setMapImage(key, dataUrl, bookId?)  そのキーのアイテムに地図サムネイル（dataURL）を保存する
+ *                                     （bookId 指定ならその冊子のみ）
+ *   setRating(key, rating, bookId?)  そのキーのアイテムの評価（0〜5 の整数、0 ＝ 未評価）を保存する
+ *                                    （範囲外の値は無視される。bookId 指定ならその冊子のみ）
+ *   setBook(key, bookId, fromBookId?)  そのキーのアイテムの所属ブック（bookId）を変更する。
+ *                                      戻り値: 移動したら true、衝突（指定ブックに同じキーが
+ *                                      既に登録済み）なら false
  *   importItems(items)  読み込み用アイテム配列を合流。{ added, skipped }（件数）を返す
  *   wipeAll()      アクティブ＋ごみ箱の全件を完全に削除。消去した件数を返す。
  *                  cmmId がある全アイテムの ID を墓碑リストに記録する
  *   emptyTrash()   ごみ箱の全件を完全に削除。削除した件数を返す。
  *                  cmmId があるごみ箱アイテムの ID を墓碑リストに記録する
+ *   moveBook(fromBookId, toBookId)  指定ブックの全アイテムを別のブックへ移す（true/false）
  *   setPublic 等のブック操作は useScrapbooks 側にある
  */
 export function useMemocho() {
@@ -119,7 +134,8 @@ export function useMemocho() {
     // ごみ箱ビューで使うアイテム
     trashItems: trashItems(items),
 
-    has: (key) => hasMemocho(items, key),
+    // bookId を渡すとその冊子にのみ登録されているかを返す（未指定なら全冊子）
+    has: (key, bookId) => bookId == null ? hasMemocho(items, key) : hasMemochoInBook(items, key, bookId),
 
     add: (result) => {
       const current = getStore()
@@ -131,10 +147,15 @@ export function useMemocho() {
 
     // 完全削除（ハード削除）。ごみ箱の完全削除・全消去の内部で使う。
     // 削除するアイテムに cmmId がある場合、墓碑リストに記録する（CMM 同期用）
-    remove: (key) => {
+    // bookId を渡すとその冊子にのみ削除する（未指定なら全冊子）
+    remove: (key, bookId) => {
       const current = getStore()
-      const victim = current.find((item) => memochoKeyOf(item) === key)
-      const next = removeMemocho(current, key)
+      const victim = bookId == null
+        ? current.find((item) => memochoKeyOf(item) === key)
+        : current.find(
+            (item) => memochoKeyOf(item) === key && normalizeBookId(item.bookId) === normalizeBookId(bookId),
+          )
+      const next = removeMemocho(current, key, bookId)
       const removed = next.length < current.length
       if (removed) {
         if (victim && isValidCmmId(victim.cmmId)) addCmmTombstones([victim.cmmId])
@@ -144,53 +165,60 @@ export function useMemocho() {
     },
 
     // 論理削除: 該当キーのアクティブアイテムを deletedAt を付けてごみ箱へ
-    trash: (key) => {
+    // bookId を渡すとその冊子にのみ適用する（未指定なら全冊子）
+    trash: (key, bookId) => {
       const current = getStore()
-      const next = trashMemocho(current, key)
+      const next = trashMemocho(current, key, bookId)
       const trashed = next !== current
       if (trashed) setStore(next)
       return trashed
     },
 
     // ごみ箱から復元（deletedAt を除去）
-    restore: (key) => {
+    // bookId を渡すとその冊子のごみ箱から復元する（未指定なら全冊子）
+    restore: (key, bookId) => {
       const current = getStore()
-      const next = restoreMemocho(current, key)
+      const next = restoreMemocho(current, key, bookId)
       const restored = next !== current
       if (restored) setStore(next)
       return restored
     },
 
-    // 「メモ帳に追加」トグル。登録済みならごみ箱へ（論理削除）、
-    // ごみ箱にあるなら復元、無ければ追加。addMemocho はごみ箱の復元を内包している
+    // 「メモ帳に追加」トグル。指定冊子単位（bookId 未指定なら既定冊子 'default'）。
+    // 登録済みならその冊子のみを ごみ箱へ（論理削除）、ごみ箱にあるならその冊子へ復元、
+    // 無ければその冊子へ追加。addMemocho はごみ箱の復元を内包している。
+    // 他冊子に同じ施設があっても影響しない（Issue #76 第3段階）。
     toggle: (result, bookId) => {
       const current = getStore()
       const key = memochoKeyOf(result)
-      if (hasMemocho(current, key)) {
-        setStore(trashMemocho(current, key))
+      const book = normalizeBookId(bookId)
+      if (hasMemochoInBook(current, key, book)) {
+        setStore(trashMemocho(current, key, book))
         return 'removed'
       }
-      const next = addMemocho(current, result, bookId)
+      const next = addMemocho(current, result, book)
       if (next === current) return null // 不正な source（type/id 不足）は何もしない
       setStore(next)
       return 'added'
     },
 
-    setMemo: (key, text) => {
+    // bookId を渡すとその冊子にのみ適用する（未指定なら全冊子）
+    setMemo: (key, text, bookId) => {
       const current = getStore()
-      setStore(updateMemo(current, key, text))
+      setStore(updateMemo(current, key, text, bookId))
     },
 
-    /** そのキーのアイテムに地図サムネイル（dataURL）を保存する */
-    setMapImage: (key, dataUrl) => {
+    /** そのキーのアイテムに地図サムネイル（dataURL）を保存する。bookId を渡すとその冊子にのみ保存する */
+    setMapImage: (key, dataUrl, bookId) => {
       const current = getStore()
-      setStore(updateMapImage(current, key, dataUrl))
+      setStore(updateMapImage(current, key, dataUrl, bookId))
     },
 
-    /** そのキーのアイテムの評価（0〜5 の整数、0 ＝ 未評価）を保存する。範囲外の値は無視される */
-    setRating: (key, rating) => {
+    /** そのキーのアイテムの評価（0〜5 の整数、0 ＝ 未評価）を保存する。範囲外の値は無視される。
+     *  bookId を渡すとその冊子にのみ適用する（未指定なら全冊子） */
+    setRating: (key, rating, bookId) => {
       const current = getStore()
-      setStore(updateRating(current, key, rating))
+      setStore(updateRating(current, key, rating, bookId))
     },
 
     /**
@@ -209,20 +237,29 @@ export function useMemocho() {
     /**
      * そのキーのアイテムの所属ブック（bookId）を変更する。
      * カテゴリ編集モード中のカード側セレクトで使う。空でない文字列以外は無視される。
+     * fromBookId を渡すと「現在の所属ブック」を明示する（同じブックへの選択は衝突ではない）。
+     * 戻り値: 移動したら true、衝突（指定ブックに同じキーが既に登録済み）なら false
      */
-    setBook: (key, bookId) => {
+    setBook: (key, bookId, fromBookId) => {
       const current = getStore()
-      setStore(updateBook(current, key, bookId))
+      // (Issue #76) fromBookId を渡すことで、同じ施設が複数冊子に
+      // 登録されている場合でも、該当冊子の登録のみを移動する
+      const next = updateBook(current, key, bookId, fromBookId)
+      const moved = next !== current
+      if (moved) setStore(next)
+      return moved
     },
 
     /**
      * そのキーのアイテムの指定フィールドを patch で置き替える（浅いマージ）。
      * CMM 同期の結果反映（cmmId/cmmUpdatedAt などの複数フィールド同時更新）で使う。
+     * bookId を渡すと同じキーの複数冊子登録のうち該当冊子のみを更新する
+     * （Issue #76 V4）。未指定の場合は全冊子の該当キーを更新する。
      * 該当アイテムが無い・変更が無い場合は false、反映された場合は true を返す。
      */
-    updateItemFields: (key, patch) => {
+    updateItemFields: (key, patch, bookId) => {
       const current = getStore()
-      const next = updateItemFields(current, key, patch)
+      const next = updateItemFields(current, key, patch, bookId)
       const changed = next !== current
       if (changed) setStore(next)
       return changed

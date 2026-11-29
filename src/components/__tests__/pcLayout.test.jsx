@@ -395,7 +395,7 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
 
     fireEvent.click(within(getRightPane()).getByRole('button', { name: 'メモ珈琲店を地図で選択' }))
     expect(within(getRightPane()).getByRole('button', { name: /メモマップ.*地図を隠す/ })).toBeTruthy()
-    expect(document.getElementById('memocho-card-node/999').className).toContain('ring-primary-500')
+    expect(document.getElementById('memocho-card-default/node/999').className).toContain('ring-primary-500')
     expect(screen.queryByRole('dialog')).toBeNull()
 
     // 検索結果の施設名を押すと、施設カードが選択される

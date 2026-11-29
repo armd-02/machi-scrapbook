@@ -417,6 +417,28 @@ describe('useMemocho', () => {
       act(() => { result.current.setBook(memochoKeyOf(COFFEE), null) })
       expect(result.current.items[0].bookId).toBe('sb_001')
     })
+
+    it('戻り値: 移動成功は true、移動先の衝突は false（複数冊子登録でも fromBookId 分のみ移動）', () => {
+      localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+        seeded({ bookId: 'sb_001' }), // node/1001 を sb_001 に
+        seeded({ bookId: 'sb_002' }), // 同じ施設を sb_002 にも（多冊子登録）
+      ]))
+      const { result } = renderHook(() => useMemocho())
+
+      // 移動先（sb_002）に同じ施設が既に登録済み → 衝突 → false
+      let moved
+      act(() => { moved = result.current.setBook(memochoKeyOf(COFFEE), 'sb_002', 'sb_001') })
+      expect(moved).toBe(false)
+      expect(result.current.items.filter((it) => it.bookId === 'sb_001')).toHaveLength(1)
+      expect(result.current.items.filter((it) => it.bookId === 'sb_002')).toHaveLength(1)
+
+      // 空のブック（sb_003）へ移動 → 成功 → true。fromBookId（sb_001）の分のみ移動
+      act(() => { moved = result.current.setBook(memochoKeyOf(COFFEE), 'sb_003', 'sb_001') })
+      expect(moved).toBe(true)
+      expect(result.current.items.filter((it) => it.bookId === 'sb_003')).toHaveLength(1)
+      expect(result.current.items.filter((it) => it.bookId === 'sb_001')).toHaveLength(0)
+      expect(result.current.items.filter((it) => it.bookId === 'sb_002')).toHaveLength(1) // 他冊子は不変
+    })
   })
 
   describe('cmmId の墓碑（tombstone）記録', () => {

@@ -114,7 +114,9 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   const { has, toggle } = useMemocho()
   const { books } = useScrapbooks()
   const osmId = memochoKeyOf(result)
-  const registered = has(osmId)
+  // (#76 V3) 保存判定は登録先冊子単位。registrationBookId が未指定（例: 公開地図）なら既定冊子。
+  const regBook = registrationBookId ?? 'default'
+  const registered = has(osmId, regBook)
   // 登録先（registrationBookId）の冊子名。保存成功フィードバックの文言に使う
   const targetBookName = books.find((b) => b.id === registrationBookId)?.name
 
@@ -132,7 +134,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
       setConfirmDelete(true)
       return
     }
-    const action = toggle(result, registrationBookId)
+    const action = toggle(result, regBook)
     if (action === 'added') {
       if (isLastSaveOk()) {
         if (onMemoAdded) onMemoAdded(targetBookName)
@@ -144,8 +146,9 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
 
   // (#73 U2) 確認帯の操作: 「削除する」で初めて toggle（ごみ箱へ移動）、
   // 「キャンセル」または帯本体クリックで確認帯を消す。
+  // (#76 V3) 削除も登録先冊子単位（他冊子の登録には影響しない）。
   const confirmRemoveMemo = () => {
-    toggle(result, registrationBookId)
+    toggle(result, regBook)
     setConfirmDelete(false)
   }
   const cancelDeleteMemo = () => setConfirmDelete(false)

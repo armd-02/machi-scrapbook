@@ -38,9 +38,9 @@ import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
  *   POINT_LAYER_DEF と同じ見たみの circle レイヤ）で描画する。検索タブの地図
  *   （MapView）は従来どおり青い点のまま（アイコン化しない）。
  * - (修正) kind='poi': アイコン・円の背景・フォールバック点のタップで
- *   onMarkerClick(result) プロパティを呼び出す（feature の key（type/id）から
- *   結果を解決してコールバックに渡す）。一覧タブ側はこれを受け、対応する施設
- *   カードへスクロールして選択状態にする（詳細シートは開かない）。
+ *   onMarkerClick(result) プロパティを呼び出す（feature の key（keyOf prop、
+ *   既定は type/id）から結果を解決してコールバックに渡す）。一覧タブ側はこれを受け、
+ *   対応する施設カードへスクロールして選択状態にする（詳細シートは開かない）。
  *   kind='barrier_free' の線・点も同じコールバックで対応カードへ移動する。
  * - 結果の範囲（extent）に fitBounds でカメラを合わせる。範囲が算出できない
  *   場合は前回の検索 bbox に合わせる。
@@ -215,7 +215,7 @@ const loadImageAsync = async (map, url) => {
  *   フォールバックアイコン）
  * - 読み込み中の Promise をキャッシュし、連続で絞り込んでも同じ画像の登録を1回にする。
  */
-async function buildPoiIconGeoJSON(map, results, iconLoads) {
+async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf) {
   const rs = (Array.isArray(results) ? results : [])
     .filter((r) => !r.bf && r.lat != null && r.lon != null)
   if (rs.length === 0) return { type: 'FeatureCollection', features: [] }
@@ -245,7 +245,7 @@ async function buildPoiIconGeoJSON(map, results, iconLoads) {
         properties: {
           type: r.type,
           id: r.id,
-          key: `${r.type}/${r.id}`,
+          key: keyOf(r),
           name: r.name || null,
           icon: loadedIcons.has(icon) ? icon : '',
         },
@@ -332,7 +332,7 @@ function poiFitOptions(features) {
   return { ...FIT_OPTIONS, maxZoom: FIT_OPTIONS.maxZoom + Math.log2(MARKER_DIAMETER_PX / closest) }
 }
 
-export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false }) {
+export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = (r) => `${r.type}/${r.id}` }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -414,7 +414,7 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
     // （非同期）。バリアフリーは従来どおり
     const fc = kind === 'barrier_free'
       ? barrierFreeToMapGeoJSON(rs)
-      : await buildPoiIconGeoJSON(map, rs, iconLoadsRef.current)
+      : await buildPoiIconGeoJSON(map, rs, iconLoadsRef.current, keyOf)
     if (seq !== applySeqRef.current || map !== mapRef.current) return
     const source = map.getSource(sourceId)
     if (source) source.setData(fc)
@@ -436,7 +436,7 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
     } else {
       pendingFitRef.current = target ? { target, fitOptions } : null
     }
-  }, [kind, adjustPoiZoom])
+  }, [kind, adjustPoiZoom, keyOf])
 
   // マップ生成（kind 変化時は remount されるため、ここでは kind ごとに
   // 必要なソース/レイヤだけを作る）
@@ -492,7 +492,7 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
       map.on('click', clickableLayers, (event) => {
         const key = event.features?.[0]?.properties?.key
         if (!key) return
-        const result = latestRef.current.results.find((r) => `${r.type}/${r.id}` === key)
+        const result = latestRef.current.results.find((r) => keyOf(r) === key)
         if (result) onMarkerClickRef.current?.(result)
       })
       applyData()

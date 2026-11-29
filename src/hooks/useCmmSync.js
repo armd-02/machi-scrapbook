@@ -145,10 +145,14 @@ function applySyncResult(result, { memocho, scrapbooks }) {
     if (activity == null || typeof activity.osmid !== 'string' || activity.osmid === '') continue
     if (typeof activity.id !== 'string' || activity.id === '') continue
     const ts = cmmToMs(activity.updated_at)
+    // (Issue #76 V4) 同一 osmid が複数冊子に存在し得るため、book 名で所属冊子を特定して
+    // 書き戻しをスコープする。book 名が解決できない場合は従来どおりキー単体（全冊子）に
+    // 書き戻す（キー単体での書き戻しは他の冊子の登録を壊すため、解決できた分だけ限定）
+    const bookId = resolveBookIdByName(loadScrapbooks(), activity.book)
     memocho.updateItemFields(activity.osmid, {
       cmmId: activity.id,
       cmmUpdatedAt: cmmToRfc3339Z(ts != null ? ts : Date.now()),
-    })
+    }, bookId)
   }
 
   // ② 削除された投稿 → 墓碑リストから除去 ＋ その cmmId を持つメモの cmmId をクリア
@@ -197,7 +201,8 @@ function applySyncResult(result, { memocho, scrapbooks }) {
       if (typeof entry.cmmUpdatedAt === 'string' && entry.cmmUpdatedAt !== '') {
         patch.cmmUpdatedAt = entry.cmmUpdatedAt
       }
-      memocho.updateItemFields(entry.key, patch)
+      // (Issue #76 V4) 同一 osmid が複数冊子に存在し得るため、書き戻しは所属冊子に限定する
+      memocho.updateItemFields(entry.key, patch, bookId)
     }
   }
 }
@@ -226,4 +231,15 @@ function resolveImportedBook(entry, scrapbooks) {
   if (entry.bookId == null || entry.bookId === '') return DEFAULT_BOOK_ID
   if (!loadScrapbooks().some((b) => b.id === entry.bookId)) return DEFAULT_BOOK_ID
   return entry.bookId
+}
+
+/**
+ * ブック名からブック ID を解決する。名前が未指定・無匹配なら null を返す。
+ * (Issue #76 V4) 同一 osmid が複数冊子に存在し得るため、書き戻しを所属冊子に
+ * スコープする際に使用する。
+ */
+function resolveBookIdByName(books, bookName) {
+  if (typeof bookName !== 'string' || bookName === '') return null
+  const found = (Array.isArray(books) ? books : []).find((b) => b != null && b.name === bookName)
+  return found ? found.id : null
 }

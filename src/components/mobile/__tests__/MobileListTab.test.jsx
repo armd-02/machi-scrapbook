@@ -1528,7 +1528,7 @@ describe('MobileListTab: メモ帳の登録先', () => {
   it('ごみ箱にある施設を選択した冊子に復元し、元のメモを引き継ぐ', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([{
       ...cafeWithWeb,
-      bookId: 'default',
+      bookId: 'outing',
       memo: '保存したメモ',
       deletedAt: new Date().toISOString(),
     }]))
@@ -1544,6 +1544,37 @@ describe('MobileListTab: メモ帳の登録先', () => {
     expect(loadMemocho()).toHaveLength(1)
     expect(item).toMatchObject({ id: 1, bookId: 'outing', memo: '保存したメモ' })
     expect(item.deletedAt).toBeUndefined()
+  })
+
+  it('他冊子のごみ箱にある施設を追加すると新規登録となり、元のごみ箱はそのまま残る（Issue #76 多冊子）', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([{
+      ...cafeWithWeb,
+      bookId: 'default',
+      memo: '保存したメモ',
+      deletedAt: new Date().toISOString(),
+    }]))
+    render(<Harness preActions={preActions} />)
+
+    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), {
+      target: { value: 'outing' },
+    })
+    const card = document.getElementById('facility-card-node/1')
+    fireEvent.click(within(card).getByRole('button', { name: /メモ帳に追加/ }))
+
+    const items = loadMemocho()
+    expect(items).toHaveLength(2)
+    // 選択した冊子（outing）には新規登録（メモは空・アクティブ）
+    const added = items.find((it) => it.bookId === 'outing')
+    expect(added).toBeTruthy()
+    expect(added.id).toBe(1)
+    expect(added.memo).toBe('')
+    expect(added.deletedAt).toBeUndefined()
+    // 元の冊子（default）のごみ箱はそのまま残る
+    const trashed = items.find((it) => it.bookId === 'default')
+    expect(trashed).toBeTruthy()
+    expect(trashed.id).toBe(1)
+    expect(trashed.memo).toBe('保存したメモ')
+    expect(trashed.deletedAt).toBeTypeOf('string')
   })
 })
 

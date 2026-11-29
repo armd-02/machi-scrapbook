@@ -12,6 +12,10 @@
  * - parseMemochoJSON: 素の配列・全体が不正な場合
  * - bookId（スクラップブックの所属）: 読み取り時の正規化（欠落・不正 → 'default'）、
  *   updateBook、serialize/parse での往復・ブックリスト（books）の復元
+ * - 多冊子登録モデル（Issue #76 第1段階）: 同一施設は複数冊子へ登録可、
+ *   重複防止は同一冊子内のみ、bookId スコープ付きのアイテム操作、
+ *   moveBookItems の衝突処理（移動先にごみ箱）、addImportedMemo / mergeMemocho
+ *   の冊子単位の対応付け
  */
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
@@ -28,6 +32,9 @@ import {
   updateBook,
   moveBookItems,
   mergeMemocho,
+  addImportedMemo,
+  updateItemFields,
+  hasMemochoInBook,
   serializeMemocho,
   parseMemochoJSON,
   isDeletedItem,
@@ -660,6 +667,229 @@ describe('memocho', () => {
       expect(trashed[0].cmmId).toBe('cmm_abc123')
       const restored = restoreMemocho(trashed, 'way/456')
       expect(restored[0].cmmId).toBe('cmm_abc123')
+    })
+  })
+
+  describe('多冊子登録モデル（Issue #76 第1段階）', () => {
+    const result = () => makeResult() // node/123
+    const inBook = (bookId, overrides = {}) =>
+      makeItem({ type: 'node', id: 123, bookId, ...overrides })
+
+    it('同じ施設を冊子A・冊子Bの両方に追加でき、同一冊子への再追加は増えない', () => {
+      let items = addMemocho([], result(), 'sb_A')
+      expect(items).toHaveLength(1)
+      expect(items[0].bookId).toBe('sb_A')
+      expect(items[0].name).toBe('テスト施設')
+
+      items = addMemocho(items, result(), 'sb_B')
+      expect(items).toHaveLength(2)
+      expect(items[1].bookId).toBe('sb_B')
+
+      // 同一冊子（A）への再追加 → 増えない（同じ配列を返す）
+      const next = addMemocho(items, result(), 'sb_A')
+      expect(next).toHaveLength(2)
+      expect(next[0]).toBe(items[0])
+      expect(next[1]).toBe(items[1])
+    })
+
+    it('bookId を指定しない場合は default 冊子に追加される', () => {
+      const items = addMemocho([], result())
+      expect(items).toHaveLength(1)
+      expect(items[0].bookId).toBe('default')
+    })
+
+    it('冊子Aのごみ箱にある施設を冊子Bへ追加すると新規登録になり、冊子Aのごみ箱はそのまま残る。冊子Aへ再追加すると冊子Aのごみ箱が復元される', () => {
+      const items = [
+        inBook('sb_A', { deletedAt: '2026-01-02T00:00:00.000Z', name: 'Aのごみ箱', memo: 'Aメモ', rating: 4 }),
+      ]
+      // 冊子Bへの追加 → 新規登録。冊子Aのごみ箱はそのまま（同じ参照）
+      const next = addMemocho(items, result(), 'sb_B')
+      expect(next).toHaveLength(2)
+      expect(next[1].bookId).toBe('sb_B')
+      expect(next[1].deletedAt).toBeUndefined()
+      expect(next[1].name).toBe('テスト施設')
+      expect(next[0]).toBe(items[0])
+      expect(next[0].deletedAt).toBe('2026-01-02T00:00:00.000Z')
+
+      // 冊子Aへの再追加 → 冊子Aのごみ箱が復元される（メモ・評価が保持）
+      const next2 = addMemocho(next, result(), 'sb_A')
+      expect(next2).toHaveLength(2)
+      expect(next2[0].deletedAt).toBeUndefined()
+      expect(next2[0].bookId).toBe('sb_A')
+      expect(next2[0].memo).toBe('Aメモ')
+      expect(next2[0].rating).toBe(4)
+      expect(next2[1].bookId).toBe('sb_B')
+    })
+
+    it('hasMemochoInBook が冊子ごとに正しく判定する', () => {
+      const items = [
+        inBook('sb_A'), // active
+        makeItem({ type: 'node', id: 124, bookId: 'sb_B' }), // active
+        inBook('sb_B', { deletedAt: '2026-01-02T00:00:00.000Z' }), // trash
+      ]
+      expect(hasMemochoInBook(items, 'node/123', 'sb_A')).toBe(true)
+      expect(hasMemochoInBook(items, 'node/123', 'sb_B')).toBe(false) // B はごみ箱のみ
+      expect(hasMemochoInBook(items, 'node/124', 'sb_B')).toBe(true)
+      expect(hasMemochoInBook(items, 'node/123', 'sb_C')).toBe(false) // その冊子に無い
+      expect(hasMemochoInBook(items, 'node/999', 'sb_A')).toBe(false) // キー不一致
+      expect(hasMemochoInBook([], 'node/123', 'sb_A')).toBe(false)
+      // bookId が未指定なら default（欠落 bookId のアイテムも default として扱われる）
+      expect(hasMemochoInBook([makeItem({ type: 'node', id: 123 })], 'node/123', undefined)).toBe(true)
+    })
+
+    it('冊子スコープ付きの trash/restore/remove/updateMemo/updateRating/updateItemFields が他冊子の同じ施設に影響しない', () => {
+      const items = [
+        makeItem({ type: 'node', id: 1, bookId: 'sb_A', memo: 'Aメモ', rating: 1 }),
+        makeItem({ type: 'node', id: 1, bookId: 'sb_B', memo: 'Bメモ', rating: 2 }),
+      ]
+
+      const trashed = trashMemocho(items, 'node/1', 'sb_A')
+      expect(trashed[0].deletedAt).toBeTypeOf('string')
+      expect(trashed[1].deletedAt).toBeUndefined() // B は不変
+
+      const restored = restoreMemocho(trashed, 'node/1', 'sb_A')
+      expect(restored[0].deletedAt).toBeUndefined()
+      expect(restored[1].deletedAt).toBeUndefined() // B は不変
+
+      const removed = removeMemocho(items, 'node/1', 'sb_A')
+      expect(removed).toHaveLength(1)
+      expect(removed[0].bookId).toBe('sb_B')
+
+      const memo = updateMemo(items, 'node/1', 'Bのみ変更', 'sb_B')
+      expect(memo[1].memo).toBe('Bのみ変更')
+      expect(memo[0].memo).toBe('Aメモ') // A は不変
+
+      const rating = updateRating(items, 'node/1', 5, 'sb_B')
+      expect(rating[1].rating).toBe(5)
+      expect(rating[0].rating).toBe(1) // A は不変
+
+      const fields = updateItemFields(items, 'node/1', { cmmId: 'cmm_1' }, 'sb_B')
+      expect(fields[1].cmmId).toBe('cmm_1')
+      expect('cmmId' in fields[0]).toBe(false) // A は不変
+    })
+
+    it('restoreMemocho: 同じキーのアクティブアイテムがある範囲では復元しない。複数ごみ箱がある場合は1件だけ復元する', () => {
+      const items = [
+        makeItem({ type: 'node', id: 1, bookId: 'sb_A' }), // A: active
+        makeItem({ type: 'node', id: 1, bookId: 'sb_A', deletedAt: '2026-01-02T00:00:00.000Z' }), // A: trash
+        makeItem({ type: 'node', id: 1, bookId: 'sb_B', deletedAt: '2026-01-02T00:00:00.000Z' }), // B: trash
+      ]
+      // sb_A をスコープ: A にアクティブが既に存在 → 復元しない（そのまま）
+      expect(restoreMemocho(items, 'node/1', 'sb_A')).toBe(items)
+
+      // sb_B をスコープ: B にアクティブなし → B のごみ箱を復元、A は影響しない
+      const nextB = restoreMemocho(items, 'node/1', 'sb_B')
+      expect(nextB[2].deletedAt).toBeUndefined()
+      expect(nextB[0].deletedAt).toBeUndefined()
+      expect(nextB[1].deletedAt).toBe('2026-01-02T00:00:00.000Z')
+
+      // 未指定（メモ帳全体）: アクティブが A にある → 復元しない
+      expect(restoreMemocho(items, 'node/1')).toBe(items)
+
+      // スコープ内にごみ箱が複数 → 最初の1件だけ復元
+      const two = [
+        makeItem({ type: 'node', id: 1, bookId: 'sb_A', deletedAt: '2026-01-02T00:00:00.000Z' }),
+        makeItem({ type: 'node', id: 1, bookId: 'sb_A', deletedAt: '2026-01-03T00:00:00.000Z' }),
+      ]
+      const nextTwo = restoreMemocho(two, 'node/1', 'sb_A')
+      expect(nextTwo[0].deletedAt).toBeUndefined()
+      expect(nextTwo[1].deletedAt).toBe('2026-01-03T00:00:00.000Z')
+    })
+
+    it('updateBook: 移動先に同じ施設がある場合は変更されない', () => {
+      const src = [
+        makeItem({ type: 'node', id: 1, bookId: 'sb_A' }),
+        makeItem({ type: 'node', id: 2, bookId: 'sb_A' }),
+        makeItem({ type: 'node', id: 2, bookId: 'sb_B' }), // 移動先にアクティブ存在
+      ]
+      expect(updateBook(src, 'node/2', 'sb_B')).toBe(src) // アクティブとの衝突 → 変更なし
+
+      const src2 = [
+        makeItem({ type: 'node', id: 1, bookId: 'sb_A' }),
+        makeItem({ type: 'node', id: 1, bookId: 'sb_B', deletedAt: '2026-01-02T00:00:00.000Z' }), // 移動先にごみ箱存在
+      ]
+      expect(updateBook(src2, 'node/1', 'sb_B')).toBe(src2) // ごみ箱との衝突でも変更なし
+
+      // 衝突なし → bookId が差し替わる
+      const next = updateBook(src, 'node/1', 'sb_B')
+      expect(next[0].bookId).toBe('sb_B')
+      expect(next[1].bookId).toBe('sb_A')
+      expect(next[2].bookId).toBe('sb_B')
+    })
+
+    it('moveBookItems: 移動先に同じ施設がアクティブで存在する場合、移動分はごみ箱状態で移動先に入り、メモ内容が保持される', () => {
+      const items = [
+        makeItem({ type: 'node', id: 1, bookId: 'sb_A', memo: 'Aのメモ', rating: 3 }),
+        makeItem({ type: 'node', id: 2, bookId: 'sb_A', memo: 'Bのメモ' }),
+        makeItem({ type: 'node', id: 3, bookId: 'sb_A', deletedAt: '2026-01-02T00:00:00.000Z' }),
+        makeItem({ type: 'node', id: 1, bookId: 'sb_B', name: 'B側の施設' }), // 移動先でアクティブ
+      ]
+      const next = moveBookItems(items, 'sb_A', 'sb_B')
+
+      // node/1: 衝突 → ごみ箱状態で移動先に入り、内容が保持される
+      expect(next.filter((item) => item.id === 1 && item.bookId === 'sb_A')).toHaveLength(0)
+      const b1s = next.filter((item) => item.id === 1 && item.bookId === 'sb_B')
+      expect(b1s).toHaveLength(2) // 移動先既存 + 移動分
+      const moved = b1s.find((item) => item.memo === 'Aのメモ')
+      expect(moved).toBeTruthy()
+      expect(moved.deletedAt).toBeTypeOf('string')
+      expect(moved.memo).toBe('Aのメモ') // メモ保持
+      expect(moved.rating).toBe(3) // 評価保持
+      // 移動先の既存アイテムはアクティブのまま
+      const existing = b1s.find((item) => item.name === 'B側の施設')
+      expect(existing.deletedAt).toBeUndefined()
+
+      // node/2: 衝突なし → 従来どおり移動
+      const moved2 = next.find((item) => item.id === 2 && item.bookId === 'sb_B')
+      expect(moved2.deletedAt).toBeUndefined()
+      expect(moved2.memo).toBe('Bのメモ')
+
+      // node/3: 既にごみ箱 → そのままの deletedAt で移動
+      const moved3 = next.find((item) => item.id === 3 && item.bookId === 'sb_B')
+      expect(moved3.deletedAt).toBe('2026-01-02T00:00:00.000Z')
+    })
+
+    it('addImportedMemo / mergeMemocho: 同じ施設・別冊子の取り込みができる。同じ冊子への再取り込みは重複しない', () => {
+      const entry = {
+        key: 'node/123', name: '取り込み', memo: 'メモ', rating: 0,
+        bookId: 'sb_A', cmmId: 'cmm_1', cmmUpdatedAt: '2026-03-01T00:00:00.000Z',
+      }
+
+      // 初回（sb_A）: 追加
+      let items = addImportedMemo([], entry)
+      expect(items).toHaveLength(1)
+      expect(items[0].bookId).toBe('sb_A')
+
+      // 同じ冊子（sb_A）の再取り込み → 重複しない（同じ配列）
+      expect(addImportedMemo(items, entry)).toBe(items)
+
+      // 別冊子（sb_B）の取り込み → 許可
+      const items2 = addImportedMemo(items, { ...entry, bookId: 'sb_B' })
+      expect(items2).toHaveLength(2)
+      expect(items2[1].bookId).toBe('sb_B')
+
+      // 別冊子（sb_B）への再取り込み（別 cmmId でも）→ 重複しない
+      expect(addImportedMemo(items2, { ...entry, bookId: 'sb_B', cmmId: 'cmm_2' })).toBe(items2)
+
+      // bookId が欠落 → 'default' として扱われ、別取り込みとなる
+      const items3 = addImportedMemo(items2, { ...entry, bookId: null })
+      expect(items3).toHaveLength(3)
+      expect(items3[2].bookId).toBe('default')
+
+      // mergeMemocho: 別冊子の同じ施設は別登録として取り込まれる
+      const current = [makeItem({ type: 'node', id: 123, bookId: 'sb_A' })]
+      const imported = [makeItem({ type: 'node', id: 123, bookId: 'sb_B', name: 'B側' })]
+      const merged = mergeMemocho(current, imported)
+      expect(merged.items).toHaveLength(2)
+      expect(merged.added).toHaveLength(1)
+      expect(merged.skipped).toBe(0)
+
+      // 同一冊子の再取り込み → 重複しない（既存を優先）
+      const merged2 = mergeMemocho(current, [makeItem({ type: 'node', id: 123, bookId: 'sb_A', name: 'A' })])
+      expect(merged2.items).toHaveLength(1)
+      expect(merged2.added).toHaveLength(0)
+      expect(merged2.skipped).toBe(1)
+      expect(merged2.items[0].name).toBe('既存施設') // 既存優先
     })
   })
 })

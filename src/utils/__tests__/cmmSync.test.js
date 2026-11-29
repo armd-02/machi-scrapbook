@@ -743,12 +743,22 @@ describe('syncMemos', () => {
     expect(result.created).toEqual([created])
   })
 
-  it('osmid が一致する非公開メモを持つ Activity は取り込まない', async () => {
+  it('osmid が一致する同じ冊子（非公開でも）のメモを持つ Activity は取り込まない', async () => {
     const localMemo = makeMemo({ id: 300, bookId: 'b-shop' })
-    const activity = makeActivity({ id: 'ACT-6', osmid: 'node/300' })
+    const activity = makeActivity({ id: 'ACT-6', osmid: 'node/300', book: '商店' })
     const { calls } = mockCmm({ activities: [activity] })
     const result = await syncMemos({ memos: [localMemo], ...SYNC_DEFAULTS })
     expect(result.imported).toEqual([])
+    expect(batchCall(calls)).toBeUndefined()
+  })
+
+  it('(Issue #76 V4) 同じ osmid でも冊子が違えば別登録として取り込む', async () => {
+    const localMemo = makeMemo({ id: 300, bookId: 'b-shop' })
+    const activity = makeActivity({ id: 'ACT-6', osmid: 'node/300', book: '公園' })
+    const { calls } = mockCmm({ activities: [activity] })
+    const result = await syncMemos({ memos: [localMemo], ...SYNC_DEFAULTS })
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'new-memo', key: 'node/300', bookId: 'b-park' })
     expect(batchCall(calls)).toBeUndefined()
   })
 
@@ -883,6 +893,94 @@ describe('syncMemos', () => {
     expect(result.imported).toHaveLength(1)
     expect(result.imported[0].key).toBe('node/200')
     expect(result.errors).toEqual([])
+  })
+})
+
+/* ---------------------------------------------------------------------------
+ * Issue #76 V4: マルチブック（同一 osmid の複数冊子登録）対応
+ *
+ * 同一 osmid の施設が複数の公開冊子に登録できるため、対応付け・取り込み・
+ * 削除・書き戻しはすべて「osmid + 冊子」単位で行う（osmid 単体で紐付けず、
+ * 混線しない）。削除は cmmId 単位、cmmId / cmmUpdatedAt の書き戻しは所属冊子に
+ * 限定する。
+ * ------------------------------------------------------------------------- */
+
+describe('syncMemos（Issue #76 V4: マルチブック対応）', () => {
+  const PUBLIC_BOOKS = [
+    { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false },
+    { id: 'b-a', name: '冊子A', createdAt: '2026-01-01T00:00:00Z', public: true },
+    { id: 'b-b', name: '冊子B', createdAt: '2026-01-01T00:00:00Z', public: true },
+  ]
+
+  it('同一 osmid が 2 つの公開冊子にあり cmmId 無しのとき、book 名で正しく対応付けられる', async () => {
+    const memoA = makeMemo({ bookId: 'b-a' })
+    const memoB = makeMemo({ bookId: 'b-b' })
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '冊子A', updated_at: '2026-11-05 00:00:00' })
+    const activityB = makeActivity({ id: 'ACT-B', osmid: 'node/100', book: '冊子B', updated_at: '2026-11-05 00:00:00' })
+    const { calls } = mockCmm({ activities: [activityA, activityB] })
+    const result = await syncMemos({ memos: [memoA, memoB], books: PUBLIC_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toHaveLength(2)
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-A', bookId: 'b-a' })
+    expect(result.imported[1]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-B', bookId: 'b-b' })
+    // 混線しないためバッチ書き込みは起きない
+    expect(batchCall(calls)).toBeUndefined()
+  })
+
+  it('同一 osmid が 2 つの公開冊子にあり cmmId 無しのとき、リモートが 1 冊子分だけなら他は新規作成される', async () => {
+    const memoA = makeMemo({ bookId: 'b-a' })
+    const memoB = makeMemo({ bookId: 'b-b' })
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '冊子A', updated_at: '2026-11-05 00:00:00' })
+    const created = makeActivity({ id: 'NEW-B', osmid: 'node/100' })
+    const { calls } = mockCmm({ activities: [activityA], batchBody: { status: 'ok', created: [created], updated: [], deleted: [] } })
+    const result = await syncMemos({ memos: [memoA, memoB], books: PUBLIC_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    const body = JSON.parse(batchCall(calls).options.body)
+    // A は取り込み、B は新規作成（A の Activity に誤って紐付けられない）
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ cmmId: 'ACT-A', bookId: 'b-a' })
+    expect(body.creates).toHaveLength(1)
+    expect(body.creates[0].book).toBe('冊子B')
+  })
+
+  it('両方に cmmId があり A だけ非公開化されたとき、削除セットには A だけが入り B に影響しない', async () => {
+    const books = [
+      { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false },
+      { id: 'b-a', name: '冊子A', createdAt: '2026-01-01T00:00:00Z', public: false },
+      { id: 'b-b', name: '冊子B', createdAt: '2026-01-01T00:00:00Z', public: true },
+    ]
+    const memoA = makeMemo({ bookId: 'b-a', cmmId: 'ACT-A' })
+    const memoB = makeMemo({ bookId: 'b-b', cmmId: 'ACT-B' })
+    const { calls } = mockCmm({ activities: [] })
+    const result = await syncMemos({ memos: [memoA, memoB], books, tombstones: [], session: SESSION, lastSyncAt: null })
+    const body = JSON.parse(batchCall(calls).options.body)
+    expect(body.deletes).toEqual(['ACT-A'])
+    expect(body.deletes).not.toContain('ACT-B')
+    expect(result.deleted).toEqual(['ACT-A'])
+  })
+
+  it('リモートに同一 osmid で book が異なる 2 つの Activity がありローカルが 1 冊子分のとき、他は別登録として取り込まれる', async () => {
+    const memoA = makeMemo({ bookId: 'b-a' })
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '冊子A', updated_at: '2026-11-05 00:00:00' })
+    const activityB = makeActivity({ id: 'ACT-B', osmid: 'node/100', book: '冊子B', updated_at: '2026-11-05 00:00:00' })
+    const { calls } = mockCmm({ activities: [activityA, activityB] })
+    const result = await syncMemos({ memos: [memoA], books: PUBLIC_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toHaveLength(2)
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-A', bookId: 'b-a' })
+    expect(result.imported[1]).toMatchObject({ type: 'new-memo', cmmId: 'ACT-B', bookId: 'b-b' })
+    expect(batchCall(calls)).toBeUndefined()
+  })
+
+  it('cmmId / cmmUpdatedAt の書き戻しはメモの所属冊子に限定され、他の冊子の登録に影響しない', async () => {
+    const memoA = makeMemo({ bookId: 'b-a', cmmId: 'ACT-A', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
+    const memoB = makeMemo({ bookId: 'b-b', cmmId: 'ACT-B', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
+    // リモートは A だけ新しい（B は同じ）
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '冊子A', updated_at: '2026-11-05 00:00:00' })
+    const activityB = makeActivity({ id: 'ACT-B', osmid: 'node/100', book: '冊子B', updated_at: '2026-11-01 00:00:00' })
+    mockCmm({ activities: [activityA, activityB] })
+    const result = await syncMemos({ memos: [memoA, memoB], books: PUBLIC_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    // A のみ取り込まれ、書き戻し（cmmId/cmmUpdatedAt）は A の所属冊子に限定される
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ cmmId: 'ACT-A', bookId: 'b-a', cmmUpdatedAt: '2026-11-05T00:00:00Z' })
+    expect(result.updated).toEqual([])
   })
 })
 

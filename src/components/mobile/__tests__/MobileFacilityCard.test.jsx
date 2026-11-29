@@ -550,6 +550,57 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
     expect(onMemoAdded).toHaveBeenCalledWith('旅行')
   })
 
+  it('他冊子に同じ施設があるとき、登録先冊子の保存状態が異なる（#76 V3）', () => {
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+      { id: 'default', name: 'デフォルト', createdAt: null, public: false },
+      { id: 'sb_travel', name: '旅行', createdAt: null, public: false },
+    ]))
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      { type: 'node', id: COFFEE.id, name: COFFEE.name, lat: 34.85, lon: 135.5, tags: null, memo: '', addedAt: null, bookId: 'sb_travel' },
+    ]))
+    resetScrapbooksStore()
+    resetMemochoStore()
+
+    // 登録先 = sb_travel: 同じ施設が sb_travel に登録済みなので保存済み表示
+    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="sb_travel" />)
+    expect(screen.getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
+
+    cleanup()
+
+    // 登録先 = default: sb_travel に登録済みだが default には未登録なので「メモ帳に追加」
+    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="default" />)
+    expect(screen.getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /メモ帳から削除/ })).toBeNull()
+  })
+
+  it('登録先に登録がある場合は削除確認が出て、削除しても他冊子の登録は残る（#76 V3）', () => {
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+      { id: 'default', name: 'デフォルト', createdAt: null, public: false },
+      { id: 'sb_travel', name: '旅行', createdAt: null, public: false },
+    ]))
+    // 施設は sb_travel と default の両方に登録済み
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      { type: 'node', id: COFFEE.id, name: COFFEE.name, lat: 34.85, lon: 135.5, tags: null, memo: '', addedAt: null, bookId: 'sb_travel' },
+      { type: 'node', id: COFFEE.id, name: COFFEE.name, lat: 34.85, lon: 135.5, tags: null, memo: '', addedAt: null, bookId: 'default' },
+    ]))
+    resetScrapbooksStore()
+    resetMemochoStore()
+
+    // 登録先 = sb_travel: 登録済みなので削除確認帯が出る
+    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="sb_travel" />)
+    fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
+    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '削除する' }))
+
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    const travel = stored.find((i) => i.type === 'node' && i.id === COFFEE.id && i.bookId === 'sb_travel')
+    const def = stored.find((i) => i.type === 'node' && i.id === COFFEE.id && i.bookId === 'default')
+    // sb_travel の登録はごみ箱へ。default の登録は残る
+    expect(travel.deletedAt).toBeTruthy()
+    expect(def.deletedAt).toBeUndefined()
+  })
+
   it('onMemoFailed が保存失敗時に呼ばれる', () => {
     // jsdom の localStorage.setItem は vi.spyOn でモックできないため、
     // saveMemocho そのものをモックして保存失敗を再現する

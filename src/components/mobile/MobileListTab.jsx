@@ -21,6 +21,7 @@ import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { getFacilityIcon, facilityIconUrl, FALLBACK_ICON } from '../../utils/facilityIcon'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
+import { useRegistrationBook } from '../../hooks/useRegistrationBook'
 import { DEFAULT_BOOK_ID } from '../../utils/scrapbooks'
 
 /**
@@ -55,7 +56,8 @@ function PoiMobileList() {
   const { results, status, resultFilters, searchSource, resultSample } = state
   const { nameFilter, sortDir } = resultFilters
   const { books } = useScrapbooks()
-  const [registrationBookId, setRegistrationBookId] = useState(DEFAULT_BOOK_ID)
+  // (#76 V3) 登録先冊子はモジュールストア＋localStorage に持ち、一覧タブと詳細シートで共有する
+  const { registrationBookId, setRegistrationBookId } = useRegistrationBook()
   const [dismissedSample, setDismissedSample] = useState(null)
   const targetBookId = books.some((book) => book.id === registrationBookId)
     ? registrationBookId

@@ -157,6 +157,38 @@ describe('同期結果の適用', () => {
     expect(item.cmmUpdatedAt).toBe('2026-01-19T00:00:00Z')
   })
 
+  it('(Issue #76 V4) 同一 osmid が 2 冊子にあるとき、created の書き戻しは各所属冊子に限定される', async () => {
+    seedBooks([
+      { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false },
+      { id: 'b-a', name: '冊子A', createdAt: '2026-01-01T00:00:00Z', public: true },
+      { id: 'b-b', name: '冊子B', createdAt: '2026-01-01T00:00:00Z', public: true },
+    ])
+    seedMemos([
+      makeMemo({ bookId: 'b-a' }),
+      makeMemo({ bookId: 'b-b' }),
+    ])
+    const { result } = renderHook(() => useCmmSync())
+    syncMemos.mockResolvedValue(
+      okResult({
+        created: [
+          { id: 'act/a1', osmid: 'node/1001', book: '冊子A', updated_at: '2026-01-18T14:32:00Z' },
+          { id: 'act/b1', osmid: 'node/1001', book: '冊子B', updated_at: '2026-01-18T14:32:00Z' },
+        ],
+      })
+    )
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'u' })
+    })
+
+    const items = loadMemocho()
+    const memoA = items.find((it) => it.type === 'node' && it.id === 1001 && it.bookId === 'b-a')
+    const memoB = items.find((it) => it.type === 'node' && it.id === 1001 && it.bookId === 'b-b')
+    // 各メモはそれぞれの冊子に正しい cmmId が書かれ、混線しない
+    expect(memoA.cmmId).toBe('act/a1')
+    expect(memoB.cmmId).toBe('act/b1')
+  })
+
   it('deleted → 墓碑リストから除去され、その cmmId を持つメモの cmmId もクリアされる', async () => {
     seedMemos([makeMemo({ cmmId: 'act/5' })])
     seedTombstones(['act/5', 'act/9'])
