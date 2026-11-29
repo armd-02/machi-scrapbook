@@ -16,7 +16,8 @@ import { wheelchairBadge } from '../../utils/accessibility'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
 import { memochoKeyOf } from '../../utils/memocho'
-import { useMemocho } from '../../hooks/useMemocho'
+import { useMemocho, isLastSaveOk } from '../../hooks/useMemocho'
+import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { getCachedThumb, queueThumb } from '../../utils/resultThumbs'
@@ -76,7 +77,7 @@ function PowerWifiValue({ state, icon }) {
  * showMapThumb: 固定サイズの地図サムネイルを右上に表示。
  *   mapImage が渡された場合は保存済み画像を使い、それ以外は遅延生成する。
  */
-export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId }) {
+export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const typeLabel = facilityTypeLabel(result)
@@ -111,17 +112,43 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
 
   // まちメモ帳（第2ピース）: この施設が登録済みかどうか
   const { has, toggle } = useMemocho()
+  const { books } = useScrapbooks()
   const osmId = memochoKeyOf(result)
   const registered = has(osmId)
+  // 登録先（registrationBookId）の冊子名。保存成功フィードバックの文言に使う
+  const targetBookName = books.find((b) => b.id === registrationBookId)?.name
+
+  // (#73 U2) 保存済みボタンの誤削除防止: 確認帯を出しているか
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   // リンクはカードの選択と独立して動作する。
   const stopOpen = (e) => e.stopPropagation()
 
-  // メモ帳ボタンのタップ: 追加/削除を切り替える（toggle）。
+  // (#73 U2) 保存済みボタンのタップ: 誤削除防止のため即削除せず確認帯を出す。
+  // 未保存のときは追加（確認不要）し、保存成功時はフィードバックを呼ぶ。
   const onToggleMemo = (e) => {
     e.stopPropagation()
-    toggle(result, registrationBookId)
+    if (registered) {
+      setConfirmDelete(true)
+      return
+    }
+    const action = toggle(result, registrationBookId)
+    if (action === 'added') {
+      if (isLastSaveOk()) {
+        if (onMemoAdded) onMemoAdded(targetBookName)
+      } else if (onMemoFailed) {
+        onMemoFailed()
+      }
+    }
   }
+
+  // (#73 U2) 確認帯の操作: 「削除する」で初めて toggle（ごみ箱へ移動）、
+  // 「キャンセル」または帯本体クリックで確認帯を消す。
+  const confirmRemoveMemo = () => {
+    toggle(result, registrationBookId)
+    setConfirmDelete(false)
+  }
+  const cancelDeleteMemo = () => setConfirmDelete(false)
 
   // (地図サムネイル) 検索結果カード用: カード右側に地図サムネイルを表示する
   // 240×240 の画像を固定サイズの枠に表示する。
@@ -169,7 +196,13 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
     return () => { cancelled = true; io.disconnect() }
   }, [hasThumbCoords, thumbKey, thumbLat, thumbLon])
 
-  const activateFacility = () => (onSelect ?? onOpen)?.(result)
+  const activateFacility = () => {
+    // (#73 U2) 別の操作（施設選択）で確認帯は消える（開いているときだけ更新）
+    if (confirmDelete) {
+      setConfirmDelete(false)
+    }
+    (onSelect ?? onOpen)?.(result)
+  }
   const selectFromCard = (event) => {
     if (!event.target.closest('a, button, [role="button"]')) activateFacility()
   }
@@ -201,6 +234,32 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
     >
       {registered ? '✕' : '＋'}
     </button>
+  )
+  // (#73 U2) 保存済みボタンの確認帯: 「メモ帳から削除しますか？」＋2ボタン。
+  // 帯本体クリックでも確認をキャンセルする（カード選択に渡さない）。
+  const memoConfirmBand = confirmDelete && (
+    <div
+      className="mt-1.5 flex items-center justify-between gap-2 px-2 py-1.5 bg-rose-50 border border-rose-200 rounded-lg"
+      onClick={(e) => { e.stopPropagation(); cancelDeleteMemo() }}
+    >
+      <span className="text-xs text-rose-800">メモ帳から削除しますか？</span>
+      <div className="flex shrink-0 gap-1.5">
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); confirmRemoveMemo() }}
+          className="text-xs font-medium text-rose-700 hover:text-rose-900 hover:bg-rose-100 rounded px-2 py-0.5"
+        >
+          削除する
+        </button>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); cancelDeleteMemo() }}
+          className="text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded px-2 py-0.5"
+        >
+          キャンセル
+        </button>
+      </div>
+    </div>
   )
   const titleRow = (
     <div className="flex items-start justify-between gap-1">
@@ -361,6 +420,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   const content = compact ? (
     <>
       {titleRow}
+      {memoConfirmBand}
       {contactRow}
       <div>{phoneRow}</div>
       <button
@@ -384,6 +444,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   ) : (
     <>
       {titleRow}
+      {memoConfirmBand}
       {locationRows}
       {phoneRow}
       {openingHoursRow}

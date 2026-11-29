@@ -125,9 +125,11 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
     await waitFor(() => expect(viewParam()).toBe('memo'), { timeout: IT_TIMEOUT })
     expect(screen.getByRole('heading', { name: 'まちメモ帳' })).toBeTruthy()
 
+    // 未検索で「一覧」を押すと検索タブへ転送される（行き止まりの空画面を出さない）。
+    // searchView='form' が保持されるため view は 'form' になる
     navClick('一覧')
-    await waitFor(() => expect(viewParam()).toBe('list'), { timeout: IT_TIMEOUT })
-    expect(screen.getByText(/検索を実行すると、結果がこの一覧に表示されます/)).toBeTruthy()
+    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
+    expect(screen.getByRole('button', { name: /この.*範囲で検索/ })).toBeTruthy()
 
     // 検索タブへ戻ると、直前のフォーム表示（searchView='form'）が引き継がれる
     navClick('検索')
@@ -149,7 +151,6 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
     for (const [view, check] of [
       ['form', () => screen.getByRole('button', { name: /この.*範囲で検索/ })],
       ['memo', () => screen.getByRole('heading', { name: 'まちメモ帳' })],
-      ['list', () => screen.getByText(/検索を実行すると、結果がこの一覧に表示されます/)],
       ['other', () => screen.getByRole('tablist', { name: 'その他の機能' })],
     ]) {
       cleanup()
@@ -158,6 +159,12 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
       // URLは書き換えられない
       expect(viewParam()).toBe(view)
     }
+    // view=list を未検索で直接開いた場合は検索タブ（トップ）へ転送され、
+    // URLの view も消える（行き止まりの空画面を出さない）
+    cleanup()
+    renderApp('view=list')
+    await waitFor(() => expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy(), { timeout: IT_TIMEOUT })
+    await waitFor(() => expect(viewParam()).toBeNull(), { timeout: IT_TIMEOUT })
   })
 
   it('戻る／進むで画面を行き来できる（popstate → 画面復元、URLは書き換えない）', async () => {

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
-import { useMemocho, resetMemochoStore } from '../useMemocho'
+import { useMemocho, resetMemochoStore, isLastSaveOk } from '../useMemocho'
 import { MEMOCHO_STORAGE_KEY, memochoKeyOf } from '../../utils/memocho'
+import * as memocho from '../../utils/memocho'
 import { CMM_TOMBSTONE_KEY, loadCmmTombstones } from '../../utils/cmmTombstones'
 
 /**
@@ -178,6 +179,34 @@ describe('useMemocho', () => {
     expect(result.current.has(memochoKeyOf(COFFEE))).toBe(true)
     expect(result.current.active).toHaveLength(1)
     expect(result.current.items[0].deletedAt).toBeUndefined()
+  })
+
+  describe('isLastSaveOk（永続化失敗検出）', () => {
+    it('setItem が失敗してもメモリ上の状態は保たれ、isLastSaveOk() が false になる', () => {
+      // jsdom の localStorage.setItem は vi.spyOn でモックできないため、
+      // saveMemocho そのものをモックして保存失敗を再現する
+      const spy = vi.spyOn(memocho, 'saveMemocho').mockImplementation(() => {
+        throw new Error('quota exceeded')
+      })
+      try {
+        const { result } = renderHook(() => useMemocho())
+        act(() => { result.current.toggle(COFFEE) })
+        expect(result.current.has(memochoKeyOf(COFFEE))).toBe(true) // メモリ上は追加済み
+        expect(result.current.items).toHaveLength(1)
+        expect(isLastSaveOk()).toBe(false)
+      } finally {
+        spy.mockRestore()
+        localStorage.clear()
+        resetMemochoStore()
+      }
+    })
+
+    it('正常な保存では isLastSaveOk() が true になる', () => {
+      const { result } = renderHook(() => useMemocho())
+      act(() => { result.current.toggle(COFFEE) })
+      expect(result.current.has(memochoKeyOf(COFFEE))).toBe(true)
+      expect(isLastSaveOk()).toBe(true)
+    })
   })
 
   it('複数フック間で状態が同期する（1つで追加すると他も即座に反映）', () => {

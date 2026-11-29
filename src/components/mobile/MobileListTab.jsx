@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
 import { applyResultFilters, hasActiveFilters, cuisineFacetValues } from '../../utils/resultFilters'
 import { activeSearchOf } from '../../state/appReducer'
@@ -60,6 +60,19 @@ function PoiMobileList() {
   const targetBookId = books.some((book) => book.id === registrationBookId)
     ? registrationBookId
     : DEFAULT_BOOK_ID
+
+  // (#73 U2) 保存フィードバックのトースト（約3秒で自動消滅）。
+  // 取得バナーのトースト（StatusBanner）と同じ fixed＋自動消滅のパターンを倣う。
+  const [memoToast, setMemoToast] = useState(null)
+  useEffect(() => {
+    if (!memoToast) return
+    const t = setTimeout(() => setMemoToast(null), 3000)
+    return () => clearTimeout(t)
+  }, [memoToast])
+  const handleMemoAdded = (bookName) =>
+    setMemoToast({ kind: 'success', message: bookName ? `『${bookName}』に保存しました` : '保存しました' })
+  const handleMemoFailed = () =>
+    setMemoToast({ kind: 'failure', message: '保存できませんでした。容量不足の可能性があります' })
 
   // 縁石の高さ絞り込み（kerbHeight）はバリアフリー一覧専用なので、
   // 施設一覧では 'any' に固定して適用しない（旧BF検索の残値で全件が消えるのを防ぐ）
@@ -261,6 +274,8 @@ function PoiMobileList() {
               selected={selectedKey === `${r.type}/${r.id}`}
               showMapThumb
               onSelect={selectFacility}
+              onMemoAdded={handleMemoAdded}
+              onMemoFailed={handleMemoFailed}
             />
           ))}
         </div>
@@ -272,6 +287,16 @@ function PoiMobileList() {
           </p>
         )}
       </div>
+      {/* (#73 U2) 保存フィードバックのトースト（画面下部・約3秒で消滅） */}
+      {memoToast && (
+        <div className="fixed inset-x-0 bottom-0 z-30 px-3 pointer-events-none pb-3">
+          <div className={`mx-auto max-w-xl border rounded-lg shadow-md px-4 py-2 ${memoToast.kind === 'success' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+            <span className={`text-sm ${memoToast.kind === 'success' ? 'text-green-800' : 'text-red-800'}`}>
+              {memoToast.message}
+            </span>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

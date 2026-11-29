@@ -108,8 +108,17 @@ export default function MobileShell() {
 
   const selectTab = (id) => {
     if (detail) setDetail(null)
-    setTab(id)
+    // 未検索（status='idle'）で「一覧」を開こうとしたら、行き止まりの
+    // 空画面ではなく検索タブへ転送する。検索済み（0件を含む）は通常どおり
+    // 一覧タブを表示する（0件は検索結果そのもののため）。
+    setTab(id === 'list' && state.status === 'idle' ? 'search' : id)
   }
+
+  // URL復元・戻る/進む等で外部から一覧タブが指定された場合も、未検索なら
+  // 検索タブへ戻す（selectTab を通らない経路の担保）。
+  useEffect(() => {
+    if (tab === 'list' && state.status === 'idle') setTab('search')
+  }, [tab, state.status])
 
   // ヘッダーのタイトルボタン: どこから押しても一般向けトップ（searchタブの
   // searchView='top'）へ戻す。詳細シートが開いていれば閉じる（selectTab と同じ挙動）

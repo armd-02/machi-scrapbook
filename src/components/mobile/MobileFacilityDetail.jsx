@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   facilityName,
   facilityTypeLabel,
@@ -12,7 +12,9 @@ import { buildOsmElementUrl } from '../../utils/editLinks'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
 import { memochoKeyOf } from '../../utils/memocho'
-import { useMemocho } from '../../hooks/useMemocho'
+import { useMemocho, isLastSaveOk } from '../../hooks/useMemocho'
+import { useScrapbooks } from '../../hooks/useScrapbooks'
+import { DEFAULT_BOOK_ID } from '../../utils/scrapbooks'
 import MiniLocationMap from './MiniLocationMap'
 
 /**
@@ -113,8 +115,57 @@ export default function MobileFacilityDetail({ detail, onClose }) {
   const snsLinks = snsLinksFromTags(tags)
 
   // まちメモ帳（第2ピース）: この施設が登録済みかどうか（フッターボタンで切替）
-  const { has, toggle } = useMemocho()
-  const registered = has(memochoKeyOf(result))
+  const { has, toggle, items } = useMemocho()
+  const { books } = useScrapbooks()
+  const osmId = memochoKeyOf(result)
+  const registered = has(osmId)
+
+  // (#73 U1) 保存済み時の所属冊子名。アクティブ（ごみ箱でない）アイテムの bookId から
+  // 冊子名を引き、見つからなければ undefined（その場合は「保存済み」のみ表示）。
+  const bookName = (() => {
+    const item = items.find((it) => memochoKeyOf(it) === osmId && !it.deletedAt)
+    if (!item) return undefined
+    const book = books.find((b) => b.id === item.bookId)
+    return book ? book.name : undefined
+  })()
+
+  // (#73 U2) 保存済みボタンの誤削除防止: 確認表示しているか
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  // (#73 U2) 保存フィードバック（約3秒で自動消滅）
+  const [memoFeedback, setMemoFeedback] = useState(null)
+  useEffect(() => {
+    if (!memoFeedback) return
+    const t = setTimeout(() => setMemoFeedback(null), 3000)
+    return () => clearTimeout(t)
+  }, [memoFeedback])
+
+  // (#73 U2) 詳細では登録先を指定しないためデフォルト冊子。保存成功フィードバックの文言に使う。
+  const defaultBookName = books.find((b) => b.id === DEFAULT_BOOK_ID)?.name
+
+  // (#73 U2) 保存済みボタンのタップ: 誤削除防止のため即削除せず確認表示に切り替える。
+  // 未保存のときは追加し、保存成功時はフィードバック、失敗時は案内を表示する。
+  const onToggleMemo = () => {
+    if (registered) {
+      setConfirmDelete(true)
+      return
+    }
+    const action = toggle(result)
+    if (action === 'added') {
+      if (isLastSaveOk()) {
+        setMemoFeedback({ kind: 'success', message: defaultBookName ? `『${defaultBookName}』に保存しました` : '保存しました' })
+      } else {
+        setMemoFeedback({ kind: 'failure', message: '保存できませんでした。容量不足の可能性があります' })
+      }
+    }
+  }
+
+  // (#73 U2) 確認表示の操作: 「削除する」で初めて toggle（ごみ箱へ移動）、
+  // 「キャンセル」で確認表示を閉じる。
+  const confirmRemoveMemo = () => {
+    toggle(result)
+    setConfirmDelete(false)
+  }
+  const cancelDeleteMemo = () => setConfirmDelete(false)
 
   return (
     <div className="absolute inset-0 z-50" role="presentation">
@@ -302,6 +353,14 @@ export default function MobileFacilityDetail({ detail, onClose }) {
           </a>
         </div>
 
+        {/* (#73 U2) 保存フィードバック（フッター付近・約3秒で消滅） */}
+        {memoFeedback && (
+          <div className={`px-4 py-2 border-t border-slate-100 ${memoFeedback.kind === 'success' ? 'bg-green-50' : 'bg-red-50'}`}>
+            <span className={`text-sm ${memoFeedback.kind === 'success' ? 'text-green-800' : 'text-red-800'}`}>
+              {memoFeedback.message}
+            </span>
+          </div>
+        )}
         <div className="px-4 py-3 border-t border-slate-100 flex gap-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           {hasCoords && (
             <a
@@ -314,15 +373,40 @@ export default function MobileFacilityDetail({ detail, onClose }) {
               🧭 経路検索
             </a>
           )}
-          {/* まちメモ帳（第2ピース）: 追加/削除トグル（既存ボタンの見た目に合わせる） */}
-          <button
-            type="button"
-            onClick={() => toggle(result)}
-            className="flex-1 min-h-[44px] px-4 flex items-center justify-center bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-sm font-medium rounded-lg"
-            title="この施設をまちメモ帳に登録/解除する"
-          >
-            {registered ? '📝 メモ帳から削除' : '📝 メモ帳に追加'}
-          </button>
+          {/* まちメモ帳（第2ピース）: 追加/削除トグル（既存ボタンの見た目に合わせる）
+              (#73 U1) 保存済みは「メモ帳から削除」ではなく「保存済み（所属冊子名）」を
+              表示。(#73 U2) 保存済みボタンのタップで確認表示に切り替え（削除は
+              「削除する」で実行）。 */}
+          {confirmDelete ? (
+            <div className="flex-1 min-h-[44px] px-3 flex items-center gap-2 bg-rose-50 border border-rose-200 rounded-lg">
+              <span className="text-sm text-rose-800">メモ帳から削除しますか？</span>
+              <div className="ml-auto flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={confirmRemoveMemo}
+                  className="text-sm font-medium text-rose-700 hover:text-rose-900 hover:bg-rose-100 rounded px-2.5 py-1"
+                >
+                  削除する
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelDeleteMemo}
+                  className="text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded px-2.5 py-1"
+                >
+                  キャンセル
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onToggleMemo}
+              className="flex-1 min-h-[44px] px-4 flex items-center justify-center bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-sm font-medium rounded-lg"
+              title="この施設をまちメモ帳に登録/解除する"
+            >
+              {registered ? (bookName ? `保存済み（${bookName}）` : '保存済み') : '📝 メモ帳に追加'}
+            </button>
+          )}
         </div>
       </div>
     </div>

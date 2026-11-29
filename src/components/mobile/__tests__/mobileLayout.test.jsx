@@ -465,6 +465,17 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
     expect(screen.queryByText('施設検索')).toBeNull()
   }, IT_TIMEOUT)
 
+  it('未検索で「一覧」タブを押すと検索タブへ転送される（空画面を出さない）', async () => {
+    mediaMatches = true
+    renderApp()
+    const nav = screen.getByRole('navigation', { name: 'モバイルナビゲーション' })
+    expect(tabIsCurrent('検索')).toBe(true)
+    fireEvent.click(within(nav).getByRole('button', { name: '一覧' }))
+    // 一覧には切り替わらず、検索タブのまま
+    expect(tabIsCurrent('検索')).toBe(true)
+    expect(tabIsCurrent('一覧')).toBe(false)
+  }, IT_TIMEOUT)
+
   it('幅>=1024px: 専用2ペインシェル（PcShell）が表示される（PCレイアウト）', async () => {
     mediaMatches = false
     window.history.replaceState(null, '', '/')
@@ -2169,7 +2180,7 @@ describe('ヘッダーのハンバーガーメニュー (#75)', () => {
   it('どのタブ（検索/一覧/その他）を表示していてもメニューが開け、3項目が表示される (#77-3)', () => {
     renderApp()
 
-    for (const label of ['検索', '一覧', 'その他']) {
+    for (const label of ['検索', 'メモ帳', 'その他']) {
       clickTab(label)
       expect(tabIsCurrent(label)).toBe(true)
 

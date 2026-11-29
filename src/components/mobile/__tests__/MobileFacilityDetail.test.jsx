@@ -4,7 +4,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
 import MobileFacilityDetail from '../MobileFacilityDetail'
 import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
+import * as memocho from '../../../utils/memocho'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
+import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
+import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 
 /**
  * (#59) 施設詳細ボトムシート
@@ -50,6 +53,7 @@ beforeEach(() => {
   if (mockState.api) mockState.api.resetState()
   localStorage.clear()
   resetMemochoStore()
+  resetScrapbooksStore()
 })
 
 afterEach(() => cleanup())
@@ -477,28 +481,47 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
     expect(within(dialog).getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
   })
 
-  it('押すと追加され「メモ帳から削除」に変わり、もう一度押すと元に戻る（toggle）', () => {
+  it('押すと追加され「保存済み」に変わり、もう一度押すと元に戻る（toggle）', () => {
     renderDetail()
     const dialog = screen.getByRole('dialog')
     const btn = within(dialog).getByRole('button', { name: /メモ帳に追加/ })
     expect(within(dialog).queryByRole('button', { name: /メモ帳から削除/ })).toBeNull()
 
     fireEvent.click(btn)
-    // 表示が即座に「メモ帳から削除」に変わる
-    expect(within(dialog).getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    // (#73 U1) 表示が即座に「保存済み」に変わる（メモ帳から削除にはしない）。
+    // 追加時は bookId が未指定なので所属冊子名は出ない
+    expect(within(dialog).getByRole('button', { name: /保存済み/ })).toBeTruthy()
     expect(within(dialog).queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
     // localStorage にも保存される
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored).toHaveLength(1)
     expect(stored[0]).toMatchObject({ type: 'node', id: 1001, name: 'テスト珈琲店' })
 
-    // もう一度押すとごみ箱へ移動され（論理削除）「メモ帳に追加」に戻る
-    fireEvent.click(within(dialog).getByRole('button', { name: /メモ帳から削除/ }))
+    // (#73 U2) もう一度押すと確認表示が出る（即削除しない）
+    fireEvent.click(within(dialog).getByRole('button', { name: /保存済み/ }))
+    expect(within(dialog).getByText('メモ帳から削除しますか？')).toBeTruthy()
+    // 確認表示の「削除する」で初めてごみ箱へ移動され「メモ帳に追加」に戻る
+    fireEvent.click(within(dialog).getByRole('button', { name: '削除する' }))
     expect(within(dialog).getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
     // アイテムはごみ箱としてストアに残る（deletedAt が付く）
     const stored2 = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored2).toHaveLength(1)
     expect(stored2[0].deletedAt).toBeTruthy()
+  })
+
+  it('保存済みの施設で所属冊子名がボタンに出る', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      { type: 'node', id: 1001, name: 'テスト珈琲店', lat: 34.85, lon: 135.5, tags: null, memo: '', addedAt: null, bookId: 'sb_travel' },
+    ]))
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+      { id: 'default', name: 'デフォルト' },
+      { id: 'sb_travel', name: '旅行' },
+    ]))
+    renderDetail()
+    const dialog = screen.getByRole('dialog')
+    // bookId 'sb_travel' の冊子名「旅行」が保存済みボタンに表示される
+    expect(within(dialog).getByRole('button', { name: /保存済み（旅行）/ })).toBeTruthy()
+    expect(within(dialog).queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
   })
 
   it('既存アクション（経路検索・閉じる）はメモ帳ボタンの追加後も維持される', () => {
@@ -508,14 +531,70 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
     expect(within(dialog).getByRole('button', { name: '閉じる' })).toBeTruthy()
   })
 
-  it('localStorage に保存済みの施設ではフッター表示が「メモ帳から削除」', () => {
+  it('localStorage に保存済みの施設ではフッター表示が「保存済み」（bookId 未指定→デフォルト）', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       { type: 'node', id: 1001, name: 'テスト珈琲店', lat: 34.85, lon: 135.5, tags: null, memo: '', addedAt: null },
     ]))
     renderDetail()
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    // bookId が未指定なので読み込み時に 'default' に正規化され、
+    // 所属冊子名はデフォルトブックの名前（デフォルト）が出る
+    expect(within(dialog).getByRole('button', { name: /保存済み（デフォルト）/ })).toBeTruthy()
     expect(within(dialog).queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
+  })
+
+  it('保存済みボタンの1回タップでは確認表示が出る（削除されない）', () => {
+    renderDetail()
+    const dialog = screen.getByRole('dialog')
+    // 追加
+    fireEvent.click(within(dialog).getByRole('button', { name: /メモ帳に追加/ }))
+    // (#73 U2) 保存済みボタンのタップで確認表示が出る
+    fireEvent.click(within(dialog).getByRole('button', { name: /保存済み/ }))
+    expect(within(dialog).getByText('メモ帳から削除しますか？')).toBeTruthy()
+    // まだ削除されていない（localStorage に残る）
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(stored).toHaveLength(1)
+    expect(stored[0].deletedAt).toBeUndefined()
+  })
+
+  it('確認表示のキャンセルで削除されない（確認表示が消える）', () => {
+    renderDetail()
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /保存済み/ }))
+    expect(within(dialog).getByText('メモ帳から削除しますか？')).toBeTruthy()
+    // キャンセルで確認表示が消え、削除されない
+    fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }))
+    expect(within(dialog).queryByText('メモ帳から削除しますか？')).toBeNull()
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(stored).toHaveLength(1)
+    expect(stored[0].deletedAt).toBeUndefined()
+  })
+
+  it('保存成功時は「『デフォルト』に保存しました」のフィードバックが表示される', () => {
+    renderDetail()
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: /メモ帳に追加/ }))
+    expect(within(dialog).getByText('『デフォルト』に保存しました')).toBeTruthy()
+  })
+
+  it('保存失敗時は「保存できませんでした。容量不足の可能性があります」が表示される', () => {
+    // jsdom の localStorage.setItem は vi.spyOn でモックできないため、
+    // saveMemocho そのものをモックして保存失敗を再現する
+    const spy = vi.spyOn(memocho, 'saveMemocho').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+    try {
+      renderDetail()
+      const dialog = screen.getByRole('dialog')
+      fireEvent.click(within(dialog).getByRole('button', { name: /メモ帳に追加/ }))
+      expect(within(dialog).getByText('保存できませんでした。容量不足の可能性があります')).toBeTruthy()
+    } finally {
+      spy.mockRestore()
+      localStorage.clear()
+      resetMemochoStore()
+      resetScrapbooksStore()
+    }
   })
 })
 

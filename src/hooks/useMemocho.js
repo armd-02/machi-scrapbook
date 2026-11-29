@@ -39,6 +39,9 @@ import { addCmmTombstones, cmmIdsOf, isValidCmmId } from '../utils/cmmTombstones
 // null は「まだ読み込みしていない」の意味。初回アクセスで localStorage から読む。
 let storeItems = null
 const listeners = new Set()
+// 直前の localStorage 保存の成否（true=成功 / false=容量超過などで失敗）。
+// setStore が保存を試みたあとに更新され、呼び出し側は isLastSaveOk() で参照できる。
+let lastSaveOk = true
 
 function getStore() {
   if (storeItems === null) storeItems = loadMemocho()
@@ -47,13 +50,23 @@ function getStore() {
 
 function setStore(items) {
   storeItems = items
+  let ok = true
   try {
     saveMemocho(items)
   } catch {
     // localStorage の容量超過など。メモリ上の状態は保ち、通知も続ける
     // （保存できなかった分は再読み込みで消えるが、操作で落とさない）
+    ok = false
   }
+  lastSaveOk = ok
   listeners.forEach((listener) => listener(items))
+  return ok
+}
+
+// 直前の localStorage 保存が成功したかを参照する。
+// toggle などの呼び出し直後に確認し、永続化失敗を検出できる（メモリ上の状態は保たれる）。
+export function isLastSaveOk() {
+  return lastSaveOk
 }
 
 /**

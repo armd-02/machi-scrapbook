@@ -784,3 +784,103 @@ describe('非公開冊子選択時の公開系ボタン（ピースM）', () => 
     expect(screen.getByText(/最終: \d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/)).toBeTruthy()
   })
 })
+
+describe('公開状態の説明と表示（U3）', () => {
+  it('非公開の冊子を選択中なら「非公開」の状態表示が出る', () => {
+    seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
+    seedMemos([makeItem({ bookId: 'sb_cafe' })])
+    renderSection()
+
+    selectBook('sb_cafe')
+
+    expect(screen.getByText('非公開')).toBeTruthy()
+    expect(screen.queryByText('公開設定済み')).toBeNull()
+  })
+
+  it('公開設定済みの冊子を選択中なら「公開設定済み」の状態表示が出る', () => {
+    seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: true }])
+    seedMemos([makeItem({ bookId: 'sb_cafe' })])
+    renderSection()
+
+    selectBook('sb_cafe')
+
+    expect(screen.getByText('公開設定済み')).toBeTruthy()
+    expect(screen.queryByText('非公開')).toBeNull()
+  })
+
+  it('「すべて」選択中は冊子単位の状態表示は出ない', () => {
+    seedBooks([
+      { id: 'sb_cafe', name: 'カフェ', public: true },
+      { id: 'sb_park', name: '公園', public: false },
+    ])
+    seedMemos([makeItem()])
+    renderSection()
+
+    selectBook('all')
+
+    expect(screen.queryByText('非公開')).toBeNull()
+    expect(screen.queryByText('公開設定済み')).toBeNull()
+  })
+
+  it('メニューの公開設定には「公開設定だけでは公開されない」の注記が出る', () => {
+    seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
+    seedMemos([makeItem({ bookId: 'sb_cafe' })])
+    renderSection()
+
+    selectBook('sb_cafe')
+    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
+
+    expect(
+      screen.getByText('公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。')
+    ).toBeTruthy()
+  })
+
+  it('非公開の冊子では「非公開にしても…」の取り下げ説明の注記が出る', () => {
+    seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
+    seedMemos([makeItem({ bookId: 'sb_cafe' })])
+    renderSection()
+
+    selectBook('sb_cafe')
+    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
+
+    expect(
+      screen.getByText('非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。')
+    ).toBeTruthy()
+  })
+
+  it('公開の冊子では「非公開にしても…」の取り下げ説明の注記は出ない', () => {
+    seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: true }])
+    seedMemos([makeItem({ bookId: 'sb_cafe' })])
+    renderSection()
+
+    selectBook('sb_cafe')
+    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
+
+    expect(
+      screen.queryByText('非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。')
+    ).toBeNull()
+    // 公開状態なので「非公開にする」ボタンが出ている
+    expect(screen.getByRole('menuitem', { name: '非公開にする' })).toBeTruthy()
+  })
+
+  it('「非公開にする」で切り替えると、メニューを再度開くと取り下げ説明の注記が出る', () => {
+    seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: true }])
+    seedMemos([makeItem({ bookId: 'sb_cafe' })])
+    renderSection()
+
+    selectBook('sb_cafe')
+    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '非公開にする' }))
+
+    // 切り替えで非公開になり、メニューは閉じる
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(books.find((b) => b.id === 'sb_cafe').public).toBe(false)
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    // メニューを再度開くと、取り下げ説明の注記が出る
+    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
+    expect(
+      screen.getByText('非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。')
+    ).toBeTruthy()
+  })
+})

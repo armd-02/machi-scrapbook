@@ -163,6 +163,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   const cmmSync = useCmmSync()
   const [loginError, setLoginError] = useState(null)
   const [completingLogin, setCompletingLogin] = useState(false)
+  // (U4) 「公開地図へ反映」前の確認パネルを表示するか
+  const [showSyncConfirm, setShowSyncConfirm] = useState(false)
 
   useEffect(() => {
     const returned = takeCmmOsmReturn()
@@ -177,7 +179,9 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     }).finally(() => setCompletingLogin(false))
   }, [cmmSync.runSync])
 
-  async function handleSyncClick() {
+  // (U4) 実際の同期実行（従来どおりの認証→同期フロー）。確認パネルの「反映する」から呼ばれる。
+  // セッションの有無で分岐: 有効なら即同期、無ければ OSM 認証へ（認証後に効果で同期実行）
+  async function runSyncFlow() {
     setLoginError(null)
     const session = getCmmOsmSession()
     if (session) {
@@ -192,6 +196,23 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     } finally {
       setCompletingLogin(false)
     }
+  }
+
+  // (U4) 「公開地図へ反映」を押したときの入口: 同期を即実行せず、確認パネルを出す
+  function handleSyncClick() {
+    if (showSyncConfirm) return
+    setShowSyncConfirm(true)
+  }
+
+  // (U4) 確認パネルの「反映する」: パネルを閉じて同期を実行（認証→同期）
+  function handleSyncConfirm() {
+    setShowSyncConfirm(false)
+    runSyncFlow()
+  }
+
+  // (U4) 確認パネルの「キャンセル」: パネルを閉じる（何もしない）
+  function handleSyncCancel() {
+    setShowSyncConfirm(false)
   }
 
   // (スクラップブックバー) 選択中のブック（'all' ＝ すべて）。localStorage に保存され、
@@ -234,6 +255,17 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     () => (effectiveBookFilter === 'all' ? 0
       : active.filter((it) => (it.bookId ?? 'default') === effectiveBookFilter).length),
     [active, effectiveBookFilter]
+  )
+
+  // (U4) 同期対象: 公開設定済みの全冊子（選択中の1冊だけでなく全公開冊子）。cmmSync.js の
+  // 同期ルール（公開ブックに属する非削除メモ）と同じ基準で、各冊子のアクティブメモ件数を数える。
+  // bookId が無いメモは「デフォルト」へ正規化（normalizeBookId）
+  const syncTargetBooks = useMemo(() => books.filter((b) => b != null && b.public === true)
+    .map((b) => ({
+      book: b,
+      count: active.filter((it) => normalizeBookId(it.bookId) === b.id).length,
+    })),
+    [books, active]
   )
 
   // (スクラップブック) ブック絞り込み: 選択中のブックのアイテムに絞り、その上で
@@ -654,6 +686,63 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           </div>
         </div>
       )}
+
+      {/* (U4) 反映前の確認パネル: 同期対象の公開冊子（名＋件数）を列挙し、送信内容と
+          削除の予告を表示する。「反映する」で認証→同期を実行、「キャンセル」で何もしない。
+          結果パネル（CmmSyncResultPanel）と同時に表示されない（表示前に閉じる） */}
+      {showSyncConfirm && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sync-confirm-title"
+            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg"
+          >
+            <div className="px-4 py-4">
+              <h2 id="sync-confirm-title" className="text-sm font-semibold text-slate-800">
+                公開地図への反映を確認
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {syncTargetBooks.length > 1
+                  ? '公開設定済みの冊子すべてが対象です。'
+                  : '以下の公開冊子が対象です。'}
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                {syncTargetBooks.map(({ book, count }) => (
+                  <li key={book.id} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="text-slate-700">{book.name}</span>
+                    <span className="shrink-0 text-slate-500">{count}件</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  各メモの施設名・メモ・評価・OSMタグが公開マップに送られます。
+                </p>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  ローカルで削除したメモや、非公開に変更した冊子のメモは、公開マップから削除されます。
+                </p>
+              </div>
+              <div className="mt-4 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handleSyncCancel}
+                  className="min-h-[44px] px-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSyncConfirm}
+                  className="min-h-[44px] px-3 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
+                >
+                  反映する
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -916,6 +1005,10 @@ function MemochoCard({
  *   - 削除: 選択中のブックを削除し、そのブックのメモはすべて「デフォルト」へ
  *     移す（2段階確認）。「デフォルト」は削除できない（名前変更は可）
  * - 公開ブックはセレクトのラベルに「（公開）」が付く
+ * - (U3) 選択中の冊子の状態はセレクトの右に文字で表示（非公開は「非公開」、
+ *   公開設定済みは「公開設定済み」。「すべて」選択中は出さない）。
+ *   メニューの公開設定には「公開設定だけでは公開されない」「非公開にしても
+ *   反映するまで公開マップに残る」の注記を出す
  * - 「公開地図へ反映」ボタン: 認証が有効ならすぐに同期し、必要なときは認証画面へ進む。
  *   同期中は無効化されラベルが「同期中…」に変わる。最終同期時刻がある場合、
  *   ボタンの右に「最終: YYYY/MM/DD HH:MM」を表示する。同期完了後はバーの下に
@@ -1079,6 +1172,17 @@ function ScrapbookBar({
               <option key={b.id} value={b.id}>{b.name}{b.public ? '（公開）' : ''}</option>
             ))}
           </select>
+          {/* (U3) 選択中冊子の状態表示。非公開は「非公開」、公開設定済みは「公開設定済み」。
+              「すべて」選択中は出さない */}
+          {selected && (
+            <span
+              className={selected.public
+                ? 'shrink-0 text-[11px] font-medium whitespace-nowrap text-primary-600'
+                : 'shrink-0 text-[11px] font-medium whitespace-nowrap text-slate-500'}
+            >
+              {selected.public ? '公開設定済み' : '非公開'}
+            </span>
+          )}
           <button
             type="button"
             onClick={toggleMenu}
@@ -1246,14 +1350,26 @@ function ScrapbookBar({
           <div className="space-y-1.5">
             <p className="text-[11px] font-semibold tracking-wider text-slate-400">公開設定</p>
             {selected ? (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleSetPublic}
-                className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
-              >
-                {selected.public ? '非公開にする' : '公開にする'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleSetPublic}
+                  className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
+                >
+                  {selected.public ? '非公開にする' : '公開にする'}
+                </button>
+                {/* (U3) 公開設定だけでは公開されないことの注記 */}
+                <p className="text-[10px] leading-relaxed text-slate-400">
+                  公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。
+                </p>
+                {/* (U3) 非公開にしても反映するまで公開マップに残る（取り下げ説明） */}
+                {!selected.public && (
+                  <p className="text-[10px] leading-relaxed text-slate-400">
+                    非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。
+                  </p>
+                )}
+              </>
             ) : (
               <p className="text-[10px] text-slate-400">公開設定を変更するブックを選択してください。</p>
             )}

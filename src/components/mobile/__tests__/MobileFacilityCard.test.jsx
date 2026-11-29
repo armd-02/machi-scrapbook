@@ -5,7 +5,10 @@ import MobileFacilityCard, { facilityName, formatAddress, safeWebsite } from '..
 import { formatBuildingLevels, formatFee, formatCapacity, formatLevel, formatSmoking, formatBrand } from '../../../utils/facilityLabels'
 import { facilityTypeLabel, preferredFacilityLink } from '../../../utils/facilityLabels'
 import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
+import * as memocho from '../../../utils/memocho'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
+import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
+import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
 import * as mapCapture from '../../../utils/mapCapture'
 import { resetThumbState } from '../../../utils/resultThumbs'
 
@@ -440,10 +443,12 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
   beforeEach(() => {
     localStorage.clear()
     resetMemochoStore()
+    resetScrapbooksStore()
   })
   afterEach(() => {
     localStorage.clear()
     resetMemochoStore()
+    resetScrapbooksStore()
   })
 
   it('ボタンで追加でき、表示が「メモ帳から削除」に変わる（aria-pressed も更新）', () => {
@@ -472,10 +477,16 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
 
   it('もう一度押すとごみ箱へ移動され、表示が「メモ帳に追加」に戻る（toggle・論理削除）', () => {
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    // 1回目: 追加
     fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    // (#73 U2) 2回目: 保存済みボタンは確認帯を出す（即削除しない）
     fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
+    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    // 確認帯の「削除する」で初めてごみ箱へ移動
+    fireEvent.click(screen.getByRole('button', { name: '削除する' }))
     // 論理削除: has() が false になり表示は「メモ帳に追加」に戻る
     expect(screen.getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+    expect(screen.queryByText('メモ帳から削除しますか？')).toBeNull()
     // アイテムはごみ箱としてストアに残る（deletedAt が付く）
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored).toHaveLength(1)
@@ -496,6 +507,65 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
     const btn = screen.getByRole('button', { name: /メモ帳から削除/ })
     expect(btn.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('保存済みボタンの1回タップでは確認帯が出る（削除されない）', () => {
+    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    // 追加
+    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    // (#73 U2) 保存済みボタンのタップで確認帯が出る
+    fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
+    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    // まだ削除されていない（ボタンは削除表示のまま、localStorage に残る）
+    expect(screen.getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(stored).toHaveLength(1)
+    expect(stored[0].deletedAt).toBeUndefined()
+  })
+
+  it('確認帯のキャンセルで削除されない（確認帯が消える）', () => {
+    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
+    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    // キャンセルで確認帯が消え、削除されない
+    fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+    expect(screen.queryByText('メモ帳から削除しますか？')).toBeNull()
+    expect(screen.getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(stored).toHaveLength(1)
+    expect(stored[0].deletedAt).toBeUndefined()
+  })
+
+  it('onMemoAdded が保存時に呼ばれる（冊子名を含む）', () => {
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+      { id: 'default', name: 'デフォルト', createdAt: null, public: false },
+      { id: 'sb_travel', name: '旅行', createdAt: null, public: false },
+    ]))
+    resetScrapbooksStore()
+    const onMemoAdded = vi.fn()
+    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="sb_travel" onMemoAdded={onMemoAdded} />)
+    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    expect(onMemoAdded).toHaveBeenCalledTimes(1)
+    expect(onMemoAdded).toHaveBeenCalledWith('旅行')
+  })
+
+  it('onMemoFailed が保存失敗時に呼ばれる', () => {
+    // jsdom の localStorage.setItem は vi.spyOn でモックできないため、
+    // saveMemocho そのものをモックして保存失敗を再現する
+    const spy = vi.spyOn(memocho, 'saveMemocho').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+    try {
+      const onMemoFailed = vi.fn()
+      render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} onMemoFailed={onMemoFailed} />)
+      fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+      expect(onMemoFailed).toHaveBeenCalledTimes(1)
+    } finally {
+      spy.mockRestore()
+      localStorage.clear()
+      resetMemochoStore()
+    }
   })
 })
 

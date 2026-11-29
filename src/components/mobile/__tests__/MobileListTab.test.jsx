@@ -15,6 +15,7 @@ import { facilityIconUrl, getFacilityIcon, FALLBACK_ICON } from '../../../utils/
 import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 import { MEMOCHO_STORAGE_KEY, loadMemocho } from '../../../utils/memocho'
+import * as memocho from '../../../utils/memocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
 
 // 実際のOverpass正規化と同様に tags.name → 顶层name にコピーする
@@ -1563,5 +1564,45 @@ describe('MobileListTab: カード列数の仕様を3画面で統一しCSSを共
     const bfCard = document.getElementById('barrier-free-card-node/200')
     expect(bfCard).toBeTruthy()
     expect(bfCard.closest('.card-grid')).toBeTruthy()
+  })
+})
+
+describe('MobileListTab: まちメモ帳の保存フィードバック (#73 U2)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    resetMemochoStore()
+    resetScrapbooksStore()
+  })
+
+  it('カードの＋で追加すると「『デフォルト』に保存しました」のトーストが表示される', () => {
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: [cafeWithWeb] },
+      { type: 'SET_STATUS', payload: 'success' },
+    ]} />)
+    const card = document.getElementById('facility-card-node/1')
+    fireEvent.click(within(card).getByRole('button', { name: /メモ帳に追加/ }))
+    expect(screen.getByText('『デフォルト』に保存しました')).toBeTruthy()
+  })
+
+  it('保存失敗時は「保存できませんでした。容量不足の可能性があります」のトーストが表示される', () => {
+    // jsdom の localStorage.setItem は vi.spyOn でモックできないため、
+    // saveMemocho そのものをモックして保存失敗を再現する
+    const spy = vi.spyOn(memocho, 'saveMemocho').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+    try {
+      render(<Harness preActions={[
+        { type: 'SET_RESULTS', payload: [cafeWithWeb] },
+        { type: 'SET_STATUS', payload: 'success' },
+      ]} />)
+      const card = document.getElementById('facility-card-node/1')
+      fireEvent.click(within(card).getByRole('button', { name: /メモ帳に追加/ }))
+      expect(screen.getByText('保存できませんでした。容量不足の可能性があります')).toBeTruthy()
+    } finally {
+      spy.mockRestore()
+      localStorage.clear()
+      resetMemochoStore()
+      resetScrapbooksStore()
+    }
   })
 })

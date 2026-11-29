@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react'
 import MemochoSection from '../MemochoSection'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
@@ -195,12 +195,19 @@ describe('公開マップのURLをコピー', () => {
 })
 
 describe('公開地図へ反映の認証', () => {
-  it('認証が必要ならダイアログを挟まずに認証を開始する', async () => {
+  it('認証が必要なら確認ダイアログを経て認証を開始する', async () => {
     renderSection()
     await act(async () => fireEvent.click(syncButton()))
 
+    // 確認ダイアログが出る（この段階では同期も認証も実行されていない）
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByText('公開地図への反映を確認')).toBeTruthy()
+    expect(startCmmOsmLogin).not.toHaveBeenCalled()
+    expect(syncMemos).not.toHaveBeenCalled()
+
+    // 「反映する」で認証を開始する
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '反映する' })))
     expect(startCmmOsmLogin).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('dialog')).toBeNull()
     expect(syncMemos).not.toHaveBeenCalled()
   })
 
@@ -210,6 +217,8 @@ describe('公開地図へ反映の認証', () => {
     renderSection()
     fireEvent.click(syncButton())
 
+    // 確認ダイアログを経て「反映する」で同期を実行（セッション有効なのでログインはしない）
+    fireEvent.click(screen.getByRole('button', { name: '反映する' }))
     await waitFor(() => expect(syncMemos).toHaveBeenCalledWith(expect.objectContaining({ session })))
     expect(startCmmOsmLogin).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -220,8 +229,58 @@ describe('公開地図へ反映の認証', () => {
     renderSection()
     fireEvent.click(syncButton())
 
+    // 確認ダイアログを経て「反映する」で認証開始を試行する
+    fireEvent.click(screen.getByRole('button', { name: '反映する' }))
     expect((await screen.findByRole('alert')).textContent).toBe('認証を開始できませんでした。')
     expect(syncButton().disabled).toBe(false)
+  })
+
+  describe('反映前の確認ダイアログ', () => {
+    it('ボタンを押すと公開冊子一覧（名＋件数）と送信内容・削除予告を表示する', () => {
+      renderSection()
+      fireEvent.click(syncButton())
+
+      const dialog = screen.getByRole('dialog')
+      expect(dialog).toBeTruthy()
+      expect(screen.getByText('公開地図への反映を確認')).toBeTruthy()
+      // 1冊だけ公開（デフォルト）なら「以下の公開冊子が対象です」
+      expect(within(dialog).getByText('以下の公開冊子が対象です。')).toBeTruthy()
+      // 冊子名＋件数
+      expect(within(dialog).getByText('デフォルト')).toBeTruthy()
+      expect(within(dialog).getByText('1件')).toBeTruthy()
+      // 送信内容の説明
+      expect(within(dialog).getByText('各メモの施設名・メモ・評価・OSMタグが公開マップに送られます。')).toBeTruthy()
+      // 削除の予告
+      expect(within(dialog).getByText('ローカルで削除したメモや、非公開に変更した冊子のメモは、公開マップから削除されます。')).toBeTruthy()
+    })
+
+    it('複数冊子が公開ならすべてを並び「すべてが対象です」と出す', () => {
+      seedMemos([makeItem({ bookId: 'parks' }), makeItem({ bookId: 'cafes' })])
+      seedBooks([
+        { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true },
+        { id: 'parks', name: '公園 & 散歩', public: true },
+        { id: 'cafes', name: '喫茶店', public: true },
+      ])
+      renderSection()
+      fireEvent.click(syncButton())
+
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByText('公開設定済みの冊子すべてが対象です。')).toBeTruthy()
+      expect(within(dialog).getByText('公園 & 散歩')).toBeTruthy()
+      expect(within(dialog).getByText('喫茶店')).toBeTruthy()
+      expect(within(dialog).getByText('デフォルト')).toBeTruthy()
+    })
+
+    it('キャンセルを押すとダイアログが閉じて同期を実行しない', async () => {
+      renderSection()
+      fireEvent.click(syncButton())
+
+      expect(screen.getByRole('dialog')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(startCmmOsmLogin).not.toHaveBeenCalled()
+      expect(syncMemos).not.toHaveBeenCalled()
+    })
   })
 
   it('認証をキャンセルして戻った場合にエラーを表示して同期しない', async () => {

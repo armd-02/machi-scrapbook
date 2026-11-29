@@ -439,8 +439,11 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     // 初回表示が「メモ帳から削除」
     expect(await screen.findByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
 
-    // タップするとごみ箱へ移動し、ボタンが「メモ帳に追加」に戻る
+    // (#73 U2) タップすると確認帯が出る（即削除しない）
     fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
+    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    // 確認帯の「削除する」で初めてごみ箱へ移動
+    fireEvent.click(screen.getByRole('button', { name: '削除する' }))
     expect(await screen.findByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     const item = stored.find((i) => i.type === 'node' && i.id === 1001)
