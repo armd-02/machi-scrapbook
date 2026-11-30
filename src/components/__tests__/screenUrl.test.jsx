@@ -226,7 +226,8 @@ describe('(#80) PC: 画面 ↔ URL同期（2ペイン）', () => {
     // 既定（右:メモ帳）はトップ画面＝view なし
     expect(viewParam()).toBeNull()
 
-    navClick('一覧')
+    // PCでは「一覧」ボタンは出ず、「検索」ボタンで右ペインに一覧を表示する
+    navClick('検索')
     await waitFor(() => expect(viewParam()).toBe('list'), { timeout: IT_TIMEOUT })
     expect(rightPaneVisible('pc-right-list')).toBe(true)
 

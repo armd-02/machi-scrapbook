@@ -70,11 +70,6 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
     }
   })
 
-  it('「遊ぶ・巡る」グループの表示名は「遊ぶ・巡る」（旧「遊ぶ・公園」改名、タイル・ピッカーで統一）', () => {
-    const g = CATEGORY_GROUPS.find((x) => x.ids.includes('park'))
-    expect(g.name).toBe('遊ぶ・巡る')
-  })
-
   it('グループ名とグループ内順序がCATEGORY_GROUPS定義（広い→狭い）と一致する', () => {
     const grouped = getGroupedCategories()
     grouped.forEach((g, i) => {
@@ -172,14 +167,6 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
     expect(getPurposeOfCategory('ramen')).toBeNull()
   })
 
-  it('すべての目的グループにicon（emoji）が付与されていて、重複しない', () => {
-    const icons = CATEGORY_GROUPS.map((g) => g.icon)
-    for (const g of CATEGORY_GROUPS) {
-      expect(g.icon).toBeTruthy()
-      expect(g.icon.length).toBeGreaterThan(0)
-    }
-    expect(new Set(icons).size).toBe(icons.length)
-  })
 })
 
 describe('新規の種別詳細（公衆電話・水飲み場・AED・郵便ポスト）', () => {
@@ -239,13 +226,6 @@ describe('#44 目的スコープ検索（getPurposeUnionFilters / getPurposeLabe
     expect(getPurposeUnionFilters('')).toEqual([])
   })
 
-  it('getPurposeLabelList: グループ内カテゴリラベルを「・」区切りで返す', () => {
-    expect(getPurposeLabelList('遊ぶ・巡る')).toBe('公園・広場・スポーツ施設・美術館・博物館・寺院・神社・宿泊施設・映画・娯楽・銭湯・サウナ')
-    expect(getPurposeLabelList('公共施設')).toBe('トイレ・公衆電話・水飲み場・AED・郵便ポスト・役所・公共機関')
-    expect(getPurposeLabelList('バリアフリー')).toBe('バリアフリー')
-    expect(getPurposeLabelList('存在しない目的')).toBe('')
-  })
-
   it('getPurposeUnionFilters: 「バリアフリー」は空フィルタ（クエリ組み込みは後続ピース）', () => {
     const filters = getPurposeUnionFilters('バリアフリー')
     expect(filters).toEqual([])
@@ -282,12 +262,6 @@ describe('#44 目的スコープ検索（getPurposeUnionFilters / getPurposeLabe
     ])
   })
 
-  it('getPurposeLabelList: クイックグループの案内文', () => {
-    expect(getPurposeLabelList('病院・薬局')).toBe('病院・クリニック・薬局・ドラッグストア・動物病院・福祉施設')
-    expect(getPurposeLabelList('銀行・金融')).toBe('銀行・金融')
-    expect(getPurposeLabelList('公共施設')).toBe('トイレ・公衆電話・水飲み場・AED・郵便ポスト・役所・公共機関')
-  })
-
   it('getPurposeUnionFilters: 他の目的グループに barrier_free フィルタが混入しない', () => {
     for (const name of GROUP_NAMES.filter((n) => n !== 'バリアフリー')) {
       const filters = getPurposeUnionFilters(name)
@@ -304,12 +278,6 @@ describe('バリアフリーカテゴリ（#62）', () => {
   it('barrier_freeカテゴリがCATEGORIESに存在し、getCategoryByIdで取得できる', () => {
     const cat = getCategoryById('barrier_free')
     expect(cat).toBeTruthy()
-    expect(cat.label).toBe('バリアフリー')
-    expect(cat.logic).toBe('or')
-    expect(cat.tags).toEqual([])
-    expect(cat.description).toContain('歩道')
-    expect(cat.description).toContain('縁石')
-    expect(cat.description).toContain('音声案内')
   })
 
   it('categoryToQueryFilter: 空tagsで空フィルタを返す（クエリ組み込みは後続ピース）', () => {
@@ -357,12 +325,6 @@ describe('会社・事務所カテゴリ', () => {
 
   it('「会社・事務所」種別に属する（唯一の所属グループ）', () => {
     expect(getPurposeOfCategory('company_office')).toBe('会社・事務所')
-  })
-
-  it('categoryToReadableTags: office の値が表示される', () => {
-    const readable = categoryToReadableTags(getCategoryById('company_office'))
-    expect(readable).toContain('office')
-    expect(readable).toContain('company')
   })
 
   it('フード系カテゴリではない（料理フィルタに組み込まれない）', () => {

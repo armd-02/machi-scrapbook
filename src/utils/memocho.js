@@ -534,7 +534,7 @@ export function mergeMemocho(current, imported) {
  * 書き出し用JSON文字列。
  * 形式: { app: 'machi-memocho', version: 1, items: [...], books: [{ id, name }] }
  * - items: 各アイテムの bookId を正規化（欠落・不正 → 'default'）して出力
- * - books: ブックリスト（ID と名前）。省略（または []）なら空配列
+ * - books: ブックリスト（ID・名前・公開設定 public）。省略（または []）なら空配列
  */
 export function serializeMemocho(items, books = []) {
   const normalizedItems = (items || []).map((item) => ({
@@ -545,7 +545,7 @@ export function serializeMemocho(items, books = []) {
     app: MEMOCHO_APP_ID,
     version: MEMOCHO_VERSION,
     items: normalizedItems,
-    books: normalizeBookEntries(books).map((book) => ({ id: book.id, name: book.name })),
+    books: normalizeBookEntries(books).map((book) => ({ id: book.id, name: book.name, public: book.public })),
   })
 }
 

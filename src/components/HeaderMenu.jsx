@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useApp } from '../context/AppContext'
 import { useMemocho } from '../hooks/useMemocho'
+import { useCmmRestore } from '../hooks/useCmmRestore'
+import { getCmmOsmSession, startCmmOsmLogin } from '../utils/cmmOsmSession'
+import { formatRestoreNotice } from '../utils/cmmRestore'
 import { downloadCSV, downloadGeoJSON, downloadFile, toCSV } from '../utils/export'
 import { applyResultFilters, hasActiveFilters } from '../utils/resultFilters'
 import { serializeMemocho, parseMemochoJSON, trashItems } from '../utils/memocho'
@@ -61,6 +64,8 @@ export default function HeaderMenu() {
   const { state, dispatch } = useApp()
   // items = 全件（アクティブ＋ごみ箱）/ active = アクティブ（deletedAt 無し）のみ
   const { items, active, importItems, wipeAll } = useMemocho()
+  // (Issue #75) 公開冊子の復元（読み取り専用）
+  const cmmRestore = useCmmRestore()
   const trashCount = trashItems(items).length
 
   const [menuOpen, setMenuOpen] = useState(false)
@@ -221,6 +226,31 @@ export default function HeaderMenu() {
     closeMenu()
   }
 
+  // (Issue #75) 「公開冊子を復元」: CMM の自分の公開 Activity を全件読み取り、
+  // ローカルへ復元する（読み取り専用・CMM への書き込みなし）。通常同期（双方向）とは別操作。
+  const onRestoreClick = async () => {
+    const session = getCmmOsmSession()
+    if (session) {
+      await cmmRestore.runRestore(session)
+      closeMenu()
+    } else {
+      // 有効なセッションが無く OSM ログインを開始する。種別 'restore' を保持し、
+      // 認証後は（MemochoSection 側で）復元だけを実行する
+      try {
+        await startCmmOsmLogin({ purpose: 'restore' })
+      } catch (error) {
+        setNotice({ kind: 'err', text: error.message })
+      }
+    }
+  }
+
+  // (Issue #75) 復元結果（OAuth 復帰後含む）が出たら、メニューの位置に通知表示する
+  useEffect(() => {
+    if (!cmmRestore.result) return
+    const notice = formatRestoreNotice(cmmRestore.result)
+    setNotice({ kind: notice.kind, text: notice.text })
+  }, [cmmRestore.result])
+
   return (
     <div ref={rootRef} className="relative shrink-0">
       <button
@@ -336,6 +366,17 @@ export default function HeaderMenu() {
           >
             <span>まちメモ帳を読み込む</span>
             <span className="text-[11px] text-slate-400">JSONファイルを選択</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={onRestoreClick}
+            disabled={cmmRestore.restoring}
+            className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            title="自分の公開冊子を CMM から復元します（読み取り専用。CMM への書き込みなし）"
+          >
+            <span>公開冊子を復元</span>
+            <span className="text-[11px] text-slate-400">{cmmRestore.restoring ? '復元中…' : 'CMM から読み込み'}</span>
           </button>
           <button
             type="button"

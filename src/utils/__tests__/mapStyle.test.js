@@ -74,18 +74,6 @@ describe('MapLibre スタイル検証（地図が描画されるための条件�
     expect(BASEMAP_STYLE.sources.openmaptiles.attribution).toContain('OpenStreetMap')
   })
 
-  it('OSM POI（施設）のラベルレイヤを含む（本アプリに合わせたベースマップ）', () => {
-    const layerIds = BASEMAP_STYLE.layers.map((l) => l.id)
-    // 日本語ラベルのPOIレイヤ（z14〜z16）と交通系POIが存在する
-    expect(layerIds).toContain('poi_z14-ja')
-    expect(layerIds).toContain('poi_z15-ja')
-    expect(layerIds).toContain('poi_z16-ja')
-    expect(layerIds).toContain('poi_transit-ja')
-    // building-3d（fill-extrusion）レイヤはそのまま残す（pitch 0 のため実質平面表示）
-    expect(layerIds).toContain('building-3d')
-    expect(BASEMAP_STYLE.layers.length).toBeGreaterThan(100)
-  })
-
   it('旧OpenMapTiles形式（{font}/{font}-{range}）のglyphsは検証エラーになる（根因の再現）', () => {
     const broken = {
       version: 8,

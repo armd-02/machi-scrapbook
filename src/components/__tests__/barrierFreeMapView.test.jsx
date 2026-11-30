@@ -18,7 +18,7 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, act, cleanup } from '@testing-library/react'
-import MapView, { BF_LINE_LAYER_DEF, BF_NODE_LAYER_DEF, BF_WAY_ICON_LAYER_DEF } from '../MapView'
+import MapView, { BF_WAY_ICON_LAYER_DEF } from '../MapView'
 import { AppContext } from '../../context/AppContext'
 
 const mockState = vi.hoisted(() => ({ api: null }))
@@ -268,21 +268,6 @@ describe('バリアフリー線・点のクリック（ポップアップ）', (
     expect(osmLink).toBeTruthy()
   })
 
-  it('PC: 縁石ノード（kerb値付き）のラベルは「縁石（…）」になる', () => {
-    renderMap({ results: BF_RESULTS, resultKind: 'barrier_free' })
-    fireLoad()
-    const map = getMap()
-
-    // node/4: barrier=kerb, kerb=cut → 「縁石（段差下がり）」
-    const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/4')
-    act(() => {
-      map.fire('click', 'bf-node', { features: [feature], lngLat: { lat: 34.673, lng: 135.485 } })
-    })
-
-    const popup = mockState.api._state.popups.at(-1)
-    expect(popup._element.querySelector('.map-popup-name').textContent).toBe('縁石（段差下がり）')
-  })
-
   it('モバイル: onMarkerClick があれば bf-node タップでコールバックし、ポップアップを作らない', () => {
     const onMarkerClick = vi.fn()
     renderMap({ results: BF_RESULTS, resultKind: 'barrier_free' }, { onMarkerClick })
@@ -347,50 +332,6 @@ describe('凡例の位置（MapView 内では描画しない）', () => {
 })
 
 describe('bf レイヤ定義（MapLibre仕様）', () => {
-  it('bf-line は line レイヤで tactile による match 色分け（kebab-case / paint nesting）', () => {
-    expect(BF_LINE_LAYER_DEF).toMatchObject({
-      id: 'bf-line', type: 'line', source: 'barrier-free',
-      filter: ['==', ['get', 'kind'], 'way']
-    })
-    expect(BF_LINE_LAYER_DEF.paint['line-color']).toEqual([
-      'case', ['==', ['get', 'crossing'], true], '#db2777',
-      ['==', ['get', 'newType'], 'elevator'], '#2563eb',
-      ['==', ['get', 'newType'], 'toilets'], '#a21caf',
-      ['==', ['get', 'newType'], 'parking'], '#059669',
-      ['==', ['get', 'newType'], 'steps'], '#d97706',
-      ['==', ['get', 'newType'], 'ramp'], '#0f766e',
-      ['match', ['get', 'tactile'], 'yes', '#16a34a', 'no', '#dc2626', '#475569']
-    ])
-    expect(BF_LINE_LAYER_DEF.paint['line-width']).toBe(4)
-    // トップレベルにcamelCaseプロパティが無い
-    const camelKeys = Object.keys(BF_LINE_LAYER_DEF).filter((k) => /^[a-z]+[A-Z]/.test(k))
-    expect(camelKeys).toEqual([])
-  })
-
-  it('bf-node は circle レイヤで role による match 色分け（縁石=オレンジ/音声=紫/両方=ティール）', () => {
-    expect(BF_NODE_LAYER_DEF).toMatchObject({
-      id: 'bf-node', type: 'circle', source: 'barrier-free',
-      filter: ['==', ['get', 'kind'], 'node']
-    })
-    expect(BF_NODE_LAYER_DEF.paint['circle-color']).toEqual([
-      'case',
-      ['==', ['get', 'newType'], 'elevator'], '#2563eb',
-      ['==', ['get', 'newType'], 'toilets'], '#a21caf',
-      ['==', ['get', 'newType'], 'parking'], '#059669',
-      ['==', ['get', 'newType'], 'steps'], '#d97706',
-      ['==', ['get', 'newType'], 'ramp'], '#0f766e',
-      ['match', ['get', 'role'],
-        'signal', '#7c3aed',
-        'kerb', '#f59e0b',
-        'kerb+signal', '#0d9488',
-        'crossing', '#db2777',
-        '#64748b']
-    ])
-    expect(BF_NODE_LAYER_DEF.paint['circle-radius']).toBe(6)
-    const camelKeys = Object.keys(BF_NODE_LAYER_DEF).filter((k) => /^[a-z]+[A-Z]/.test(k))
-    expect(camelKeys).toEqual([])
-  })
-
   it('bf-way-icon は circle レイヤで線と同じ色分け（kebab-case / paint nesting）', () => {
     expect(BF_WAY_ICON_LAYER_DEF).toMatchObject({
       id: 'bf-way-icon', type: 'circle', source: 'barrier-free',

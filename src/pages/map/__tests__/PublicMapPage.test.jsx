@@ -6,14 +6,21 @@
  * maplibre-gl は共通モック（maplibreMock）、地図サムネイル生成
  * （mapCapture）もモックする。
  *
+ * URL 形: /map/?userid=<ユーザーID>&book=<冊子名>
+ * - userid と book の両方あり → その冊子単位の詳細表示（地図＋カード一覧）
+ * - userid のみ → そのユーザーの公開冊子の一覧（冊子カード）。施設・地図は出ない
+ * - userid なし → 探索モード（全公開 Activity を集計した冊子カード）
+ *
  * 検証内容:
- * - userid 指定 → カードと地図ピンが描画される（ピンは tags のアイコン）
+ * - userid と book 指定 → カードと地図ピンが描画される（ピンは tags のアイコン）
  * - tags がアイコン・種別ラベルを決定する（cafe → カフェ・cafe.png）
- * - userid なし → 案内文が表示され、データ取得はされない
+ * - userid のみ → 施設一覧・地図が出ず、そのユーザーの公開冊子一覧が出る
+ * - userid のみでそのユーザーに公開冊子が無い → 案内文
+ * - 探索モード（userid なし）→ 全件取得・集計・冊子カード・選択で詳細表示
+ * - タイトルの各種形式（h1 と document.title）
  * - tags の無いアイテム → フォールバックアイコンでカードが表示される
  * - 座標の無いアイテム → カードは表示されるが地図ピンは出ない
  * - 取得失敗 → role="alert" でエラー表示
- * - 件数0 → 「見つかりませんでした」表示
  *
  * (ピースG2)
  * - フィルタ（キーワード）でカード一覧と地図ピンの両方が絞り込まれる
@@ -79,6 +86,13 @@ function makeActivity(overrides = {}) {
   }
 }
 
+// 直接詳細表示（userid + book）で使う共通の冊子名。
+// 詳細表示は activity.book === URL の book で絞り込むため、フィクスチャに book を付けます。
+const BOOK = '本集'
+function makeBookActivity(overrides = {}) {
+  return makeActivity({ book: BOOK, ...overrides })
+}
+
 function setUrl(path) {
   window.history.pushState({}, '', path)
 }
@@ -102,12 +116,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('userid 指定', () => {
+describe('userid と book 指定（冊子単位の詳細表示）', () => {
   it('カードと地図ピンが描画される', async () => {
     const calls = []
     mockFetch([
-      makeActivity(),
-      makeActivity({
+      makeBookActivity(),
+      makeBookActivity({
         id: 2,
         activity_key: 'node/2002',
         osmid: 'node/2002',
@@ -117,7 +131,7 @@ describe('userid 指定', () => {
         longitude: 135.51,
       }),
     ], { calls })
-    setUrl('/map/?userid=testuser')
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
 
     // カードが描画される
@@ -152,7 +166,7 @@ describe('userid 指定', () => {
     setUrl(`/map/?userid=testuser&book=${encodeURIComponent(book)}`)
     render(<PublicMapPage />)
 
-    expect(await screen.findByRole('heading', { name: `${book} | testuserさんの公開マップ` })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: `testuserさんのメモ帳（${book}）` })).toBeTruthy()
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     expect(screen.queryByText('テスト公園')).toBeNull()
     const query = new URL(calls[0]).searchParams
@@ -166,8 +180,8 @@ describe('userid 指定', () => {
   })
 
   it('tags がアイコンと種別ラベルを決定する', async () => {
-    mockFetch([makeActivity()])
-    setUrl('/map/?userid=testuser')
+    mockFetch([makeBookActivity()])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
 
     const name = await screen.findByText('テスト珈琲店')
@@ -179,17 +193,8 @@ describe('userid 指定', () => {
     expect(await screen.findByText('カフェ')).toBeTruthy()
   })
 
-  it('ページタイトルにユーザーIDが表示される', async () => {
-    mockFetch([makeActivity()])
-    setUrl('/map/?userid=testuser')
-    render(<PublicMapPage />)
-
-    await screen.findByText('テスト珈琲店')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('testuserさんの公開マップ')
-  })
-
   it('ピンタップで対応カードが選択される', async () => {
-    mockFetch([makeActivity(), makeActivity({
+    mockFetch([makeBookActivity(), makeBookActivity({
       id: 2,
       activity_key: 'node/2002',
       osmid: 'node/2002',
@@ -198,7 +203,7 @@ describe('userid 指定', () => {
       latitude: 34.86,
       longitude: 135.51,
     })])
-    setUrl('/map/?userid=testuser')
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
     // カードが表示された（= このテスト用の地図がマウントされた）のを待つ
     await screen.findByText('テスト図書館')
@@ -215,17 +220,63 @@ describe('userid 指定', () => {
   })
 
   it('メモ・評価・ブックが読み取り専用で表示される', async () => {
-    mockFetch([makeActivity({ memo: '窓際がおすすめ', rating: '5', book: 'お気に入り' })])
-    setUrl('/map/?userid=testuser')
+    const book = 'お好み'
+    mockFetch([makeActivity({ memo: '窓際がおすすめ', rating: '5', book })])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(book)}`)
     render(<PublicMapPage />)
 
     await screen.findByText('テスト珈琲店')
     expect(screen.getByText('窓際がおすすめ')).toBeTruthy()
-    expect(screen.getByText('お気に入り')).toBeTruthy()
+    expect(screen.getByText('お好み')).toBeTruthy()
     expect(screen.getByText('★★★★★')).toBeTruthy()
   })
 })
 
+describe('タイトル', () => {
+  it('userid と book の両方があり: {userid}さんのメモ帳（{book}）', async () => {
+    mockFetch([makeBookActivity()])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
+    render(<PublicMapPage />)
+    await screen.findByText('テスト珈琲店')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`testuserさんのメモ帳（${BOOK}）`)
+    await waitFor(() => expect(document.title).toBe(`testuserさんのメモ帳（${BOOK}）`))
+  })
+
+  it('userid のみ（冊子一覧）: {userid}さんのメモ帳', async () => {
+    mockFetch([makeActivity({ updated_by_userid: 'testuser', book: BOOK, name: 'テスト珈琲店' })])
+    setUrl('/map/?userid=testuser')
+    render(<PublicMapPage />)
+    await screen.findByText('本集')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('testuserさんのメモ帳')
+  })
+
+  it('探索モードで冊子が選択されている（冊子名あり）: {userid}さんのメモ帳（{冊子名}）', async () => {
+    mockFetch([makeActivity({ updated_by_userid: 'u1', book: BOOK, name: 'テスト珈琲店' })])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('本集')
+    fireEvent.click(screen.getByText('本集').closest('button'))
+    await screen.findByText('テスト珈琲店')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('u1さんのメモ帳（本集）')
+  })
+
+  it('探索モードで冊子が選択されている（冊子名なし）: {userid}さんのメモ帳', async () => {
+    mockFetch([makeActivity({ updated_by_userid: 'u1', book: null, name: 'テスト店舗' })])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('冊子なし')
+    fireEvent.click(screen.getByText('冊子なし').closest('button'))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('u1さんのメモ帳')
+  })
+
+  it('探索モードの先頭（冊子未選択）: まちのスクラップブック メモ帳', async () => {
+    mockFetch([makeActivity({ updated_by_userid: 'u1', book: BOOK, name: 'テスト珈琲店' })])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('本集')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちのスクラップブック メモ帳')
+  })
+})
 describe('探索モード（Issue #74: userid なし）', () => {
   // 全公開データを取得し、(updated_by_userid, book) で集計して冊子カードを表示する
 
@@ -394,10 +445,71 @@ describe('探索モード（Issue #74: userid なし）', () => {
   })
 })
 
+describe('userid のみ（冊子一覧）', () => {
+  it('施設の一覧・地図が出ず、そのユーザーの公開冊子の一覧が出る', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'testuser', book: BOOK, name: 'テスト珈琲店' }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'testuser', book: BOOK, name: 'テスト図書館', latitude: 34.86, longitude: 135.51 }),
+      makeActivity({ id: 3, osmid: 'node/3003', updated_by_userid: 'testuser', book: '公園集', name: 'テスト公園', latitude: 34.87, longitude: 135.52 }),
+    ])
+    setUrl('/map/?userid=testuser')
+    render(<PublicMapPage />)
+
+    // 冊子カードが表示される
+    expect(await screen.findByText('本集')).toBeTruthy()
+    expect(screen.getByText('公園集')).toBeTruthy()
+    // 施設の一覧・地図は出ない
+    expect(screen.queryByText('テスト珈琲店')).toBeNull()
+    expect(screen.queryByText('テスト図書館')).toBeNull()
+    expect(screen.queryByText('テスト公園')).toBeNull()
+  })
+
+  it('別のユーザーの冊子は表示されない', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'testuser', book: BOOK, name: 'テスト珈琲店' }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'other', book: BOOK, name: 'テスト図書館' }),
+    ])
+    setUrl('/map/?userid=testuser')
+    render(<PublicMapPage />)
+
+    // 2つの「本集」があるが、ユーザー分だけ（1カード）
+    expect(await screen.findByText('本集')).toBeTruthy()
+    expect(screen.getAllByText('本集')).toHaveLength(1)
+  })
+
+  it('冊子を選ぶと冊子単位の詳細表示になる', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'testuser', book: BOOK, name: 'テスト珈琲店' }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'testuser', book: BOOK, name: 'テスト図書館', latitude: 34.86, longitude: 135.51 }),
+    ])
+    setUrl('/map/?userid=testuser')
+    render(<PublicMapPage />)
+
+    await screen.findByText('本集')
+    fireEvent.click(screen.getByText('本集').closest('button'))
+
+    // その冊子の施設だけ表示、地図も出る
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    expect(screen.getByText('テスト図書館')).toBeTruthy()
+    const map = await getMap()
+    await waitFor(() => {
+      expect(map._lastGeoJSON.data.features).toHaveLength(2)
+    }, 3000)
+  })
+
+  it('そのユーザーの公開冊子が1つも無い場合は案内文が表示される', async () => {
+    mockFetch([makeActivity({ updated_by_userid: 'other', book: BOOK, name: 'テスト珈琲店' })])
+    setUrl('/map/?userid=testuser')
+    render(<PublicMapPage />)
+
+    expect(await screen.findByText('公開データが見つかりませんでした。')).toBeTruthy()
+  })
+})
+
 describe('データの変換', () => {
   it('tags の無いアイテムはフォールバックアイコンでカードが表示される', async () => {
-    mockFetch([makeActivity({ tags: null })])
-    setUrl('/map/?userid=testuser')
+    mockFetch([makeBookActivity({ tags: null })])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
 
     const name = await screen.findByText('テスト珈琲店')
@@ -407,10 +519,10 @@ describe('データの変換', () => {
 
   it('osmid が不正な Activity はカードに出ない', async () => {
     mockFetch([
-      makeActivity(),
-      makeActivity({ id: 9, activity_key: 'building/9', osmid: 'building/9', name: '不正osmid' }),
+      makeBookActivity(),
+      makeBookActivity({ id: 9, activity_key: 'building/9', osmid: 'building/9', name: '不正osmid' }),
     ])
-    setUrl('/map/?userid=testuser')
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
 
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
@@ -419,8 +531,8 @@ describe('データの変換', () => {
 
   it('座標の無いアイテムはカードは表示されるが地図ピンは出ない', async () => {
     mockFetch([
-      makeActivity({ latitude: null, longitude: null }),
-      makeActivity({
+      makeBookActivity({ latitude: null, longitude: null }),
+      makeBookActivity({
         id: 2,
         activity_key: 'node/2002',
         osmid: 'node/2002',
@@ -430,26 +542,18 @@ describe('データの変換', () => {
         longitude: 135.51,
       }),
     ])
-    setUrl('/map/?userid=testuser')
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
 
-    // 両方ともカードが出る
+    // カードは2件（座標の有無に関係なく表示）
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     expect(screen.getByText('テスト図書館')).toBeTruthy()
-    // ピンは座標のある1件のみ
+    // 地図ピンは座標のある1件のみ
     const map = await getMap()
     await waitFor(() => {
       expect(map._lastGeoJSON.data.features).toHaveLength(1)
     })
     expect(map._lastGeoJSON.data.features[0].properties.key).toBe('node/2002')
-  })
-
-  it('件数0の場合は「見つかりませんでした」表示', async () => {
-    mockFetch([])
-    setUrl('/map/?userid=testuser')
-    render(<PublicMapPage />)
-
-    expect(await screen.findByText(/公開データが見つかりませんでした/)).toBeTruthy()
   })
 })
 
@@ -472,7 +576,6 @@ describe('エラー', () => {
     expect(alert.textContent).toContain('読み込めませんでした')
   })
 })
-
 describe('ピースG2: フィルタ・メモ帳追加', () => {
   // 「メモ帳に追加」は端末のメモ帳（モジュールストア＋localStorage）を変更するため、
   // テスト間で隔離する
@@ -489,8 +592,8 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
 
   it('キーワード絞り込みでカード一覧と地図ピンの両方が絞られる', async () => {
     mockFetch([
-      makeActivity({ tags: JSON.stringify({ amenity: 'cafe', name: 'テスト珈琲店', internet_access: 'yes' }) }),
-      makeActivity({
+      makeBookActivity({ tags: JSON.stringify({ amenity: 'cafe', name: 'テスト珈琲店', internet_access: 'yes' }) }),
+      makeBookActivity({
         id: 2,
         activity_key: 'node/2002',
         osmid: 'node/2002',
@@ -500,7 +603,7 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
         longitude: 135.51,
       }),
     ])
-    setUrl('/map/?userid=testuser')
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     expect(screen.getByText('テスト図書館')).toBeTruthy()
@@ -525,8 +628,8 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
   })
 
   it('絞り込みで0件のときは案内文が出て、リセットで復旧する', async () => {
-    mockFetch([makeActivity()])
-    setUrl('/map/?userid=testuser')
+    mockFetch([makeBookActivity()])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
 
@@ -543,7 +646,7 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
   })
 
   it('「メモ帳に追加」でこの端末のメモ帳に保存される（tags を含む）', async () => {
-    mockFetch([makeActivity({
+    mockFetch([makeBookActivity({
       tags: JSON.stringify({
         amenity: 'cafe',
         name: 'テスト珈琲店',
@@ -551,7 +654,7 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
         opening_hours: '09/01-17/12',
       }),
     })])
-    setUrl('/map/?userid=testuser')
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
 
@@ -591,8 +694,8 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
         addedAt: '2026-01-01T00:00:00.000Z',
       },
     ]))
-    mockFetch([makeActivity()])
-    setUrl('/map/?userid=testuser')
+    mockFetch([makeBookActivity()])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
 
     // 初回表示が「メモ帳から削除」
@@ -628,8 +731,8 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
         bookId: 'sb_travel',
       },
     ]))
-    mockFetch([makeActivity()])
-    setUrl('/map/?userid=testuser')
+    mockFetch([makeBookActivity()])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
 
     // 登録先（sb_travel）に登録済みでも、公開地図は default を見るため「メモ帳に追加」
@@ -647,8 +750,8 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
 
 describe('公開マップ: カード列数の仕様を3画面で統一しCSSを共通化（ピースP）', () => {
   it('カード一覧は共通の .card-grid を使い、スクロールコンテナに container-type: inline-size がある', async () => {
-    mockFetch([makeActivity()])
-    setUrl('/map/?userid=testuser')
+    mockFetch([makeBookActivity()])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
     render(<PublicMapPage />)
 
     await screen.findByText('テスト珈琲店')

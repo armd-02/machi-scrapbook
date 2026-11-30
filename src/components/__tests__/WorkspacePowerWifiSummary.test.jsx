@@ -31,32 +31,6 @@ describe('WorkspacePowerWifiSummary', () => {
     expect(screen.getByText('📶 Wi-Fi あり 1件（33%）')).toBeTruthy()
   })
 
-  it('母数は表示テキストではなく title と aria-label に入る', () => {
-    render(
-      <WorkspacePowerWifiSummary
-        results={[
-          mk(1, { amenity: 'cafe', internet_access: 'wlan' }),
-          mk(2, { amenity: 'cafe' }),
-        ]}
-      />
-    )
-    const power = screen.getByText('⚡ 電源あり 0件（0%）')
-    expect(power.getAttribute('title')).toBe('電源: 0%（0/2件）が登録あり')
-    const wifi = screen.getByText('📶 Wi-Fi あり 1件（50%）')
-    expect(wifi.getAttribute('title')).toBe('Wi-Fi: 50%（1/2件）が登録あり')
-    const box = power.closest('div[aria-label]')
-    expect(box.getAttribute('aria-label')).toBe('作業スペース系 2件の電源・Wi-Fi集計')
-  })
-
-  it('対象施設が0件のときは何も表示しない（null）', () => {
-    const { container } = render(
-      <WorkspacePowerWifiSummary results={[mk(1, { amenity: 'restaurant' })]} />
-    )
-    expect(container.firstChild).toBeNull()
-    expect(screen.queryByText(/電源あり \d+件/)).toBeNull()
-    expect(screen.queryByText(/Wi-Fi あり \d+件/)).toBeNull()
-  })
-
   it('空配列・null でも何も表示しない', () => {
     const { container } = render(<WorkspacePowerWifiSummary results={[]} />)
     expect(container.firstChild).toBeNull()

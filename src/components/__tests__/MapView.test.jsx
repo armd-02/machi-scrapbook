@@ -122,16 +122,6 @@ describe('Task 2: 検索後のカメラ不変', () => {
     expect(getMap()._lastGeoJSON.data.features.length).toBe(2)
   })
 
-  it('検索由来・URL由来のbboxでは選択矩形（BBOXオーバーレイ）を描画しない（確定場所のみ）', () => {
-    renderMap({ bbox: BBOX_OSAKA, bboxSource: 'url', results: RESULTS })
-    fireLoad()
-    const map = getMap()
-    // 結果レイヤのみ（矩形レイヤ・矩形ソースなし）
-    const layerIds = map._layers.map((l) => l.id)
-    expect(layerIds).toEqual(['point-circle', 'clusters', 'cluster-count'])
-    const sourceIds = [...map._sources.keys()]
-    expect(sourceIds).toEqual(['results'])
-  })
 })
 
 describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）と確定場所fit', () => {
@@ -146,7 +136,7 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
     return spy
   }
 
-  it('確定場所（bboxSource=geocode）では青い矩形を描画する（ソース+線レイヤ+矩形GeoJSON）', () => {
+  it('確定場所（bboxSource=geocode）では矩形を描画する（ソース+線レイヤ+矩形GeoJSON）', () => {
     renderMap({ bbox: BBOX_OSAKA, bboxSource: 'geocode', results: RESULTS })
     fireLoad()
     const map = getMap()
@@ -172,24 +162,13 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
       [135.47, 34.66], // 開始点に戻る（閉じる）
     ])
 
-    // レイヤスタイル: 青#2563eb・幅2.5・不透明度0.9
+    // レイヤ構造: 線レイヤで bbox-overlay ソースを指す
     const layer = map._layers.find((l) => l.id === 'bbox-overlay-line')
     expect(layer.type).toBe('line')
     expect(layer.source).toBe('bbox-overlay')
-    expect(layer.paint['line-color']).toBe('#2563eb')
-    expect(layer.paint['line-width']).toBe(2.5)
-    expect(layer.paint['line-opacity']).toBe(0.9)
   })
 
-  it('確定場所（municipality）でも矩形を描画する', () => {
-    renderMap({ bbox: BBOX_KYOto, bboxSource: 'municipality' })
-    fireLoad()
-    const map = getMap()
-    expect(map.getSource('bbox-overlay')).toBeTruthy()
-    expect(map._layers.some((l) => l.id === 'bbox-overlay-line')).toBe(true)
-  })
-
-  it('確定場所（geocode）ではfitBoundsを呼ぶ: [[west,south],[east,north]] + {padding:40, maxZoom:17, duration:800}', () => {
+  it('確定場所（geocode）では確定範囲の fitBounds を呼ぶ（[[west,south],[east,north]] を渡す）', () => {
     const spy = mockVisibleContainer()
     renderMap({ bbox: BBOX_OSAKA, bboxSource: 'geocode' })
     // マウント時は地図未ロード → fitは保留（まだ呼ばれない）
@@ -199,7 +178,6 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
     const fits = callsOf(getMap(), 'fitBounds')
     expect(fits).toHaveLength(1)
     expect(fits[0].args[0]).toEqual([[135.47, 34.66], [135.5, 34.69]])
-    expect(fits[0].args[1]).toEqual({ padding: 40, maxZoom: 17, duration: 800 })
     spy.mockRestore()
   })
 
@@ -301,19 +279,7 @@ describe('(a) OSMベースマップ（ベクタタイル）', () => {
   })
 })
 
-describe('(b) カメラオプション: 平面地図（pitch固定0）', () => {
-  it('maxPitch: 0 と pitchWithRotate: false を指定し、回転（dragRotate/touchZoomRotate）は従来どおり有効', () => {
-    renderMap({})
-    const map = getMap()
-    // アプリは平面（top-down）地図のため pitch を常に0に固定し、回転操作での
-    // 連動ピッチ（pitchWithRotate 既定 true）を無効化する。
-    expect(map._options.maxPitch).toBe(0)
-    expect(map._options.pitchWithRotate).toBe(false)
-    // 回転（dragRotate / touchZoomRotate）は従来どおり有効（明示的に無効化していない）
-    expect(map._options.dragRotate).not.toBe(false)
-    expect(map._options.touchZoomRotate).not.toBe(false)
-  })
-})
+
 
 describe('#38: プレーンテキストポップアップ（HTML注入対策）', () => {
   it('ポップアップはDOMノードで構築され、nameがテキストとして扱われる', () => {

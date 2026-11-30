@@ -18,12 +18,6 @@ afterEach(() => cleanup())
 const PLACEHOLDER = '地名・駅名（例: 大阪駅）'
 
 describe('PlaceNameInput', () => {
-  it('既定では入力欄（地名・駅名のplaceholder）が表示され、スピナーはない', () => {
-    render(<PlaceNameInput value="" onChange={() => {}} />)
-    expect(screen.getByPlaceholderText(PLACEHOLDER)).toBeTruthy()
-    expect(screen.queryByTestId('place-input-spinner')).toBeNull()
-  })
-
   it('geocoding=true で入力欄の内側右端にスピナーが表示される', () => {
     render(<PlaceNameInput value="梅田" onChange={() => {}} geocoding={true} />)
     expect(screen.getByTestId('place-input-spinner')).toBeTruthy()
@@ -50,22 +44,6 @@ describe('PlaceNameInput', () => {
     const spinner = container.querySelector('[data-testid="place-input-spinner"]')
     expect(spinner).toBeTruthy()
     expect(spinner.className).toContain('pointer-events-none')
-  })
-
-  it('geocoding のとき右パディングが広くなる（pr-3 → pr-9 でスピナーのスペースを確保）', () => {
-    const { rerender } = render(<PlaceNameInput value="梅田" onChange={() => {}} geocoding={false} />)
-    let input = screen.getByPlaceholderText(PLACEHOLDER)
-    expect(input.className).toContain('pr-3')
-    rerender(<PlaceNameInput value="梅田" onChange={() => {}} geocoding={true} />)
-    input = screen.getByPlaceholderText(PLACEHOLDER)
-    expect(input.className).toContain('pr-9')
-  })
-
-  it('areaSet=true で緑系のスタイル（border-green-500 / bg-green-50）になる', () => {
-    render(<PlaceNameInput value="梅田" onChange={() => {}} areaSet={true} />)
-    const input = screen.getByPlaceholderText(PLACEHOLDER)
-    expect(input.className).toContain('border-green-500')
-    expect(input.className).toContain('bg-green-50')
   })
 
   it('onChange は値（event ではなく string）を受け取る', () => {

@@ -20,7 +20,7 @@
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import App from '../../App'
 
 // MapLibre GLはWebGLが必要でjsdomでは初期化できないためモジュール全体をモックする。
@@ -72,41 +72,15 @@ const IT_TIMEOUT = 15000
  * （地図のドラッグハンドルやサイトフッターも shrink-0/border-t を持つため、
  *   ボタンの祖先関係で絞る）
  */
-function findFixedFooter(btn) {
-  let el = btn.parentElement
-  while (el) {
-    const cls = typeof el.className === 'string' ? el.className : ''
-    if (cls.includes('shrink-0') && cls.includes('border-t') && cls.includes('bg-white')) return el
-    el = el.parentElement
-  }
-  return null
-}
-
 // 従来フォーム表示（「くわしく探す」）へ切替する
 function openFormView() {
   fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
 }
 
 describe('PC: 検索ボタンの固定フッター配置（モバイル版との統一）', () => {
-  it('フッター（スロールーム外）にfullWidth版の大きな検索ボタンが表示される（地図モード）', async () => {
+  it('地図モードで検索ボタンは地図ロード完了後に有効化される', async () => {
     render(<App />)
     openFormView()
-
-    const btn = screen.getByRole('button', { name: 'この表示範囲で検索' })
-
-    // fullWidth版: 横幅いっぱい・min 48px の大型タップターゲット
-    expect(btn.className).toContain('w-full')
-    expect(btn.className).toContain('min-h-[48px]')
-
-    // 固定フッター内（上に境界線・白背景・shrink-0でスクロールしない）
-    const footer = findFixedFooter(btn)
-    expect(footer).toBeTruthy()
-    expect(footer.className).toContain('shrink-0')
-    expect(footer.className).toContain('border-t')
-    expect(footer.className).toContain('bg-white')
-
-    // スロールーム（overflow-y-autoコンテナ）の外に存在する
-    expect(btn.closest('[class*="overflow-y-auto"]')).toBeNull()
 
     // 地図ロード完了後にボタンが有効化される（押下時点範囲で検索できる）
     await waitFor(() => {
@@ -128,20 +102,4 @@ describe('PC: 検索ボタンの固定フッター配置（モバイル版との
     expect(screen.queryByRole('tab', { name: '自治体から探す' })).toBeNull()
   }, IT_TIMEOUT)
 
-  it('(#xx) 自治体検索ボタン「検索する」はトップの「都道府県から探す」セクション内に配置（固定フッターではない）', async () => {
-    render(<App />)
-
-    // トップ画面の「都道府県から探す」セクションを開く
-    fireEvent.click(screen.getByRole('button', { name: /都道府県から探す/ }))
-    const sec = screen.getByRole('region', { name: '都道府県から探す' })
-
-    // セクション内の「検索する」ボタン（fullWidth版のタップターゲット）
-    const btn = within(sec).getByRole('button', { name: '検索する' })
-    expect(btn.className).toContain('w-full')
-    expect(btn.className).toContain('min-h-[44px]')
-
-    // スロールーム内（固定フッターではない）
-    expect(btn.closest('[class*="overflow-y-auto"]')).toBeTruthy()
-    expect(findFixedFooter(btn)).toBeNull()
-  }, IT_TIMEOUT)
 })

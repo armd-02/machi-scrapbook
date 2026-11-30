@@ -28,7 +28,11 @@ import './publicMapLayout.css'
  * URL の `userid` パラメータで指定されたユーザーの CMM 同期済み
  * スクラップブックを、地図＋カード一覧で表示する独立ページ。
  *
- * URL 形: /map/?userid=<ユーザーID>&book=<冊子名>（book を省略すると全冊子）
+ * URL 形: /map/?userid=<ユーザーID>&book=<冊子名>
+ *   - book あり: その冊子の詳細表示（地図＋カード一覧）
+ *   - book なし: そのユーザーの公開冊子の一覧（冊子カード）。冊子を選ぶと
+ *     その冊子の詳細表示へ（探索モードと同じ集計・カードをユーザー分だけ使い、
+ *     公開冊子が無い場合は案内文を表示）
  *
  * - データソースは CMM 後端の Activity 一覧（fetchActivities・認証不要・
  *   userid でサーバー側フィルタ）。Overpass には一切アクセスしない。
@@ -67,7 +71,10 @@ export default function PublicMapPage() {
     const params = new URLSearchParams(window.location.search)
     return { userid: params.get('userid')?.trim() || null, book: params.get('book') || null }
   }, [])
-  const isExplore = !userid
+  // userid と book の両方あり: その冊子単位の詳細表示（items で取得）。
+  // userid のみ・探索モード: 全 Activity を取得し (updated_by_userid, book) で集計して
+  // 冊子一覧を表示する（探索モードと同じ集計・カードを、userid のみではユーザー分に絞る）。
+  const showDirectDetail = !!(userid && book)
 
   // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計し、
   // 選択した冊子の施設を既存の表示で見る。
@@ -85,18 +92,23 @@ export default function PublicMapPage() {
 
   useEffect(() => {
     setError(null)
-    if (userid) setItems(null)
+    if (showDirectDetail) setItems(null)
     else setAllActivities(null)
     let cancelled = false
     ;(async () => {
       try {
-        if (userid) {
+        if (showDirectDetail) {
           const activities = await fetchActivities({ userid, book })
           if (cancelled) return
           setItems(activities
             .filter((activity) => book === null || activity?.book === book)
             .map(activityToMapItem)
             .filter(Boolean))
+        } else if (userid) {
+          // userid のみ: そのユーザーの公開 Activity を全件取得（後でそのユーザー分に絞って集計）
+          const activities = await fetchActivities({ userid })
+          if (cancelled) return
+          setAllActivities(activities)
         } else {
           const activities = await fetchActivities({})
           if (cancelled) return
@@ -107,31 +119,43 @@ export default function PublicMapPage() {
       }
     })()
     return () => { cancelled = true }
-  }, [userid, book, refreshKey])
+  }, [userid, book, showDirectDetail, refreshKey])
 
-  // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計
-  const bookGroups = useMemo(
-    () => (isExplore ? groupActivitiesByBook(allActivities ?? []) : []),
-    [isExplore, allActivities]
-  )
+  // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計。
+  // userid のみ: 上記の取得をそのユーザーの分（updated_by_userid）だけに絞る。
+  const bookGroups = useMemo(() => {
+    if (showDirectDetail) return []
+    const groups = groupActivitiesByBook(allActivities ?? [])
+    return userid ? groups.filter((g) => g.userid === userid) : groups
+  }, [showDirectDetail, userid, allActivities])
   const selectedBook = useMemo(
-    () => (isExplore && selectedBookKey != null ? bookGroups.find((g) => g.key === selectedBookKey) ?? null : null),
-    [isExplore, selectedBookKey, bookGroups]
+    () => (showDirectDetail ? null : (selectedBookKey != null ? bookGroups.find((g) => g.key === selectedBookKey) ?? null : null)),
+    [showDirectDetail, selectedBookKey, bookGroups]
   )
 
-  const title = userid
-    ? book ? `${book} | ${userid}さんの公開マップ` : `${userid}さんの公開マップ`
-    : selectedBook
-      ? (selectedBook.book ? `${selectedBook.book} | 公開マップ` : '公開マップ')
-      : 'まちのスクラップブック 公開マップ'
+  // タイトル（h1 と document.title）:
+  // - userid と book の両方: {userid}さんのメモ帳（{book}）
+  // - userid のみ（冊子一覧）: {userid}さんのメモ帳
+  // - 探索モードで冊子選択: その冊子の userid を使い、冊子名があれば
+  //   {userid}さんのメモ帳（{冊子名}）、なければ {userid}さんのメモ帳
+  // - 探索モードの先頭（冊子未選択）: まちのスクラップブック メモ帳
+  const title = showDirectDetail
+    ? `${userid}さんのメモ帳（${book}）`
+    : userid
+      ? `${userid}さんのメモ帳`
+      : selectedBook
+        ? (selectedBook.userid
+          ? (selectedBook.book ? `${selectedBook.userid}さんのメモ帳（${selectedBook.book}）` : `${selectedBook.userid}さんのメモ帳`)
+          : 'まちのスクラップブック メモ帳')
+        : 'まちのスクラップブック メモ帳'
 
   // 詳細表示（地図＋カード一覧）で使うアイテム:
-  //  - userid 指定: 取得した items
-  //  - 探索モード: 選択した冊子の施設
+  //  - userid と book の両方: 取得した items
+  //  - 探索モード / userid のみ: 選択した冊子の施設
   const listItems = useMemo(() => {
-    if (isExplore) return selectedBook ? selectedBook.items : []
-    return items ?? []
-  }, [isExplore, selectedBook, items])
+    if (showDirectDetail) return items ?? []
+    return selectedBook ? selectedBook.items : []
+  }, [showDirectDetail, selectedBook, items])
 
   // (Issue #74) 探索画面の絞り込み（冊子カード一覧）
   // 取得データに存在する種別（全冊子の施設から集計）
@@ -158,7 +182,7 @@ export default function PublicMapPage() {
           </h1>
         </header>
 
-        {userid ? (
+        {showDirectDetail ? (
           error ? (
             <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
               <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">

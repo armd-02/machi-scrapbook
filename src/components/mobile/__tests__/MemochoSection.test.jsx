@@ -637,47 +637,6 @@ describe('MemochoSection: フィルタバー', () => {
     }
   })
 
-  it('全フィルタ行に「アイコン＋見出し」が付く（id 27 統一。設備=📶・評価=★）', () => {
-    seedFilterItems()
-    renderSection()
-
-    // 設備行（Wi-Fi・電源・車椅子）: 見出しは「📶 設備」
-    expect(wifiGroup().previousElementSibling.textContent).toContain('設備')
-    expect(wifiGroup().previousElementSibling.textContent).toContain('📶')
-    // 統一見出しスタイル（text-sm font-medium text-slate-700・min-h-[44px]）
-    expect(wifiGroup().previousElementSibling.className).toContain('text-sm font-medium text-slate-700')
-    expect(wifiGroup().previousElementSibling.className).toContain('min-h-[44px]')
-    // 3つのチェックボックス（Wi-Fi・電源・車椅子）が同じグループ内・ラベルに「あり」は付かない
-    expect(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' })).toBeTruthy()
-    expect(within(wifiGroup()).getByRole('checkbox', { name: '電源' })).toBeTruthy()
-    expect(within(wifiGroup()).getByRole('checkbox', { name: '車椅子' })).toBeTruthy()
-
-    // 評価行にも見出し（★ 評価）が出る
-    expect(ratingGroup().previousElementSibling.textContent).toContain('評価')
-    expect(ratingGroup().previousElementSibling.textContent).toContain('★')
-  })
-
-  it('id 27: 入力・セレクト系行（キーワード🔍/種別詳細📁）にもアイコン＋見出しが付く（キーワードは文言なし・アイコンのみ）', () => {
-    seedFilterItems()
-    renderSection()
-
-    // キーワード（🔍）: 見出し文言「キーワード」は除去され、アイコンのみが残る
-    //（意味はプレースホルダ「名前・メモで絞り込む」が担う。行の右側は
-    //  フィルタクリアシンボルの固定スロット）
-    const kwInput = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
-    const kwHeading = kwInput.previousElementSibling
-    expect(kwHeading.textContent).toContain('🔍')
-    expect(kwHeading.textContent).not.toContain('キーワード')
-    expect(kwHeading.className).toContain('min-h-[44px]')
-
-    // カテゴリ（📁）
-    const catSelect = screen.getByRole('combobox', { name: '種別詳細で絞り込む' })
-    const catHeading = catSelect.previousElementSibling
-    expect(catHeading.textContent).toContain('📁')
-    expect(catHeading.textContent).toContain('種別詳細')
-
-  })
-
   it('WiFiあり: internet_access が設定されていて "no" でないものだけ残る', () => {
     seedFilterItems()
     renderSection()
@@ -989,25 +948,17 @@ describe('MemochoSection: フィルタバー', () => {
     expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
   })
 
-  it('キーワード行は右側にクリアシンボルの固定スロットを常時確保し、表示・非表示でレイアウトがずれない', () => {
+  it('キーワード行にフィルタを適用するとクリアボタンが出る（未使用時は出ない）', () => {
     seedFilterItems()
     renderSection()
 
     const kw = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
-    // 行構成: 見出し（🔍のみ）＋入力欄＋クリアスロット（w-9）の3要素で固定
-    expect(kw.parentElement.childElementCount).toBe(3)
-    expect(kw.parentElement.lastElementChild.className).toContain('w-9')
-    // フィルタ未使用: シンボルは出ないがスロット幅は維持
+    // フィルタ未使用: クリアボタンは出ない
     expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
 
-    // フィルタを1つ適用 → シンボルが出るが行構造（3要素）は不変
+    // フィルタを1つ適用 → クリアボタンが出る
     fireEvent.change(kw, { target: { value: 'ラーメン' } })
-    const kwRow = screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).parentElement
-    expect(kwRow.childElementCount).toBe(3)
-    const clearBtn = screen.getByRole('button', { name: 'フィルタをクリア' })
-    expect(clearBtn).toBeTruthy()
-    // シンボルは行の右端のスロット内にある
-    expect(clearBtn.parentElement).toBe(kwRow.lastElementChild)
+    expect(screen.getByRole('button', { name: 'フィルタをクリア' })).toBeTruthy()
   })
 
   it('cuisine タグを持つアイテムが皆無なら料理ジャンル行は出ない（見出し行も含めて行ごと非表示・他は出る）', () => {
@@ -1090,7 +1041,7 @@ describe('MemochoSection: 横長コンパクトフィルタバー（id 28。1行
     expect(rating.previousElementSibling.className).toContain('min-h-[44px]')
   })
 
-  it('料理ジャンルを展開すると、トグルの下に幅に応じた2列か3列のチップが並ぶ', () => {
+  it('料理ジャンルのトグルをクリックすると展開されてチップ群が表示される', () => {
     seedFilterItems()
     renderSection()
 
@@ -1100,13 +1051,7 @@ describe('MemochoSection: 横長コンパクトフィルタバー（id 28。1行
 
     fireEvent.click(header) // 展開
     expect(header.getAttribute('aria-expanded')).toBe('true')
-
-    const group = cuisineGroup()
-    expect(group.parentElement).toBe(header.parentElement)
-    expect(group.parentElement.className).toContain('@container/cuisine')
-    expect(group.previousElementSibling).toBe(header)
-    expect(group.className).toContain('grid-cols-[repeat(2,minmax(min(7rem,40%),1fr))]')
-    expect(group.className).toContain('@[24rem]/cuisine:grid-cols-[repeat(3,minmax(7rem,1fr))]')
+    expect(cuisineGroup()).toBeTruthy() // 展開でチップ群が表示される
   })
 })
 

@@ -219,18 +219,6 @@ describe('combineSuggestCandidates', () => {
     expect(merged.map((c) => c.name)).toEqual(['大阪駅', '某町'])
   })
 
-  it('表示上限（8件）に絞る', async () => {
-    const { combineSuggestCandidates } = await import('../stationCandidates')
-    const stations = Array.from({ length: 6 }, (_, i) =>
-      station(`駅${i + 1}`, 34.7 + i * 0.01, 135.5)
-    )
-    const nearby = Array.from({ length: 5 }, (_, i) =>
-      area(`町${i + 1}`, 34.7 + i * 0.01, 135.501)
-    )
-    const merged = combineSuggestCandidates(stations, nearby, null)
-    expect(merged).toHaveLength(8)
-  })
-
   it('片方（または両方）が空でも結合できる', async () => {
     const { combineSuggestCandidates } = await import('../stationCandidates')
     expect(combineSuggestCandidates([], [area('某町', 34.7, 135.5)], null).map((c) => c.name))

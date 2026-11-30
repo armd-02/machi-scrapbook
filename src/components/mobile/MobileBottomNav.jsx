@@ -9,6 +9,11 @@ import React from 'react'
  * - ホームインジケータ領域は safe-area-inset-bottom で確保
  * - 非活性タブのコンポーネントはアンマウントしない（hidden）ため、
  *   検索条件・フィルタ状態はタブ切替をまたいで保持される
+ *
+ * PCシェル（PcShell）は「検索」「メモ帳」「その他」の3タブのみを表示する
+ * （PCでは「一覧」は「検索」ボタンで右ペインに切り替わるため「一覧」ボタンは
+ * 出さない）。`tabs` prop で表示タブを絞る。MobileShell は従来どおり
+ * MOBILE_TABS（4タブ）を使用する。
  */
 
 const ICONS = {
@@ -46,14 +51,27 @@ export const MOBILE_TABS = [
   { id: 'other', label: 'その他' },
 ]
 
-export default function MobileBottomNav({ active, onSelect }) {
+// PCシェル用: 「検索」ボタンは右ペインに一覧を表示する（「一覧」ボタンは出さない）
+export const PC_TABS = [
+  { id: 'search', label: '検索' },
+  { id: 'memo', label: 'メモ帳' },
+  { id: 'other', label: 'その他' },
+]
+
+// Tailwind のクラスは静的な文字列でなければならないため、タブ数 → グリッド列数
+const GRID_COLS = {
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+}
+
+export default function MobileBottomNav({ active, onSelect, tabs = MOBILE_TABS }) {
   return (
     <nav
       aria-label="モバイルナビゲーション"
       className="shrink-0 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-4">
-        {MOBILE_TABS.map((tab) => {
+      <div className={`grid ${GRID_COLS[tabs.length] || 'grid-cols-4'}`}>
+        {tabs.map((tab) => {
           const isActive = active === tab.id
           return (
             <button

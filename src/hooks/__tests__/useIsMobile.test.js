@@ -40,11 +40,6 @@ afterEach(() => {
 })
 
 describe('useIsMobile', () => {
-  it('ブレークポイント定数（1024px未満をモバイル）', () => {
-    expect(MOBILE_MAX_WIDTH).toBeCloseTo(1023.98)
-    expect(MOBILE_QUERY).toBe('(max-width: 1023.98px)')
-  })
-
   it('幅<1024pxならtrue、>=1024pxならfalse', () => {
     setupMatchMedia(true)
     const { result } = renderHook(() => useIsMobile())

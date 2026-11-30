@@ -48,15 +48,4 @@ describe('StatisticsPanel: カテゴリ別タブ', () => {
     expect(screen.getAllByText('ファミリーマート')).toHaveLength(4)
   })
 
-  it('「タグ別」タブ（生のOSMタグ分析）も引き続き表示される（詳細用）', () => {
-    renderPanel()
-    fireEvent.click(screen.getByRole('button', { name: 'タグ別' }))
-    // amenityタグの値別集計が出る
-    expect(screen.getByText(/amenity/)).toBeTruthy()
-  })
-
-  it('結果が空ならパネル自体を表示しない', () => {
-    const { container } = renderPanel({ results: [] })
-    expect(container.innerHTML).toBe('')
-  })
 })

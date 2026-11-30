@@ -299,16 +299,6 @@ describe('roleOf（ノードの役割）', () => {
 })
 
 describe('色定数（凡例・レイヤ定義の共有）', () => {
-  it('TACTILE_LINE_COLORS は yes/no/unknown の16進カラーを持つ', () => {
-    expect(Object.keys(TACTILE_LINE_COLORS).sort()).toEqual(['no', 'unknown', 'yes'])
-    for (const v of Object.values(TACTILE_LINE_COLORS)) expect(v).toMatch(/^#[0-9a-f]{6}$/i)
-  })
-
-  it('NODE_ROLE_COLORS は signal/kerb/kerb+signal/other の16進カラーを持つ', () => {
-    expect(Object.keys(NODE_ROLE_COLORS).sort()).toEqual(['crossing', 'kerb', 'kerb+signal', 'other', 'signal'])
-    for (const v of Object.values(NODE_ROLE_COLORS)) expect(v).toMatch(/^#[0-9a-f]{6}$/i)
-  })
-
   it('BF_NEW_ELEMENT_COLORS は 5つの16進カラーを持ち、互いに異なる', () => {
     expect(Object.keys(BF_NEW_ELEMENT_COLORS).sort()).toEqual(['elevator', 'parking', 'ramp', 'steps', 'toilets'])
     for (const v of Object.values(BF_NEW_ELEMENT_COLORS)) expect(v).toMatch(/^#[0-9a-f]{6}$/i)

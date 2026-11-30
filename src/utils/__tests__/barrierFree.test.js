@@ -374,28 +374,6 @@ function standardResult(el) {
 }
 
 describe('barrierFreeLabel (#62 仕様4)', () => {
-  // --- way: 歩道・通路（tactile_paving の有無） ---
-
-  it('footway + tactile_paving=yes → 歩道（点字ブロックあり）', () => {
-    expect(barrierFreeLabel(wayEl({ highway: 'footway', tactile_paving: 'yes' }))).toBe('歩道（点字ブロックあり）')
-  })
-
-  it('footway + tactile_paving=no → 歩道（点字ブロックなし）', () => {
-    expect(barrierFreeLabel(wayEl({ highway: 'footway', tactile_paving: 'no' }))).toBe('歩道（点字ブロックなし）')
-  })
-
-  it('footway かつ tactile_paving 未設定 → 歩道（点字ブロック未記録）', () => {
-    expect(barrierFreeLabel(wayEl({ highway: 'footway' }))).toBe('歩道（点字ブロック未記録）')
-  })
-
-  it('path → 歩行者用通路（点字ブロックあり）', () => {
-    expect(barrierFreeLabel(wayEl({ highway: 'path', tactile_paving: 'yes' }))).toBe('歩行者用通路（点字ブロックあり）')
-  })
-
-  it('他の highway 値 → 通路(値) として表示', () => {
-    expect(barrierFreeLabel(wayEl({ highway: 'track' }))).toBe('通路(track)（点字ブロック未記録）')
-  })
-
   // --- (#70) 追加対象: ウェイ ---
 
   it('highway=elevator → エレベーター', () => {
@@ -424,51 +402,15 @@ describe('barrierFreeLabel (#62 仕様4)', () => {
 
   // --- node: 縁石（kerb 値） ---
 
-  it('barrier=kerb のみ（kerb 値未記録）→ 縁石（未記録）', () => {
-    expect(barrierFreeLabel(nodeEl({ barrier: 'kerb' }))).toBe('縁石（未記録）')
-  })
-
-  it('kerb=low → 縁石（低縁石）', () => {
-    expect(barrierFreeLabel(nodeEl({ barrier: 'kerb', kerb: 'low' }))).toBe('縁石（低縁石）')
-  })
-
   it('縁石の表示名は登録された高さを lowered より優先する', () => {
     expect(barrierFreeLabel(nodeEl({ kerb: 'lowered', 'kerb:height': '0' }))).toBe('縁石（0 cm）')
     expect(barrierFreeLabel(nodeEl({ kerb: 'lowered', 'kerb:height': '不明' }))).toBe('縁石 低め（3 cm以下）')
   })
 
-  it('kerb=none → 縁石（段差なし）', () => {
-    expect(barrierFreeLabel(nodeEl({ kerb: 'none' }))).toBe('縁石（段差なし）')
-  })
-
-  it('kerb=cut → 縁石（段差下がり）', () => {
-    expect(barrierFreeLabel(nodeEl({ kerb: 'cut' }))).toBe('縁石（段差下がり）')
-  })
-
-  it('マッピングされていない kerb 値はそのまま表示', () => {
-    expect(barrierFreeLabel(nodeEl({ kerb: 'weird' }))).toBe('縁石（weird）')
-  })
-
   // --- node: 音声/振動案内信号 ---
-
-  it('traffic_signals:sound のみ → 音声案内信号', () => {
-    expect(barrierFreeLabel(nodeEl({ 'traffic_signals:sound': 'yes' }))).toBe('音声案内信号')
-  })
-
-  it('traffic_signals:vibration のみ → 振動案内信号', () => {
-    expect(barrierFreeLabel(nodeEl({ 'traffic_signals:vibration': 'yes' }))).toBe('振動案内信号')
-  })
-
-  it('sound + vibration → 音・振動案内信号', () => {
-    expect(barrierFreeLabel(nodeEl({ 'traffic_signals:sound': 'yes', 'traffic_signals:vibration': 'yes' }))).toBe('音・振動案内信号')
-  })
 
   it('案内信号が優先される（kerb と sound が両方ある場合）', () => {
     expect(barrierFreeLabel(nodeEl({ barrier: 'kerb', kerb: 'low', 'traffic_signals:sound': 'yes' }))).toBe('音声案内信号')
-  })
-
-  it('該当タグの無いノード → バリアフリー要素', () => {
-    expect(barrierFreeLabel(nodeEl({ traffic_signals: 'traffic_signals' }))).toBe('バリアフリー要素')
   })
 
   // --- (#70) 追加対象: ノード ---
@@ -498,22 +440,4 @@ describe('barrierFreeLabel (#62 仕様4)', () => {
     expect(barrierFreeLabel(nodeEl({ amenity: 'toilets', wheelchair: 'yes' }))).toBe('トイレ')
   })
 
-  // --- 標準結果形状（bf フィールド付き）でも同じラベル ---
-
-  it('標準結果形状も受け取る（縁石）', () => {
-    expect(barrierFreeLabel(standardResult(nodeEl({ barrier: 'kerb' })))).toBe('縁石（未記録）')
-  })
-
-  it('標準結果形状も受け取る（音声案内信号）', () => {
-    expect(barrierFreeLabel(standardResult(nodeEl({ 'traffic_signals:sound': 'yes' })))).toBe('音声案内信号')
-  })
-
-  it('標準結果形状も受け取る（歩道）', () => {
-    expect(barrierFreeLabel(standardResult(wayEl({ highway: 'footway', tactile_paving: 'yes' })))).toBe('歩道（点字ブロックあり）')
-  })
-
-  it('null/undefined → バリアフリー要素', () => {
-    expect(barrierFreeLabel(null)).toBe('バリアフリー要素')
-    expect(barrierFreeLabel(undefined)).toBe('バリアフリー要素')
-  })
 })

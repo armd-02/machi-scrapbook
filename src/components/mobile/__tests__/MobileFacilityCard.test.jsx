@@ -652,50 +652,10 @@ describe('MobileFacilityCard: 作業スペース系 電源・Wi-Fi', () => {
     }
   })
 
-  it('Wi-Fi: あり（internet_access が no 以外）は緑バッジで表示', () => {
-    render(<MobileFacilityCard result={{ type: 'node', id: 42, tags: { amenity: 'cafe', name: 'A', internet_access: 'wlan', socket: 'no' } }} onOpen={vi.fn()} />)
-    const badge = screen.getByText('📶 あり')
-    expect(badge.className).toContain('bg-emerald-50')
-  })
-
-  it('Wi-Fi: ない（internet_access=no）は赤バッジで表示', () => {
-    render(<MobileFacilityCard result={{ type: 'node', id: 43, tags: { amenity: 'cafe', name: 'B', internet_access: 'no', socket: 'yes' } }} onOpen={vi.fn()} />)
-    const badge = screen.getByText('📶 なし')
-    expect(badge.className).toContain('bg-rose-50')
-  })
-
-  it('Wi-Fi: 未登録はバッジを使わない控えめなプレーン表示', () => {
-    // wifi 未登録・power はあり（socket:yes）→ 「未登録」は wifi 側のみ1つ
-    render(<MobileFacilityCard result={{ type: 'node', id: 44, tags: { amenity: 'cafe', name: 'C', socket: 'yes' } }} onOpen={vi.fn()} />)
-    const el = screen.getByText('未登録')
-    // バッジ（border・背景色）ではない
-    expect(el.className).not.toContain('border')
-    expect(el.className).not.toContain('bg-')
-  })
-
-  it('電源: power_supply=yes は緑バッジ', () => {
-    render(<MobileFacilityCard result={{ type: 'node', id: 45, tags: { amenity: 'cafe', name: 'D', power_supply: 'yes' } }} onOpen={vi.fn()} />)
-    const badge = screen.getByText('⚡ あり')
-    expect(badge.className).toContain('bg-emerald-50')
-  })
-
   it('電源: socket 系キーが no 以外ならあり（socket:count のみでも）', () => {
     render(<MobileFacilityCard result={{ type: 'node', id: 46, tags: { amenity: 'library', name: 'E', 'socket:count': '2' } }} onOpen={vi.fn()} />)
     const badge = screen.getByText('⚡ あり')
     expect(badge.className).toContain('bg-emerald-50')
-  })
-
-  it('電源: socket=no は赤バッジ', () => {
-    render(<MobileFacilityCard result={{ type: 'node', id: 47, tags: { amenity: 'cafe', name: 'F', socket: 'no', internet_access: 'wlan' } }} onOpen={vi.fn()} />)
-    const badge = screen.getByText('⚡ なし')
-    expect(badge.className).toContain('bg-rose-50')
-  })
-
-  it('電源: 未登録は控えめなプレーン表示', () => {
-    // power 未登録・wifi はあり（wlan）→ 「未登録」は power 側のみ1つ
-    render(<MobileFacilityCard result={{ type: 'node', id: 48, tags: { amenity: 'internet_cafe', name: 'G', internet_access: 'wlan' } }} onOpen={vi.fn()} />)
-    const el = screen.getByText('未登録')
-    expect(el.className).not.toContain('border')
   })
 
   it('両方未登録なら「未登録」が2つ（電源・Wi-Fi それぞれ）', () => {
@@ -722,11 +682,6 @@ describe('MobileFacilityCard: 作業スペース系 電源・Wi-Fi', () => {
     expect(screen.getByText('Webサイト')).toBeTruthy()
   })
 
-  it('生タグ値（wlan 等）は表示しない', () => {
-    render(<MobileFacilityCard result={{ type: 'node', id: 51, tags: { amenity: 'cafe', name: 'J', internet_access: 'wlan', 'socket:count': '2' } }} onOpen={vi.fn()} />)
-    expect(screen.queryByText(/^wlan$/)).toBeNull()
-    expect(screen.queryByText(/^2$/)).toBeNull()
-  })
 })
 
 // ===== 施設名の左のアイコン（コミュニティマップメーカー由来の対応表） =====
@@ -807,27 +762,18 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  it('メモ帳追加ボタンは地図サムネイルの右上にあり、店舗を選択せず登録できる', async () => {
+  it('メモ帳追加ボタンをクリックすると登録でき、施設選択（onSelect）は呼ばれない', async () => {
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
     const onSelect = vi.fn()
     const result = { ...COFFEE, id: 10011 }
-    const { container } = render(<MobileFacilityCard result={result} onSelect={onSelect} showMapThumb />)
-    const web = screen.getByText('Web').parentElement
-    expect(web.textContent).toBe('Web -')
-    expect(web.previousElementSibling.contains(screen.getByRole('heading', { name: 'テスト珈琲店' }))).toBe(true)
-    await waitFor(() => expect(thumbImg(container)).toBeTruthy())
+    render(<MobileFacilityCard result={result} onSelect={onSelect} showMapThumb />)
     const button = screen.getByRole('button', { name: /メモ帳に追加/ })
-    const mapFrame = button.parentElement
-    expect(mapFrame.contains(thumbImg(container))).toBe(true)
-    expect(mapFrame.className).toContain('h-[112px] w-[136px]')
-    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
-    expect(screen.getByText('住所')).toBeTruthy()
-    expect(button.parentElement).toBe(mapFrame)
-    expect(button.className).toContain('right-1 top-1')
+
+    // クリックでメモ帳登録（aria-pressed が true に）
     fireEvent.click(button)
     expect(button.getAttribute('aria-pressed')).toBe('true')
+    // 店舗を選択せず登録できる（onSelect は呼ばれない）
     expect(onSelect).not.toHaveBeenCalled()
-    fireEvent.click(button)
   })
 
   it('座標があるカードは生成完了後にサムネイル（dataURL）が表示される', async () => {

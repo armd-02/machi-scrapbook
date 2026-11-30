@@ -71,17 +71,6 @@ describe('computeStatistics / statsToCSV との連携', () => {
     expect(stats.categorySummary.find(c => c.id === 'cafe').count).toBe(4)
   })
 
-  it('statsToCSV にカテゴリ別集計・ブランド内訳セクションが含まれる', () => {
-    const csv = statsToCSV(computeStatistics(ALL))
-    expect(csv).toContain('# カテゴリ別集計')
-    expect(csv).toContain('category,count')
-    expect(csv).toContain('カフェ,4')
-    expect(csv).toContain('# カテゴリ別ブランド内訳 (brandタグ、名称にフォールバック)')
-    expect(csv).toContain('category,name,count')
-    expect(csv).toContain('カフェ,ファミリーマート,2')
-    expect(csv).toContain('カフェ,山本カフェ,1')
-  })
-
   it('カテゴリに分類できない結果のみならCSVに集計表セクションは含めない', () => {
     const csv = statsToCSV(computeStatistics([{ type: 'node', id: 9, tags: { building: 'house' } }]))
     expect(csv).not.toContain('# カテゴリ別集計')

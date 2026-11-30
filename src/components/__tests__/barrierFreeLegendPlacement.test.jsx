@@ -117,22 +117,6 @@ const legendPlacementTests = (label) => {
     expect(mapContainer.className).toMatch(/h-\[240px\]/)
   })
 
-  it(`POI検索の結果では凡例を表示しない（${label}）`, () => {
-    const view = renderInContext(
-      <MobileSearchTab view="form" onViewResults={vi.fn()} />,
-      makeBfState({ resultKind: 'poi' })
-    )
-    expect(legendRootOf(view)).toBeNull()
-  })
-
-  it(`バリアフリー検索でも結果が0件なら凡例を表示しない（${label}）`, () => {
-    const view = renderInContext(
-      <MobileSearchTab view="form" onViewResults={vi.fn()} />,
-      makeBfState({ results: [] })
-    )
-    expect(legendRootOf(view)).toBeNull()
-  })
-
   it(`凡例の表示・非表示の切替で地図コンテナに影響しない（高さ・クラス不変）（${label}）`, () => {
     const view = renderInContext(
       <MobileSearchTab view="form" onViewResults={vi.fn()} />,

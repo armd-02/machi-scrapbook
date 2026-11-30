@@ -16,6 +16,7 @@ import {
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { normalizeBookId, DEFAULT_BOOK_ID, MAX_BOOKS } from '../../utils/scrapbooks'
 import { useCmmSync } from '../../hooks/useCmmSync'
+import { useCmmRestore } from '../../hooks/useCmmRestore'
 import { cmmToMs } from '../../utils/cmmSync'
 import { getCmmOsmSession, startCmmOsmLogin, takeCmmOsmReturn } from '../../utils/cmmOsmSession'
 import { publicMapUrl } from '../../utils/publicMapUrl'
@@ -171,25 +172,34 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   const { books, create: createBook, rename: renameBook, remove: removeBook, setPublic: setBookPublic } = useScrapbooks()
 
   const cmmSync = useCmmSync()
+  // (Issue #75) 公開冊子の復元（読み取り専用）。認証復帰時、種別が 'restore' なら
+  // 通常同期（runSync）をせず復元だけを実行する
+  const cmmRestore = useCmmRestore()
   const [loginError, setLoginError] = useState(null)
   const [completingLogin, setCompletingLogin] = useState(false)
   // (U4) 「公開地図へ反映」前の確認パネルを表示するか
   const [showSyncConfirm, setShowSyncConfirm] = useState(false)
   // (V5) 「公開を取り下げる」前の確認パネルを表示するか
   const [showTakedownConfirm, setShowTakedownConfirm] = useState(false)
+  // (U5) 非公開への切り替えで、その冊子に cmmId を持つメモ（同期済み）が1件以上あるとき
+  // 取り下げの確認ダイアログを出す（{ bookName, count }）。出さないときは null
+  const [privateTakedownPrompt, setPrivateTakedownPrompt] = useState(null)
 
   useEffect(() => {
     const returned = takeCmmOsmReturn()
     if (!returned) return
     setCompletingLogin(true)
-    returned.then(async ({ session, error }) => {
+    returned.then(async ({ session, error, purpose }) => {
       if (error) {
         setLoginError(error.message)
+      } else if (purpose === 'restore') {
+        // (Issue #75) 復元だけを実行（通常同期は行わない。CMM への書き込みなし）
+        await cmmRestore.runRestore(session)
       } else {
         await cmmSync.runSync(session)
       }
     }).finally(() => setCompletingLogin(false))
-  }, [cmmSync.runSync])
+  }, [cmmSync.runSync, cmmRestore.runRestore])
 
   // (U4) 実際の同期実行（従来どおりの認証→同期フロー）。確認パネルの「反映する」から呼ばれる。
   // セッションの有無で分岐: 有効なら即同期、無ければ OSM 認証へ（認証後に効果で同期実行）
@@ -243,6 +253,36 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // (V5) 確認パネルの「キャンセル」: パネルを閉じる（何もしない）
   function handleTakedownCancel() {
     setShowTakedownConfirm(false)
+  }
+
+  // (U5) 公開設定の切替（ScrapbookBar が onSetPublic として呼ぶ）。設定変更自体は
+  // 従来どおり即実行。非公開への切り替えで、その冊子に cmmId を持つメモ（同期済み）が
+  // 1件以上あれば取り下げの確認ダイアログを出す。非公開→公開、または cmmId なしの
+  // 冊子では出さない。
+  function handleSetPublic(id, isPublic) {
+    const ok = setBookPublic(id, isPublic)
+    if (ok && !isPublic) {
+      const count = active.filter(
+        (it) => (it.bookId ?? 'default') === id && it.cmmId != null && it.cmmId !== ''
+      ).length
+      if (count > 0) {
+        const bookName = books.find((b) => b.id === id)?.name ?? ''
+        setPrivateTakedownPrompt({ bookName, count })
+      }
+    }
+    return ok
+  }
+
+  // (U5) 確認ダイアログの「取り下げる」: ダイアログを閉じて同期を実行（認証→同期）。
+  // 結果表示は既存の CmmSyncResultPanel を使う。
+  function handlePrivateTakedownConfirm() {
+    setPrivateTakedownPrompt(null)
+    runSyncFlow()
+  }
+
+  // (U5) 確認ダイアログの「あとで」: ダイアログを閉じる（設定変更のみで終わる）
+  function handlePrivateTakedownLater() {
+    setPrivateTakedownPrompt(null)
   }
 
   // (スクラップブックバー) 選択中のブック（'all' ＝ すべて）。localStorage に保存され、
@@ -514,13 +554,13 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           onSelectBook={selectBook}
           onCreate={createBook}
           onRename={renameBook}
-          onSetPublic={setBookPublic}
+          onSetPublic={handleSetPublic}
           onDelete={handleDeleteBook}
           bookCount={selectedBookCount}
           onSyncClick={handleSyncClick}
           onTakedownClick={handleTakedownClick}
           loginError={loginError}
-          syncing={completingLogin || cmmSync.syncing}
+          syncing={completingLogin || cmmSync.syncing || cmmRestore.restoring}
           lastSyncAt={cmmSync.lastSyncAt}
           syncResult={cmmSync.result}
           onSyncClose={cmmSync.dismissResult}
@@ -532,6 +572,43 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           <p role="status" className="mt-1 text-xs text-red-700">{bookChangeError}</p>
         )}
       </div>
+
+      {/* (U5) 非公開への切り替えで同期済みメモがある冊子: 取り下げの確認。
+          設定変更は既に反映されているので、ここは確認のみ（取り下げる／あとで） */}
+      {privateTakedownPrompt && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="private-takedown-title"
+            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg">
+            <div className="px-4 py-4">
+              <h2 id="private-takedown-title" className="text-sm font-semibold text-slate-800">
+                公開の取り下げを確認
+              </h2>
+              <p className="mt-2 text-sm text-slate-700">
+                『{privateTakedownPrompt.bookName}』を非公開にしました。この冊子はサーバーに {privateTakedownPrompt.count} 件公開されています。サーバーの分も取り下げますか？
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                取り下げは同期として実行され、他の公開冊子の現在の状態もあわせて反映されます。
+              </p>
+              <div className="mt-4 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrivateTakedownLater}
+                  className="min-h-[44px] px-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                >
+                  あとで
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrivateTakedownConfirm}
+                  className="min-h-[44px] px-3 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
+                >
+                  取り下げる
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* (メモマップ) スクラップブックバーの下（見出し・フィルタより上）に固定。
           検索結果マップと同じ折りたたみ式。ピンタップで対応カードへスクロール＋選択。

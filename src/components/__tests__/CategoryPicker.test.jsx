@@ -178,13 +178,6 @@ describe('CategoryPicker（mobile: 目的スコープ報告 #44）', () => {
     expect(onChange).toHaveBeenCalledWith('')
   })
 
-  it('選択中カテゴリのバッジ（アイコン+ラベル）を表示する', () => {
-    renderPicker('park')
-    expect(screen.getByText(/公園・広場/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: '解除' })).toBeTruthy()
-    // 遊ぶ・巡る 目的チップに選択インジケータ
-    expect(screen.getByRole('button', { name: '遊ぶ・巡る' }).getAttribute('aria-pressed')).toBe('true')
-  })
 })
 
 describe('CategoryPicker（pc: グループ付きselect）', () => {

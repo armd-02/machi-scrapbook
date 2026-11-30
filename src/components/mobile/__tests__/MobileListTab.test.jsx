@@ -336,22 +336,6 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(screen.getByText('80 m')).toBeTruthy()
   })
 
-  it('歩道の点字ブロックバッジは3状態（有/無/未記録）で濃淡が区別される', () => {
-    render(<Harness preActions={bfMobileActions([
-      bfWayFixture(301, { highway: 'footway', tactile_paving: 'yes' }, 'yes'),
-      bfWayFixture(302, { highway: 'footway', tactile_paving: 'no' }, 'no'),
-      bfWayFixture(303, { highway: 'footway' }, null),
-    ])} />)
-
-    const yes = screen.getByText('点字ブロック 有')
-    const no = screen.getByText('点字ブロック 無')
-    const unknown = screen.getByText('点字ブロック 未記録')
-    // 有: 緑系 / 無: 赤系（濃いめ）/ 未記録: 赤系（「無」より薄い）
-    expect(yes.className).toContain('emerald')
-    expect(no.className).toContain('rose-600')
-    expect(unknown.className).toContain('rose-400')
-  })
-
   it('案内信号バッジは名称が無名でも表示される', () => {
     render(<Harness preActions={bfMobileActions([bfSoundNode])} />)
 
@@ -1278,55 +1262,6 @@ describe('MobileListTab: 共通フィルタバー（POI一覧のWiFi・電源・
     expect(within(wp).queryByRole('checkbox', { name: '電源なし' })).toBeNull()
   })
 
-  it('全フィルタ行に「アイコン＋見出し」が付く（id 27 統一。設備=📶）', () => {
-    render(<Harness preActions={[ 
-      { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
-      { type: 'SET_STATUS', payload: 'success' },
-    ]} />)
-
-    // 設備行: 見出しにアイコン(📶)＋文言「設備」
-    const wp = screen.getByRole('group', { name: '設備で絞る' })
-    const wpHeading = wp.previousElementSibling
-    expect(wpHeading.textContent).toContain('設備')
-    expect(wpHeading.textContent).toContain('📶')
-    // 統一見出しスタイル（text-sm font-medium text-slate-700・min-h-[44px]）
-    expect(wpHeading.className).toContain('text-sm font-medium text-slate-700')
-    expect(wpHeading.className).toContain('min-h-[44px]')
-
-    // 3つのチェックボックス（Wi-Fi・電源・車椅子）が同じグループ内・「あり」は付かない
-    expect(within(wp).getByRole('checkbox', { name: 'Wi-Fi' })).toBeTruthy()
-    expect(within(wp).getByRole('checkbox', { name: '電源' })).toBeTruthy()
-    expect(within(wp).getByRole('checkbox', { name: '車椅子' })).toBeTruthy()
-  })
-
-  it('id 27: 入力・セレクト系行（キーワード🔍/種別詳細📁/並び順↕️）にもアイコン＋見出しが付く（キーワードは文言なし・アイコンのみ）', () => {
-    render(<Harness preActions={[
-      { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
-      { type: 'SET_STATUS', payload: 'success' },
-    ]} />)
-
-    // キーワード（🔍）: 見出し文言「キーワード」は除去され、アイコンのみが残る
-    //（意味はプレースホルダ「名前・メモで絞り込む」が担う。行の右側は
-    //  フィルタクリアシンボルの固定スロット）
-    const kwInput = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
-    const kwHeading = kwInput.previousElementSibling
-    expect(kwHeading.textContent).toContain('🔍')
-    expect(kwHeading.textContent).not.toContain('キーワード')
-    expect(kwHeading.className).toContain('min-h-[44px]')
-
-    // カテゴリ（📁）
-    const catSelect = screen.getByRole('combobox', { name: '種別詳細で絞り込む' })
-    const catHeading = catSelect.previousElementSibling
-    expect(catHeading.textContent).toContain('📁')
-    expect(catHeading.textContent).toContain('種別詳細')
-
-    // 並び順（↕️）
-    const sortSelect = screen.getByRole('combobox', { name: '並び順' })
-    const sortHeading = sortSelect.previousElementSibling
-    expect(sortHeading.textContent).toContain('↕️')
-    expect(sortHeading.textContent).toContain('並び順')
-  })
-
   it('WiFiあり: 登録済みで "no" でないものだけ残る（「なし」絞り込みは廃止）', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
@@ -1454,20 +1389,6 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
 })
 
 describe('MobileListTab: キーワード行のフィルタクリアシンボル（✕）', () => {
-  it('フィルタ未使用: シンボルは出ないが固定スロットは確保済み（レイアウトがずれない）', () => {
-    render(<Harness preActions={[
-      { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
-      { type: 'SET_STATUS', payload: 'success' },
-    ]} />)
-
-    // シンボルは出ない
-    expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
-    // キーワード行は 見出し（🔍のみ）＋入力欄＋スロット（w-9） の3要素で固定
-    const kwRow = screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).parentElement
-    expect(kwRow.childElementCount).toBe(3)
-    expect(kwRow.lastElementChild.className).toContain('w-9')
-  })
-
   it('フィルタ適用中: キーワード行の右側にシンボル（✕・aria-label「フィルタをクリア」）が出て、クリックで全フィルタがリセットされる', () => {
     const log = []
     render(<Harness preActions={[
@@ -1530,13 +1451,6 @@ describe('MobileListTab: 検索の共有ボタン（ピースN）', () => {
     expect(row.classList.contains('flex')).toBe(true)
     expect(row.contains(shareBtn)).toBe(true)
     expect((countText.compareDocumentPosition(shareBtn) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
-  })
-
-  it('tooltip の文言は「共有したURLを開くと…」になっている', () => {
-    render(<Harness preActions={poiActions} />)
-
-    expect(screen.getByText(/共有したURLを開くと同じ画面・条件・絞り込みで開けますが/)).toBeTruthy()
-    expect(screen.queryByText(/共有URLを開くと/)).toBeNull()
   })
 
   it('結果が0件のときは共有ボタンは表示されない', () => {

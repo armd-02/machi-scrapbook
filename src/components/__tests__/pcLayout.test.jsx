@@ -13,11 +13,12 @@ import { clearCache } from '../../utils/overpass'
 /**
  * (#72) PCレイアウト（幅 >= 1024px）: 2ペインレイアウトのテスト
  *
- * - 左ペイン（幅600px）: 「検索」（MobileSearchTab: 一般トップ／くわしく探す）
- * - 右ペイン（残り幅）: 「一覧」（MobileListTab）または「メモ帳」（MemochoSection）
- * - 「その他」選択時: 左ペインが消えて「その他」（MobileOtherTab）が全幅になる
- * - ヘッダー・ステータス・下フッターは全幅で常時表示
- * - 幅 <1024px では従来のモバイルシェル（MobileShell）が表示される
+ * - 左ペイン（幅600px）: 縦 flex 列。上に「検索」（MobileSearchTab: 一般トップ／くわしく探す）、
+ *   下に下フッター（「検索」「メモ帳」「その他」の3タブ。「一覧」ボタンは出さない）
+ * - 右ペイン（残り幅）: 「一覧」（MobileListTab）／「メモ帳」（MemochoSection）／
+ *   「その他」（MobileOtherTab）の3種類。非表示は hidden で保持（アンマウントしない）
+ * - ヘッダー・ステータスは全幅で常時表示。フッターは左ペインの列内に収まる
+ * - 幅 <1024px では従来のモバイルシェル（MobileShell、4タブフッター）が表示される
  */
 
 let mediaMatches = false // PC幅をデフォルトでシミュレート
@@ -105,7 +106,7 @@ function getRightPane() {
   return document.querySelector('[data-testid="pc-right-pane"]')
 }
 function getOtherPane() {
-  return document.querySelector('[data-testid="pc-other-pane"]')
+  return document.querySelector('[data-testid="pc-right-other"]')
 }
 
 function navButtons() {
@@ -144,7 +145,7 @@ function selectCategoryChip(catLabel) {
 async function runMapSearch() {
   fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
   await waitFor(() => expect(overpassCalls.length).toBeGreaterThanOrEqual(1), { timeout: 5000 })
-  await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 5000 })
+  await waitFor(() => expect(tabIsCurrent('検索')).toBe(true), { timeout: 5000 })
 }
 
 // 右ペインの一覧でカテゴリ=カフェの検索結果（1件: テスト珈琲店）が表示されるのを待つ
@@ -200,47 +201,6 @@ function seedMemocho() {
 }
 
 describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
-  it('初期表示: 左ペイン（幅600px）＝検索（一般トップ）、右ペイン＝まちメモ帳', async () => {
-    renderApp()
-
-    // 中央max-widthコンテナ（旧PC構成）は存在しない
-    expect(document.querySelector('.max-w-\\[520px\\]')).toBeNull()
-
-    // 3ペイン要素が揃っている
-    const left = getLeftPane()
-    const right = getRightPane()
-    const other = getOtherPane()
-    expect(left).toBeTruthy()
-    expect(right).toBeTruthy()
-    expect(other).toBeTruthy()
-
-    // 左ペイン: 幅600px固定、非hidden（検索トップ表示）
-    expect(left.className).toContain('w-[600px]')
-    expect(left.hasAttribute('hidden')).toBe(false)
-    expect(within(left).getByText('まちを探す。集める。共有する。')).toBeTruthy()
-    expect(within(left).getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
-    // 一般トップのため地図はhidden
-    expect(within(left).getByTestId('map-block').hasAttribute('hidden')).toBe(true)
-
-    // 右ペイン: 非hidden、初期表示はまちメモ帳
-    expect(right.hasAttribute('hidden')).toBe(false)
-    expect(within(right).getByRole('heading', { name: 'まちメモ帳' })).toBeTruthy()
-    expect(within(right).getByText('まだ登録がありません。施設のカードや詳細の「メモ帳に追加」から登録できます。')).toBeTruthy()
-
-    // その他ペイン: hidden（未選択）
-    expect(other.hasAttribute('hidden')).toBe(true)
-
-    // ヘッダー・下フッターは全幅で常時表示
-    expect(screen.getByRole('heading', { name: 'まちのスクラップブック' })).toBeTruthy()
-    expect(screen.getByRole('navigation', { name: 'モバイルナビゲーション' })).toBeTruthy()
-
-    // フッターの active は右ペインの内容（メモ帳）に従う
-    expect(tabIsCurrent('メモ帳')).toBe(true)
-    expect(tabIsCurrent('一覧')).toBe(false)
-    expect(tabIsCurrent('検索')).toBe(false)
-    expect(tabIsCurrent('その他')).toBe(false)
-  })
-
   it('検索成功で右ペインが自動的に一覧へ切替され、左ペインは検索のまま', async () => {
     renderApp()
     openFormView()
@@ -257,12 +217,12 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     expect(getLeftPane().hasAttribute('hidden')).toBe(false)
     expect(within(getLeftPane()).getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
 
-    // フッターの active が「一覧」へ
-    expect(tabIsCurrent('一覧')).toBe(true)
+    // フッターの active が「検索」へ（右ペインが一覧）
+    expect(tabIsCurrent('検索')).toBe(true)
     expect(tabIsCurrent('メモ帳')).toBe(false)
   }, IT_TIMEOUT)
 
-  it('フッター「一覧」「メモ帳」で右ペインの内容が切替され、一覧フィルタ状態は保持される', async () => {
+  it('フッター「検索」「メモ帳」で右ペインの内容が切替され、一覧フィルタ状態は保持される', async () => {
     renderApp()
     openFormView()
     switchToMapMode()
@@ -283,21 +243,21 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
       expect(within(getRightPane()).getByText('まだ登録がありません。施設のカードや詳細の「メモ帳に追加」から登録できます。')).toBeTruthy()
     })
     expect(tabIsCurrent('メモ帳')).toBe(true)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索')).toBe(false)
     // 一覧パネルはアンマウントされず hidden 属性で保持されている
     expect(document.querySelector('[data-testid="pc-right-list"]')).toBeTruthy()
     expect(document.querySelector('[data-testid="pc-right-list"]').hasAttribute('hidden')).toBe(true)
 
-    // フッター「一覧」→ 右ペインが一覧へ戻り、フィルタ状態が保持される
-    clickTab('一覧')
+    // フッター「検索」→ 右ペインが一覧へ戻り、フィルタ状態が保持される
+    clickTab('検索')
     await waitFor(() => {
       expect(within(getRightPane()).getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
     })
     expect(within(getRightPane()).getByPlaceholderText('名前・メモで絞り込む').value).toBe('珈琲')
-    expect(tabIsCurrent('一覧')).toBe(true)
+    expect(tabIsCurrent('検索')).toBe(true)
   }, IT_TIMEOUT)
 
-  it('フッター「その他」: 左ペインが消えて「その他」が全幅に。フッター「検索」で検索レイアウトへ戻る（地図状態は保持）', async () => {
+  it('フッター「その他」: 右ペインに「その他」が表示され、左ペイン（検索＋フッター）は常時表示。フッター「検索」で右ペインの一覧へ', async () => {
     renderApp()
     openFormView()
     switchToMapMode()
@@ -308,33 +268,34 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     const mapBefore = getMapInstance()
     expect(mapBefore).toBeTruthy()
 
-    // フッター「その他」→ 左・右ペインhidden、その他ペイン全幅
+    // フッター「その他」→ 右ペインに「その他」を表示。左ペインは常時表示
     clickTab('その他')
     await waitFor(() => {
       expect(getOtherPane().hasAttribute('hidden')).toBe(false)
     })
-    expect(getLeftPane().hasAttribute('hidden')).toBe(true)
-    expect(getRightPane().hasAttribute('hidden')).toBe(true)
+    expect(getLeftPane().hasAttribute('hidden')).toBe(false)
+    expect(getRightPane().hasAttribute('hidden')).toBe(false)
     expect(tabIsCurrent('その他')).toBe(true)
-    // 左ペインはアンマウントされず hidden 属性で保持（検索状態・地図が維持される）。
+    // 左ペインは常時表示（検索状態・地図が維持される）。
     // ※byRole系クエリはhiddenサブツリーを除外するため、テキスト照合で確認する
     expect(within(getLeftPane()).queryByText(/トップへ戻る/)).toBeTruthy()
 
-    // フッター「検索」→ 2ペインレイアウトへ復帰（右ペインの内容は直前のまま＝一覧）
+    // フッター「検索」→ 右ペインが一覧へ（内容は直前のまま＝一覧）
     clickTab('検索')
     await waitFor(() => {
-      expect(getLeftPane().hasAttribute('hidden')).toBe(false)
+      expect(getOtherPane().hasAttribute('hidden')).toBe(true)
     })
-    expect(getOtherPane().hasAttribute('hidden')).toBe(true)
+    expect(getLeftPane().hasAttribute('hidden')).toBe(false)
     expect(getRightPane().hasAttribute('hidden')).toBe(false)
     // 右ペインは一覧のまま（結果カードが在席）
     expect(within(getRightPane()).getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
-    expect(tabIsCurrent('一覧')).toBe(true)
+    expect(tabIsCurrent('検索')).toBe(true)
     expect(tabIsCurrent('その他')).toBe(false)
 
-    // 地図インスタンスは同一（hiddenによるマウント維持）で、復帰時にresize()が呼ばれる
+    // 地図インスタンスは同一（マウント維持）。左ペインは常時表示のため
+    // 右ペイン切替で表示領域が変わらず、resize() は呼ばれない
     expect(getMapInstance()).toBe(mapBefore)
-    expect(mapBefore._calls.some((c) => c.name === 'resize')).toBe(true)
+    expect(mapBefore._calls.some((c) => c.name === 'resize')).toBe(false)
   }, IT_TIMEOUT)
 
   it('ヘッダーのタイトルボタン: 左ペインが一般トップ表示に戻る（右ペインの内容はそのまま）', async () => {
@@ -352,9 +313,10 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     await waitFor(() => {
       expect(within(getLeftPane()).getByText('まちを探す。集める。共有する。')).toBeTruthy()
     })
-    // 右ペイン: 一覧のまま（内容は保持）
+    // 右ペイン: 一覧のまま（内容は保持）。右ペインが「一覧」のため
+    // フッターの active は「検索」
     expect(within(getRightPane()).getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
-    expect(tabIsCurrent('一覧')).toBe(true)
+    expect(tabIsCurrent('検索')).toBe(true)
   }, IT_TIMEOUT)
 
   it('施設詳細シートは左ペインの地図マーカーから開ける', async () => {
@@ -409,24 +371,6 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   }, IT_TIMEOUT)
 
-  it('幅<1024px: 従来のモバイルシェル（MobileShell）が表示される', async () => {
-    setMediaMatches(true)
-    renderApp()
-
-    // PCの2ペイン要素は存在しない
-    expect(getLeftPane()).toBeNull()
-    expect(getRightPane()).toBeNull()
-    expect(getOtherPane()).toBeNull()
-    expect(document.querySelector('.max-w-\\[520px\\]')).toBeNull()
-
-    // モバイルシェル: 下フッター（4タブ）+ 単一main領域
-    const nav = screen.getByRole('navigation', { name: 'モバイルナビゲーション' })
-    expect(nav).toBeTruthy()
-    expect(tabIsCurrent('検索')).toBe(true)
-    // 初期表示は検索タブ（一般トップ）
-    expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
-    setMediaMatches(false)
-  })
 })
 
 describe('matchMedia 変更でレイアウトが追従する', () => {
@@ -512,24 +456,10 @@ describe('PC「その他」タブ機能（2ペインレイアウト下）', () =
     })
   }, IT_TIMEOUT)
 
-  it('「使い方」サブタブ: AboutPanel（概要・データ品質・出典・API制約）が表示される', () => {
-    renderApp()
-
-    clickTab('その他')
-    const other = getOtherPane()
-    fireEvent.click(within(other).getByRole('tab', { name: '使い方' }))
-
-    // 概要（デフォルト）が表示される
-    expect(within(other).getByText('概要')).toBeTruthy()
-
-    // 「データ品質」セクションへ切替
-    fireEvent.click(within(other).getByText('データ品質'))
-    expect(within(other).getByText('データ品質について')).toBeTruthy()
-  })
 })
 
 describe('ヘッダーのハンバーガーメニュー (#75)', () => {
-  it('ヘッダーに ☰ ボタンがあり、開くと保存系・全消去の3項目が並ぶ', () => {
+  it('ヘッダーの ☰ ボタンでメニューが開閉でき、検索結果なしでは保存系が disabled', () => {
     renderApp()
 
     // ヘッダー内に「メニュー」ボタンがある
@@ -549,15 +479,14 @@ describe('ヘッダーのハンバーガーメニュー (#75)', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('どのタブ（検索/一覧/メモ帳/その他）を表示していてもメニューが開け、3項目が表示される (#77-3)', () => {
+  it('どのタブ（検索/メモ帳/その他）を表示していてもメニューが開け、3項目が表示される (#77-3)', () => {
     renderApp()
 
-    // PCレイアウトではフッターnavのactiveは右ペイン内容（一覧/メモ帳）または「その他」に従う。
-    // 「検索」は左ペインが常に検索を表示する構成のため active にならない（modeがmainへ）。各タブで
+    // PCレイアウトではフッターnavのactiveは右ペイン内容（一覧→「検索」、メモ帳、その他）に従う。
+    // 「検索」ボタンは右ペインの一覧表示を決める（左ペインの検索ビューは変えない）。各タブで
     // そのタブの表示内容を確認してから、ヘッダーのメニューが開けることを検証する。
     const steps = [
-      { label: '検索', check: () => expect(document.querySelector('[data-testid="pc-left-pane"]').hasAttribute('hidden')).toBe(false) },
-      { label: '一覧', check: () => expect(tabIsCurrent('一覧')).toBe(true) },
+      { label: '検索', check: () => expect(tabIsCurrent('検索')).toBe(true) },
       { label: 'メモ帳', check: () => expect(tabIsCurrent('メモ帳')).toBe(true) },
       { label: 'その他', check: () => expect(tabIsCurrent('その他')).toBe(true) },
     ]

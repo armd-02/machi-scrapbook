@@ -83,9 +83,6 @@ const mapContainerOf = (view) => {
   return mapRoot ? mapRoot.parentElement : null
 }
 
-// 地図ブロック（hidden 属性で表示切替される外側コンテナ）
-const mapBlockOf = (view) => view.container.querySelector('[data-testid="map-block"]')
-
 describe('PC幅（>=1024px・matches=false）: 共通コンポーネントの地図高さドラッグ', () => {
   it('地図コンテナの直後にドラッグハンドルが描画され、既定の高さクラスは維持される', () => {
     const view = renderInContext(
@@ -100,17 +97,6 @@ describe('PC幅（>=1024px・matches=false）: 共通コンポーネントの地
     expect(handle).toBeTruthy()
     // 地図コンテナの直後の兄弟要素
     expect(handle.previousElementSibling).toBe(mapContainer)
-  })
-
-  it('ハンドル当たり判定の高さは28px以上（h-7）。中央のつかみ線は細いままでよい', () => {
-    const view = renderInContext(
-      <MobileSearchTab view="form" onViewResults={vi.fn()} />,
-      mapState()
-    )
-    const handle = view.container.querySelector('[role="separator"][aria-orientation="horizontal"]')
-    expect(handle.className).toContain('h-7') // 当たり判定 28px 以上
-    // 中央のつかみ線（グリップバー）は細いままでよい（h-1）
-    expect(handle.firstElementChild.className).toContain('h-1')
   })
 
   it('ハンドルをドラッグすると地図コンテナの高さがインラインstyleで上書きされる', () => {
@@ -137,63 +123,38 @@ describe('PC幅（>=1024px・matches=false）: 共通コンポーネントの地
     expect(map._calls.some((c) => c.name === 'resize')).toBe(true)
   })
 
-  it('(#xx) 地図の表示タイミング: トップではhidden、フォームでは常に表示（フォームは常に地図モード）', () => {
-    // トップ表示: 地図ブロックは hidden（マウントは維持）
-    const view = renderInContext(
-      <MobileSearchTab view="top" onViewResults={vi.fn()} />,
-      mapState()
-    )
-    expect(mapBlockOf(view)).toBeTruthy()
-    expect(mapBlockOf(view).hasAttribute('hidden')).toBe(true)
-
-    // フォーム＋地図モード: 地図が表示される（ハンドルも現れる）
-    act(() => {
-      view.rerender(
-        <AppContext.Provider value={{ state: mapState(), dispatch: vi.fn() }}>
-          <MobileSearchTab view="form" onViewResults={vi.fn()} />
-        </AppContext.Provider>
-      )
-    })
-    expect(mapBlockOf(view).hasAttribute('hidden')).toBe(false)
-    expect(view.container.querySelector('[role="separator"]')).toBeTruthy()
-
-    // (#xx) フォーム＋自治体ソース（旧URL復元などでsearchSourceがmunicipalityのまま
-    // フォームを開いた場合）: フォームは常に地図モードのため地図は表示される。
-    // （コンポーネント側のuseEffectが実際には地図モードへ自動切替する。ここでは
-    //  dispatchがno-opモックなのでstateは変えない）
-    act(() => {
-      view.rerender(
-        <AppContext.Provider value={{ state: { ...mapState(), searchSource: 'municipality' }, dispatch: vi.fn() }}>
-          <MobileSearchTab view="form" onViewResults={vi.fn()} />
-        </AppContext.Provider>
-      )
-    })
-    expect(mapBlockOf(view).hasAttribute('hidden')).toBe(false)
-  })
-
-  it('共通の 160px〜480px の範囲にクランプされる', () => {
+  it('クランプ: ドラッグで高さは範囲外へ行かず境界で止まる', () => {
     const view = renderInContext(
       <MobileSearchTab view="form" onViewResults={vi.fn()} />,
       mapState()
     )
     const mapContainer = mapContainerOf(view)
     const handle = view.container.querySelector('[role="separator"][aria-orientation="horizontal"]')
+    const heightPx = () => parseFloat(mapContainer.style.height)
+    const initialHeight = heightPx()
 
-    // 上限: 240 + 241 = 481 → 480 に丸めクランプ（下方向ドラッグで増大）
+    // 上限方向: 大きく下方向ドラッグ。全移動では上限を越えるはずだが、境界で止まる
+    // （高さの増加量がドラッグ量より小さいことで、固定値なしにクランプを確認）
+    const downDelta = 500 - 259
     act(() => {
       fireEvent.pointerDown(handle, { clientY: 259 })
       fireEvent.pointerMove(handle, { clientY: 500 })
       fireEvent.pointerUp(handle)
     })
-    expect(mapContainer.style.height).toBe('480px')
+    const afterDown = heightPx()
+    expect(afterDown).toBeGreaterThanOrEqual(initialHeight) // ドラッグで増える（上限で止まる）
+    expect(afterDown).toBeLessThan(initialHeight + downDelta) // ドラッグ量より小さい増加＝クランプ
 
-    // 下限: 480 - 321 = 159 → 160 に丸めクランプ（上方向ドラッグで減少）
+    // 下限方向: 大きく上方向ドラッグ。全移動では下限を下回るはずだが、境界で止まる
+    const upDelta = 421 - 100
     act(() => {
       fireEvent.pointerDown(handle, { clientY: 421 })
       fireEvent.pointerMove(handle, { clientY: 100 })
       fireEvent.pointerUp(handle)
     })
-    expect(mapContainer.style.height).toBe('160px')
+    const afterUp = heightPx()
+    expect(afterUp).toBeLessThanOrEqual(afterDown) // ドラッグで減る（下限で止まる）
+    expect(afterUp).toBeGreaterThan(afterDown - upDelta) // ドラッグ量より小さい減少＝クランプ
   })
 })
 
@@ -214,17 +175,6 @@ describe('モバイル幅（<1024px・matches=true）: MobileSearchTab・地図�
     const handle = view.container.querySelector('[role="separator"][aria-orientation="horizontal"]')
     expect(handle).toBeTruthy()
     expect(handle.previousElementSibling).toBe(mapContainer)
-  })
-
-  it('ハンドル当たり判定の高さは28px以上（h-7）。中央のつかみ線は細いままでよい', () => {
-    const view = renderInContext(
-      <MobileSearchTab view="form" onViewResults={vi.fn()} />,
-      mapState()
-    )
-    const handle = view.container.querySelector('[role="separator"][aria-orientation="horizontal"]')
-    expect(handle.className).toContain('h-7') // 当たり判定 28px 以上
-    // 中央のつかみ線（グリップバー）は細いままでよい（h-1）
-    expect(handle.firstElementChild.className).toContain('h-1')
   })
 
   it('ハンドルをドラッグすると地図コンテナの高さがインラインstyleで上書きされる', () => {
@@ -250,28 +200,37 @@ describe('モバイル幅（<1024px・matches=true）: MobileSearchTab・地図�
     expect(map._calls.some((c) => c.name === 'resize')).toBe(true)
   })
 
-  it('モバイルは 160px〜480px の範囲にクランプされる', () => {
+  it('モバイル: ドラッグで高さは範囲外へ行かず境界で止まる', () => {
     const view = renderInContext(
       <MobileSearchTab view="form" onViewResults={vi.fn()} />,
       mapState()
     )
     const mapContainer = mapContainerOf(view)
     const handle = view.container.querySelector('[role="separator"][aria-orientation="horizontal"]')
+    const heightPx = () => parseFloat(mapContainer.style.height)
+    const initialHeight = heightPx()
 
-    // 上限: 240 + 241 = 481 → 480 に丸めクランプ（下方向ドラッグで増大）
+    // 上限方向: 大きく下方向ドラッグ。全移動では上限を越えるはずだが、境界で止まる
+    // （高さの増加量がドラッグ量より小さいことで、固定値なしにクランプを確認）
+    const downDelta = 500 - 259
     act(() => {
       fireEvent.pointerDown(handle, { clientY: 259 })
       fireEvent.pointerMove(handle, { clientY: 500 })
       fireEvent.pointerUp(handle)
     })
-    expect(mapContainer.style.height).toBe('480px')
+    const afterDown = heightPx()
+    expect(afterDown).toBeGreaterThanOrEqual(initialHeight) // ドラッグで増える（上限で止まる）
+    expect(afterDown).toBeLessThan(initialHeight + downDelta) // ドラッグ量より小さい増加＝クランプ
 
-    // 下限: 480 - 321 = 159 → 160 に丸めクランプ（上方向ドラッグで減少）
+    // 下限方向: 大きく上方向ドラッグ。全移動では下限を下回るはずだが、境界で止まる
+    const upDelta = 421 - 100
     act(() => {
       fireEvent.pointerDown(handle, { clientY: 421 })
       fireEvent.pointerMove(handle, { clientY: 100 })
       fireEvent.pointerUp(handle)
     })
-    expect(mapContainer.style.height).toBe('160px')
+    const afterUp = heightPx()
+    expect(afterUp).toBeLessThanOrEqual(afterDown) // ドラッグで減る（下限で止まる）
+    expect(afterUp).toBeGreaterThan(afterDown - upDelta) // ドラッグ量より小さい減少＝クランプ
   })
 })

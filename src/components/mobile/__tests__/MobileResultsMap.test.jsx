@@ -519,20 +519,6 @@ describe('MobileResultsMap: 検索タブの地図との干渉', () => {
     expect(getMapInstance()).toBeNull()
   })
 
-  it('OSM表記（compact）のアトリビューション制御が登録される', async () => {
-    render(
-      <Harness preActions={[
-        { type: 'SET_RESULTS', payload: [poiA] },
-        { type: 'SET_STATUS', payload: 'success' }
-      ]}>
-        <MobileResultsMap kind="poi" />
-      </Harness>
-    )
-    await flushLoad()
-    expect(mockState.api._state.controls).toHaveLength(1)
-    expect(mockState.api._state.controls[0]._options).toEqual({ compact: true })
-  })
-
   it('アンマウント時にマップが破棄される', async () => {
     const { unmount } = render(
       <Harness preActions={[

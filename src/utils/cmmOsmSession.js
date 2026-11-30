@@ -26,7 +26,20 @@ function authError(message = AUTH_EXPIRED) {
   return new CmmError({ kind: 'auth', message })
 }
 
-export async function startCmmOsmLogin() {
+/** 認証フローの目的（'sync' = 通常同期 / 'restore' = 公開冊子の復元のみ） */
+const VALID_PURPOSES = ['sync', 'restore']
+
+function normalizePurpose(purpose) {
+  return VALID_PURPOSES.includes(purpose) ? purpose : 'sync'
+}
+
+/**
+ * OSM ログインを開始する。
+ * @param {{ purpose?: 'sync' | 'restore' }} [options]
+ *   purpose: 認証後の処理の種別（'sync' = 通常同期、'restore' = 公開冊子の復元のみ）。
+ *   保留レコード（sessionStorage）に保存し、OAuth 復帰時に消費する。
+ */
+export async function startCmmOsmLogin({ purpose = 'sync' } = {}) {
   if (window.location.origin !== APP_ORIGIN) {
     throw authError('現在のURLでは同期できません。公開サイトからお試しください。')
   }
@@ -47,6 +60,7 @@ export async function startCmmOsmLogin() {
   })
   sessionStorage.setItem(PENDING_KEY, JSON.stringify({
     verifier, state, startedAt: Date.now(), search: window.location.search,
+    purpose: normalizePurpose(purpose),
   }))
   window.location.assign(authorize.href)
 }
@@ -153,9 +167,10 @@ export function resumeCmmOsmSync() {
   const search = new URLSearchParams(typeof pending?.search === 'string' ? pending.search : '')
   search.set('view', 'memo')
   window.history.replaceState(null, '', `/?${search}`)
+  const purpose = normalizePurpose(pending?.purpose)
   returnedSession = finishLogin(callback, pending).then(
-    (session) => ({ session }),
-    (error) => ({ error }),
+    (session) => ({ session, purpose }),
+    (error) => ({ error, purpose }),
   )
 }
 

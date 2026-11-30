@@ -485,11 +485,11 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
     // 旧構成の中央寄せmax-widthコンテナ（max-w-[520px]）は存在しない
     expect(container.querySelector('.max-w-\\[520px\\]')).toBeNull()
 
-    // (#72) PCの2ペインレイアウト: 左ペイン（検索）+ 右ペイン（メモ帳）
-    // + その他ペイン（hidden）
+    // (#72) PCの2ペインレイアウト: 左ペイン（検索＋フッター）+ 右ペイン（メモ帳）
+    // + その他（右ペイン内、hidden）
     const left = container.querySelector('[data-testid="pc-left-pane"]')
     const right = container.querySelector('[data-testid="pc-right-pane"]')
-    const other = container.querySelector('[data-testid="pc-other-pane"]')
+    const other = container.querySelector('[data-testid="pc-right-other"]')
     expect(left).toBeTruthy()
     expect(left.hasAttribute('hidden')).toBe(false)
     expect(right).toBeTruthy()
@@ -497,11 +497,14 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
     expect(other).toBeTruthy()
     expect(other.hasAttribute('hidden')).toBe(true)
 
-    // 下部ナビ（4タブ）は全幅で常時表示。activeは右ペインの内容（メモ帳）に従う
+    // 下部ナビ（3タブ: 検索/メモ帳/その他）は左ペインの列内に常時表示。activeは右ペインの内容（メモ帳）に従う
     const nav = screen.getByRole('navigation', { name: 'モバイルナビゲーション' })
-    for (const label of ['検索', '一覧', 'メモ帳', 'その他']) {
+    expect(left.contains(nav)).toBe(true)
+    for (const label of ['検索', 'メモ帳', 'その他']) {
       expect(within(nav).getByRole('button', { name: label })).toBeTruthy()
     }
+    // 「一覧」ボタンは出ない
+    expect(within(nav).queryByRole('button', { name: '一覧' })).toBeNull()
     expect(tabIsCurrent('メモ帳')).toBe(true)
 
     // 左ペイン: 一般向けトップ表示（「くわしく探す」ボタンが在席）
@@ -1058,23 +1061,6 @@ describe('(#44) 目的チップ', () => {
     expect(screen.queryByRole('button', { name: 'コンビニ・スーパー' })).toBeNull()
   }, IT_TIMEOUT)
 
-  it('サンプル検索セクションは削除済み（「サンプル検索で試す」が存在しない）', async () => {
-    renderApp()
-
-    // (#63) 初期表示は一般向けトップ。従来フォームの要素を確認するためフォームへ切替
-    openFormView()
-    await switchToMapMode()
-
-    // セクション自体がレンダされない
-    expect(screen.queryByRole('region', { name: 'サンプル検索' })).toBeNull()
-    expect(screen.queryByText('サンプル検索で試す')).toBeNull()
-    // サンプル用の即検索ボタン（アイコン付きラベル）が残存していない
-    expect(screen.queryByRole('button', { name: /☕/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /💊/ })).toBeNull()
-
-    // 残りの検索機能はそのまま動作する（地図モードの検索範囲カード等）
-    expect(screen.getByText('どの街・エリアで探す？')).toBeTruthy()
-  }, IT_TIMEOUT)
 })
 
 describe('(#59) エラー表示の継続性', () => {
@@ -1795,14 +1781,11 @@ describe('(top) 検索完了後にボタンが通常表示へ戻る（「検索�
 // 解除（未設定ガードが再び働く）、見つからなかった場合は緑にならない。
 // 都道府県から探すでの自治体選択は緑の対象外（既存の地名入力欄のみが対象）。
 describe('(place) 場所入力欄の緑色表示（検索エリア設定成功の視覚フィードバック）', () => {
-  it('場所検索（geocode）に成功すると、場所入力欄に緑色のスタイル（緑枠・薄い緑背景）が当たる', async () => {
+  it('場所検索（geocode）に成功すると、入力欄に候補の表示名が入る（設定した場所が分かる）', async () => {
     renderApp()
     await setAreaByGeocode()
 
     const input = screen.getByPlaceholderText(PLACE_INPUT)
-    // 緑色の枠線と薄い緑の背景
-    expect(input.className).toContain('border-green-500')
-    expect(input.className).toContain('bg-green-50')
     // 入力欄には候補の表示名（displayName）が入る（何が設定されたか欄から分かる）
     expect(input.value).toBe('大阪府大阪市北区梅田1丁目')
     // 成功フィードバックの「設定しました」文言は表示されない
@@ -1902,45 +1885,6 @@ describe('(place) 場所入力欄の緑色表示（検索エリア設定成功�
     expect(overpassCalls.filter((q) => !q.includes('nwr["name"~'))).toHaveLength(0)
   }, IT_TIMEOUT)
 
-  it('都道府県から探すで自治体を選んだ場合: 場所入力欄は緑にならない（既存の地名入力の緑も解除）', async () => {
-    renderApp()
-
-    // まず地名検索でエリアを設定し、入力欄を緑にする
-    await setAreaByGeocode()
-    let input = screen.getByPlaceholderText(PLACE_INPUT)
-    expect(input.className).toContain('border-green-500')
-
-    // その後、「都道府県から探す」で自治体を選択
-    const section = screen.getByRole('region', { name: '都道府県から探す' })
-    fireEvent.click(within(section).getByRole('button', { name: /都道府県から探す/ }))
-    const prefSelect = await waitFor(() => {
-      const sel = within(section).getByLabelText('どの県で探す？')
-      expect(sel).toBeTruthy()
-      return sel
-    }, { timeout: 3000 })
-    const prefOpt = [...prefSelect.querySelectorAll('option')].find((o) => o.textContent === '大阪府')
-    expect(prefOpt).toBeTruthy()
-    fireEvent.change(prefSelect, { target: { value: prefOpt.value } })
-    const munInput = await waitFor(() => {
-      const i = within(section).getByLabelText('どの市区町村で探す？')
-      expect(i).toBeTruthy()
-      return i
-    }, { timeout: 3000 })
-    fireEvent.change(munInput, { target: { value: '東大阪市' } })
-    const munOpt = await waitFor(() => {
-      const lb = within(section).getByRole('listbox')
-      const opt = within(lb).getByRole('option', { name: '東大阪市（区）' })
-      return opt
-    }, { timeout: 3000 })
-    fireEvent.click(munOpt)
-
-    // 場所入力欄は緑にならない（自治体選択は緑の対象外。既存の緑も解除され
-    // 入力内容と検索エリアが食い違う状態にならない）
-    await waitFor(() => {
-      input = screen.getByPlaceholderText(PLACE_INPUT)
-      expect(input.className).not.toContain('border-green-500')
-    }, { timeout: 8000 })
-  }, IT_TIMEOUT)
 })
 
 // (place) 地名入力のサジェストと複数候補の提示

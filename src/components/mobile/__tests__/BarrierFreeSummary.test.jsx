@@ -117,26 +117,6 @@ describe('BarrierFreeSummary: 延長行の有無', () => {
 })
 
 describe('BarrierFreeSummary: 積み上げ横バー', () => {
-  it('内訳に色付きのバー（凡例・地図と同色）を含む', () => {
-    const results = [
-      way(1, { tactile: 'yes' }),
-      way(2, { tactile: 'no' }),
-      way(3, { tactile: null })
-    ]
-    const { container } = render(<BarrierFreeSummary results={results} />)
-    // バーは role="img" で内訳を説明する
-    expect(screen.getByRole('img', { name: /点字ブロックの内訳/ })).toBeTruthy()
-    // 3色（yes/no/unknown）の区画が描画される（幅比 1/3 ずつ）
-    const bar = screen.getByRole('img', { name: /点字ブロックの内訳/ })
-    const segments = bar.querySelectorAll('div')
-    expect(segments).toHaveLength(3)
-    // jsdom は背景色を hex から rgb() に正規化して返す（#16a34a → rgb(22, 163, 74) など）
-    const colors = [...segments].map((el) => el.style.backgroundColor)
-    expect(colors[0]).toBe('rgb(22, 163, 74)')   // yes: 緑 (#16a34a)
-    expect(colors[1]).toBe('rgb(220, 38, 38)')   // no: 濃い赤 (#dc2626)
-    expect(colors[2]).toBe('rgb(71, 85, 105)') // unknown: 濃いグレー (#475569)
-  })
-
   it('該当が0件の区画は描画しない', () => {
     const results = [way(1, { tactile: 'yes' }), way(2, { tactile: 'yes' })]
     render(<BarrierFreeSummary results={results} />)

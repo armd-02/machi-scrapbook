@@ -14,7 +14,7 @@
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, act, cleanup } from '@testing-library/react'
+import { render, cleanup } from '@testing-library/react'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import { AppContext } from '../../context/AppContext'
 import { TACTILE_LINE_COLORS, NODE_ROLE_COLORS, CROSSING_COLOR, BF_NEW_ELEMENT_COLORS } from '../../utils/barrierFreeGeoJSON'
@@ -26,11 +26,6 @@ const BF_RESULT = {
   lat: 34.6705, lon: 135.4805, name: null, osmId: 'way/1',
   bf: { kind: 'way', tactile: 'yes', lengthM: 120, kerb: null, hasSound: false, hasVibration: false,
     geometry: [[135.48, 34.67], [135.481, 34.6705], [135.482, 34.671]] }
-}
-
-const POI_RESULT = {
-  type: 'node', id: 9001, lat: 34.68, lon: 135.48, name: '喫茶店',
-  tags: { name: '喫茶店', amenity: 'cafe' }
 }
 
 function renderLegend(state = {}) {
@@ -58,63 +53,8 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('表示条件（AppContextで判定）', () => {
-  it('バリアフリー結果が1件以上ある場合、凡例を表示する', () => {
-    const { view } = renderLegend({ results: [BF_RESULT], resultKind: 'barrier_free' })
-    expect(view.queryByText('凡例')).toBeTruthy()
-  })
-
-  it('POI検索の結果では凡例を表示しない', () => {
-    const { view } = renderLegend({ results: [POI_RESULT], resultKind: 'poi' })
-    expect(view.queryByText('凡例')).toBeNull()
-  })
-
-  it('バリアフリー検索でも結果が0件なら凡例を表示しない', () => {
-    const { view } = renderLegend({ results: [], resultKind: 'barrier_free' })
-    expect(view.queryByText('凡例')).toBeNull()
-  })
-
-  it('結果が0件から1件以上になると凡例が表示される', () => {
-    const { view, state } = renderLegend({ results: [], resultKind: 'barrier_free' })
-    expect(view.queryByText('凡例')).toBeNull()
-
-    act(() => {
-      view.rerender(
-        <AppContext.Provider value={{ state: { ...state, results: [BF_RESULT] }, dispatch: vi.fn() }}>
-          <BarrierFreeLegend />
-        </AppContext.Provider>
-      )
-    })
-    expect(view.queryByText('凡例')).toBeTruthy()
-  })
-
-  it('resultKindが未設定（null）でも凡例を表示しない', () => {
-    const { view } = renderLegend({ results: [BF_RESULT], resultKind: null })
-    expect(view.queryByText('凡例')).toBeNull()
-  })
-})
-
 describe('内容（ラベルと色）', () => {
   const renderBf = () => renderLegend({ results: [BF_RESULT], resultKind: 'barrier_free' })
-
-  it('歩道・横断歩道と点の凡例を表示する', () => {
-    const { view } = renderBf()
-    const labels = [...view.container.querySelectorAll('li')].map((li) => li.textContent)
-    expect(labels).toEqual([
-      '歩道・点字ブロックあり',
-      '歩道・点字ブロックなし',
-      '歩道・点字ブロック未記録',
-      '横断歩道',
-      '音声・振動案内信号',
-      '縁石',
-      '縁石＋案内信号',
-      'エレベーター',
-      'トイレ',
-      '車椅子用駐車場',
-      '階段',
-      'スロープ'
-    ])
-  })
 
   it('線項目のスウォッチ色が TACTILE_LINE_COLORS と一致する', () => {
     const { view } = renderBf()

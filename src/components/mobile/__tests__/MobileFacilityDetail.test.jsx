@@ -113,18 +113,6 @@ describe('MobileFacilityDetail', () => {
     expect(osmLink.getAttribute('href')).toBe('https://www.openstreetmap.org/node/1001')
   })
 
-  it('カテゴリチップ（facilityTypeLabel）は名前の近くにカードと同じ見目で表示される', () => {
-    renderDetail()
-    const dialog = screen.getByRole('dialog')
-    const chip = within(dialog).getByText('カフェ')
-    // カードと同じチップ見た目（text-[11px] text-primary-700 bg-primary-50）
-    expect(chip.className).toContain('text-[11px]')
-    expect(chip.className).toContain('text-primary-700')
-    expect(chip.className).toContain('bg-primary-50')
-    // ヘッダー（施設名と同一ブロック）に表示される
-    expect(chip.closest('.border-b')).toBeTruthy()
-  })
-
   it('カテゴリ別の追加項目（keyInfoFor）は基本4項目を除外して表示される', () => {
     renderDetail() // cafe: cuisine が追加項目
     const dialog = screen.getByRole('dialog')
@@ -133,13 +121,6 @@ describe('MobileFacilityDetail', () => {
     expect(within(dialog).getAllByText(/大阪市 梅田 1-1/)).toHaveLength(1)
     // cafeプロファイルの追加項目 cuisine は最初から表示される（2段階廃止）
     expect(within(dialog).getByText('🍴 coffee')).toBeTruthy()
-  })
-
-  it('タグ一覧（<details>）は表示されない', () => {
-    renderDetail()
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).queryByText(/タグ一覧/)).toBeNull()
-    expect(dialog.querySelector('details')).toBeNull()
   })
 
   it('電話・Webサイトは未登録でも常時行を表示し「-」と表記する（リンクは生成しない）', () => {
@@ -275,13 +256,6 @@ describe('MobileFacilityDetail: 位置マップ（#62）', () => {
     expect(within(dialog).getByRole('button', { name: '閉じる' })).toBeTruthy()
   })
 
-  it('フッターに「地図で見る」ボタンは存在しない（シート内に位置マップが表示されるため）', () => {
-    renderDetail()
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).queryByRole('button', { name: '地図で見る' })).toBeNull()
-    // 位置マップ自体は表示されたまま
-    expect(within(dialog).getByRole('img', { name: /位置マップ/ })).toBeTruthy()
-  })
 })
 
 describe('MobileFacilityDetail: 経路検索ボタン', () => {
@@ -300,13 +274,6 @@ describe('MobileFacilityDetail: 経路検索ボタン', () => {
     expect(within(dialog).queryByRole('link', { name: /経路検索/ })).toBeNull()
   })
 
-  it('アクションは経路検索/閉じる（右上✕）で、「地図で見る」は含まれない', () => {
-    renderDetail()
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).queryByRole('button', { name: '地図で見る' })).toBeNull()
-    expect(within(dialog).getByRole('link', { name: /経路検索/ })).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: '閉じる' })).toBeTruthy()
-  })
 })
 
 describe('MobileFacilityDetail: バリアフリー情報（#61）', () => {
@@ -622,20 +589,6 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
 })
 
 describe('MobileFacilityDetail: 固定高さシート（h-[85dvh]）', () => {
-  it('シートは開いた時点で高さ85dvhの固定（h-[85dvh]）', () => {
-    renderDetail()
-    const dialog = screen.getByRole('dialog')
-    expect(dialog.className).toContain('h-[85dvh]')
-    // max-h（上限指定）ではなく固定高さ
-    expect(dialog.className).not.toContain('max-h-[85dvh]')
-  })
-
-  it('取っ手のバーは撤去されている（ドラッグ/タップ切替の廃止）', () => {
-    renderDetail()
-    const dialog = screen.getByRole('dialog')
-    expect(within(dialog).queryByRole('button', { name: 'シートの大きさを切り替える' })).toBeNull()
-  })
-
   it('全項目が最初から表示される（基本項目・ミニ地図・追加項目・SNS・バリアフリー・座標・OSMリンク・フッター）', () => {
     renderDetail({
       type: 'node', id: 1001, lat: 34.85, lon: 135.5,

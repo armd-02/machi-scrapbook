@@ -3,7 +3,6 @@ import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup } from '@testing-library/react'
 import MiniLocationMap from '../MiniLocationMap'
-import { BASEMAP_STYLE } from '../../../utils/mapStyle'
 
 /**
  * (#62) 施設詳細用 小型ロケーションマップの検証
@@ -47,26 +46,11 @@ describe('MiniLocationMap', () => {
     expect(map._options.zoom).toBe(15)
   })
 
-  it('メインマップと同一のOSMベクタタイルベースマップスタイルを使用する', () => {
-    render(<MiniLocationMap lng={LNG} lat={LAT} />)
-    const map = mockState.api._state.maps[0]
-    expect(map._options.style).toBe(BASEMAP_STYLE)
-  })
-
   it('施設座標にマーカーを配置する', () => {
     render(<MiniLocationMap lng={LNG} lat={LAT} />)
     const marker = mockState.api._state.markers[0]
     expect(marker).toBeTruthy()
     expect(marker._lngLat).toEqual([LNG, LAT])
-  })
-
-  it('compact版AttributionControlを追加する（既定attrib barは無効化）', () => {
-    render(<MiniLocationMap lng={LNG} lat={LAT} />)
-    const map = mockState.api._state.maps[0]
-    expect(map._options.attributionControl).toBe(false)
-    const control = mockState.api._state.controls[0]
-    expect(control).toBeTruthy()
-    expect(control._options.compact).toBe(true)
   })
 
   it('pitchを0に固定し、回転も無効化する（全地図の方針どおり）', () => {

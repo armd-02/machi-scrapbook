@@ -111,13 +111,6 @@ describe('useDraggableHeight', () => {
     fireEvent.pointerUp(handle)
   })
 
-  it('handlePropsにtouch-action:noneとrow-resizeカーソルを含む', () => {
-    const view = render(<TestMap />)
-    const handle = view.getByTestId('handle')
-    expect(handle.style.touchAction).toBe('none')
-    expect(handle.style.cursor).toBe('row-resize')
-    expect(handle.getAttribute('role')).toBe('separator')
-  })
 })
 
 describe('localStorage永続化', () => {

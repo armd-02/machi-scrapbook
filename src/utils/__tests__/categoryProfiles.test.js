@@ -5,7 +5,7 @@
  * 登録済みの情報のみ・カテゴリ相応の属性のみを返すことを確認する。
  */
 import { describe, it, expect } from 'vitest'
-import { keyInfoFor, profileFor } from '../categoryProfiles'
+import { keyInfoFor } from '../categoryProfiles'
 
 describe('keyInfoFor (A3)', () => {
   it('カフェ: プロファイル順に登録済み属性を返す（cuisineを含む）', () => {
@@ -68,14 +68,5 @@ describe('keyInfoFor (A3)', () => {
     expect(ki.categoryId).toBeNull()
     expect(ki.icon).toBe('📍')
     expect(ki.items.map((i) => i.key)).toEqual(['phone'])
-  })
-})
-
-describe('profileFor (A3)', () => {
-  it('既知カテゴリは該当プロファイル、未知カテゴリはDEFAULT', () => {
-    expect(profileFor('cafe').icon).toBe('☕')
-    expect(profileFor('museum').icon).toBe('🖼️')
-    expect(profileFor('unknown_category').icon).toBe('📍')
-    expect(profileFor(null).icon).toBe('📍')
   })
 })

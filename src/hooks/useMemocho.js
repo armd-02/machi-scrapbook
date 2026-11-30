@@ -110,6 +110,7 @@ export function resetMemochoStore() {
  *                                      戻り値: 移動したら true、衝突（指定ブックに同じキーが
  *                                      既に登録済み）なら false
  *   importItems(items)  読み込み用アイテム配列を合流。{ added, skipped }（件数）を返す
+ *   setItems(next)     アイテム配列を全体置き換える（復元などの一括適用用）。件数を返す
  *   wipeAll()      アクティブ＋ごみ箱の全件を完全に削除。消去した件数を返す。
  *                  cmmId がある全アイテムの ID を墓碑リストに記録する
  *   emptyTrash()   ごみ箱の全件を完全に削除。削除した件数を返す。
@@ -290,6 +291,17 @@ export function useMemocho() {
       const added = next !== current
       if (added) setStore(next)
       return added
+    },
+
+    /**
+     * アイテム配列を全体置き換える（復元などの一括適用用）。
+     * 同じ配列を渡した場合は何もしない。置換した件数を返す。
+     */
+    setItems: (next) => {
+      const current = getStore()
+      if (next === current) return current.length
+      setStore(next)
+      return next.length
     },
 
     /**

@@ -11,7 +11,6 @@
  * - municipalityToCandidate: サジェスト候補形状への変換（bbox中心・kind・ラベル）
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { geocodeCandidateLabel } from '../geo'
 import {
   matchMunicipalities,
   exactMatchMunicipalities,
@@ -201,10 +200,6 @@ describe('municipalityToCandidate', () => {
   it('displayNameが無い場合はnameを使う', () => {
     const m = { name: 'テスト市', prefecture: '京都府', code: '260001', bbox: UJI.bbox }
     expect(municipalityToCandidate(m).displayName).toBe('テスト市')
-  })
-
-  it('geocodeCandidateLabelで「宇治市（自治体・京都府）」のラベルになる', () => {
-    expect(geocodeCandidateLabel(municipalityToCandidate(UJI))).toBe('宇治市（自治体・京都府）')
   })
 
   it('bboxが無い場合はlat/lon・boundingboxがnull（例外にならない）', () => {

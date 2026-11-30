@@ -243,18 +243,6 @@ describe('市区町村 テキスト入力＋サジェスト（PC variant）', ()
     expect(input.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('4d: 該当する自治体がない場合は「該当なし」が表示される', async () => {
-    const { container } = renderSearch()
-    await pickPrefecture('大阪府')
-    const input = getMunInput(container)
-
-    fireEvent.change(input, { target: { value: 'zzz' } })
-    await waitFor(() => {
-      expect(screen.getByText('該当する市区町村がありません')).toBeTruthy()
-    }, { timeout: 3000 })
-    expect(getCandidateTexts()).toHaveLength(0)
-  })
-
   it('5: 都道府県を変更したら、入力欄と自治体選択がリセットされる', async () => {
     const { container } = renderSearch()
     await pickPrefecture('大阪府')

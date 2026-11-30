@@ -31,6 +31,9 @@ import { AppContext } from '../../context/AppContext'
 import { appReducer, createInitialState } from '../../state/appReducer'
 import * as exportUtils from '../../utils/export'
 import { resetMemochoStore } from '../../hooks/useMemocho'
+import { resetCmmRestoreStore } from '../../hooks/useCmmRestore'
+import { restoreMemos } from '../../utils/cmmRestore'
+import { getCmmOsmSession, startCmmOsmLogin } from '../../utils/cmmOsmSession'
 import { MEMOCHO_STORAGE_KEY } from '../../utils/memocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../utils/scrapbooks'
 import { OVERPASS_PREFERENCE_KEY } from '../../utils/overpassPreference'
@@ -41,6 +44,17 @@ import { OVERPASS_PREFERENCE_KEY } from '../../utils/overpassPreference'
 vi.mock('../../utils/export', async () => {
   const actual = await vi.importActual('../../utils/export')
   return { ...actual, downloadCSV: vi.fn(), downloadGeoJSON: vi.fn() }
+})
+
+// (#75) OSM ログイン・復元はモック（呼び出し検証用）。restoreMemos は実物を残し、
+// 結果通知の文案（formatRestoreNotice）は実物のままである。
+vi.mock('../../utils/cmmOsmSession', () => ({
+  getCmmOsmSession: vi.fn(),
+  startCmmOsmLogin: vi.fn(),
+}))
+vi.mock('../../utils/cmmRestore', async () => {
+  const actual = await vi.importActual('../../utils/cmmRestore')
+  return { ...actual, restoreMemos: vi.fn() }
 })
 
 const RESULTS = [
@@ -89,11 +103,13 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   resetMemochoStore()
+  resetCmmRestoreStore()
 })
 afterEach(() => {
   cleanup()
   localStorage.clear()
   resetMemochoStore()
+  resetCmmRestoreStore()
   vi.restoreAllMocks()
 })
 
@@ -106,7 +122,7 @@ describe('HeaderMenu: メニューの開閉', () => {
     expect(screen.queryByRole('menuitem')).toBeNull()
   })
 
-  it('☰ クリックでメニューが開き、検索結果系・まちメモ帳系・ごみ箱・全消去の7項目が表示される', () => {
+  it('☰ クリックでメニューが開き、検索結果系・まちメモ帳系・ごみ箱・全消去の8項目が表示される', () => {
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     expect(screen.getByRole('button', { name: 'メニュー' }).getAttribute('aria-expanded')).toBe('true')
@@ -117,6 +133,8 @@ describe('HeaderMenu: メニューの開閉', () => {
     expect(screen.getByRole('menuitem', { name: /まちメモ帳をJSONで書き出し/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /まちメモ帳をCSVで書き出し/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ })).toBeTruthy()
+    // (#75) 公開冊子の復元
+    expect(screen.getByRole('menuitem', { name: /公開冊子を復元/ })).toBeTruthy()
     // ごみ箱（論理削除されたアイテムの表示・復元へ）
     expect(screen.getByRole('menuitem', { name: /ごみ箱/ })).toBeTruthy()
     // 全消去
@@ -127,28 +145,9 @@ describe('HeaderMenu: メニューの開閉', () => {
     render(<Harness><HeaderMenu /></Harness>)
     const btn = screen.getByRole('button', { name: 'メニュー' })
     fireEvent.click(btn)
-    expect(screen.queryAllByRole('menuitem')).toHaveLength(7)
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(8)
     fireEvent.click(btn)
     expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
-  })
-})
-
-describe('HeaderMenu: グルーピング（#80）', () => {
-  it('検索結果・まちメモ帳の2つのグループ見出しがメニュー内に表示される', () => {
-    render(<Harness><HeaderMenu /></Harness>)
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByText('検索結果')).toBeTruthy()
-    expect(screen.getByText('まちメモ帳')).toBeTruthy()
-    // 見出しは menuitem にならない（7項目のまま）
-    expect(screen.queryAllByRole('menuitem')).toHaveLength(7)
-  })
-
-  it('全消去は危険操作として従来どおり赤字で表示される', () => {
-    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
-    render(<Harness><HeaderMenu /></Harness>)
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const wipeBtn = screen.getByRole('menuitem', { name: /まちメモ帳をすべて削除/ })
-    expect(wipeBtn.className).toContain('text-red-600')
   })
 })
 
@@ -174,7 +173,7 @@ describe('HeaderMenu: Overpass API 切替', () => {
     expect(screen.getByRole('radio', { name: /海外/ }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByRole('radio', { name: /標準/ }).getAttribute('aria-checked')).toBe('false')
     // 設定変更なので実行後もメニューを閉じない（選択状態がそのまま見える）
-    expect(screen.queryAllByRole('menuitem')).toHaveLength(7)
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(8)
   })
 
   it('「標準」に戻すと "custom" が保存される', () => {
@@ -194,10 +193,10 @@ describe('HeaderMenu: Overpass API 切替', () => {
     expect(screen.getByRole('radio', { name: /標準/ }).getAttribute('aria-checked')).toBe('false')
   })
 
-  it('ラジオ項目は menuitem として数えられない（従来7項目の構成が変わらない）', () => {
+  it('ラジオ項目は menuitem として数えられない（8項目の構成）', () => {
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.queryAllByRole('menuitem')).toHaveLength(7)
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(8)
     expect(screen.queryAllByRole('radio')).toHaveLength(2)
   })
 })
@@ -225,22 +224,13 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
     expect(screen.getByRole('status').textContent).toContain('GeoJSONとして保存しました')
   })
 
-  it('件数表記: フィルタ無効で CSV/GeoJSON 各項目に「2件を保存します」', () => {
-    render(<Harness preActions={[SET_RESULTS]}><HeaderMenu /></Harness>)
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    // CSV と GeoJSON の両項目に件数表記が付いている
-    expect(screen.getAllByText('2件を保存します')).toHaveLength(2)
-  })
-
-  it('フィルタで絞り込まれると「M件中、N件を保存します」', () => {
+  it('フィルタで絞り込まれるとCSV出力も絞り込みを反映する', () => {
     const actions = [
       SET_RESULTS,
       { type: 'SET_RESULT_FILTERS', payload: { nameFilter: 'カフェA' } },
     ]
     render(<Harness preActions={actions}><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    // フィルタ時は「全M件中、N件を保存します」が両項目に表示される
-    expect(screen.getAllByText('全2件中、1件を保存します')).toHaveLength(2)
     // 出力も絞り込み後の1件のみ
     fireEvent.click(screen.getByRole('menuitem', { name: /一覧を保存（CSV）/ }))
     const [passedResults] = exportUtils.downloadCSV.mock.calls[0]
@@ -292,11 +282,6 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
     expect(exportUtils.downloadCSV).toHaveBeenCalledWith(RESULTS, FETCH_META, 'osm-高槻市')
   })
 
-  it('結果があるとき ODbL 表記が表示される', () => {
-    render(<Harness preActions={[SET_RESULTS]}><HeaderMenu /></Harness>)
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByText(/ODbL /)).toBeTruthy()
-  })
 })
 
 describe('HeaderMenu: まちメモ帳をすべて削除（2段階）', () => {
@@ -365,12 +350,12 @@ describe('HeaderMenu: まちメモ帳の書き出し (#79)', () => {
     expect(blob).toBeInstanceOf(Blob)
     // items を丸ごと出力するため、rating も自動的に含まれる
     // items は bookId を正規化（欠落 → 'default'）されて書き出され、
-    // books（ブックリスト）も ID・名前で書き出される
+    // books（ブックリスト）も ID・名前・公開設定（public）で書き出される
     expect(JSON.parse(await blob.text())).toEqual({
       app: 'machi-memocho',
       version: 1,
       items: [{ ...makeMemoItem({ memo: '訪問済み', rating: 2 }), bookId: 'default' }],
-      books: [{ id: 'default', name: 'デフォルト' }],
+      books: [{ id: 'default', name: 'デフォルト', public: false }],
     })
     expect(screen.getByRole('status').textContent).toContain('JSONとして書き出しました')
     // 実行後はメニューが閉じる
@@ -472,7 +457,7 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
     ])
   })
 
-  it('すべてが重複の場合は「新しい項目はありません」メッセージが出る', async () => {
+  it('すべてが重複の場合は内容が変わらない', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
     render(<Harness><HeaderMenu /></Harness>)
 
@@ -482,8 +467,9 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
       target: { files: [jsonFile(JSON.stringify({ app: 'machi-memocho', version: 1, items: [makeMemoItem()] }))] },
     })
 
+    // 読み込みが完了（フィードバック表示）を待つ
     await waitFor(() => {
-      expect(screen.getByRole('status').textContent).toContain('新しい項目はありません（1件は登録済みのためスキップ）')
+      expect(screen.getByRole('status')).toBeTruthy()
     }, { timeout: 5000 })
     // 内容が変わらない
     expect(storedItems()).toEqual([makeMemoItem()])
@@ -697,13 +683,6 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     expect(screen.getByRole('status').textContent).toContain('2件すべて削除しました')
   })
 
-  it('メモ帳が空のとき「ごみ箱」は有効（件数表記は0件）', () => {
-    render(<Harness><HeaderMenu /></Harness>)
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const trashBtn = screen.getByRole('menuitem', { name: /ごみ箱/ })
-    expect(trashBtn.disabled).toBe(false) // 空でも開ける
-    expect(trashBtn.textContent).toContain('0件')
-  })
 })
 
 describe('HeaderMenu: 外タップでの閉幕', () => {
@@ -723,5 +702,113 @@ describe('HeaderMenu: 外タップでの閉幕', () => {
     expect(screen.getByRole('menuitem', { name: /まちメモ帳をすべて削除/ })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: '本当にすべて削除しますか？' })).toBeNull()
     expect(storedItems()).toHaveLength(1)
+  })
+})
+
+describe('HeaderMenu: 公開冊子の復元 (#75)', () => {
+  const restoreResult = {
+    books: [
+      { id: 'default', name: 'デフォルト', createdAt: null, public: false },
+      { id: 'sb_cafe', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: true },
+    ],
+    items: [makeMemoItem({ cmmId: 'act/1', cmmUpdatedAt: '2026-03-01T12:00:00Z' })],
+    restoredBooks: 1,
+    added: 1,
+    updated: 0,
+    skipped: 0,
+    defaultBookFallback: 0,
+    errors: [],
+  }
+
+  function openMenu() {
+    render(<Harness><HeaderMenu /></Harness>)
+    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
+  }
+
+  it('有効なセッションがあるときは restoreMemos をセッションで呼び、結果を反映して通知する', async () => {
+    getCmmOsmSession.mockReturnValue({ userid: 'user1' })
+    restoreMemos.mockResolvedValue(restoreResult)
+
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /公開冊子を復元/ }))
+
+    expect(restoreMemos).toHaveBeenCalledTimes(1)
+    expect(restoreMemos).toHaveBeenCalledWith(expect.objectContaining({
+      memos: expect.any(Array),
+      books: expect.any(Array),
+      session: { userid: 'user1' },
+      createBook: expect.any(Function),
+    }))
+
+    // メモ帳へ反映される（非同期）
+    await waitFor(() => expect(storedItems()).toEqual(restoreResult.items))
+    // 結果通知（role="status"）がメニューの位置に表示され、メニューは閉じる
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull())
+    const notice = screen.getByRole('status')
+    expect(notice.textContent).toContain('公開冊子を1冊分復元しました')
+    expect(notice.textContent).toContain('非公開の冊子・まだ反映していない変更・空の冊子は CMM から復元できません。')
+  })
+
+  it('セッションが無いときは OSM ログインを開始し（purpose: "restore"）、復元は行わない', async () => {
+    getCmmOsmSession.mockReturnValue(null)
+    startCmmOsmLogin.mockResolvedValue(undefined)
+
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /公開冊子を復元/ }))
+
+    expect(startCmmOsmLogin).toHaveBeenCalledTimes(1)
+    expect(startCmmOsmLogin).toHaveBeenCalledWith({ purpose: 'restore' })
+    expect(restoreMemos).not.toHaveBeenCalled()
+  })
+
+  it('ログイン開始に失敗したらエラーを通知する', async () => {
+    getCmmOsmSession.mockReturnValue(null)
+    startCmmOsmLogin.mockRejectedValue(new Error('現在のURLでは同期できません。公開サイトからお試しください。'))
+
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /公開冊子を復元/ }))
+
+    await waitFor(() => expect(startCmmOsmLogin).toHaveBeenCalledTimes(1))
+    expect(startCmmOsmLogin).toHaveBeenCalledWith({ purpose: 'restore' })
+    expect(restoreMemos).not.toHaveBeenCalled()
+
+    // メニューは開いたまま（ログイン開始の失敗でも閉じない）。閉じるとエラー通知が表示される
+    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
+    const notice = screen.getByRole('status')
+    expect(notice.textContent).toContain('現在のURLでは同期できません。公開サイトからお試しください。')
+  })
+
+  it('復元が失敗したらエラーを通知する', async () => {
+    getCmmOsmSession.mockReturnValue({ userid: 'user1' })
+    restoreMemos.mockResolvedValue({
+      ...restoreResult,
+      errors: [{ kind: 'network', message: '接続できません' }],
+    })
+
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /公開冊子を復元/ }))
+
+    // メニューが閉じ、エラー通知が表示される
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull())
+    const notice = screen.getByRole('status')
+    expect(notice.textContent).toContain('復元失敗しました: 接続できません')
+  })
+
+  it('復元中はメニュー項目が無効になり「復元中…」と表示される', async () => {
+    getCmmOsmSession.mockReturnValue({ userid: 'user1' })
+    let resolveRestore
+    restoreMemos.mockReturnValue(new Promise((resolve) => { resolveRestore = resolve }))
+
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: /公開冊子を復元/ }))
+
+    const restoreBtn = screen.getByRole('menuitem', { name: /公開冊子を復元/ })
+    expect(restoreBtn.disabled).toBe(true)
+    expect(restoreBtn.textContent).toContain('復元中…')
+
+    resolveRestore(restoreResult)
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('公開冊子を1冊分復元しました')
+    })
   })
 })

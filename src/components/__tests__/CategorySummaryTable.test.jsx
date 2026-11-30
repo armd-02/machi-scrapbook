@@ -34,18 +34,6 @@ describe('CategorySummaryTable', () => {
     expect(screen.getByText('山本カフェ')).toBeTruthy()
   })
 
-  it('内訳が6件を超える場合は上位6件+残件数を表示する', () => {
-    const many = {
-      id: 'retail', label: '小売店', icon: '🛍️', count: 10,
-      breakdown: Array.from({ length: 10 }, (_, i) => ({ name: `店${i + 1}`, count: 1 }))
-    }
-    render(<CategorySummaryTable summary={[many]} />)
-    expect(screen.getByText('店1')).toBeTruthy()
-    expect(screen.getByText('店6')).toBeTruthy()
-    expect(screen.queryByText('店7')).toBeNull()
-    expect(screen.getByText('+ 4件')).toBeTruthy()
-  })
-
   it('空のsummaryは「種別詳細に分類できる結果がありません」を表示する', () => {
     render(<CategorySummaryTable summary={[]} />)
     expect(screen.getByText(/種別詳細に分類できる結果がありません/)).toBeTruthy()

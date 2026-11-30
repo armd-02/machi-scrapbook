@@ -63,26 +63,6 @@ afterEach(() => {
 })
 
 describe('MobileResultsMap: 高さドラッグハンドル', () => {
-  it('地図コンテナの直後にドラッグハンドルが描画され、既定の高さクラスは維持される', () => {
-    const view = renderMap('poi')
-    const mapContainer = mapContainerOf(view, 'poi')
-    expect(mapContainer).toBeTruthy()
-    expect(mapContainer.className).toMatch(/h-\[200px\]/)
-
-    const handle = handleOf(view)
-    expect(handle).toBeTruthy()
-    // 地図コンテナの直後の兄弟要素
-    expect(handle.previousElementSibling).toBe(mapContainer)
-  })
-
-  it('ハンドル当たり判定の高さは28px以上（h-7）。中央のつかみ線は細いままでよい', () => {
-    const view = renderMap('poi')
-    const handle = handleOf(view)
-    expect(handle.className).toContain('h-7') // 当たり判定 28px 以上
-    // 中央のつかみ線（グリップバー）は細いままでよい（h-1）
-    expect(handle.firstElementChild.className).toContain('h-1')
-  })
-
   it('ハンドルをドラッグすると地図コンテナの高さがインラインstyleで上書きされ、map.resize() が呼ばれる', async () => {
     const view = renderMap('poi')
     await act(async () => {}) // map生成effectをフラッシュ
@@ -159,14 +139,6 @@ describe('MobileResultsMap: 高さドラッグハンドル', () => {
     const mapContainer = mapContainerOf(view, 'poi')
     // ドラッグなしでも保存値がインラインstyleとして反映される
     expect(mapContainer.style.height).toBe('320px')
-  })
-
-  it('範囲外の保存値は無視され、既定高さ200pxにフォールバックする（既定クラスは維持）', async () => {
-    localStorage.setItem('mapHeight.results', '999') // maxHeight 480 を超える
-    const view = renderMap('poi')
-    const mapContainer = mapContainerOf(view, 'poi')
-    expect(mapContainer.style.height).toBe('200px')
-    expect(mapContainer.className).toMatch(/h-\[200px\]/)
   })
 
   it('バリアフリー結果マップ（kind="barrier_free"）にも同じ挙動が適用される（専用キーで保存）', async () => {

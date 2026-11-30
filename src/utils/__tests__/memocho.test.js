@@ -599,6 +599,26 @@ describe('memocho', () => {
       expect(books).toEqual([])
       expect(items[0].bookId).toBe('default')
     })
+
+    it('公開フラグ（public）も往復で保持される（複数冊子）', () => {
+      const books = [
+        { id: 'default', name: 'デフォルト', createdAt: null, public: true },
+        { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false },
+        { id: 'sb_002', name: '公園', createdAt: '2026-01-02T00:00:00.000Z', public: true },
+      ]
+      const serialized = JSON.parse(serializeMemocho([{ ...makeItem(), bookId: 'sb_001' }], books))
+      expect(serialized.books).toEqual([
+        { id: 'default', name: 'デフォルト', public: true },
+        { id: 'sb_001', name: 'カフェ', public: false },
+        { id: 'sb_002', name: '公園', public: true },
+      ])
+      const { books: roundBooks } = parseMemochoJSON(serializeMemocho([{ ...makeItem(), bookId: 'sb_001' }], books))
+      expect(roundBooks).toEqual([
+        { id: 'default', name: 'デフォルト', createdAt: null, public: true },
+        { id: 'sb_001', name: 'カフェ', createdAt: null, public: false },
+        { id: 'sb_002', name: '公園', createdAt: null, public: true },
+      ])
+    })
   })
 
   describe('cmmId / cmmUpdatedAt（CMM 同期フィールド）', () => {

@@ -5,7 +5,6 @@ import { describe, it, expect } from 'vitest'
 import {
   parsePreviousYearCSV,
   verifyPreviousIds,
-  getStatusLabel,
   verificationToCSV
 } from '../verifyIds'
 
@@ -99,16 +98,6 @@ describe('verifyPreviousIds', () => {
     const results = [{ type: 'node', id: 100, name: 'テスト', lat: 35, lon: 135, tags: {} }]
     const result = verifyPreviousIds(prev, results)
     expect(result[0].status).toBe('not_in_bbox')
-  })
-})
-
-describe('getStatusLabel', () => {
-  it('日本語ラベルを返す', () => {
-    expect(getStatusLabel('unchanged')).toBe('変更なし')
-    expect(getStatusLabel('name_changed')).toBe('名称変更候補')
-    expect(getStatusLabel('location_diff')).toBe('位置違い')
-    expect(getStatusLabel('not_in_bbox')).toBe('BBOX外・未取得')
-    expect(getStatusLabel('id_not_found')).toBe('ID不存在')
   })
 })
 

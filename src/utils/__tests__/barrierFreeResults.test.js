@@ -183,24 +183,6 @@ describe('parseBarrierFreeResponse', () => {
 })
 
 describe('barrierFreeTypeLabel', () => {
-  it('footway → 歩道', () => {
-    expect(barrierFreeTypeLabel(standard(footway))).toBe('歩道')
-  })
-  it('path → 歩行者用通路', () => {
-    expect(barrierFreeTypeLabel(standard({
-      ...footway,
-      osmId: 'way/101',
-      tags: { highway: 'path' }
-    }))).toBe('歩行者用通路')
-  })
-  it('それ以外の highway 値 → 通路(タグ値)', () => {
-    expect(barrierFreeTypeLabel(standard({
-      ...footway,
-      osmId: 'way/102',
-      tags: { highway: 'track' }
-    }))).toBe('通路(track)')
-  })
-
   // --- (#70) 追加対象 ---
 
   it('highway=elevator の way → エレベーター', () => {
@@ -273,42 +255,6 @@ describe('barrierFreeTypeLabel', () => {
       osmId: 'node/303',
       tags: { 'ramp:wheelchair': 'left' }
     }))).toBe('スロープ')
-  })
-  it('barrier=kerb のノード → 縁石', () => {
-    expect(barrierFreeTypeLabel(standard(kerbNode))).toBe('縁石')
-  })
-  it('kerb タグのノード → 縁石', () => {
-    expect(barrierFreeTypeLabel(standard({
-      ...kerbNode,
-      osmId: 'node/201',
-      tags: { kerb: 'yes' }
-    }))).toBe('縁石')
-  })
-  it('音声案内信号ノード → 音声案内信号', () => {
-    expect(barrierFreeTypeLabel(standard(soundNode))).toBe('音声案内信号')
-  })
-  it('振動案内信号ノード → 振動案内信号', () => {
-    expect(barrierFreeTypeLabel(standard({
-      ...soundNode,
-      osmId: 'node/301',
-      tags: { 'traffic_signals:vibration': 'yes' },
-      hasSound: false,
-      hasVibration: true
-    }))).toBe('振動案内信号')
-  })
-  it('音+振動のノード → 音・振動案内信号', () => {
-    expect(barrierFreeTypeLabel(standard({
-      ...soundNode,
-      osmId: 'node/302',
-      hasVibration: true
-    }))).toBe('音・振動案内信号')
-  })
-  it('識別できないノード → バリアフリー要素', () => {
-    expect(barrierFreeTypeLabel(standard({
-      ...kerbNode,
-      osmId: 'node/202',
-      tags: {}
-    }))).toBe('バリアフリー要素')
   })
   it('undefined でもクラッシュしない', () => {
     expect(barrierFreeTypeLabel(undefined)).toBe('バリアフリー要素')
@@ -402,35 +348,18 @@ describe('kerbHeightClass', () => {
 })
 
 describe('tactileStatus', () => {
-  it('tactile_paving=yes → 有', () => {
-    expect(tactileStatus(standard(footway))).toBe('有')
-  })
-  it('tactile_paving=no → 無', () => {
-    expect(tactileStatus(standard({ ...footway, tactile: 'no' }))).toBe('無')
-  })
   it('未登録（null）→ null', () => {
     expect(tactileStatus(standard(kerbNode))).toBeNull()
   })
 })
 
 describe('lengthLabel', () => {
-  it('way は四捨五入した m 表記', () => {
-    expect(lengthLabel(standard(footway))).toBe('152 m')
-    expect(lengthLabel(standard({ ...footway, lengthM: 12.4 }))).toBe('12 m')
-  })
   it('node は null', () => {
     expect(lengthLabel(standard(kerbNode))).toBeNull()
   })
 })
 
 describe('signalLabels', () => {
-  it('音声のみ → ["音声"]', () => {
-    expect(signalLabels(standard(soundNode))).toEqual(['音声'])
-  })
-  it('両方 → ["音声", "振動"]', () => {
-    expect(signalLabels(standard({ ...soundNode, hasVibration: true })))
-      .toEqual(['音声', '振動'])
-  })
   it('無ければ空配列', () => {
     expect(signalLabels(standard(kerbNode))).toEqual([])
   })

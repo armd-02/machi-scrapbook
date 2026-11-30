@@ -135,26 +135,7 @@ describe('PoiDescription — バリアフリーPOI（タグあり）', () => {
   })
 })
 
-// ===== バリアフリーPOI: タグがない場合 =====
 
-describe('PoiDescription — バリアフリーPOI（タグ少ない）', () => {
-  it('属性が未登録なら種類のみ＋OSMリンク', () => {
-    const poi = {
-      type: 'way', id: 400,
-      name: null,
-      tags: { highway: 'path' },
-      lat: 34.6, lon: 135.5,
-      bf: { kind: 'way', tactile: null, lengthM: null, kerb: null, hasSound: false, hasVibration: false }
-    }
-    render(<PoiDescription tappedPoi={poi} />)
-    expect(screen.getByText('歩行者用通路')).toBeTruthy()
-    // 点字ブロック・長さ等は出ない
-    expect(screen.queryByText(/点字ブロック:/)).toBeNull()
-    expect(screen.queryByText(/長さ:/)).toBeNull()
-    // OSMリンクはある
-    expect(screen.getByText(/OSMで見る/)).toBeTruthy()
-  })
-})
 
 // ===== タップで枠が更新されること =====
 

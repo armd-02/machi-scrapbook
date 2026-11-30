@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://machi-scrapbook.openacrossbase.net/"}
 import { webcrypto } from 'node:crypto'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getCmmOsmSession, resumeCmmOsmSync, startCmmOsmLogin, takeCmmOsmReturn } from '../cmmOsmSession.js'
 import { CMM_BASE_URL } from '../cmmSync.js'
 
@@ -131,4 +131,60 @@ it.each([
   expect(fetch).not.toHaveBeenCalled()
   expect(window.location.search).not.toMatch(/(code|state|error)=/)
   expect(sessionStorage.getItem(storageKey)).toBeNull()
+})
+
+describe('目的パラメータ（#75 公開冊子復元）', () => {
+  async function startLogin(options) {
+    const realWindow = window
+    const assign = vi.fn()
+    vi.stubGlobal('window', { ...realWindow, location: { origin, search: '?view=memo', assign } })
+    await startCmmOsmLogin(options)
+    return { pending: JSON.parse(sessionStorage.getItem(storageKey)), assign }
+  }
+
+  it('startCmmOsmLogin の既定は purpose "sync" が保存される', async () => {
+    const { pending } = await startLogin()
+    expect(pending.purpose).toBe('sync')
+  })
+
+  it('startCmmOsmLogin({ purpose: "restore" }) は "restore" が保存される', async () => {
+    const { pending } = await startLogin({ purpose: 'restore' })
+    expect(pending.purpose).toBe('restore')
+  })
+
+  it('目的が有効でない場合は "sync" にフォールバックする', async () => {
+    const { pending } = await startLogin({ purpose: 'unknown' })
+    expect(pending.purpose).toBe('sync')
+  })
+
+  it('takeCmmOsmReturn の解決値は purpose を含む（既定は sync）', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ access_token: token, token_type: 'Bearer', expires_in: 900 }))
+      .mockResolvedValueOnce(Response.json({ userid: 'public-id', app_key: 'machi-scrapbook', scopes })))
+    const pending = setCallback({ code: 'valid-code', state })
+    const { session, purpose } = await pending
+    expect(session.userid).toBe('public-id')
+    expect(purpose).toBe('sync')
+  })
+
+  it('保存済みレコードが purpose "restore" の場合は restore が返る', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ access_token: token, token_type: 'Bearer', expires_in: 900 }))
+      .mockResolvedValueOnce(Response.json({ userid: 'public-id', app_key: 'machi-scrapbook', scopes })))
+    const pending = setCallback(
+      { code: 'valid-code', state },
+      { verifier, state, startedAt: Date.now(), search: '?keyword=park', purpose: 'restore' },
+    )
+    const { purpose } = await pending
+    expect(purpose).toBe('restore')
+  })
+
+  it('認証エラー時も purpose は返る（restore）', async () => {
+    const result = await setCallback(
+      { state: 'wrong', code: 'test' },
+      { verifier, state, startedAt: Date.now(), search: '', purpose: 'restore' },
+    )
+    expect(result.error.kind).toBe('auth')
+    expect(result.purpose).toBe('restore')
+  })
 })

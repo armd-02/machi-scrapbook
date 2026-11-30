@@ -11,6 +11,7 @@ import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 import { getCmmOsmSession, startCmmOsmLogin, takeCmmOsmReturn } from '../../../utils/cmmOsmSession'
 import { syncMemos, CmmError } from '../../../utils/cmmSync'
+import { restoreMemos } from '../../../utils/cmmRestore'
 import { CMM_LAST_SYNC_KEY, CMM_LAST_USERID_KEY } from '../../../hooks/useCmmSync'
 
 vi.mock('../../../utils/cmmSync', async (importOriginal) => {
@@ -19,6 +20,11 @@ vi.mock('../../../utils/cmmSync', async (importOriginal) => {
 })
 
 vi.mock('../../../utils/cmmOsmSession', () => ({ getCmmOsmSession: vi.fn(), startCmmOsmLogin: vi.fn(), takeCmmOsmReturn: vi.fn() }))
+
+vi.mock('../../../utils/cmmRestore', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, restoreMemos: vi.fn() }
+})
 
 vi.mock('../../../utils/mapCapture', () => ({
   captureMapImage: vi.fn(async () => 'data:image/jpeg;base64,QUJD'),
@@ -111,6 +117,7 @@ beforeEach(() => {
   startCmmOsmLogin.mockReset().mockResolvedValue(undefined)
   takeCmmOsmReturn.mockReset()
   syncMemos.mockResolvedValue(okResult())
+  restoreMemos.mockReset()
 })
 
 afterEach(() => {
@@ -458,5 +465,144 @@ describe('公開取り下げ導線（V5）', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
     expect(syncMemos).toHaveBeenCalledWith(expect.objectContaining({ session: { userid: 'user1' } }))
+  })
+})
+
+describe('非公開への切り替え時の取り下げ案内（U5）', () => {
+  // 公開の「デフォルト」を「非公開にする」で切り替える（renderSection は default を選択済み）
+  function renderPublicDefault(items) {
+    seedMemos(items)
+    seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true }])
+    renderSection()
+  }
+
+  // 選択中の「デフォルト」を「非公開にする」へ切り替える
+  const clickMakePrivate = () => {
+    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '非公開にする' }))
+  }
+
+  it('cmmId 付きメモがある冊子を非公開にすると、取り下げ確認ダイアログが出る', () => {
+    renderPublicDefault([
+      makeItem({ bookId: 'default', cmmId: 'act/1' }),
+      makeItem({ id: 1002, bookId: 'default', cmmId: 'act/2' }),
+    ])
+
+    clickMakePrivate()
+
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByText('公開の取り下げを確認')).toBeTruthy()
+    expect(
+      screen.getByText('『デフォルト』を非公開にしました。この冊子はサーバーに 2 件公開されています。サーバーの分も取り下げますか？')
+    ).toBeTruthy()
+    expect(
+      screen.getByText('取り下げは同期として実行され、他の公開冊子の現在の状態もあわせて反映されます。')
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: '取り下げる' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'あとで' })).toBeTruthy()
+  })
+
+  it('cmmId を持たないメモのみの冊子を非公開にすると、ダイアログは出ない（設定は切り替わる）', () => {
+    renderPublicDefault([makeItem({ bookId: 'default' })])
+
+    clickMakePrivate()
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(books.find((b) => b.id === 'default').public).toBe(false)
+  })
+
+  it('非公開 → 公開への切り替えでは、cmmId 付きメモがあってもダイアログは出ない', () => {
+    seedMemos([makeItem({ bookId: 'default', cmmId: 'act/1' })])
+    seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false }])
+    renderSection()
+
+    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '公開にする' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(books.find((b) => b.id === 'default').public).toBe(true)
+  })
+
+  it('ダイアログの「取り下げる」で同期（syncMemos）が実行される', async () => {
+    renderPublicDefault([makeItem({ bookId: 'default', cmmId: 'act/1' })])
+    // 認証セッションが既にあるので、ログイン画面は出ず直接同期が実行される
+    getCmmOsmSession.mockReturnValue({ userid: 'user1' })
+
+    clickMakePrivate()
+    fireEvent.click(screen.getByRole('button', { name: '取り下げる' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
+    expect(syncMemos).toHaveBeenCalledWith(expect.objectContaining({ session: { userid: 'user1' } }))
+  })
+
+  it('ダイアログの「あとで」では同期（syncMemos）は実行されない', async () => {
+    renderPublicDefault([makeItem({ bookId: 'default', cmmId: 'act/1' })])
+    getCmmOsmSession.mockReturnValue({ userid: 'user1' })
+
+    clickMakePrivate()
+    fireEvent.click(screen.getByRole('button', { name: 'あとで' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(syncMemos).not.toHaveBeenCalled()
+  })
+})
+
+describe('公開冊子の復元 (#75)', () => {
+  const restoreResult = {
+    books: [
+      { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true },
+      { id: 'sb_cafe', name: 'カフェ', createdAt: '2026-01-01T00:00:00Z', public: true },
+    ],
+    items: [
+      makeItem({ bookId: 'default', cmmId: 'act/1', cmmUpdatedAt: '2026-03-01T12:00:00Z' }),
+      makeItem({ id: 1002, bookId: 'sb_cafe', cmmId: 'act/2', cmmUpdatedAt: '2026-03-01T12:00:00Z' }),
+    ],
+    restoredBooks: 2,
+    added: 1,
+    updated: 1,
+    skipped: 0,
+    defaultBookFallback: 0,
+    errors: [],
+  }
+
+  it('認証復帰時に purpose が "restore" なら restoreMemos だけが呼ばれ、syncMemos は呼ばれない', async () => {
+    restoreMemos.mockResolvedValue(restoreResult)
+    takeCmmOsmReturn.mockReturnValueOnce(Promise.resolve({ session: { userid: 'user1' }, purpose: 'restore' }))
+    renderSection()
+
+    await waitFor(() => expect(restoreMemos).toHaveBeenCalledTimes(1))
+    expect(restoreMemos).toHaveBeenCalledWith(expect.objectContaining({
+      session: { userid: 'user1' },
+      memos: expect.arrayContaining([expect.objectContaining({ type: 'node', id: 1001 })]),
+      books: expect.any(Array),
+      createBook: expect.any(Function),
+    }))
+    expect(syncMemos).not.toHaveBeenCalled()
+
+    // メモ帳に復元結果が反映される（mapImage は描画時に自動取得されるため存在しうる）
+    await waitFor(() => {
+      const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+      expect(stored).toHaveLength(restoreResult.items.length)
+      expect(stored[0].cmmId).toBe('act/1')
+      expect(stored[0].bookId).toBe('default')
+      expect(stored[1].cmmId).toBe('act/2')
+      expect(stored[1].bookId).toBe('sb_cafe')
+    })
+
+    // 最終同期日時・ユーザーIDは変更されない
+    expect(localStorage.getItem(CMM_LAST_SYNC_KEY)).toBeNull()
+    expect(localStorage.getItem(CMM_LAST_USERID_KEY)).toBeNull()
+  })
+
+  it('purpose が "restore" でない場合は従来どおり同期する', async () => {
+    restoreMemos.mockResolvedValue(restoreResult)
+    takeCmmOsmReturn.mockReturnValueOnce(Promise.resolve({ session: { userid: 'user1' }, purpose: 'sync' }))
+    renderSection()
+
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
+    expect(restoreMemos).not.toHaveBeenCalled()
   })
 })

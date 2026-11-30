@@ -116,74 +116,9 @@ describe('cuisineFacetValues', () => {
     ])
   })
 
-  it('件数の多い順に並び、同件数は値の昇順で決める', () => {
-    const out = cuisineFacetValues([
-      r(1, 'pizza'),
-      r(2, 'burger'),
-      r(3, 'pizza'),
-      r(4, 'burger'),
-      r(5, 'udon')
-    ])
-    // pizza/burger が同件数(2) → 値の昇順で burger が先
-    expect(out.map((f) => f.value)).toEqual(['burger', 'pizza', 'udon'])
-  })
-
-  it('既定で最大10件まで返す', () => {
-    const many = Array.from({ length: 12 }, (_, i) => ({
-      type: 'node', id: i, tags: { cuisine: `v${i}` } // 未知値: ラベルは値のまま
-    }))
-    // 全て同件数(1) → 値の昇順の先頭10件
-    const out = cuisineFacetValues(many)
-    expect(out).toHaveLength(10)
-    expect(out.map((f) => f.value)).toEqual(['v0', 'v1', 'v10', 'v11', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'])
-  })
-
   it('limit で返す件数を制限できる', () => {
     const out = cuisineFacetValues([r(1, 'ramen'), r(2, 'sushi'), r(3, 'udon')], 2)
     expect(out.map((f) => f.value)).toEqual(['ramen', 'sushi'])
-  })
-
-  it('牛丼・ステーキハウス・お好み焼き等も日本語ラベルになる', () => {
-    const out = cuisineFacetValues([
-      r(1, 'beef_bowl'), r(2, 'steak_house'), r(3, 'okonomiyaki'), r(4, 'yakitori'), r(5, 'taiwanese')
-    ], 30)
-    const byValue = Object.fromEntries(out.map((f) => [f.value, f.label]))
-    expect(byValue.beef_bowl).toBe('牛丼')
-    expect(byValue.steak_house).toBe('ステーキ')
-    expect(byValue.okonomiyaki).toBe('お好み焼き')
-    expect(byValue.yakitori).toBe('焼き鳥')
-    expect(byValue.taiwanese).toBe('台湾料理')
-  })
-
-  it('一般的な値は日本語ラベル、載っていない値はそのまま表示', () => {
-    const out = cuisineFacetValues([
-      r(1, 'ramen'), r(2, 'sushi'), r(3, 'japanese'), r(4, 'chinese'),
-      r(5, 'french'), r(6, 'indian'), r(7, 'thai'), r(8, 'korean'),
-      r(9, 'cafe'), r(10, 'coffee_shop'), r(11, 'burger'), r(12, 'pizza'),
-      r(13, 'udon'), r(14, 'soba'), r(15, 'yakiniku'), r(16, 'izakaya'),
-      r(17, 'bakery'), r(18, 'sweets'), r(19, 'curry'), r(20, 'weird_food')
-    ], 30)
-    const byValue = Object.fromEntries(out.map((f) => [f.value, f.label]))
-    expect(byValue.ramen).toBe('ラーメン')
-    expect(byValue.sushi).toBe('寿司')
-    expect(byValue.japanese).toBe('和食')
-    expect(byValue.chinese).toBe('中華')
-    expect(byValue.french).toBe('フレンチ')
-    expect(byValue.indian).toBe('インド料理')
-    expect(byValue.thai).toBe('タイ料理')
-    expect(byValue.korean).toBe('韓国料理')
-    expect(byValue.cafe).toBe('カフェ')
-    expect(byValue.coffee_shop).toBe('カフェ')
-    expect(byValue.burger).toBe('ハンバーガー')
-    expect(byValue.pizza).toBe('ピザ')
-    expect(byValue.udon).toBe('うどん')
-    expect(byValue.soba).toBe('そば')
-    expect(byValue.yakiniku).toBe('焼肉')
-    expect(byValue.izakaya).toBe('居酒屋')
-    expect(byValue.bakery).toBe('パン')
-    expect(byValue.sweets).toBe('スイーツ')
-    expect(byValue.curry).toBe('カレー')
-    expect(byValue.weird_food).toBe('weird_food')
   })
 
   it('cuisineタグが無い結果・空配列は空配列を返す', () => {

@@ -1,0 +1,326 @@
+// @vitest-environment jsdom
+/**
+ * (Issue #75) CMM 公開冊子の復元（cmmRestore.js）のテスト
+ *
+ * - セッションあり: 本人の Activity が全件取得され（ userid で絞り込み、差分なし）、
+ *   冊子・施設・メモ・評価・タグ・cmmId が復元される
+ * - CMM への書き込み（writeBatch）が呼ばれない
+ * - 対応付け: cmmId 一致 → 更新（冊子は移動しない）／ 復元先冊子＋OSM型+ID 一致 →
+ *   cmmId・cmmUpdatedAt を付けて更新 ／ ごみ箱の項目は復活せずスキップ ／ それ以外 → 追加
+ * - 冊子上限に達した場合はデフォルト冊子へ入れる（件数に含む）
+ * - 取得失敗・認証失敗ではローカルデータが変わらず、失敗と表示される
+ * - 墓碑リスト・最終同期日時（localStorage）は変更されない
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { restoreMemos, formatRestoreNotice } from '../cmmRestore'
+import { fetchActivities } from '../cmmSync'
+import { MAX_BOOKS, DEFAULT_BOOK_ID } from '../scrapbooks.js'
+import { MEMOCHO_STORAGE_KEY } from '../memocho.js'
+import { CMM_LAST_SYNC_KEY } from '../../hooks/useCmmSync'
+import { CMM_TOMBSTONE_KEY } from '../cmmTombstones'
+
+vi.mock('../cmmSync', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, fetchActivities: vi.fn() }
+})
+
+const session = { userid: 'user1', writeBatch: vi.fn() }
+
+function makeActivity(overrides = {}) {
+  return {
+    id: 'act/1',
+    osmid: 'node/1001',
+    name: 'テスト珈琲店',
+    memo: 'リモートのメモ',
+    rating: '4',
+    book: 'カフェ',
+    latitude: 34.85,
+    longitude: 135.5,
+    tags: JSON.stringify({ amenity: 'cafe', name: 'テスト珈琲店' }),
+    updated_at: '2026-03-01T12:00:00Z',
+    ...overrides,
+  }
+}
+
+function makeMemo(overrides = {}) {
+  return {
+    type: 'node',
+    id: 1001,
+    name: 'ローカルの名前',
+    lat: 34.85,
+    lon: 135.5,
+    tags: { name: 'ローカル' },
+    memo: 'ローカルのメモ',
+    rating: 0,
+    addedAt: '2026-01-01T00:00:00.000Z',
+    bookId: DEFAULT_BOOK_ID,
+    ...overrides,
+  }
+}
+
+const books = [
+  { id: DEFAULT_BOOK_ID, name: 'デフォルト', createdAt: null, public: false },
+  { id: 'sb_cafe', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: true },
+]
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  localStorage.clear()
+  fetchActivities.mockResolvedValue([])
+  session.writeBatch.mockClear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('restoreMemos', () => {
+  it('セッションありで本人の Activity を全件取得し、冊子・施設・メモ・評価・タグ・cmmId を復元する', async () => {
+    const activity = makeActivity()
+    fetchActivities.mockResolvedValue([activity])
+
+    const result = await restoreMemos({ memos: [], books, session })
+
+    // 本人の Activity を全件取得（差分取得は使わない）
+    expect(fetchActivities).toHaveBeenCalledTimes(1)
+    expect(fetchActivities).toHaveBeenCalledWith({ userid: 'user1' })
+
+    // CMM への書き込みは呼ばれない
+    expect(session.writeBatch).not.toHaveBeenCalled()
+
+    // 冊子「カフェ」は既に存在 → 作成しない
+    expect(result.books).toEqual(books)
+    // メモは追加され、cmmId / cmmUpdatedAt / rating / tags / 座標が保持される
+    expect(result.added).toBe(1)
+    expect(result.updated).toBe(0)
+    expect(result.skipped).toBe(0)
+    expect(result.restoredBooks).toBe(1)
+    expect(result.errors).toEqual([])
+    expect(result.items).toHaveLength(1)
+    const item = result.items[0]
+    expect(item).toEqual({
+      type: 'node',
+      id: 1001,
+      name: 'テスト珈琲店',
+      lat: 34.85,
+      lon: 135.5,
+      tags: { amenity: 'cafe', name: 'テスト珈琲店' },
+      memo: 'リモートのメモ',
+      rating: 4,
+      bookId: 'sb_cafe',
+      addedAt: expect.any(String),
+      cmmId: 'act/1',
+      cmmUpdatedAt: '2026-03-01T12:00:00Z',
+    })
+  })
+
+  it('ローカルに無い冊子名はその名目で作成して公開（public: true）にする', async () => {
+    const activity = makeActivity({ book: '新しい冊子' })
+    fetchActivities.mockResolvedValue([activity])
+
+    const result = await restoreMemos({ memos: [], books, session })
+
+    expect(result.errors).toEqual([])
+    const created = result.books.find((b) => b.name === '新しい冊子')
+    expect(created).toBeTruthy()
+    expect(created.public).toBe(true)
+    expect(result.items[0].bookId).toBe(created.id)
+    expect(result.added).toBe(1)
+  })
+
+  it('ローカルに同じ cmmId のメモがある場合は内容を更新し、冊子は移動しない', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    const memo = makeMemo({ cmmId: 'act/1', cmmUpdatedAt: '2026-01-01T00:00:00Z' })
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.updated).toBe(1)
+    expect(result.added).toBe(0)
+    expect(result.skipped).toBe(0)
+    const item = result.items[0]
+    // 内容は Activity 側で更新される
+    expect(item.name).toBe('テスト珈琲店')
+    expect(item.memo).toBe('リモートのメモ')
+    expect(item.rating).toBe(4)
+    expect(item.tags).toEqual({ amenity: 'cafe', name: 'テスト珈琲店' })
+    expect(item.cmmId).toBe('act/1')
+    expect(item.cmmUpdatedAt).toBe('2026-03-01T12:00:00Z')
+    // 冊子は移動しない
+    expect(item.bookId).toBe(DEFAULT_BOOK_ID)
+  })
+
+  it('同じ cmmId が無く復元先冊子に同じ OSM 型＋ID のメモがある場合は cmmId を付けて更新する', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    // 「カフェ」冊子に同じ施設が登録済み（cmmId なし）
+    const memo = makeMemo({ bookId: 'sb_cafe' })
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.updated).toBe(1)
+    expect(result.added).toBe(0)
+    const item = result.items[0]
+    expect(item.cmmId).toBe('act/1')
+    expect(item.cmmUpdatedAt).toBe('2026-03-01T12:00:00Z')
+    expect(item.name).toBe('テスト珈琲店')
+    expect(item.bookId).toBe('sb_cafe')
+  })
+
+  it('別冊子に同じ施設がある場合は追加する（複数冊子登録）', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    // デフォルト冊子に同じ施設が登録済み
+    const memo = makeMemo()
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.added).toBe(1)
+    expect(result.updated).toBe(0)
+    expect(result.items).toHaveLength(2)
+    expect(result.items[1].bookId).toBe('sb_cafe')
+    expect(result.items[1].cmmId).toBe('act/1')
+    expect(result.items[0].bookId).toBe(DEFAULT_BOOK_ID) // 既存は不変
+  })
+
+  it('ごみ箱にあるメモと cmmId が一致する場合は復活せずスキップする', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    const memo = makeMemo({ cmmId: 'act/1', deletedAt: '2026-01-05T00:00:00.000Z' })
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.skipped).toBe(1)
+    expect(result.added).toBe(0)
+    expect(result.updated).toBe(0)
+    // ごみ箱のままであり
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].deletedAt).toBe('2026-01-05T00:00:00.000Z')
+  })
+
+  it('ごみ箱にあるメモと（冊子＋施設）が一致する場合は復活せずスキップする', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    const memo = makeMemo({ bookId: 'sb_cafe', deletedAt: '2026-01-05T00:00:00.000Z' })
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.skipped).toBe(1)
+    expect(result.added).toBe(0)
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].deletedAt).toBe('2026-01-05T00:00:00.000Z')
+  })
+
+  it('同じ施設が別冊子にごみ箱にある場合は、復元先冊子に追加する', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    // デフォルト冊子にごみ箱登録（復元先はカフェ）
+    const memo = makeMemo({ deletedAt: '2026-01-05T00:00:00.000Z' })
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.added).toBe(1)
+    expect(result.skipped).toBe(0)
+    expect(result.items).toHaveLength(2)
+    expect(result.items[1].bookId).toBe('sb_cafe')
+    expect(result.items[1].deletedAt).toBeUndefined()
+  })
+
+  it('冊子上限に達した場合はデフォルト冊子へ入れ、件数に含める', async () => {
+    const activity = makeActivity({ book: '上限を超えたい' })
+    const fullBooks = [
+      ...books,
+      // 上限（100冊）に達させる
+      ...Array.from({ length: MAX_BOOKS - books.length }, (_, i) => ({
+        id: `sb_fill_${i}`, name: `埋め ${i}`, createdAt: '2026-01-01T00:00:00.000Z', public: false,
+      })),
+    ]
+    fetchActivities.mockResolvedValue([activity])
+
+    const result = await restoreMemos({ memos: [], books: fullBooks, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.added).toBe(1)
+    expect(result.defaultBookFallback).toBe(1)
+    expect(result.items[0].bookId).toBe(DEFAULT_BOOK_ID)
+    expect(result.books).toEqual(fullBooks) // 新ブックは作られない
+  })
+
+  it('取得失敗ではローカルデータは一切変更せず、エラーを返す', async () => {
+    fetchActivities.mockRejectedValue(new Error('接続できません'))
+    const memos = [makeMemo()]
+    const booksNow = books
+
+    const result = await restoreMemos({ memos, books: booksNow, session })
+
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0].kind).toBe('network')
+    expect(result.items).toBe(memos) // 元の参照（変更なし）
+    expect(result.books).toBe(booksNow) // 元の参照（変更なし）
+    expect(result.added).toBe(0)
+    expect(result.updated).toBe(0)
+    expect(result.skipped).toBe(0)
+  })
+
+  it('セッションが無い場合は認証エラーで取得しない', async () => {
+    const result = await restoreMemos({ memos: [makeMemo()], books, session: null })
+    expect(result.errors).toHaveLength(1)
+    expect(result.errors[0].kind).toBe('auth')
+    expect(fetchActivities).not.toHaveBeenCalled()
+    expect(result.items).toHaveLength(1)
+  })
+
+  it('cmmId / osmid が無い Activity はスキップする', async () => {
+    fetchActivities.mockResolvedValue([
+      { id: '', osmid: 'node/1', name: 'A', memo: '', book: 'カフェ' },
+      { id: 'act/2', osmid: '', name: 'B', memo: '', book: 'カフェ' },
+    ])
+    const result = await restoreMemos({ memos: [], books, session })
+    expect(result.errors).toEqual([])
+    expect(result.skipped).toBe(2)
+    expect(result.added).toBe(0)
+    expect(result.items).toHaveLength(0)
+  })
+
+  it('tombstones・最終同期日時は変更されない', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    localStorage.setItem(CMM_TOMBSTONE_KEY, JSON.stringify(['old/act']))
+    localStorage.setItem(CMM_LAST_SYNC_KEY, JSON.stringify('2026-01-01T00:00:00Z'))
+
+    await restoreMemos({ memos: [], books, session })
+
+    expect(JSON.parse(localStorage.getItem(CMM_TOMBSTONE_KEY))).toEqual(['old/act'])
+    expect(JSON.parse(localStorage.getItem(CMM_LAST_SYNC_KEY))).toBe('2026-01-01T00:00:00Z')
+    expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull() // メモ帳自体には触れない
+  })
+})
+
+describe('formatRestoreNotice', () => {
+  it('成功時は件数サマリーと非公開冊子等の案内を含む', () => {
+    const notice = formatRestoreNotice({
+      errors: [], restoredBooks: 2, added: 3, updated: 1, skipped: 0, defaultBookFallback: 0,
+    })
+    expect(notice.kind).toBe('ok')
+    expect(notice.text).toContain('2冊分復元しました')
+    expect(notice.text).toContain('追加3件')
+    expect(notice.text).toContain('更新1件')
+    expect(notice.text).toContain('スキップ0件')
+    expect(notice.text).toContain('非公開の冊子・まだ反映していない変更・空の冊子は CMM から復元できません。')
+  })
+
+  it('失敗時はエラーメッセージを含む', () => {
+    const notice = formatRestoreNotice({
+      errors: [{ kind: 'network', message: '接続できません' }],
+      restoredBooks: 0, added: 0, updated: 0, skipped: 0, defaultBookFallback: 0,
+    })
+    expect(notice.kind).toBe('err')
+    expect(notice.text).toContain('復元失敗しました: 接続できません')
+  })
+})

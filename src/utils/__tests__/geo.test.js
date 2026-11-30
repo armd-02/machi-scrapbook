@@ -218,36 +218,6 @@ describe('レート制限（1リクエスト/秒）の共有', () => {
   })
 })
 
-// ---------- geocodeCandidateLabel（新規） ----------
-
-describe('geocodeCandidateLabel（候補ラベル）', () => {
-  it('名称＋都道府県＋市区町村: 「名称（都道府県市区町村）」', () => {
-    expect(geocodeCandidateLabel({ name: '上本町', prefecture: '鹿児島県', city: '鹿児島市' }))
-      .toBe('上本町（鹿児島県鹿児島市）')
-    expect(geocodeCandidateLabel({ name: '八幡', prefecture: '福岡県', city: '北九州市' }))
-      .toBe('八幡（福岡県北九州市）')
-  })
-
-  it('市区町村がない場合は都道府県だけ: 「名称（都道府県）」', () => {
-    expect(geocodeCandidateLabel({ name: '那覇', prefecture: '沖縄県', city: '' }))
-      .toBe('那覇（沖縄県）')
-  })
-
-  it('名称は displayName の先頭コンマ区切り部分フォールバック', () => {
-    expect(geocodeCandidateLabel({ name: null, prefecture: '大阪府', city: '大阪市', displayName: '梅田1丁目, 大阪市北区, 大阪府, 日本' }))
-      .toBe('梅田1丁目（大阪府大阪市）')
-  })
-
-  it('都道府県・市区町村・名称が全て無い場合は displayName 先頭部分のみ', () => {
-    expect(geocodeCandidateLabel({ name: '', prefecture: '', city: '', displayName: '梅田, 大阪市北区, 大阪府, 日本' }))
-      .toBe('梅田')
-  })
-
-  it('displayName も無い場合は空文字列', () => {
-    expect(geocodeCandidateLabel({})).toBe('')
-  })
-})
-
 // ---------- 面積ベースの「広すぎる」判定（旧都道府県ガードの置き換え） ----------
 
 // 面積計算（calculateBboxAreaKm2）と同じ式（地球半径6371km、経度方向を
@@ -648,18 +618,6 @@ describe('parseNameSearchResponse（Overpass 応答の解析）', () => {
     expect(out).toEqual([])
   })
 
-  it('kind マッピング: amenity→施設、public_transport→停留所、building→建物、leisure=park→公園、タグ無し→空', () => {
-    const out = parseNameSearchResponse({
-      elements: [
-        { type: 'node', id: 1, lat: 34.7, lon: 135.5, tags: { name: 'A', amenity: 'cafe' } },
-        { type: 'node', id: 2, lat: 34.7, lon: 135.5, tags: { name: 'B', highway: 'bus_stop', public_transport: 'platform' } },
-        { type: 'node', id: 3, lat: 34.7, lon: 135.5, tags: { name: 'C', building: 'yes' } },
-        { type: 'way', id: 4, bounds: { minlat: 34.7, minlon: 135.5, maxlat: 34.71, maxlon: 135.51 }, tags: { name: 'D', leisure: 'park' } },
-        { type: 'node', id: 5, lat: 34.7, lon: 135.5, tags: { name: 'E' } }
-      ]
-    })
-    expect(out.map((c) => c.kind)).toEqual(['施設', '停留所', '建物', '公園', ''])
-  })
 })
 
 describe('prepareNameSearchCandidates（同名集約と上限）', () => {

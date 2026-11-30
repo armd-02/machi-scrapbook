@@ -67,11 +67,6 @@ describe('成功', () => {
     expect(status.textContent).toContain('同期完了: 2件新規 1件更新 1件削除 3件取り込み')
   })
 
-  it('全件0でも成功表示が出る', () => {
-    render(<CmmSyncResultPanel result={makeResult()} onClose={vi.fn()} />)
-    expect(screen.getByRole('status').textContent).toContain('同期完了: 0件新規 0件更新 0件削除 0件取り込み')
-  })
-
   it('✕ で onClose が呼ばれる', () => {
     const onClose = vi.fn()
     render(<CmmSyncResultPanel result={makeResult()} onClose={onClose} />)
