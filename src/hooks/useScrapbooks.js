@@ -25,6 +25,9 @@ import {
 // null は「まだ読み込みしていない」の意味。初回アクセスで localStorage から読む。
 let storeBooks = null
 const listeners = new Set()
+// 直前の localStorage 保存の成否（true=成功 / false=容量超過などで失敗）。
+// setStore が保存を試みたあとに更新され、呼び出し側は isLastSaveOk() で参照できる。
+let lastSaveOk = true
 
 function getStore() {
   if (storeBooks === null) storeBooks = loadScrapbooks()
@@ -33,12 +36,23 @@ function getStore() {
 
 function setStore(books) {
   storeBooks = books
+  let ok = true
   try {
     saveScrapbooks(books)
   } catch {
     // localStorage の容量超過など。メモリ上の状態は保ち、通知も続ける
+    ok = false
   }
+  lastSaveOk = ok
   listeners.forEach((listener) => listener(books))
+}
+
+/**
+ * 直前の localStorage 保存が成功したかを参照する。
+ * create などの呼び出し直後に確認し、永続化失敗を検出できる（メモリ上の状態は保たれる）。
+ */
+export function isLastSaveOk() {
+  return lastSaveOk
 }
 
 /**

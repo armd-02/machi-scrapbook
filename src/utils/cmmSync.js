@@ -374,8 +374,11 @@ function isPublicBook(book) {
 function resolveRemoteBook(bookName, books) {
   const name = typeof bookName === 'string' ? bookName : ''
   if (name === '') return { bookId: DEFAULT_BOOK_ID, createBook: false }
-  const found = (Array.isArray(books) ? books : []).find((book) => book != null && book.name === name)
-  return found ? { bookId: found.id, createBook: false } : { bookId: null, createBook: true }
+  const matches = (Array.isArray(books) ? books : []).filter((book) => book != null && book.name === name)
+  if (matches.length === 0) return { bookId: null, createBook: true }
+  if (matches.length === 1) return { bookId: matches[0].id, createBook: false }
+  // (Issue #76) 同名のブックが複数ある場合は先頭を推測で選ばず、曖昧（ambiguous）として返す
+  return { bookId: null, createBook: false, ambiguous: true }
 }
 
 /**
@@ -427,7 +430,9 @@ function memoImportEntry(memo, activity, books) {
     memo: patch.memo,
     rating: patch.rating,
     bookName: patch.book,
-    bookId: book.bookId,
+    // (Issue #76) 同名のブックが複数ある場合は先頭を推測で選ばない:
+    // このエントリはこのメモ自身への更新なので、メモの所属 bookId が書き戻し先
+    bookId: book.ambiguous ? memo.bookId : book.bookId,
     createBook: book.createBook,
   }
   // (ピースG0) tags 項目がある Activity だけ tags をエントリに含める。
@@ -519,11 +524,13 @@ function attachLocalBookId(serverEntries, localCreates, localUpdates) {
  * @param {Array}  options.tombstones   トンブストーンの cmmId 配列
  * @param {{userid:string,writeBatch:Function}|null} options.session
  * @param {string|null} options.lastSyncAt  前回の同期境界（RFC3339）。null で全件取得。
- * @returns {Promise<{created:Array,updated:Array,deleted:Array,imported:Array,errors:Array,lastSyncAt:(string|null)}>}
+ * @returns {Promise<{created:Array,updated:Array,deleted:Array,imported:Array,errors:Array,unresolved:number,lastSyncAt:(string|null)}>}
  *   lastSyncAt が null のときは「変更しない」意味（取得失敗など）。
+ *   unresolved は、同名冊子の曖昧さで対応付けも新規作成もできないメモ・取り込み
+ *   活動の件数（対応付けも取り込みもせず保留する）。
  */
 export async function syncMemos({ memos = [], books = [], tombstones = [], session = null, lastSyncAt = null } = {}) {
-  const result = { created: [], updated: [], deleted: [], imported: [], errors: [], lastSyncAt: null }
+  const result = { created: [], updated: [], deleted: [], imported: [], errors: [], unresolved: 0, lastSyncAt: null }
 
   if (!hasSession(session)) {
     result.errors.push(toErrorObject(new CmmError({ kind: 'auth', message: 'OpenStreetMap ログインが必要です' })))
@@ -616,8 +623,19 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
       // Activity を誤って取得・更新してしまうため、この推測対応（「第3」）を廃止する。
       const memoBookName = bookNameOf(books, memo.bookId)
       const byBook = usable.filter((a) => a.book === memoBookName)
-      if (byBook.length > 0) {
+      if (byBook.length === 1) {
         paired = byBook[0]
+      } else if (byBook.length > 1) {
+        // (Issue #76) 同名の候補が複数ある場合は先頭を推測で選ばない。
+        // 内容（name/memo/rating/book/座標）が一致する候補がちょうど 1 件のときだけ対応付ける。
+        const sameContent = byBook.filter((a) => !memoContentDiffers(memo, a, books))
+        if (sameContent.length === 1) {
+          paired = sameContent[0]
+        } else {
+          // 内容で特定できない場合は対応付けも新規作成もせず、保留として数える
+          result.unresolved += 1
+          continue
+        }
       }
     }
 
@@ -654,9 +672,20 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     // (Issue #76 V4) 冊子単位：同じ osmid でも冊子が違えば別登録として取り込む。
     if (osmid !== '') {
       const localMemos = memosByOsmid.get(osmid) ?? []
-      const activityBookId = resolveRemoteBook(activity.book, books).bookId
-      const sameBook = activityBookId !== null && localMemos.some((memo) => normalizeBookId(memo.bookId) === activityBookId)
-      if (sameBook) continue
+      const bookResolution = resolveRemoteBook(activity.book, books)
+      let skipImport = false
+      if (bookResolution.ambiguous) {
+        // (Issue #76) 同名のブックが複数ある場合は先頭を推測で選ばない。
+        // 同じ osmid のローカルメモが同名ブックにあれば対応付け段階で処理済み（または保留）なので
+        // 取り込まない。無い場合は取り込み先が特定できないため、取り込みをスキップして保留として数える。
+        const inSameNameBook = localMemos.some((memo) => bookNameOf(books, memo.bookId) === activity.book)
+        if (!inSameNameBook) result.unresolved += 1
+        skipImport = true
+      } else {
+        const activityBookId = bookResolution.bookId
+        skipImport = activityBookId !== null && localMemos.some((memo) => normalizeBookId(memo.bookId) === activityBookId)
+      }
+      if (skipImport) continue
     }
     result.imported.push(newMemoEntry(activity, books))
   }

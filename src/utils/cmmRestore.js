@@ -7,17 +7,31 @@
  * 墓碑リスト（cmmTombstones）・最終同期日時（lastSyncAt）も変更しない。
  *
  * 対応付け（Activity 1件ずつ）:
- *  - ローカルに同じ cmmId のメモがある → そのメモの内容を Activity の内容で
- *    更新する（冊子は移動しない）
+ *  - ローカルに同じ cmmId のメモがある → cmmUpdatedAt と updated_at が一致する
+ *    ときだけ内容を更新する（冊子は移動しない）。不一致は競合としてスキップ
  *  - 同じ cmmId が無く、復元先冊子に同じ OSM 型＋ID のメモがある（ごみ箱でない）
- *    → そのメモに cmmId・cmmUpdatedAt を付けて内容を更新する
+ *    → cmmId を持たず、かつ内容（名前・メモ・評価・タグ）がすべて一致する場合に
+ *      cmmId・cmmUpdatedAt を付けて更新する。1つでも異なる場合は競合でスキップ。
+ *    解決先が非公開冊子の場合は cmmId を付けず内容も変えずスキップ（privateSkipped）
  *  - ごみ箱にあるメモと cmmId または（冊子＋施設）が一致する → 復活させず、
  *    スキップとして数える
- *  - それ以外 → 新しいメモとして追加し、cmmId・cmmUpdatedAt を保持する
+ *  - それ以外 → 新しいメモとして追加し、cmmId・cmmUpdatedAt を保持する。
+ *    解決先が非公開冊子の場合は cmmId・cmmUpdatedAt を付けない（detached）
  *
- * 冊子は book 名で特定し、ローカルに無ければその名前で冊子を作成して
- * 公開（public: true）にする。冊子上限に達した場合はデフォルト冊子へ入れる
+ * 冊子は book 名で特定し、ローカルに無ければその名目で冊子を作成して
+ * 公開（public: true）にする。同名の複数冊子が存在する場合は曖昧として推測しない
+ *（cmmId 一致の経路のみ除外）。冊子上限に達した場合はデフォルト冊子へ入れる
  *（その旨を件数に含める）。
+ *
+ * 結果の件数:
+ *  - added:           追加した件数（非公開への追加を含む）
+ *  - updated:         更新した件数
+ *  - skipped:         ごみ箱の復活除外・無効 Activity 等でスキップした件数
+ *  - conflicts:       cmmId 一致での時刻不一致、または（冊子＋施設）一致での内容不一致
+ *  - ambiguous:       同名の複数冊子があり解決できない件数
+ *  - privateSkipped:  非公開の冊子への（冊子＋施設）一致で cmmId を付けられずスキップした件数
+ *  - detached:        非公開の冊子へサーバーと紐付けずに追加した件数
+ *  - defaultBookFallback: 冊子上限のためデフォルト冊子へ入れた件数
  */
 
 import { activityToMemoPatch, cmmToMs, cmmToRfc3339Z, CmmError, toErrorObject, fetchActivities } from './cmmSync.js'
@@ -33,19 +47,57 @@ function finiteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
+function isPlainObject(value) {
+  return value != null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * cmmUpdatedAt（ローカル）と updated_at（Activity）が同じ時刻かを比較する。
+ * どちらかを時刻に変換できない場合は不一致（安全側）。
+ */
+function timestampsEqual(local, remote) {
+  const a = cmmToMs(local)
+  const b = cmmToMs(remote)
+  if (a == null || b == null) return false
+  return a === b
+}
+
+/** タグ（プレーンオブジェクト）を深層比較する。片側に欠落・非オブジェクトなら不一致 */
+function tagsDeepEqual(a, b) {
+  if (!isPlainObject(a) || !isPlainObject(b)) return false
+  const keysA = Object.keys(a).sort()
+  const keysB = Object.keys(b).sort()
+  if (keysA.length !== keysB.length) return false
+  return keysA.every((k) => Object.prototype.hasOwnProperty.call(b, k) && a[k] === b[k])
+}
+
+/**
+ * (冊子＋施設) 一致判定で使う内容比較。名前・メモ・評価・タグがすべて一致すること。
+ * タグの比較が確実にできない場合は false（安全側：競合扱い）。
+ */
+function contentMatches(memo, patch) {
+  if (memo.name !== patch.name) return false
+  if (memo.memo !== patch.memo) return false
+  if (memo.rating !== patch.rating) return false
+  if (!tagsDeepEqual(memo.tags, patch.tags)) return false
+  return true
+}
+
 /**
  * Activity の book 名をローカルブック ID へ解決する。
+ * 同名冊子が複数ある場合は曖昧（ambiguous）として推測しない（bookId は null）。
  * 存在しない名前は新規作成し、作成が失敗した場合はデフォルトブックへ落とす。
- * @returns {{ bookId: string, fallback: boolean }}
+ * @returns {{ bookId: string|null, fallback: boolean, ambiguous: boolean }}
  */
 function resolveBookId(bookName, currentBooks, createNewBook) {
   const name = typeof bookName === 'string' ? bookName : ''
-  if (name === '') return { bookId: DEFAULT_BOOK_ID, fallback: false }
-  const found = currentBooks.find((book) => book != null && book.name === name)
-  if (found) return { bookId: found.id, fallback: false }
+  if (name === '') return { bookId: DEFAULT_BOOK_ID, fallback: false, ambiguous: false }
+  const matches = currentBooks.filter((book) => book != null && book.name === name)
+  if (matches.length === 1) return { bookId: matches[0].id, fallback: false, ambiguous: false }
+  if (matches.length > 1) return { bookId: null, fallback: false, ambiguous: true }
   const created = createNewBook(name)
-  if (created) return { bookId: created.id, fallback: false }
-  return { bookId: DEFAULT_BOOK_ID, fallback: true }
+  if (created) return { bookId: created.id, fallback: false, ambiguous: false }
+  return { bookId: DEFAULT_BOOK_ID, fallback: true, ambiguous: false }
 }
 
 /**
@@ -63,6 +115,7 @@ function resolveBookId(bookName, currentBooks, createNewBook) {
  * @returns {Promise<{
  *   books: Array, items: Array,
  *   restoredBooks: number, added: number, updated: number, skipped: number,
+ *   conflicts: number, ambiguous: number, privateSkipped: number, detached: number,
  *   defaultBookFallback: number, errors: Array
  * }>}
  */
@@ -78,6 +131,10 @@ export async function restoreMemos({
     added: 0,
     updated: 0,
     skipped: 0,
+    conflicts: 0,
+    ambiguous: 0,
+    privateSkipped: 0,
+    detached: 0,
     defaultBookFallback: 0,
     errors: [],
   }
@@ -112,6 +169,12 @@ export async function restoreMemos({
     return created
   }
 
+  // 解決先の冊子が公開か（デフォルト冊子への流し込み含む）を調べる
+  const isBookPublic = (bookId) => {
+    const book = currentBooks.find((b) => b != null && b.id === bookId)
+    return book != null && book.public === true
+  }
+
   const restoreBookIds = new Set()
   for (const activity of activities) {
     if (activity == null || typeof activity !== 'object') continue
@@ -123,12 +186,12 @@ export async function restoreMemos({
       continue
     }
     const patch = activityToMemoPatch(activity)
-    const { bookId, fallback } = resolveBookId(patch.book, currentBooks, createNewBook)
-    if (fallback) result.defaultBookFallback += 1
     const cmmUpdatedAt = cmmToRfc3339Z(cmmToMs(activity.updated_at) ?? Date.now())
     const key = osmid
 
-    // ① ローカルに同じ cmmId のメモがある → そのメモの内容を更新（冊子は移動しない）
+    // ① ローカルに同じ cmmId のメモがある → そのメモの内容を更新（冊子は移動しない）。
+    //    冊子解決は不要（同名の複数冊子があっても処理できる）。cmmUpdatedAt と
+    //    updated_at が一致する場合だけ更新し、不一致は競合としてスキップする。
     const byCmmId = currentItems.filter((memo) => memo != null && memo.cmmId === id)
     if (byCmmId.length > 0) {
       if (byCmmId.some((memo) => isDeletedItem(memo))) {
@@ -136,23 +199,38 @@ export async function restoreMemos({
         result.skipped += 1
         continue
       }
-      for (const memo of byCmmId) {
-        currentItems = updateItemFields(currentItems, memochoKeyOf(memo), {
-          name: patch.name,
-          memo: patch.memo,
-          rating: patch.rating,
-          cmmId: id,
-          cmmUpdatedAt,
-          ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
-        }, memo.bookId)
-        result.updated += 1
+      if (byCmmId.every((memo) => timestampsEqual(memo.cmmUpdatedAt, activity.updated_at))) {
+        for (const memo of byCmmId) {
+          currentItems = updateItemFields(currentItems, memochoKeyOf(memo), {
+            name: patch.name,
+            memo: patch.memo,
+            rating: patch.rating,
+            cmmId: id,
+            cmmUpdatedAt,
+            ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+          }, memo.bookId)
+          result.updated += 1
+          restoreBookIds.add(normalizeBookId(memo.bookId))
+        }
+      } else {
+        // cmmUpdatedAt と updated_at が不一致 → 競合としてスキップ（上書きしない）
+        result.conflicts += 1
       }
-      restoreBookIds.add(bookId)
       continue
     }
 
+    // cmmId 一致でない → 冊子解決が必要。同名の複数冊子があれば曖昧として処理しない
+    const { bookId, fallback, ambiguous } = resolveBookId(patch.book, currentBooks, createNewBook)
+    if (ambiguous) {
+      // 同名の複数冊子 → 推測しない。②③は行わずこの Activity をスキップ
+      result.ambiguous += 1
+      continue
+    }
+    if (fallback) result.defaultBookFallback += 1
+    const targetPublic = isBookPublic(bookId)
+
     // ② 復元先冊子に同じ OSM 型＋ID のメモがある（ごみ箱でない）
-    //    → cmmId・cmmUpdatedAt を付けて内容を更新する
+    //    → cmmId を持たず、かつ内容がすべて一致する場合に cmmId・cmmUpdatedAt を付けて更新
     const existing = currentItems.find(
       (memo) => memo != null && memochoKeyOf(memo) === key && normalizeBookId(memo.bookId) === normalizeBookId(bookId),
     )
@@ -162,28 +240,44 @@ export async function restoreMemos({
         result.skipped += 1
         continue
       }
-      currentItems = updateItemFields(currentItems, key, {
-        name: patch.name,
-        memo: patch.memo,
-        rating: patch.rating,
-        cmmId: id,
-        cmmUpdatedAt,
-        ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
-      }, bookId)
-      result.updated += 1
-      restoreBookIds.add(bookId)
+      if (existing.cmmId) {
+        // activity と異なる cmmId を保持している → 上書きしない（競合）
+        result.conflicts += 1
+        continue
+      }
+      if (!targetPublic) {
+        // 非公開の冊子 → cmmId を付けない。内容も変えずスキップ
+        result.privateSkipped += 1
+        continue
+      }
+      if (contentMatches(existing, patch)) {
+        currentItems = updateItemFields(currentItems, key, {
+          name: patch.name,
+          memo: patch.memo,
+          rating: patch.rating,
+          cmmId: id,
+          cmmUpdatedAt,
+          ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+        }, bookId)
+        result.updated += 1
+        restoreBookIds.add(bookId)
+      } else {
+        // 内容が1つでも異なる → cmmId を付けず内容も変えず、競合としてスキップ
+        result.conflicts += 1
+      }
       continue
     }
 
-    // ③ それ以外 → 新しいメモとして追加（cmmId・cmmUpdatedAt を保持）
+    // ③ それ以外 → 新しいメモとして追加
+    //    解決先が非公開の冊子なら cmmId・cmmUpdatedAt を付けない（detached）
     const entry = {
       key,
       name: patch.name,
       memo: patch.memo,
       rating: patch.rating,
       bookId,
-      cmmId: id,
-      cmmUpdatedAt,
+      cmmId: targetPublic ? id : null,
+      cmmUpdatedAt: targetPublic ? cmmUpdatedAt : null,
       lat: finiteNumber(activity.latitude),
       lon: finiteNumber(activity.longitude),
       // (ピースG0) tags 項目が無い既存の投稿は null（従来どおり tags: null）
@@ -196,6 +290,7 @@ export async function restoreMemos({
     } else {
       currentItems = next
       result.added += 1
+      if (!targetPublic) result.detached += 1
       restoreBookIds.add(bookId)
     }
   }
@@ -209,7 +304,7 @@ export async function restoreMemos({
 /**
  * 復元結果をHeaderMenu の既存の結果通知（role="status"）の表示に使う
  * { kind, text } を作る。
- * @param {{errors: Array, restoredBooks: number, added: number, updated: number, skipped: number, defaultBookFallback: number} | null} result
+ * @param {{errors: Array, restoredBooks: number, added: number, updated: number, skipped: number, conflicts: number, ambiguous: number, privateSkipped: number, detached: number, defaultBookFallback: number} | null} result
  * @returns {{ kind: 'ok' | 'err', text: string }}
  */
 export function formatRestoreNotice(result) {
@@ -219,6 +314,18 @@ export function formatRestoreNotice(result) {
   }
   const total = result.added + result.updated
   let text = `公開冊子を${result.restoredBooks}冊分復元しました（施設${total}件: 追加${result.added}件・更新${result.updated}件・スキップ${result.skipped}件）。`
+  if (result.conflicts > 0) {
+    text += `競合でスキップ${result.conflicts}件。`
+  }
+  if (result.ambiguous > 0) {
+    text += `同名の複数冊子がありスキップ${result.ambiguous}件。`
+  }
+  if (result.privateSkipped > 0) {
+    text += `非公開の冊子に cmmId を付けて取り込めずスキップ${result.privateSkipped}件。`
+  }
+  if (result.detached > 0) {
+    text += `非公開の冊子へはサーバーと紐付けずに取り込んだ${result.detached}件（公開に変更して同期すればサーバーに紐付けられます）。`
+  }
   if (result.defaultBookFallback > 0) {
     text += `（${result.defaultBookFallback}件は冊子上限のためデフォルト冊子に入れました。）`
   }

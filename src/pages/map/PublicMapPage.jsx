@@ -9,7 +9,7 @@ import {
 } from '../../components/ResultFilterBar'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useMemocho } from '../../hooks/useMemocho'
-import { useScrapbooks } from '../../hooks/useScrapbooks'
+import { useScrapbooks, isLastSaveOk as isScrapbooksLastSaveOk } from '../../hooks/useScrapbooks'
 import { fetchActivities, toErrorObject } from '../../utils/cmmSync'
 import { activityToMapItem } from '../../utils/publicMapItems'
 import { memochoKeyOf, hasMemocho, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
@@ -122,32 +122,43 @@ export default function PublicMapPage() {
   }, [userid, book, showDirectDetail, refreshKey])
 
   // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計。
-  // userid のみ: 上記の取得をそのユーザーの分（updated_by_userid）だけに絞る。
+  // userid のみ: サーバーは既に作成者（指定 userid）で絞っているため、
+  // updated_by_userid（最終更新者）による追加の絞り込みは行わない。
+  // 他人が最後に編集した分も欠落しないよう、全グループを表示する。
   const bookGroups = useMemo(() => {
     if (showDirectDetail) return []
-    const groups = groupActivitiesByBook(allActivities ?? [])
-    return userid ? groups.filter((g) => g.userid === userid) : groups
-  }, [showDirectDetail, userid, allActivities])
+    return groupActivitiesByBook(allActivities ?? [])
+  }, [showDirectDetail, allActivities])
   const selectedBook = useMemo(
     () => (showDirectDetail ? null : (selectedBookKey != null ? bookGroups.find((g) => g.key === selectedBookKey) ?? null : null)),
     [showDirectDetail, selectedBookKey, bookGroups]
   )
 
+  // (Issue #74) 探索モードの詳細タイトル: 最終更新者を所有者と誤認させない。
+  // Activity には作成者フィールドがないため、最終更新者は「最終更新者」と明記し、
+  // 作成者と断定する「{userid}さんのメモ帳」表示はしない。最終更新者が判定できない
+  // グループは「暫定グループ」と明記する。
+  const exploreDetailTitle = selectedBook
+    ? (selectedBook.book
+      ? (selectedBook.userid
+        ? `${selectedBook.book}（最終更新者: ${selectedBook.userid}）`
+        : `${selectedBook.book}（最終更新者不明）`)
+      : (selectedBook.userid
+        ? `最終更新者 ${selectedBook.userid}（冊子なし）`
+        : '暫定グループ（最終更新者不明）'))
+    : 'まちのスクラップブック メモ帳'
+
   // タイトル（h1 と document.title）:
   // - userid と book の両方: {userid}さんのメモ帳（{book}）
+  //   （この userid は URL の指定者＝作成者フィルタであり、最終更新者ではない）
   // - userid のみ（冊子一覧）: {userid}さんのメモ帳
-  // - 探索モードで冊子選択: その冊子の userid を使い、冊子名があれば
-  //   {userid}さんのメモ帳（{冊子名}）、なければ {userid}さんのメモ帳
+  // - 探索モードで冊子選択: 最終更新者を所有者と誤認させない表示（exploreDetailTitle）
   // - 探索モードの先頭（冊子未選択）: まちのスクラップブック メモ帳
   const title = showDirectDetail
     ? `${userid}さんのメモ帳（${book}）`
     : userid
       ? `${userid}さんのメモ帳`
-      : selectedBook
-        ? (selectedBook.userid
-          ? (selectedBook.book ? `${selectedBook.userid}さんのメモ帳（${selectedBook.book}）` : `${selectedBook.userid}さんのメモ帳`)
-          : 'まちのスクラップブック メモ帳')
-        : 'まちのスクラップブック メモ帳'
+      : exploreDetailTitle
 
   // 詳細表示（地図＋カード一覧）で使うアイテム:
   //  - userid と book の両方: 取得した items
@@ -262,7 +273,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
 
   // (Issue #76 第2段階) このスクラップブックを複製する
   const { items: memoItems, copyBookMemos } = useMemocho()
-  const { create } = useScrapbooks()
+  const { create, remove } = useScrapbooks()
   const [showCopyDialog, setShowCopyDialog] = useState(false)
   const [copyResult, setCopyResult] = useState(null)
 
@@ -278,13 +289,25 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       setCopyResult({ type: 'error', message: 'ブックの数が上限に達しているため複製できません。' })
       return
     }
+    // (Issue #76) 冊子の作成自体の保存が失敗した場合は複製を進めない
+    // （作成された冊子を削除して残さない）
+    if (!isScrapbooksLastSaveOk()) {
+      remove(created.id)
+      setCopyResult({ type: 'error', message: 'メモ帳への保存に失敗しました。' })
+      return
+    }
     const { added, ok } = copyBookMemos(listItems, created.id)
     if (!ok) {
+      // (Issue #76) 保存失敗時は作成した冊子を削除して空の冊子を残さない
+      // （永続化できなかった追加は copyBookMemos 側で取り消済み）
+      remove(created.id)
       setCopyResult({ type: 'error', message: 'メモ帳への保存に失敗しました。' })
       return
     }
     if (added === 0) {
-      setCopyResult({ type: 'warn', message: '追加できる施設がありません。' })
+      // (Issue #76) 追加が 0 件なら作成した冊子は削除する
+      remove(created.id)
+      setCopyResult({ type: 'warn', message: '追加できる施設がなかったため、冊子は作成しませんでした。' })
       return
     }
     // 成功: 選択ブックを新しいブックに設定し、メモ帳へ誘導する準備（次回表示で反映）
@@ -489,9 +512,10 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
 /**
  * (Issue #74) 探索画面: 全公開冊子のカード一覧＋キーワード検索＋種別絞り込み。
  *
- * - 各カード: 冊子名、ユーザーID（「更新者」）、施設数、最終更新日時。
+ * - 各カード: 冊子名、ユーザーID（「最終更新者」）、施設数、最終更新日時。
  *   Activity には作成者フィールドがないため、最終更新者ベースであることを
- *   「更新者」と表記する（作成者と断定しない）。
+ *   「最終更新者」と表記する（作成者と断定しない）。最終更新者が判定できない
+ *   グループは「暫定グループ」と表示する。
  * - 件数表示: 「公開中の全○冊子・○件を表示」（全件取得である旨を明示）。
  *   フィルタ適用中は絞り込み件数も表示する。
  */
@@ -573,8 +597,8 @@ function ExploreBookCard({ group, onSelect }) {
         <span className="shrink-0 text-xs text-slate-500">{group.count.toLocaleString()}件</span>
       </div>
       <p className="text-xs text-slate-500">
-        <span className="text-slate-400">更新者</span>
-        <span className="ml-1">{group.userid ?? '不明'}</span>
+        <span className="text-slate-400">最終更新者</span>
+        <span className="ml-1">{group.userid ?? '暫定グループ'}</span>
       </p>
       <p className="text-xs text-slate-400">
         <span className="text-slate-400">最終更新</span>

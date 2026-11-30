@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { useMemocho } from './useMemocho'
+import { useEffect, useRef, useState } from 'react'
+import { useMemocho, isLastSaveOk } from './useMemocho'
 import { useScrapbooks } from './useScrapbooks'
 import { restoreMemos } from '../utils/cmmRestore'
 
@@ -49,6 +49,12 @@ export function useCmmRestore() {
   const memocho = useMemocho()
   const scrapbooks = useScrapbooks()
   const [state, setState] = useState(() => storeState)
+  // 復元は非同期で、開始時に掴んだ closure の items/books が stale になる可能性がある。
+  // 毎回最新の hook 値を ref に保持し、実行中は ref から読み取る。
+  const memochoRef = useRef(memocho)
+  const scrapbooksRef = useRef(scrapbooks)
+  memochoRef.current = memocho
+  scrapbooksRef.current = scrapbooks
 
   useEffect(() => {
     const listener = (next) => setState(next)
@@ -59,28 +65,39 @@ export function useCmmRestore() {
   /** 復元を実行し、結果をローカル状態へ反映する。エラーを投げずに result を返す */
   async function runRestore(session) {
     setStore({ status: 'restoring', result: null })
-    let restoreResult
-    try {
-      restoreResult = await restoreMemos({
-        memos: memocho.items,
-        books: scrapbooks.books,
+    const startItems = memochoRef.current.items
+
+    // 指定の memos に対して復元を実行する（復元中の編集の保護で1回やり直す）
+    const doRestore = async (memos) => {
+      return restoreMemos({
+        memos,
+        books: scrapbooksRef.current.books,
         session,
         createBook: (name) => {
-          const book = scrapbooks.create(name)
-          if (book) scrapbooks.setPublic(book.id, true)
+          const book = scrapbooksRef.current.create(name)
+          if (book) scrapbooksRef.current.setPublic(book.id, true)
           return book
         },
       })
+    }
+
+    let restoreResult
+    try {
+      restoreResult = await doRestore(startItems)
     } catch (error) {
       // restoreMemos が CmmError を投げた場合: 反映できる結果が無いので
       // 空結果＋エラーとして扱う
       restoreResult = {
-        books: scrapbooks.books,
-        items: memocho.items,
+        books: scrapbooksRef.current.books,
+        items: startItems,
         restoredBooks: 0,
         added: 0,
         updated: 0,
         skipped: 0,
+        conflicts: 0,
+        ambiguous: 0,
+        privateSkipped: 0,
+        detached: 0,
         defaultBookFallback: 0,
         errors: [{
           kind: 'network',
@@ -91,10 +108,45 @@ export function useCmmRestore() {
         }],
       }
     }
+
+    // 復元中の編集の保護: 開始時に捕捉した items と、反映直前の最新の items が
+    // 異なる場合は、古い items を土台にした結果の上書きをしない。最新の items を
+    // 土台に restoreMemos をやり直し（1回まで）。それでも変わった場合はエラー。
+    if (restoreResult.errors.length === 0 && memochoRef.current.items !== startItems) {
+      const latestItems = memochoRef.current.items
+      const retryResult = await doRestore(latestItems)
+      restoreResult = retryResult
+      if (restoreResult.errors.length === 0 && memochoRef.current.items !== latestItems) {
+        restoreResult = {
+          ...restoreResult,
+          errors: [{
+            kind: 'concurrent',
+            status: null,
+            code: null,
+            message: '復元中にメモ帳が編集されました',
+            details: null,
+          }],
+        }
+      }
+    }
+
     if (restoreResult.errors.length === 0) {
       // 取得成功: ローカルへ反映。 books は createBook カブールで既に保存済み
-      if (restoreResult.items !== memocho.items) {
-        memocho.setItems(restoreResult.items)
+      if (restoreResult.items !== memochoRef.current.items) {
+        memochoRef.current.setItems(restoreResult.items)
+        // 保存の成否を確認。失敗していたら復元結果をエラーとして扱う
+        if (!isLastSaveOk()) {
+          restoreResult = {
+            ...restoreResult,
+            errors: [{
+              kind: 'storage',
+              status: null,
+              code: null,
+              message: 'メモ帳の保存に失敗しました',
+              details: null,
+            }],
+          }
+        }
       }
     }
     setStore({ status: 'done', result: restoreResult })
@@ -105,5 +157,5 @@ export function useCmmRestore() {
     setStore({ status: 'idle', result: null })
   }
 
-  return { status, restoring: state.status === 'restoring', result: state.result, runRestore, dismissResult }
+  return { status: state.status, restoring: state.status === 'restoring', result: state.result, runRestore, dismissResult }
 }

@@ -263,6 +263,11 @@ export function useMemocho() {
       const added = next.length - current.length
       // added > 0 のときのみ保存を試み、その成否（localStorage 容量超過など）を ok として返す
       const ok = added > 0 ? setStore(next) : true
+      if (!ok) {
+        // (Issue #76) 保存に失敗した場合はメモリ上の追加も取り消し、
+        // 永続化できなかった追加が画面上だけ残る状態にしない
+        setStore(current)
+      }
       return { added, ok }
     },
 

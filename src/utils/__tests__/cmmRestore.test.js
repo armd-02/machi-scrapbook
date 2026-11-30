@@ -131,7 +131,8 @@ describe('restoreMemos', () => {
   it('ローカルに同じ cmmId のメモがある場合は内容を更新し、冊子は移動しない', async () => {
     const activity = makeActivity({ book: 'カフェ' })
     fetchActivities.mockResolvedValue([activity])
-    const memo = makeMemo({ cmmId: 'act/1', cmmUpdatedAt: '2026-01-01T00:00:00Z' })
+    // cmmUpdatedAt と activity.updated_at が一致するので更新される
+    const memo = makeMemo({ cmmId: 'act/1', cmmUpdatedAt: '2026-03-01T12:00:00Z' })
 
     const result = await restoreMemos({ memos: [memo], books, session })
 
@@ -154,8 +155,14 @@ describe('restoreMemos', () => {
   it('同じ cmmId が無く復元先冊子に同じ OSM 型＋ID のメモがある場合は cmmId を付けて更新する', async () => {
     const activity = makeActivity({ book: 'カフェ' })
     fetchActivities.mockResolvedValue([activity])
-    // 「カフェ」冊子に同じ施設が登録済み（cmmId なし）
-    const memo = makeMemo({ bookId: 'sb_cafe' })
+    // 「カフェ」冊子に同じ施設が登録済み（cmmId なし）。内容は Activity と一致
+    const memo = makeMemo({
+      bookId: 'sb_cafe',
+      name: 'テスト珈琲店',
+      memo: 'リモートのメモ',
+      rating: 4,
+      tags: { amenity: 'cafe', name: 'テスト珈琲店' },
+    })
 
     const result = await restoreMemos({ memos: [memo], books, session })
 
@@ -167,6 +174,128 @@ describe('restoreMemos', () => {
     expect(item.cmmUpdatedAt).toBe('2026-03-01T12:00:00Z')
     expect(item.name).toBe('テスト珈琲店')
     expect(item.bookId).toBe('sb_cafe')
+  })
+
+  it('cmmId 一致でも cmmUpdatedAt と updated_at が不一致なら競合としてスキップし上書きしない', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    // cmmUpdatedAt が activity.updated_at と異なる
+    const memo = makeMemo({ cmmId: 'act/1', cmmUpdatedAt: '2026-01-01T00:00:00Z' })
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.conflicts).toBe(1)
+    expect(result.updated).toBe(0)
+    expect(result.added).toBe(0)
+    expect(result.skipped).toBe(0)
+    // 内容はローカル側のまま（上書きされない）
+    const item = result.items[0]
+    expect(item.name).toBe('ローカルの名前')
+    expect(item.memo).toBe('ローカルのメモ')
+    expect(item.cmmUpdatedAt).toBe('2026-01-01T00:00:00Z')
+  })
+
+  it('（冊子＋施設）一致で内容が1つでも異なれば競合としてスキップし cmmId を付けない', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    // 「カフェ」冊子に同じ施設が登録済み（cmmId なし）。名前が異なる
+    const memo = makeMemo({ bookId: 'sb_cafe' })
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.conflicts).toBe(1)
+    expect(result.updated).toBe(0)
+    expect(result.added).toBe(0)
+    const item = result.items[0]
+    // cmmId は付かれず、内容は不変
+    expect(item.cmmId).toBeUndefined()
+    expect(item.name).toBe('ローカルの名前')
+  })
+
+  it('（冊子＋施設）一致でメモが別の cmmId を持つ場合は競合としてスキップする', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    const memo = makeMemo({
+      bookId: 'sb_cafe',
+      cmmId: 'act/9',
+      name: 'テスト珈琲店',
+      memo: 'リモートのメモ',
+      rating: 4,
+      tags: { amenity: 'cafe', name: 'テスト珈琲店' },
+    })
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.conflicts).toBe(1)
+    expect(result.updated).toBe(0)
+    expect(result.added).toBe(0)
+    const item = result.items[0]
+    // 別の cmmId を上書きされない
+    expect(item.cmmId).toBe('act/9')
+  })
+
+  it('同名の複数冊子がある場合は ambiguous としてスキップする（cmmId 一致の経路は処理される）', async () => {
+    const activity = makeActivity({ book: 'カフェ' })
+    const activity2 = makeActivity({ id: 'act/2', osmid: 'node/2002', book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity, activity2])
+    // 同名の「カフェ」が2冊ある
+    const ambiguousBooks = [
+      ...books,
+      { id: 'sb_cafe2', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: true },
+    ]
+    // cmmId 一致のメモ（デフォルト冊子）
+    const cmmMemo = makeMemo({ cmmId: 'act/1', cmmUpdatedAt: '2026-03-01T12:00:00Z' })
+
+    const result = await restoreMemos({ memos: [cmmMemo], books: ambiguousBooks, session })
+
+    expect(result.errors).toEqual([])
+    // cmmId 一致の経路は曖昧でも処理される（更新）
+    expect(result.updated).toBe(1)
+    // cmmId 不一致の新規追加は曖昧でスキップ
+    expect(result.ambiguous).toBe(1)
+    expect(result.added).toBe(0)
+    expect(result.items).toHaveLength(1)
+  })
+
+  it('非公開の冊子への（冊子＋施設）一致は cmmId を付けないまま privateSkipped でスキップする', async () => {
+    const activity = makeActivity({ book: 'デフォルト' })
+    fetchActivities.mockResolvedValue([activity])
+    // デフォルト冊子（非公開）に同じ施設が登録済み（cmmId なし、内容一致）
+    const memo = makeMemo({
+      name: 'テスト珈琲店',
+      memo: 'リモートのメモ',
+      rating: 4,
+      tags: { amenity: 'cafe', name: 'テスト珈琲店' },
+    })
+
+    const result = await restoreMemos({ memos: [memo], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.privateSkipped).toBe(1)
+    expect(result.updated).toBe(0)
+    expect(result.added).toBe(0)
+    const item = result.items[0]
+    // cmmId は付かれず、内容は不変
+    expect(item.cmmId).toBeUndefined()
+    expect(item.name).toBe('テスト珈琲店')
+  })
+
+  it('非公開の冊子への新規追加は cmmId を付けずに detached で追加する', async () => {
+    const activity = makeActivity({ book: 'デフォルト' })
+    fetchActivities.mockResolvedValue([activity])
+
+    const result = await restoreMemos({ memos: [], books, session })
+
+    expect(result.errors).toEqual([])
+    expect(result.added).toBe(1)
+    expect(result.detached).toBe(1)
+    const item = result.items[0]
+    expect(item.bookId).toBe(DEFAULT_BOOK_ID)
+    expect(item.cmmId).toBeUndefined()
+    expect(item.cmmUpdatedAt).toBeUndefined()
   })
 
   it('別冊子に同じ施設がある場合は追加する（複数冊子登録）', async () => {
@@ -322,5 +451,17 @@ describe('formatRestoreNotice', () => {
     })
     expect(notice.kind).toBe('err')
     expect(notice.text).toContain('復元失敗しました: 接続できません')
+  })
+
+  it('競合・曖昧・非公開取り込みがある場合のみそれらの件数を含む', () => {
+    const notice = formatRestoreNotice({
+      errors: [], restoredBooks: 1, added: 0, updated: 0, skipped: 0,
+      conflicts: 2, ambiguous: 1, privateSkipped: 1, detached: 3, defaultBookFallback: 0,
+    })
+    expect(notice.kind).toBe('ok')
+    expect(notice.text).toContain('競合でスキップ2件')
+    expect(notice.text).toContain('同名の複数冊子がありスキップ1件')
+    expect(notice.text).toContain('非公開の冊子に cmmId を付けて取り込めずスキップ1件')
+    expect(notice.text).toContain('非公開の冊子へはサーバーと紐付けずに取り込んだ3件')
   })
 })

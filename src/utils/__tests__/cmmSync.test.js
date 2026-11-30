@@ -1032,6 +1032,101 @@ describe('syncMemos（Issue #76 V4: マルチブック対応）', () => {
 })
 
 /* ---------------------------------------------------------------------------
+ * Issue #76: 同名冊子の誤突合防止
+ *
+ * 同名の冊子（同じ name を持つ複数のローカルブック）と同一 osmid の Activity が
+ * 複数ある場合、byBook[0] で先頭を推測で選ばない。内容が一致する候補がちょうど
+ * 1 件のときだけ対応付け、そうでない場合は対応付けも新規作成もせず保留として
+ * 数える（unresolved）。取り込み側（resolveRemoteBook）も同じ方針。
+ * ------------------------------------------------------------------------- */
+
+describe('syncMemos（Issue #76: 同名冊子の安全性）', () => {
+  const SAME_NAME_BOOKS = [
+    { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false },
+    { id: 'b-a', name: '同名', createdAt: '2026-01-01T00:00:00Z', public: true },
+    { id: 'b-b', name: '同名', createdAt: '2026-01-01T00:00:00Z', public: true },
+  ]
+
+  it('同名候補が 2 件で内容がちょうど 1 件に一致するときは、その Activity に対応付ける', async () => {
+    const memo = makeMemo({ bookId: 'b-a' })
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '同名', updated_at: '2026-11-05 00:00:00' })
+    const activityB = makeActivity({ id: 'ACT-B', osmid: 'node/100', book: '同名', memo: 'メモB', updated_at: '2026-11-05 00:00:00' })
+    // 一致する A は先頭ではない（先頭を推測で選ぶと B になる）
+    mockCmm({ activities: [activityB, activityA] })
+    const result = await syncMemos({ memos: [memo], books: SAME_NAME_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    // 内容で特定できた A に対応付けられる
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-A', bookId: 'b-a' })
+    expect(result.created).toEqual([])
+    expect(result.updated).toEqual([])
+    expect(result.unresolved).toBe(0)
+  })
+
+  it('同名候補が 2 件で内容が一致しないときは、対応付けも新規作成もせず保留として数える', async () => {
+    const memo = makeMemo({ bookId: 'b-a', memo: 'メモA' })
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '同名', memo: 'メモA2', updated_at: '2026-11-05 00:00:00' })
+    const activityB = makeActivity({ id: 'ACT-B', osmid: 'node/100', book: '同名', memo: 'メモB', updated_at: '2026-11-05 00:00:00' })
+    mockCmm({ activities: [activityA, activityB] })
+    const result = await syncMemos({ memos: [memo], books: SAME_NAME_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toEqual([])
+    expect(result.created).toEqual([])
+    expect(result.updated).toEqual([])
+    expect(result.unresolved).toBe(1)
+  })
+
+  it('同名候補が 2 件で内容が両方に一致するときは、対応付けも新規作成もせず保留として数える', async () => {
+    const memo = makeMemo({ bookId: 'b-a' })
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '同名', updated_at: '2026-11-05 00:00:00' })
+    const activityB = makeActivity({ id: 'ACT-B', osmid: 'node/100', book: '同名', updated_at: '2026-11-05 00:00:00' })
+    mockCmm({ activities: [activityA, activityB] })
+    const result = await syncMemos({ memos: [memo], books: SAME_NAME_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toEqual([])
+    expect(result.created).toEqual([])
+    expect(result.updated).toEqual([])
+    expect(result.unresolved).toBe(1)
+  })
+
+  it('同名候補がちょうど 1 件のときは従来どおり対応付ける（回帰）', async () => {
+    const memo = makeMemo({ bookId: 'b-a' })
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '同名', updated_at: '2026-11-05 00:00:00' })
+    mockCmm({ activities: [activityA] })
+    const result = await syncMemos({ memos: [memo], books: SAME_NAME_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-A', bookId: 'b-a' })
+    expect(result.created).toEqual([])
+    expect(result.unresolved).toBe(0)
+  })
+
+  it('取り込み: 同名ブックが 2 本でローカルメモが無く、Activity の book が同名の場合、取り込みをスキップして保留として数える', async () => {
+    const activity = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '同名', updated_at: '2026-11-05 00:00:00' })
+    mockCmm({ activities: [activity] })
+    const result = await syncMemos({ memos: [], books: SAME_NAME_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toEqual([])
+    expect(result.unresolved).toBe(1)
+  })
+
+  it('取り込み: 同名ブックが 2 本で同じ osmid のローカルメモがあるときは重複して取り込まれない', async () => {
+    const memo = makeMemo({ bookId: 'b-a' })
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '同名', memo: 'メモA', updated_at: '2026-11-05 00:00:00' })
+    const activityB = makeActivity({ id: 'ACT-B', osmid: 'node/100', book: '同名', memo: 'メモB', updated_at: '2026-11-05 00:00:00' })
+    mockCmm({ activities: [activityA, activityB] })
+    const result = await syncMemos({ memos: [memo], books: SAME_NAME_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    // メモは内容で特定できないため保留、Activity はどちらも取り込まれない
+    expect(result.imported).toEqual([])
+    expect(result.unresolved).toBe(1)
+  })
+
+  it('取り込み: book 名がローカルに無い場合は従来どおり新規ブック付きで取り込まれる（回帰）', async () => {
+    const activity = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '新本集', updated_at: '2026-11-05 00:00:00' })
+    mockCmm({ activities: [activity] })
+    const result = await syncMemos({ memos: [], books: SAME_NAME_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'new-memo', cmmId: 'ACT-A', bookId: null, createBook: true, bookName: '新本集' })
+    expect(result.unresolved).toBe(0)
+  })
+})
+
+/* ---------------------------------------------------------------------------
  * マルチユーザー対応（ピースE）: 所有判定
  *
  * 所有の基準は「作成者」。通常経路（ログインIDがユーザーID形式）は

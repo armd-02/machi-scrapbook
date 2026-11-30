@@ -116,13 +116,15 @@ export function useCmmSync() {
       saveLastUserId(userId)
       setLastUserId(userId)
     }
-    const { unresolved } = applySyncResult(syncResult, { memocho, scrapbooks })
+    const { unresolved: writeBackUnresolved } = applySyncResult(syncResult, { memocho, scrapbooks })
     if (syncResult.lastSyncAt != null) {
       saveLastSyncAt(syncResult.lastSyncAt)
       setLastSyncAt(syncResult.lastSyncAt)
     }
     setStatus('done')
-    const displayResult = { ...syncResult, userId, unresolved }
+    // (Issue #76) エンジン側の保留件数（同名冊子で対応付けできないメモ）と、
+    // 書き戻し側の保留件数（所属冊子が特定できない created/updated）を足し合わせる
+    const displayResult = { ...syncResult, userId, unresolved: (syncResult.unresolved ?? 0) + writeBackUnresolved }
     setResult(displayResult)
     return displayResult
   }

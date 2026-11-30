@@ -33,10 +33,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react'
 import PublicMapPage from '../PublicMapPage'
 import { MEMOCHO_STORAGE_KEY, MEMOCHO_BOOK_FILTER_KEY } from '../../../utils/memocho'
+import * as memocho from '../../../utils/memocho'
 import { memoViewUrl } from '../../../utils/memoViewUrl'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { REGISTRATION_BOOK_STORAGE_KEY, resetRegistrationBookStore } from '../../../hooks/useRegistrationBook'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
+import * as scrapbooks from '../../../utils/scrapbooks'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 
 const mockState = vi.hoisted(() => ({ api: null }))
@@ -250,23 +252,26 @@ describe('タイトル', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('testuserさんのメモ帳')
   })
 
-  it('探索モードで冊子が選択されている（冊子名あり）: {userid}さんのメモ帳（{冊子名}）', async () => {
+  it('探索モードで冊子が選択されている（冊子名あり）: 最終更新者を所有者と誤認しない表示', async () => {
     mockFetch([makeActivity({ updated_by_userid: 'u1', book: BOOK, name: 'テスト珈琲店' })])
     setUrl('/map/')
     render(<PublicMapPage />)
     await screen.findByText('本集')
     fireEvent.click(screen.getByText('本集').closest('button'))
     await screen.findByText('テスト珈琲店')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('u1さんのメモ帳（本集）')
+    // 最終更新者を所有者と誤認させない（「{userid}さんのメモ帳」にならない）
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`本集（最終更新者: u1）`)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('さんのメモ帳')
   })
 
-  it('探索モードで冊子が選択されている（冊子名なし）: {userid}さんのメモ帳', async () => {
+  it('探索モードで冊子が選択されている（冊子名なし）: 最終更新者を所有者と誤認しない表示', async () => {
     mockFetch([makeActivity({ updated_by_userid: 'u1', book: null, name: 'テスト店舗' })])
     setUrl('/map/')
     render(<PublicMapPage />)
     await screen.findByText('冊子なし')
     fireEvent.click(screen.getByText('冊子なし').closest('button'))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('u1さんのメモ帳')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('最終更新者 u1（冊子なし）')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('さんのメモ帳')
   })
 
   it('探索モードの先頭（冊子未選択）: まちのスクラップブック メモ帳', async () => {
@@ -304,7 +309,7 @@ describe('探索モード（Issue #74: userid なし）', () => {
     expect(screen.getByText('公開中の全3冊子・4件を表示')).toBeTruthy()
   })
 
-  it('カードには冊子名・更新者・施設数・最終更新を表示する', async () => {
+  it('カードには冊子名・最終更新者・施設数・最終更新を表示する', async () => {
     mockFetch([
       makeActivity({ updated_by_userid: 'u1', book: '本集', name: 'テスト珈琲店', updated_at: '2026-03-05T00:00:00Z' }),
       makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'u1', book: '本集', name: 'テスト図書館', updated_at: '2026-03-10T00:00:00Z', latitude: 34.86, longitude: 135.51 }),
@@ -315,7 +320,8 @@ describe('探索モード（Issue #74: userid なし）', () => {
     await screen.findByText('本集')
     const card = screen.getByText('本集').closest('button')
     expect(card).toBeTruthy()
-    // 更新者（userid）
+    // 最終更新者（userid）
+    expect(within(card).getByText('最終更新者')).toBeTruthy()
     expect(within(card).getByText('u1')).toBeTruthy()
     // 施設数
     expect(within(card).getByText('2件')).toBeTruthy()
@@ -323,6 +329,41 @@ describe('探索モード（Issue #74: userid なし）', () => {
     const latest = new Date('2026-03-10T00:00:00Z')
     const expectedDate = `${latest.getFullYear()}/${String(latest.getMonth() + 1).padStart(2, '0')}/${String(latest.getDate()).padStart(2, '0')}`
     expect(within(card).getByText(expectedDate)).toBeTruthy()
+  })
+
+  it('最終更新者を作成者と断定する表示がない（タイトル・カード・詳細）', async () => {
+    mockFetch([makeActivity({ updated_by_userid: 'u1', book: BOOK, name: 'テスト珈琲店' })])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    // カード: 「最終更新者」と明記し、作成者と断定しない
+    await screen.findByText('本集')
+    const card = screen.getByText('本集').closest('button')
+    expect(within(card).getByText('最終更新者')).toBeTruthy()
+    expect(within(card).getByText('u1')).toBeTruthy()
+
+    // 詳細: 最終更新者を所有者と誤認させないタイトル
+    fireEvent.click(screen.getByText('本集').closest('button'))
+    await screen.findByText('テスト珈琲店')
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading.textContent).toBe(`本集（最終更新者: u1）`)
+    expect(heading.textContent).not.toContain('さんのメモ帳')
+  })
+
+  it('最終更新者が判定できないグループは「暫定グループ」と表示される', async () => {
+    mockFetch([makeActivity({ updated_by_userid: null, book: BOOK, name: 'テスト珈琲店' })])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    // カード: 最終更新者不明 → 「暫定グループ」
+    await screen.findByText('本集')
+    const card = screen.getByText('本集').closest('button')
+    expect(within(card).getByText('暫定グループ')).toBeTruthy()
+
+    // 詳細: タイトルも最終更新者不明扱い
+    fireEvent.click(screen.getByText('本集').closest('button'))
+    await screen.findByText('テスト珈琲店')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('本集（最終更新者不明）')
   })
 
   it('冊子を選ぶとその冊子の施設を既存表示で見る（他の冊子は出ない）', async () => {
@@ -464,7 +505,7 @@ describe('userid のみ（冊子一覧）', () => {
     expect(screen.queryByText('テスト公園')).toBeNull()
   })
 
-  it('別のユーザーの冊子は表示されない', async () => {
+  it('userid 指定時に、最終更新者が他人の Activity も表示から欠落しない', async () => {
     mockFetch([
       makeActivity({ updated_by_userid: 'testuser', book: BOOK, name: 'テスト珈琲店' }),
       makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'other', book: BOOK, name: 'テスト図書館' }),
@@ -472,9 +513,11 @@ describe('userid のみ（冊子一覧）', () => {
     setUrl('/map/?userid=testuser')
     render(<PublicMapPage />)
 
-    // 2つの「本集」があるが、ユーザー分だけ（1カード）
-    expect(await screen.findByText('本集')).toBeTruthy()
-    expect(screen.getAllByText('本集')).toHaveLength(1)
+    // サーバーは作成者=testuser で絞っているので、最終更新者が他人でも
+    // そのユーザーの公開データとして表示される（updated_by_userid で絞り込まれない）。
+    await waitFor(() => expect(screen.getAllByText('本集')).toHaveLength(2))
+    // 最終更新者（testuser/other）で別グループになるため 2 カード
+    expect(screen.getAllByText('本集')).toHaveLength(2)
   })
 
   it('冊子を選ぶと冊子単位の詳細表示になる', async () => {
@@ -498,7 +541,8 @@ describe('userid のみ（冊子一覧）', () => {
   })
 
   it('そのユーザーの公開冊子が1つも無い場合は案内文が表示される', async () => {
-    mockFetch([makeActivity({ updated_by_userid: 'other', book: BOOK, name: 'テスト珈琲店' })])
+    // サーバーがそのユーザーに返した Activity が 0 件 → 案内文
+    mockFetch([])
     setUrl('/map/?userid=testuser')
     render(<PublicMapPage />)
 
@@ -929,6 +973,72 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     const stored = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(stored).toHaveLength(100)
     expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
+  })
+
+  it('メモ帳への保存に失敗した場合は、作成した冊子と追加分が残らない', async () => {
+    await openBookDetail()
+    // saveMemocho の保存失敗（localStorage 容量超過）を再現
+    const spy = vi.spyOn(memocho, 'saveMemocho').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+    try {
+      fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+      const dialog = screen.getByRole('dialog')
+      fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+
+      // 失敗の表示
+      expect(await screen.findByText('メモ帳への保存に失敗しました。')).toBeTruthy()
+      // 作成した冊子は削除されている（デフォルトのみ）
+      const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+      expect(books).toHaveLength(1)
+      // 追加分は永続化されていない（localStorage にメモ帳データがない）
+      expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('冊子の作成自体の保存に失敗した場合は複製を進めず、冊子が残らない', async () => {
+    await openBookDetail()
+    // saveScrapbooks の保存失敗（localStorage 容量超過）を再現
+    const spy = vi.spyOn(scrapbooks, 'saveScrapbooks').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+    try {
+      fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+      const dialog = screen.getByRole('dialog')
+      fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+
+      expect(await screen.findByText('メモ帳への保存に失敗しました。')).toBeTruthy()
+      // 冊子は永続化されていない（デフォルトのみ）
+      const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+      expect(books).toHaveLength(1)
+      expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('追加が 0 件の場合は冊子が作成されず、その旨が表示される', async () => {
+    await openBookDetail()
+    // addCopiedBookMemos が何もしない（追加 0 件）を再現
+    const spy = vi.spyOn(memocho, 'addCopiedBookMemos').mockImplementation((items) => items)
+    try {
+      fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+      const dialog = screen.getByRole('dialog')
+      fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+
+      expect(await screen.findByText('追加できる施設がなかったため、冊子は作成しませんでした。')).toBeTruthy()
+      // 作成した冊子は削除されている（デフォルトのみ）
+      const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+      expect(books).toHaveLength(1)
+      expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('「メモ帳で開く」で新しい冊子をフィルタに設定し、メモ帳画面の導線がある', async () => {
