@@ -28,6 +28,13 @@ import MobileResultsMap from './MobileResultsMap'
  * （早期returnとuseMemoの順序）を変えずに済むため、切替によるフック数の
  * 変化で React がエラーを出すのを避ける。
  */
+// (修正) keyOf の既定はモジュールレベルの安定した関数にする。デフォルト引数で
+// 毎レンダー新しい関数を作ると、MobileResultsMap の applyData（useCallback の
+// 依存に keyOf を含む）の同一性が変わり、選択変更などの再レンダーたびに applyData が
+// 再実行されて結果範囲への fitBounds が走り直す（ピンタップのカメラ固定ガードを
+// すり抜けてズームが戻る不具合の原因）。MobileResultsMap 側の DEFAULT_KEY_OF と同一。
+const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
+
 export default function CollapsibleResultsMap({
   kind = 'poi',
   initiallyOpen = false,
@@ -41,7 +48,7 @@ export default function CollapsibleResultsMap({
   showWindowControls = false,
   // (Issue #76) 選択用キーの関数。複数冊子で同一施設を登録した場合、
   // bookId を含む複合キー（例: 'default/node/123'）を渡すことで選択を区別する
-  keyOf = (r) => `${r.type}/${r.id}`,
+  keyOf = DEFAULT_KEY_OF,
 }) {
   const [visible, setVisible] = useState(initiallyOpen)
   const [maximized, setMaximized] = useState(false)
