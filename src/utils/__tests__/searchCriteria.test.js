@@ -183,7 +183,7 @@ describe('buildSearchCriteria — 自治体モード (#44/#47)', () => {
     expect(criteria.searchMode).toBe('simple')
     expect(criteria.bbox).toEqual(SMALL_BBOX)
     expect(criteria.query).toContain(`node[amenity=cafe](${BBOX_STR});`)
-    expect(criteria.query).toContain('out body center')
+    expect(criteria.query).toContain('out body bb center')
   })
 
   it('カテゴリ未指定時はPOI対象タグに限定する（道路等を除外 #44）', () => {

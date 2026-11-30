@@ -130,7 +130,7 @@ export function QuickTopIntro({
     <>
       <div className="space-y-1 pt-1">
         <p className="text-base font-semibold text-slate-800">まちを探す。集める。共有する。</p>
-        <p className="text-sm text-slate-600">地域のお店や施設を探して、自分だけの地域情報帳を作ろう。</p>
+        <p className="text-sm text-slate-600">まちのお店や施設を探して、気になる場所をまとめよう。</p>
       </div>
 
       {/* 場所指定: 地名・駅名を入力し、「地名検索」を押すと

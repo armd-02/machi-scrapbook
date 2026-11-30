@@ -552,7 +552,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(fit.args[0]).toEqual([[135.5, 34.7], [135.51, 34.71]])
   })
 
-  it('「地図を隠す」で折りたたみに戻ると地図が非表示になり、マップが破棄される', async () => {
+  it('「地図を閉じる」（✕）で折りたたみに戻ると地図が非表示になり、マップが破棄される', async () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: poiWithCoords },
       { type: 'SET_STATUS', payload: 'success' }
@@ -562,7 +562,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     await waitFor(() => expect(mockState.api._state.maps).toHaveLength(1))
     const map = mockState.api._state.maps[0]
 
-    fireEvent.click(screen.getByRole('button', { name: /地図を隠す/ }))
+    fireEvent.click(screen.getByRole('button', { name: '地図を閉じる' }))
     expect(screen.queryByRole('application', { name: '検索結果マップ' })).toBeNull()
     expect(map._removed).toBe(true)
     expect(screen.getByRole('button', { name: /地図を表示/ }).getAttribute('aria-expanded')).toBe('false')
@@ -664,7 +664,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
 
     expect(screen.queryByRole('application', { name: '検索結果マップ' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'カフェAを地図で選択' }))
-    expect(screen.getByRole('button', { name: /地図を隠す/ }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: '地図を閉じる' })).toBeTruthy()
     const map = mockState.api._state.maps.at(-1)
     await waitFor(() => expect(map._lastGeoJSON?.data.features).toHaveLength(2))
 
@@ -692,7 +692,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(focusCalls(map).at(-1)).toEqual({ center: [135.51, 34.71], zoom: 19 })
     expect(map._calls.filter((call) => call.name === 'fitBounds')).toHaveLength(1)
 
-    fireEvent.click(screen.getByRole('button', { name: /地図を隠す/ }))
+    fireEvent.click(screen.getByRole('button', { name: '地図を閉じる' }))
     expect(screen.queryByRole('application', { name: '検索結果マップ' })).toBeNull()
     fireEvent.click(parkCard)
     expect(screen.queryByRole('application', { name: '検索結果マップ' })).toBeNull()
@@ -728,7 +728,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     const list = card.closest('.overflow-y-auto')
     expect(list).toBeTruthy()
     expect(list.contains(screen.getByRole('application', { name: '検索結果マップ' }))).toBe(false)
-    expect(list.contains(screen.getByRole('button', { name: /地図を隠す/ }))).toBe(false)
+    expect(list.contains(screen.getByRole('button', { name: '地図を閉じる' }))).toBe(false)
     list.scrollTo = vi.fn()
     list.scrollTop = 40
     Object.defineProperty(list, 'clientHeight', { value: 300 })
@@ -828,10 +828,9 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
   it('バリアフリー検索結果: 初期は開いている状態（初期open）。線・点の結果範囲にフィットされ、凡例は常時表示', async () => {
     render(<Harness preActions={bfMobileActions()} />)
 
-    // 初期状態は展開: 地図が表示され、トグルは「地図を隠す」（aria-expanded=true）
+    // 初期状態は展開: 地図が表示され、閉じる操作は ✕ ボタン（地図を閉じる）に集約される
     const mapCanvas = screen.getByRole('application', { name: 'バリアフリー要素マップ' })
-    const toggle = screen.getByRole('button', { name: /地図を隠す/ })
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: '地図を閉じる' })).toBeTruthy()
     // 凡例は地図ブロック側（固定領域）にあるため、リストのスクロール領域には入らない
     expect(screen.getByText('凡例').closest('.overflow-y-auto')).toBeNull()
     // 凡例と地図は同じ地図ブロック内（地図を折りたたんでも凡例は残る）
@@ -856,16 +855,16 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     await waitFor(() => expect(map._lastGeoJSON.data.features.map((f) => f.geometry.type)).toEqual(['Point']))
   })
 
-  it('バリアフリー地図: トグルで閉じられる（地図非表示・破棄）し、もう一度開くと結果範囲に再フィットする', async () => {
+  it('バリアフリー地図: ✕で閉じられる（地図非表示・破棄）し、もう一度開くと結果範囲に再フィットする', async () => {
     render(<Harness preActions={bfMobileActions()} />)
 
-    // 初期は開いている → 「地図を隠す」ボタン
+    // 初期は開いている → 閉じる操作は ✕ ボタン（地図を閉じる）
     expect(screen.getByRole('application', { name: 'バリアフリー要素マップ' })).toBeTruthy()
     await waitFor(() => expect(mockState.api._state.maps).toHaveLength(1))
     const firstMap = mockState.api._state.maps[0]
 
     // 閉じる: 地図がアンマウントされ破棄される。凡例は折りたたみの外なので残る
-    fireEvent.click(screen.getByRole('button', { name: /地図を隠す/ }))
+    fireEvent.click(screen.getByRole('button', { name: '地図を閉じる' }))
     expect(screen.queryByRole('application', { name: 'バリアフリー要素マップ' })).toBeNull()
     expect(firstMap._removed).toBe(true)
     expect(screen.getByRole('button', { name: /地図を表示/ }).getAttribute('aria-expanded')).toBe('false')
@@ -879,14 +878,14 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     })
     const map = mockState.api._state.maps.at(-1)
     expect(screen.getByRole('application', { name: 'バリアフリー要素マップ' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /地図を隠す/ }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: '地図を閉じる' })).toBeTruthy()
     const fit = map._calls.find((c) => c.name === 'fitBounds')
     expect(fit.args[0]).toEqual([[135.0, 34.0], [135.1, 34.1]])
   })
 
   it('バリアフリーのカードを選ぶと地図が開き、対応する線や点を強調する', async () => {
     render(<Harness preActions={bfMobileActions()} />)
-    fireEvent.click(screen.getByRole('button', { name: /地図を隠す/ }))
+    fireEvent.click(screen.getByRole('button', { name: '地図を閉じる' }))
     fireEvent.keyDown(screen.getByRole('button', { name: '中央通り歩道を地図で選択' }), { key: 'Enter' })
     expect(screen.getByRole('application', { name: 'バリアフリー要素マップ' })).toBeTruthy()
 

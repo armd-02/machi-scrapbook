@@ -6,7 +6,10 @@ import { BASEMAP_STYLE } from '../../utils/mapStyle'
 import {
   BF_LINE_LAYER_DEF,
   BF_NODE_LAYER_DEF,
-  BF_WAY_ICON_LAYER_DEF
+  BF_WAY_ICON_LAYER_DEF,
+  BF_LINE_HIT_LAYER_DEF,
+  BF_NODE_HIT_LAYER_DEF,
+  BF_WAY_ICON_HIT_LAYER_DEF
 } from '../MapView'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useDraggableHeight } from '../../hooks/useDraggableHeight'
@@ -332,7 +335,15 @@ function poiFitOptions(features) {
   return { ...FIT_OPTIONS, maxZoom: FIT_OPTIONS.maxZoom + Math.log2(MARKER_DIAMETER_PX / closest) }
 }
 
-export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = (r) => `${r.type}/${r.id}` }) {
+// (修正) keyOf のデフォルト値をモジュールレベルの関数にする。プロパティのデフォルトが
+// render ごとに新しい関数になると applyData の deps で keyOf が変化し、applyData が
+// 毎回再生成される → 結果変更だけでなく任意のレンダリングでソース更新+フォーカスが
+// 再実行されて、ピンタップ時もカメラが動いてしまう（ピンタップでカメラを動かさない
+// 修正の前提条件）。
+// 安定した参照にすると applyData は実際にデータが変わるときのみ再実行される。
+const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
+
+export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -385,6 +396,10 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
   useEffect(() => { onMarkerClickRef.current = onMarkerClick }, [onMarkerClick])
 
   const selectionRef = useRef(selection)
+  // (修正) この地図のピンタップでタップした key を記録する。選択変更の effect で、
+  // その key の選択が来たときだけフォーカスを 1回スキップする（ピンタップでは
+  // カメラを動かさない）。カード側からの選択はタップ key と一致しないためフォーカスする。
+  const tappedKeyRef = useRef(null)
   useEffect(() => {
     selectionRef.current = selection
     if (!loadedRef.current) return
@@ -398,7 +413,12 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
       map.setFilter(SELECTED_POI_BACKGROUND.id, filter)
       map.setFilter(SELECTED_POI_ICON.id, ['all', HAS_POI_ICON, filter])
     }
-    if (visibleRef.current) focusSelection(map, selection)
+    // (修正) ピンタップ由来の選択変更ではカメラを一切動かさない（easeTo / fitBounds を呼ばない）。
+    // 選択状態のハイライト表示（上記 setFilter）は従来どおり行う。ResizeObserver の
+    // 保留フィット等はここでは触れない。
+    const isFromPinTap = selection?.key === tappedKeyRef.current
+    tappedKeyRef.current = null
+    if (!isFromPinTap && visibleRef.current) focusSelection(map, selection)
   }, [kind, selection])
 
   // 最新の結果をソースに反映し、結果範囲にカメラを合わせる
@@ -469,13 +489,24 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
       let clickableLayers
       if (kind === 'barrier_free') {
         map.addSource(BF_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
+        // (修正) 当たり判定レイヤ（透明）は、線（bf-line-hit）は点（bf-node-hit /
+        // bf-way-icon-hit）より下に来るように配置する。重なった場所では点が選ばれ、
+        // 指でのタップを外しにくい（半径18px・幅20px）。
         map.addLayer(BF_LINE_LAYER_DEF)
+        map.addLayer(BF_LINE_HIT_LAYER_DEF)
         map.addLayer(BF_NODE_LAYER_DEF)
+        map.addLayer(BF_NODE_HIT_LAYER_DEF)
         map.addLayer(BF_WAY_ICON_LAYER_DEF)
+        map.addLayer(BF_WAY_ICON_HIT_LAYER_DEF)
         map.addLayer({ ...SELECTED_BF_LINE, filter: ['all', SELECTED_BF_LINE.filter, filter] })
         map.addLayer({ ...SELECTED_BF_NODE, filter: ['all', SELECTED_BF_NODE.filter, filter] })
         map.addLayer({ ...SELECTED_BF_WAY_ICON, filter: ['all', SELECTED_BF_WAY_ICON.filter, filter] })
-        clickableLayers = [BF_LINE_LAYER_DEF.id, BF_NODE_LAYER_DEF.id, BF_WAY_ICON_LAYER_DEF.id, SELECTED_BF_LINE.id, SELECTED_BF_NODE.id, SELECTED_BF_WAY_ICON.id]
+        clickableLayers = [
+          BF_LINE_LAYER_DEF.id, BF_LINE_HIT_LAYER_DEF.id,
+          BF_NODE_LAYER_DEF.id, BF_NODE_HIT_LAYER_DEF.id,
+          BF_WAY_ICON_LAYER_DEF.id, BF_WAY_ICON_HIT_LAYER_DEF.id,
+          SELECTED_BF_LINE.id, SELECTED_BF_NODE.id, SELECTED_BF_WAY_ICON.id
+        ]
       } else {
         map.addSource(POI_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
         map.addLayer(POI_BACKGROUND_LAYER_DEF)
@@ -492,6 +523,9 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
       map.on('click', clickableLayers, (event) => {
         const key = event.features?.[0]?.properties?.key
         if (!key) return
+        // (修正) ピンタップした key を記録する。選択変更の effect でこの key の選択が
+        // 来たらフォーカスを1回スキップする（ピンタップではカメラを動かさない）
+        tappedKeyRef.current = key
         const result = latestRef.current.results.find((r) => keyOf(r) === key)
         if (result) onMarkerClickRef.current?.(result)
       })

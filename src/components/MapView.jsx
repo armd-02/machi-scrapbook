@@ -28,6 +28,11 @@ const BF_SOURCE = 'barrier-free'
 const BF_LINE_LAYER = 'bf-line'
 const BF_NODE_LAYER = 'bf-node'
 const BF_WAY_ICON_LAYER = 'bf-way-icon'
+// (修正) バリアフリー結果マップの当たり判定専用レイヤ（透明：見た目を変えない）。
+// 実際の描画レイヤよりタップ範囲を広げることで、指でのタップを外しにくくする。
+const BF_LINE_HIT_LAYER = 'bf-line-hit'
+const BF_NODE_HIT_LAYER = 'bf-node-hit'
+const BF_WAY_ICON_HIT_LAYER = 'bf-way-icon-hit'
 
 // 空のFeatureCollection（ソースのデータクリア用。共有して再利用する）
 const EMPTY_FC = { type: 'FeatureCollection', features: [] }
@@ -163,6 +168,42 @@ export const BF_WAY_ICON_LAYER_DEF = {
         TACTILE_LINE_COLORS.unknown]],
     'circle-stroke-width': 2,
     'circle-stroke-color': '#ffffff'
+  }
+}
+
+// (修正) バリアフリー結果マップの当たり判定専用レイヤ（透明: opacity 0、visibility は visible のまま）。
+// 見た目は一切変えないが、タップ範囲を広げる。既存レイヤと同じ source・フィルタを使い、
+// feature も同じ properties（key を含む）を持つため、選択処理（key で結果を引く）は従来どおり。
+// 優先順位は「点（bf-node / bf-way-icon の当たり判定）> 線（bf-line の当たり判定）」で、
+// MobileResultsMap では点の当たり判定レイヤを線の当たり判定レイヤより上に配置する。
+export const BF_LINE_HIT_LAYER_DEF = {
+  id: BF_LINE_HIT_LAYER,
+  type: 'line',
+  source: BF_SOURCE,
+  filter: ['==', ['get', 'kind'], 'way'],
+  paint: {
+    'line-width': 20,
+    'line-opacity': 0,
+  }
+}
+export const BF_NODE_HIT_LAYER_DEF = {
+  id: BF_NODE_HIT_LAYER,
+  type: 'circle',
+  source: BF_SOURCE,
+  filter: ['==', ['get', 'kind'], 'node'],
+  paint: {
+    'circle-radius': 18,
+    'circle-opacity': 0,
+  }
+}
+export const BF_WAY_ICON_HIT_LAYER_DEF = {
+  id: BF_WAY_ICON_HIT_LAYER,
+  type: 'circle',
+  source: BF_SOURCE,
+  filter: ['==', ['get', 'kind'], 'way-icon'],
+  paint: {
+    'circle-radius': 18,
+    'circle-opacity': 0,
   }
 }
 

@@ -133,7 +133,7 @@ export function buildSimpleQuery(bbox, category, keyword, cuisine = '', purpose 
   const { south, west, north, east } = bbox
   const bboxStr = [south, west, north, east].map(n => n.toFixed(6)).join(',')
   const body = buildPoiSearchBody(bboxStr, category, cuisine, purpose, wheelchairOnly)
-  const query = `[out:json][timeout:25];(\n${body}\n);\nout body center bb;\n`
+  const query = `[out:json][timeout:25];(\n${body}\n);\nout body bb center;\n`
   return { query, keyword }
 }
 
@@ -182,7 +182,7 @@ export function buildAdvancedQuery(bbox, tags, keyword, useAnd) {
       .join('\n')
   }
 
-  const query = `[out:json][timeout:25];(\n${body}\n);\nout body center bb;\n`
+  const query = `[out:json][timeout:25];(\n${body}\n);\nout body bb center;\n`
   return { query, keyword }
 }
 

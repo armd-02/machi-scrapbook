@@ -512,7 +512,7 @@ describe('非公開への切り替え時の取り下げ案内（U5）', () => {
     expect(books.find((b) => b.id === 'default').public).toBe(false)
   })
 
-  it('非公開 → 公開への切り替えでは、cmmId 付きメモがあってもダイアログは出ない', () => {
+  it('非公開 → 公開への切り替えでは、取り下げダイアログは出ない', () => {
     seedMemos([makeItem({ bookId: 'default', cmmId: 'act/1' })])
     seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false }])
     renderSection()
@@ -520,7 +520,8 @@ describe('非公開への切り替え時の取り下げ案内（U5）', () => {
     fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '公開にする' }))
 
-    expect(screen.queryByRole('dialog')).toBeNull()
+    // 非公開化時の取り下げダイアログは出ない
+    expect(screen.queryByText('公開の取り下げを確認')).toBeNull()
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.find((b) => b.id === 'default').public).toBe(true)
   })
@@ -543,6 +544,74 @@ describe('非公開への切り替え時の取り下げ案内（U5）', () => {
     getCmmOsmSession.mockReturnValue({ userid: 'user1' })
 
     clickMakePrivate()
+    fireEvent.click(screen.getByRole('button', { name: 'あとで' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(syncMemos).not.toHaveBeenCalled()
+  })
+})
+
+describe('公開への切り替え時の反映案内（U5 逆向き）', () => {
+  // 非公開の「デフォルト」を「公開にする」で切り替える
+  function renderPrivateDefault(items) {
+    seedMemos(items)
+    seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false }])
+    renderSection()
+  }
+
+  const clickMakePublic = () => {
+    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '公開にする' }))
+  }
+
+  it('メモが1件以上ある冊子を公開にすると、反映確認ダイアログが出る', () => {
+    renderPrivateDefault([
+      makeItem({ bookId: 'default' }),
+      makeItem({ id: 1002, bookId: 'default' }),
+    ])
+
+    clickMakePublic()
+
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByText('公開の反映を確認')).toBeTruthy()
+    expect(
+      screen.getByText('『デフォルト』を公開にしました。この冊子のメモは 2 件あります。サーバーへ反映しますか？')
+    ).toBeTruthy()
+    expect(
+      screen.getByText('反映は同期として実行され、他の公開冊子の現在の状態もあわせて反映されます。')
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: '反映する' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'あとで' })).toBeTruthy()
+  })
+
+  it('メモが0件の冊子を公開にすると、ダイアログは出ない（設定は切り替わる）', () => {
+    renderPrivateDefault([])
+
+    clickMakePublic()
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(books.find((b) => b.id === 'default').public).toBe(true)
+  })
+
+  it('ダイアログの「反映する」で同期（syncMemos）が実行される', async () => {
+    renderPrivateDefault([makeItem({ bookId: 'default' })])
+    // 認証セッションが既にあるので、ログイン画面は出ず直接同期が実行される
+    getCmmOsmSession.mockReturnValue({ userid: 'user1' })
+
+    clickMakePublic()
+    fireEvent.click(screen.getByRole('button', { name: '反映する' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
+    expect(syncMemos).toHaveBeenCalledWith(expect.objectContaining({ session: { userid: 'user1' } }))
+  })
+
+  it('ダイアログの「あとで」では同期（syncMemos）は実行されない', async () => {
+    renderPrivateDefault([makeItem({ bookId: 'default' })])
+    getCmmOsmSession.mockReturnValue({ userid: 'user1' })
+
+    clickMakePublic()
     fireEvent.click(screen.getByRole('button', { name: 'あとで' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())

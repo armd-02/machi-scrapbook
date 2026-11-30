@@ -184,6 +184,9 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // (U5) 非公開への切り替えで、その冊子に cmmId を持つメモ（同期済み）が1件以上あるとき
   // 取り下げの確認ダイアログを出す（{ bookName, count }）。出さないときは null
   const [privateTakedownPrompt, setPrivateTakedownPrompt] = useState(null)
+  // (U5 逆向き) 公開への切り替えで、その冊子にメモが1件以上あるとき
+  // サーバーへ反映（同期）するかの確認ダイアログを出す（{ bookName, count }）。出さないときは null
+  const [publicSyncPrompt, setPublicSyncPrompt] = useState(null)
 
   useEffect(() => {
     const returned = takeCmmOsmReturn()
@@ -257,8 +260,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
 
   // (U5) 公開設定の切替（ScrapbookBar が onSetPublic として呼ぶ）。設定変更自体は
   // 従来どおり即実行。非公開への切り替えで、その冊子に cmmId を持つメモ（同期済み）が
-  // 1件以上あれば取り下げの確認ダイアログを出す。非公開→公開、または cmmId なしの
-  // 冊子では出さない。
+  // 1件以上あれば取り下げの確認ダイアログを出す。公開への切り替えで、その冊子にメモが
+  // 1件以上あればサーバーへ反映するかの確認ダイアログを出す（U5 逆向き）。
   function handleSetPublic(id, isPublic) {
     const ok = setBookPublic(id, isPublic)
     if (ok && !isPublic) {
@@ -268,6 +271,13 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       if (count > 0) {
         const bookName = books.find((b) => b.id === id)?.name ?? ''
         setPrivateTakedownPrompt({ bookName, count })
+      }
+    } else if (ok && isPublic) {
+      // (U5 逆向き) 公開へ: その冊子にメモが1件以上あればサーバーへ反映するかの確認
+      const count = active.filter((it) => (it.bookId ?? 'default') === id).length
+      if (count > 0) {
+        const bookName = books.find((b) => b.id === id)?.name ?? ''
+        setPublicSyncPrompt({ bookName, count })
       }
     }
     return ok
@@ -283,6 +293,18 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // (U5) 確認ダイアログの「あとで」: ダイアログを閉じる（設定変更のみで終わる）
   function handlePrivateTakedownLater() {
     setPrivateTakedownPrompt(null)
+  }
+
+  // (U5 逆向き) 確認ダイアログの「反映する」: ダイアログを閉じて同期を実行（認証→同期）。
+  // 結果表示は既存の CmmSyncResultPanel を使う。
+  function handlePublicSyncConfirm() {
+    setPublicSyncPrompt(null)
+    runSyncFlow()
+  }
+
+  // (U5 逆向き) 確認ダイアログの「あとで」: ダイアログを閉じる（設定変更のみで終わる）
+  function handlePublicSyncLater() {
+    setPublicSyncPrompt(null)
   }
 
   // (スクラップブックバー) 選択中のブック（'all' ＝ すべて）。localStorage に保存され、
@@ -603,6 +625,43 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                   className="min-h-[44px] px-3 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
                 >
                   取り下げる
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* (U5 逆向き) 公開への切り替えでメモがある冊子: サーバーへ反映するかの確認。
+          設定変更は既に反映されているので、ここは確認のみ（反映する／あとで） */}
+      {publicSyncPrompt && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="public-sync-title"
+            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg">
+            <div className="px-4 py-4">
+              <h2 id="public-sync-title" className="text-sm font-semibold text-slate-800">
+                公開の反映を確認
+              </h2>
+              <p className="mt-2 text-sm text-slate-700">
+                『{publicSyncPrompt.bookName}』を公開にしました。この冊子のメモは {publicSyncPrompt.count} 件あります。サーバーへ反映しますか？
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                反映は同期として実行され、他の公開冊子の現在の状態もあわせて反映されます。
+              </p>
+              <div className="mt-4 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handlePublicSyncLater}
+                  className="min-h-[44px] px-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                >
+                  あとで
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePublicSyncConfirm}
+                  className="min-h-[44px] px-3 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
+                >
+                  反映する
                 </button>
               </div>
             </div>

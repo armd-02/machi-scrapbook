@@ -156,7 +156,7 @@ describe('MemochoSection: 基本表示', () => {
     renderSection()
 
     fireEvent.click(screen.getByRole('heading', { name: 'テスト珈琲店' }))
-    expect(screen.getByRole('button', { name: /メモマップ.*地図を隠す/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '地図を閉じる' })).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
     const map = getMemoMap()
     await waitFor(() => expect(map._lastGeoJSON?.data.features).toHaveLength(1))
@@ -404,7 +404,7 @@ describe('MemochoSection: 地図サムネイル', () => {
     renderSection()
     expect(screen.queryByText('© OpenStreetMap contributors')).toBeNull()
     fireEvent.click(document.querySelector('img[src="data:image/jpeg;base64,QUJD"]'))
-    expect(screen.getByRole('button', { name: /メモマップ.*地図を隠す/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '地図を閉じる' })).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
@@ -582,7 +582,7 @@ const cuisineGroup = () => screen.queryByRole('group', { name: '料理ジャン�
 const cuisineHeader = () => screen.queryByRole('button', { name: /料理ジャンル/ })
 const keywordInput = () => screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
 
-// (メモマップ) 折りたたみトグル（「🗺️ メモマップ」＋「地図を表示／地図を隠す」）
+// (メモマップ) 折りたたみ見出し（開くのは見出しボタン「地図を表示」、閉じるのは ✕ ボタン）
 const memoMapToggle = () => screen.getByRole('button', { name: /メモマップ/ })
 
 // 折りたたみ展開 → モックmapの load をフラッシュ

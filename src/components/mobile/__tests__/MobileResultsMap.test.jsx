@@ -36,6 +36,8 @@ import { appReducer, createInitialState } from '../../../state/appReducer'
 import { getMapInstance } from '../../../hooks/useMapRef'
 import MobileResultsMap from '../MobileResultsMap'
 import { facilityIconUrl } from '../../../utils/facilityIcon'
+import { useState, useCallback, useImperativeHandle } from 'react'
+import { barrierFreeToMapGeoJSON } from '../../../utils/barrierFreeGeoJSON'
 
 // MapLibre GLはWebGLが必要でjsdomでは初期化できないためモジュール全体をモックする
 const mockState = vi.hoisted(() => ({ api: null }))
@@ -334,9 +336,9 @@ describe('MobileResultsMap: バリアフリー結果（kind="barrier_free"）', 
     await flushLoad()
 
     const map = getMap()
-    // ソース・レイヤ: 'barrier-free' + bf-line/bf-node/bf-way-icon
+    // ソース・レイヤ: 'barrier-free' + bf-line/bf-node/bf-way-icon（＋当たり判定レイヤ）
     expect(map._sources.get('barrier-free')).toBeTruthy()
-    expect(map._layers.map((l) => l.id)).toEqual(['bf-line', 'bf-node', 'bf-way-icon', 'bf-selected-line', 'bf-selected-node', 'bf-selected-way-icon'])
+    expect(map._layers.map((l) => l.id)).toEqual(['bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-way-icon', 'bf-way-icon-hit', 'bf-selected-line', 'bf-selected-node', 'bf-selected-way-icon'])
 
     const fc = map._lastGeoJSON.data
     expect(fc.features).toHaveLength(3)
@@ -764,5 +766,186 @@ describe('MobileResultsMap: results prop（メモ帳流用）', () => {
       expect(fc.features).toHaveLength(2)
       expect(fc.features.map((f) => f.properties.key)).toEqual(['node/1', 'node/2'])
     })
+  })
+})
+
+describe('MobileResultsMap: ピンタップでカメラを動かさない（修正）', () => {
+  const poiPre = [
+    { type: 'SET_RESULTS', payload: [poiA, poiB] },
+    { type: 'SET_STATUS', payload: 'success' }
+  ]
+  const bfPre = [
+    { type: 'SET_RESULTS', payload: [bfFootway, bfKerb] },
+    { type: 'SET_STATUS', payload: 'success' }
+  ]
+  // results prop に渡す結果配列は同一参照を保つ。ハーネス再レンダリング（選択変更）で
+  // 新しい配列になると poiResults が変化し、applyData が再実行されて選択がフォーカス
+  // されてしまうため。
+  const poiResults = [poiA, poiB]
+  const bfResults = [bfFootway, bfKerb]
+
+  // カード選択（selectFacility / selectFeature）と同じ形の選択を作る。
+  // バリアフリーは geometry（LineString / Point）、POI は lon / lat。
+  function toSelection(result) {
+    const key = `${result.type}/${result.id}`
+    if (result.bf) {
+      const feature = barrierFreeToMapGeoJSON([result]).features[0]
+      return { key, geometry: feature?.geometry }
+    }
+    return { key, lon: result.lon, lat: result.lat }
+  }
+
+  // 親の選択状態を模したハーネス。ピンタップ（onMarkerClick）はカード選択と同じ形
+  // （座標・geometry を含む）で選択を更新する。MobileResultsMap はピンタップ由来の
+  // 選択変更ではカメラを動かさなければならないため、選択内容が座標を込んでも
+  // カメラは動かないことを検証できる。カード由来の選択（selectCard）はタップ key
+  // の記録を介さないため、従来どおりフォーカスする。
+  const PinTapHarness = React.forwardRef(({ kind, results }, ref) => {
+    const [selection, setSelection] = useState(null)
+    const onMarkerClick = useCallback((result) => {
+      setSelection(toSelection(result))
+    }, [])
+    useImperativeHandle(ref, () => ({
+      selectCard: (result) => setSelection(toSelection(result))
+    }))
+    return <MobileResultsMap kind={kind} results={results} selection={selection} onMarkerClick={onMarkerClick} />
+  })
+
+  it('POI: ピンタップの選択変更では easeTo / fitBounds は呼ばれない', async () => {
+    const ref = React.createRef()
+    render(
+      <Harness preActions={poiPre}>
+        <PinTapHarness kind="poi" results={poiResults} ref={ref} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
+    // load 時の fitBounds / easeTo をバースラインとして捕える
+    const fitBoundsBefore = callsOf(map, 'fitBounds').length
+    const easeToBefore = callsOf(map, 'easeTo').length
+
+    const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/1')
+    await act(async () => {
+      map.fire('click', 'poi-icon', {
+        features: [feature],
+        lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
+      })
+    })
+    // ピンタップ: カメラは動かない（選択が座標を込んでも easeTo / fitBounds は呼ばれない）
+    expect(callsOf(map, 'easeTo')).toHaveLength(easeToBefore)
+    expect(callsOf(map, 'fitBounds')).toHaveLength(fitBoundsBefore)
+  })
+
+  it('POI: カード由来の選択では従来どおりフォーカスする（easeTo）', async () => {
+    const ref = React.createRef()
+    render(
+      <Harness preActions={poiPre}>
+        <PinTapHarness kind="poi" results={poiResults} ref={ref} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
+    const easeToBefore = callsOf(map, 'easeTo').length
+
+    act(() => { ref.current.selectCard(poiA) })
+    await waitFor(() => expect(callsOf(map, 'easeTo')).toHaveLength(easeToBefore + 1))
+    expect(callsOf(map, 'easeTo')[easeToBefore].args[0]).toMatchObject({ center: [135.5, 34.7], zoom: 17 })
+  })
+
+  it('バリアフリー: ピンタップ（線）の選択変更では fitBounds は呼ばれない', async () => {
+    const ref = React.createRef()
+    render(
+      <Harness preActions={bfPre}>
+        <PinTapHarness kind="barrier_free" results={bfResults} ref={ref} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(3))
+    // load 時の fitBounds / easeTo をバースラインとして捕える
+    const fitBoundsBefore = callsOf(map, 'fitBounds').length
+    const easeToBefore = callsOf(map, 'easeTo').length
+
+    const line = map._lastGeoJSON.data.features.find((f) => f.geometry.type === 'LineString')
+    await act(async () => {
+      map.fire('click', 'bf-line', { features: [line] })
+    })
+    // ピンタップ: fitBounds は新增されない
+    expect(callsOf(map, 'fitBounds')).toHaveLength(fitBoundsBefore)
+    expect(callsOf(map, 'easeTo')).toHaveLength(easeToBefore)
+  })
+
+  it('バリアフリー: カード由来の選択では従来どおりフォーカスする（fitBounds）', async () => {
+    const ref = React.createRef()
+    render(
+      <Harness preActions={bfPre}>
+        <PinTapHarness kind="barrier_free" results={bfResults} ref={ref} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(3))
+    const fitBoundsBefore = callsOf(map, 'fitBounds').length
+
+    act(() => { ref.current.selectCard(bfFootway) })
+    await waitFor(() => expect(callsOf(map, 'fitBounds')).toHaveLength(fitBoundsBefore + 1))
+    // 選択後の fitBounds は選択した線の範囲へ
+    const fit = callsOf(map, 'fitBounds')[fitBoundsBefore]
+    const [[w, s], [e, n]] = fit.args[0]
+    expect(w).toBeLessThan(135.02)
+    expect(e).toBeGreaterThan(135.0)
+    expect(s).toBeLessThan(34.01)
+    expect(n).toBeGreaterThan(34.0)
+  })
+
+  it('バリアフリー: 当たり判定レイヤ（bf-line-hit / bf-node-hit / bf-way-icon-hit）を追加しクリック対象にする', async () => {
+    render(
+      <Harness preActions={bfPre}>
+        <MobileResultsMap kind="barrier_free" />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    const layers = map._layers
+    const nodeHit = layers.find((l) => l.id === 'bf-node-hit')
+    const wayIconHit = layers.find((l) => l.id === 'bf-way-icon-hit')
+    const lineHit = layers.find((l) => l.id === 'bf-line-hit')
+    expect(nodeHit).toBeTruthy()
+    expect(wayIconHit).toBeTruthy()
+    expect(lineHit).toBeTruthy()
+
+    // 透明（opacity 0）で見た目を一切変えない
+    expect(nodeHit.paint).toMatchObject({ 'circle-radius': 18, 'circle-opacity': 0 })
+    expect(wayIconHit.paint).toMatchObject({ 'circle-radius': 18, 'circle-opacity': 0 })
+    expect(lineHit.paint).toMatchObject({ 'line-width': 20, 'line-opacity': 0 })
+
+    // 同じ source・フィルタ
+    expect(nodeHit.source).toBe('barrier-free')
+    expect(nodeHit.filter).toEqual(['==', ['get', 'kind'], 'node'])
+    expect(wayIconHit.filter).toEqual(['==', ['get', 'kind'], 'way-icon'])
+    expect(lineHit.filter).toEqual(['==', ['get', 'kind'], 'way'])
+
+    // クリック委譲の対象に含まれている
+    expect((map._handlers['click:bf-node-hit'] || []).length).toBeGreaterThan(0)
+    expect((map._handlers['click:bf-way-icon-hit'] || []).length).toBeGreaterThan(0)
+    expect((map._handlers['click:bf-line-hit'] || []).length).toBeGreaterThan(0)
+  })
+
+  it('バリアフリー: 点の当たり判定が線の当たり判定より上（重なった場所では点が選ばれる）', async () => {
+    render(
+      <Harness preActions={bfPre}>
+        <MobileResultsMap kind="barrier_free" />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    const layerIds = map._layers.map((l) => l.id)
+    const nodeHitIndex = layerIds.indexOf('bf-node-hit')
+    const wayIconHitIndex = layerIds.indexOf('bf-way-icon-hit')
+    const lineHitIndex = layerIds.indexOf('bf-line-hit')
+    expect(nodeHitIndex).toBeGreaterThan(lineHitIndex)
+    expect(wayIconHitIndex).toBeGreaterThan(lineHitIndex)
   })
 })

@@ -11,7 +11,9 @@ import MobileResultsMap from './MobileResultsMap'
  *
  * 初期状態は initiallyOpen で決める（既定は折りたたみ・地図非表示。
  * バリアフリー側は initiallyOpen を true にして初期「開く」）。
- * 見出しボタン「地図を表示／地図を隠す」で開閉する。折りたたんでいる間は
+ * 見出しボタン「地図を表示／地図を隠す」で開閉する。ただし
+ * showWindowControls のときは、開いている間の閉じる操作は ✕ ボタンに
+ * 集約する（見出しはボタンにせず、「地図を隠す」は出さない）。折りたたんでいる間は
  * MobileResultsMap をマウントしない（地図を生成しない）。展開すると地図が
  * 新規マウントされ、ピン範囲にfitBoundsされる（地図の高さ設定は
  * MobileResultsMap 内で従来どおり維持される）。
@@ -65,15 +67,21 @@ export default function CollapsibleResultsMap({
       ? 'results-map-panel bg-white border border-slate-200 overflow-hidden fixed inset-0 z-50 flex flex-col'
       : 'results-map-panel bg-white border border-slate-200 rounded-xl overflow-hidden'}>
       <div className="flex items-center shrink-0">
-        <button
-          type="button"
-          onClick={() => { setVisible((v) => !v); setMaximized(false) }}
-          aria-expanded={visible}
-          className="flex-1 min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-sm font-medium text-slate-700"
-        >
-          <span>🗺️ {title}</span>
-          <span className="shrink-0 text-xs text-slate-500">{visible ? '地図を隠す' : '地図を表示'}</span>
-        </button>
+        {showWindowControls && visible ? (
+          <div className="flex-1 min-h-[44px] px-3 py-2 flex items-center gap-2 text-sm font-medium text-slate-700">
+            <span>🗺️ {title}</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => { setVisible((v) => !v); setMaximized(false) }}
+            aria-expanded={visible}
+            className="flex-1 min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-sm font-medium text-slate-700"
+          >
+            <span>🗺️ {title}</span>
+            <span className="shrink-0 text-xs text-slate-500">{visible ? '地図を隠す' : '地図を表示'}</span>
+          </button>
+        )}
         {showWindowControls && visible && (
           <>
             <button
