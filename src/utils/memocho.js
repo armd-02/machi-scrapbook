@@ -33,6 +33,9 @@ import { normalizeBookId, normalizeBookEntries } from './scrapbooks'
 export const MEMOCHO_STORAGE_KEY = 'machi-memocho-v1'
 export const MEMOCHO_APP_ID = 'machi-memocho'
 export const MEMOCHO_VERSION = 1
+// (Issue #76 第2段階) 選択中のブックを localStorage に保存するキー。
+// メモ帳画面（MemochoSection）と公開マップページ（複製時にメモ帳へ誘導）で共有する。
+export const MEMOCHO_BOOK_FILTER_KEY = 'machi-memocho-book-filter'
 
 const VALID_TYPES = new Set(['node', 'way', 'relation'])
 
@@ -176,6 +179,72 @@ export function addMemocho(items, result, bookId) {
     bookId: targetBookId,
   }
   return [...items, snapshot]
+}
+
+/**
+ * (Issue #76 第2段階) 公開データ（表示アイテム）の施設を指定のブックに
+ * メモとして追加する（「このスクラップブックを複製する」）。
+ *
+ * - name / memo / rating / lat / lon / tags は source（公開データ）から引き継ぐ。
+ *   cmmId / cmmUpdatedAt は引き継がない（複製では CMM の登録 ID を継承しない）。
+ *   name は source.name → tags.name → tags['name:ja'] → '名称なし' の優先順。
+ * - 対象ブック内に同じキー（type/id）のアクティブな登録があれば追加しない
+ *   （同一ブック内の重複排除）。ごみ箱に同じキーがあれば復元する。
+ * - 他のブックに同じ施設が登録されていても、追加を妨げない（省略しない）。
+ * - source 内での重複（同じ osmid が複数回）は 1 件に集約する。
+ *
+ * @param {Array} items - 現在のメモ帳アイテム
+ * @param {Array} source - 公開データの表示アイテム配列
+ *        ({ type, id, name, lat, lon, tags, memo, rating })
+ * @param {string} bookId - 追加先のブック ID
+ * @returns {Array} 新しいアイテム配列（変更なければ元の参照）
+ */
+export function addCopiedBookMemos(items, source, bookId) {
+  if (!Array.isArray(source) || source.length === 0) return items
+  const targetBookId = normalizeBookId(bookId)
+  const base = Array.isArray(items) ? items : []
+  const seen = new Set()
+  let result = base
+  let changed = false
+  for (const src of source) {
+    if (!isValidSource(src)) continue
+    const key = memochoKeyOf(src)
+    if (seen.has(key)) continue // source 内の重複（同じ osmid の複数回）は 1 件に
+    seen.add(key)
+    // 対象ブック内に同じキーのアクティブな登録がある場合は追加しない
+    if (hasMemochoInBook(result, key, targetBookId)) continue
+    // 対象ブック内に同じキーのごみ箱の登録がある場合は復元する
+    const trashed = result.some(
+      (item) => memochoKeyOf(item) === key && isDeletedItem(item) && normalizeBookId(item.bookId) === targetBookId
+    )
+    if (trashed) {
+      result = restoreMemocho(result, key, targetBookId)
+      changed = true
+      continue
+    }
+    const tags = src.tags && typeof src.tags === 'object' ? { ...src.tags } : null
+    const name =
+      (typeof src.name === 'string' && src.name !== '' ? src.name : null) ||
+      (tags && (tags.name || tags['name:ja'])) ||
+      '名称なし'
+    const snapshot = {
+      type: src.type,
+      id: src.id,
+      name,
+      lat: typeof src.lat === 'number' ? src.lat : null,
+      lon: typeof src.lon === 'number' ? src.lon : null,
+      tags,
+      memo: src.memo == null ? '' : String(src.memo),
+      rating: typeof src.rating === 'number' && Number.isInteger(src.rating) && src.rating >= 0 && src.rating <= 5
+        ? src.rating
+        : 0,
+      addedAt: new Date().toISOString(),
+      bookId: targetBookId,
+    }
+    result = [...result, snapshot]
+    changed = true
+  }
+  return changed ? result : items
 }
 
 /**

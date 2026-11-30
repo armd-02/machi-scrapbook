@@ -33,6 +33,8 @@ export default function CmmSyncResultPanel({ result, bookName, onClose }) {
   // (ピースJ) 認証・権限のエラーがあるときは公開URLを表示しない
   const authOrPermission = errors.some((e) => e != null && (e.kind === 'auth' || e.kind === 'permission'))
   const publicUrl = publicMapUrl(result.userId, bookName)
+  // (Issue #76 W3) 所属冊子が特定できず書き戻しを保留した件数
+  const unresolved = typeof result.unresolved === 'number' ? result.unresolved : 0
 
   return (
     <div className="space-y-1.5">
@@ -44,6 +46,7 @@ export default function CmmSyncResultPanel({ result, bookName, onClose }) {
           <span className="flex-1">
             同期完了: {result.created.length}件新規 {result.updated.length}件更新{' '}
             {result.deleted.length}件削除 {result.imported.length}件取り込み
+            {unresolved > 0 && ` ${unresolved}件が特定できず保留されました`}
           </span>
           <button
             type="button"

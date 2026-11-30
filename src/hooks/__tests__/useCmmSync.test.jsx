@@ -129,7 +129,7 @@ describe('同期結果の適用', () => {
     seedMemos([makeMemo()])
     const { result } = renderHook(() => useCmmSync())
     syncMemos.mockResolvedValue(
-      okResult({ created: [{ id: 'act/11', osmid: 'node/1001', updated_at: '2026-01-18T14:32:00Z' }] })
+      okResult({ created: [{ id: 'act/11', osmid: 'node/1001', localBookId: 'default', updated_at: '2026-01-18T14:32:00Z' }] })
     )
 
     await act(async () => {
@@ -145,7 +145,7 @@ describe('同期結果の適用', () => {
     seedMemos([makeMemo({ cmmId: 'act/12' })])
     const { result } = renderHook(() => useCmmSync())
     syncMemos.mockResolvedValue(
-      okResult({ updated: [{ id: 'act/12', osmid: 'node/1001', updated_at: '2026-01-19T00:00:00Z' }] })
+      okResult({ updated: [{ id: 'act/12', osmid: 'node/1001', localBookId: 'default', updated_at: '2026-01-19T00:00:00Z' }] })
     )
 
     await act(async () => {
@@ -171,8 +171,8 @@ describe('同期結果の適用', () => {
     syncMemos.mockResolvedValue(
       okResult({
         created: [
-          { id: 'act/a1', osmid: 'node/1001', book: '冊子A', updated_at: '2026-01-18T14:32:00Z' },
-          { id: 'act/b1', osmid: 'node/1001', book: '冊子B', updated_at: '2026-01-18T14:32:00Z' },
+          { id: 'act/a1', osmid: 'node/1001', book: '冊子A', localBookId: 'b-a', updated_at: '2026-01-18T14:32:00Z' },
+          { id: 'act/b1', osmid: 'node/1001', book: '冊子B', localBookId: 'b-b', updated_at: '2026-01-18T14:32:00Z' },
         ],
       })
     )
@@ -189,6 +189,40 @@ describe('同期結果の適用', () => {
     expect(memoB.cmmId).toBe('act/b1')
   })
 
+  it('(Issue #76 W3) 同一 osmid が同名の 2 冊子にあるとき、created の書き戻しは localBookId で各所属冊子に限定される', async () => {
+    seedBooks([
+      { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false },
+      { id: 'b-a', name: '同名', createdAt: '2026-01-01T00:00:00Z', public: true },
+      { id: 'b-b', name: '同名', createdAt: '2026-01-01T00:00:00Z', public: true },
+    ])
+    seedMemos([
+      makeMemo({ bookId: 'b-a' }),
+      makeMemo({ bookId: 'b-b' }),
+    ])
+    const { result } = renderHook(() => useCmmSync())
+    syncMemos.mockResolvedValue(
+      okResult({
+        created: [
+          { id: 'act/a1', osmid: 'node/1001', book: '同名', localBookId: 'b-a', updated_at: '2026-01-18T14:32:00Z' },
+          { id: 'act/b1', osmid: 'node/1001', book: '同名', localBookId: 'b-b', updated_at: '2026-01-18T14:32:00Z' },
+        ],
+      })
+    )
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'u' })
+    })
+
+    const items = loadMemocho()
+    const memoA = items.find((it) => it.type === 'node' && it.id === 1001 && it.bookId === 'b-a')
+    const memoB = items.find((it) => it.type === 'node' && it.id === 1001 && it.bookId === 'b-b')
+    // 同名の 2 冊子が混線しない：localBookId で各所属冊子に正しい cmmId が書かれる
+    expect(memoA.cmmId).toBe('act/a1')
+    expect(memoB.cmmId).toBe('act/b1')
+    // localBookId で両方解決されたため保留件数は 0
+    expect(result.current.result.unresolved).toBe(0)
+  })
+
   it('deleted → 墓碑リストから除去され、その cmmId を持つメモの cmmId もクリアされる', async () => {
     seedMemos([makeMemo({ cmmId: 'act/5' })])
     seedTombstones(['act/5', 'act/9'])
@@ -202,6 +236,38 @@ describe('同期結果の適用', () => {
     expect(loadCmmTombstones()).toEqual(['act/9'])
     const item = loadMemocho().find((it) => it.type === 'node' && it.id === 1001)
     expect(item.cmmId).toBe('')
+  })
+
+  it('(Issue #76 W1) 同一 osmid が 2 冊子に別 cmmId で登録されたとき、deleted が A の cmmId のみなら A だけクリアされ B は維持される', async () => {
+    seedBooks([
+      { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false },
+      { id: 'b-a', name: '冊子A', createdAt: '2026-01-01T00:00:00Z', public: true },
+      { id: 'b-b', name: '冊子B', createdAt: '2026-01-01T00:00:00Z', public: true },
+    ])
+    seedMemos([
+      makeMemo({ bookId: 'b-a', cmmId: 'act/a1', cmmUpdatedAt: '2026-01-10T00:00:00Z', memo: 'Aのメモ', rating: 5 }),
+      makeMemo({ bookId: 'b-b', cmmId: 'act/b1', cmmUpdatedAt: '2026-01-10T00:00:00Z', memo: 'Bのメモ', rating: 4 }),
+    ])
+    seedTombstones(['act/a1', 'act/b1'])
+    const { result } = renderHook(() => useCmmSync())
+    syncMemos.mockResolvedValue(okResult({ deleted: ['act/a1'] }))
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'u' })
+    })
+
+    const items = loadMemocho()
+    const memoA = items.find((it) => it.type === 'node' && it.id === 1001 && it.bookId === 'b-a')
+    const memoB = items.find((it) => it.type === 'node' && it.id === 1001 && it.bookId === 'b-b')
+    // A の登録だけがクリアされる
+    expect(memoA.cmmId).toBe('')
+    expect(memoA.cmmUpdatedAt).toBe('')
+    // B の登録は cmmId・メモ・評価が維持される（他冊子の登録を壊さない）
+    expect(memoB.cmmId).toBe('act/b1')
+    expect(memoB.memo).toBe('Bのメモ')
+    expect(memoB.rating).toBe(4)
+    // 墓碑リストの挙動は従来どおり（A の cmmId のみ除去）
+    expect(loadCmmTombstones()).toEqual(['act/b1'])
   })
 
   it('imported update-memo → 既存メモにリモートの新しい内容が反映される', async () => {

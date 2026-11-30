@@ -11,6 +11,8 @@
  */
 
 import { roleOf } from './barrierFreeGeoJSON'
+import { barrierFreeGroup } from './barrierFreeResults'
+import { wheelchairState } from './accessibility'
 
 /**
  * バリアフリー検索結果の「データの充実度」を集計する。
@@ -19,7 +21,9 @@ import { roleOf } from './barrierFreeGeoJSON'
  * @returns {{
  *   ways:number, yes:number, no:number, unknown:number,
  *   totalLengthM:number, yesLengthM:number,
- *   signals:number, kerbs:number
+ *   signals:number, kerbs:number,
+ *   facilityTotal:number, facilityYes:number, facilityLimited:number,
+ *   facilityNo:number, facilityUnknown:number
  * }}
  *
  * - 歩道（bf.kind === 'way'）:
@@ -32,6 +36,13 @@ import { roleOf } from './barrierFreeGeoJSON'
  * - ノード（bf.kind === 'node'）の roleOf による内訳:
  *   - signals: role が 'signal' か 'kerb+signal' のノード数（音声・振動案内信号）
  *   - kerbs:   role が 'kerb' か 'kerb+signal' のノード数（縁石）
+ * - 対応施設グループ（barrierFreeGroup が 'facility'）の wheelchair 登録状況（#70）:
+ *   - facilityTotal:   対応施設グループの件数
+ *   - facilityYes:     wheelchair の状態が 'yes'（designated 含む）の件数
+ *   - facilityLimited: wheelchair の状態が 'limited' の件数
+ *   - facilityNo:      wheelchair の状態が 'no' の件数
+ *   - facilityUnknown: wheelchair タグが未登録の件数
+ *   （bf を持つバリアフリー結果のみを対象に集計する）
  *
  * results が空・null・undefined の場合は全て 0 を返す。
  */
@@ -39,13 +50,15 @@ export function summarizeBarrierFree(results) {
   const summary = {
     ways: 0, yes: 0, no: 0, unknown: 0,
     totalLengthM: 0, yesLengthM: 0,
-    signals: 0, kerbs: 0
+    signals: 0, kerbs: 0,
+    facilityTotal: 0, facilityYes: 0, facilityLimited: 0, facilityNo: 0, facilityUnknown: 0
   }
   if (!Array.isArray(results)) return summary
 
   for (const r of results) {
     if (!r || typeof r !== 'object') continue
     const bf = r.bf || {}
+    const tags = r.tags || {}
 
     if (bf.kind === 'way') {
       summary.ways += 1
@@ -63,6 +76,16 @@ export function summarizeBarrierFree(results) {
       const role = roleOf(r)
       if (role === 'signal' || role === 'kerb+signal') summary.signals += 1
       if (role === 'kerb' || role === 'kerb+signal') summary.kerbs += 1
+    }
+
+    // (#70) 対応施設グループの wheelchair 登録状況（bf を持つバリアフリー結果のみ）
+    if ((bf.kind === 'way' || bf.kind === 'node') && barrierFreeGroup(r) === 'facility') {
+      summary.facilityTotal += 1
+      const state = wheelchairState(tags)
+      if (state === 'yes') summary.facilityYes += 1
+      else if (state === 'limited') summary.facilityLimited += 1
+      else if (state === 'no') summary.facilityNo += 1
+      else summary.facilityUnknown += 1
     }
   }
   return summary

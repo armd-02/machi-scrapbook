@@ -23,11 +23,14 @@
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react'
 import PublicMapPage from '../PublicMapPage'
-import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
+import { MEMOCHO_STORAGE_KEY, MEMOCHO_BOOK_FILTER_KEY } from '../../../utils/memocho'
+import { memoViewUrl } from '../../../utils/memoViewUrl'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { REGISTRATION_BOOK_STORAGE_KEY, resetRegistrationBookStore } from '../../../hooks/useRegistrationBook'
+import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
+import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 
 const mockState = vi.hoisted(() => ({ api: null }))
 vi.mock('maplibre-gl', async () => {
@@ -223,18 +226,171 @@ describe('userid 指定', () => {
   })
 })
 
-describe('userid なし', () => {
-  it('案内文が表示され、データ取得はされない', async () => {
+describe('探索モード（Issue #74: userid なし）', () => {
+  // 全公開データを取得し、(updated_by_userid, book) で集計して冊子カードを表示する
+
+  it('全件取得し、(updated_by_userid, book) で集計する', async () => {
     const calls = []
-    mockFetch([], { calls })
+    mockFetch([
+      makeActivity({ updated_by_userid: 'u1', book: '本集', name: 'テスト珈琲店' }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'u1', book: '本集', name: 'テスト図書館', tags: JSON.stringify({ amenity: 'library' }), latitude: 34.86, longitude: 135.51 }),
+      makeActivity({ id: 3, osmid: 'node/3003', updated_by_userid: 'u2', book: '本集', name: 'テスト公園', tags: JSON.stringify({ leisure: 'park' }), latitude: 34.87, longitude: 135.52 }),
+      makeActivity({ id: 4, osmid: 'node/4004', updated_by_userid: 'u1', book: null, name: 'テスト店舗', tags: JSON.stringify({ shop: 'convenience' }), latitude: 34.88, longitude: 135.53 }),
+    ], { calls })
     setUrl('/map/')
     render(<PublicMapPage />)
 
-    expect(screen.getByText('ユーザーIDをURLに指定してください')).toBeTruthy()
-    expect(screen.getByText('userid')).toBeTruthy()
-    // 非同期呼び出しが入る余地を置いてから未取得を確認
+    // データ表示待ち（全件取得）。同名「本集」が2カード（u1/u2）なので全件で待つ
+    await waitFor(() => expect(screen.getAllByText('本集')).toHaveLength(2))
+    // userid なしで全件取得
+    expect(calls.some((u) => u.includes('/api/activities.php') && !u.includes('userid='))).toBe(true)
+
+    // 同じ「本集」でも u1 / u2 で別カード（2件）
+    expect(screen.getAllByText('本集')).toHaveLength(2)
+    // book なしは「冊子なし」
+    expect(screen.getByText('冊子なし')).toBeTruthy()
+    // 件数表示: 全3冊子・4件
+    expect(screen.getByText('公開中の全3冊子・4件を表示')).toBeTruthy()
+  })
+
+  it('カードには冊子名・更新者・施設数・最終更新を表示する', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'u1', book: '本集', name: 'テスト珈琲店', updated_at: '2026-03-05T00:00:00Z' }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'u1', book: '本集', name: 'テスト図書館', updated_at: '2026-03-10T00:00:00Z', latitude: 34.86, longitude: 135.51 }),
+    ])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    await screen.findByText('本集')
+    const card = screen.getByText('本集').closest('button')
+    expect(card).toBeTruthy()
+    // 更新者（userid）
+    expect(within(card).getByText('u1')).toBeTruthy()
+    // 施設数
+    expect(within(card).getByText('2件')).toBeTruthy()
+    // 最終更新（グループ内で最新の updated_at）。テスト環境のTZに依存しない
+    const latest = new Date('2026-03-10T00:00:00Z')
+    const expectedDate = `${latest.getFullYear()}/${String(latest.getMonth() + 1).padStart(2, '0')}/${String(latest.getDate()).padStart(2, '0')}`
+    expect(within(card).getByText(expectedDate)).toBeTruthy()
+  })
+
+  it('冊子を選ぶとその冊子の施設を既存表示で見る（他の冊子は出ない）', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'u1', book: 'カフェ集', name: 'テスト珈琲店' }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'u2', book: '公園集', name: 'テスト公園', tags: JSON.stringify({ leisure: 'park' }), latitude: 34.86, longitude: 135.51 }),
+    ])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    await screen.findByText('カフェ集')
+    fireEvent.click(screen.getByText('カフェ集').closest('button'))
+
+    // その冊子（カフェ集）の施設だけ表示
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    expect(screen.queryByText('テスト公園')).toBeNull()
+    // 探索画面に戻る導線がある
+    expect(screen.getByRole('button', { name: /探索画面に戻る/ })).toBeTruthy()
+  })
+
+  it('「探索画面に戻る」で冊子一覧へ戻る', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'u1', book: 'カフェ集', name: 'テスト珈琲店' }),
+    ])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    await screen.findByText('カフェ集')
+    fireEvent.click(screen.getByText('カフェ集').closest('button'))
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /探索画面に戻る/ }))
+    // 一覧に戻る（冊子カードが再表示、施設名は出ない）
+    expect(await screen.findByText('カフェ集')).toBeTruthy()
+    expect(screen.queryByText('テスト珈琲店')).toBeNull()
+  })
+
+  it('キーワード検索で冊子（名・施設名・メモ）を絞り込む', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'u1', book: 'カフェ集', name: 'テスト珈琲店' }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'u2', book: '公園集', name: 'テスト公園', memo: '広々' }),
+    ])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    await screen.findByText('カフェ集')
+    expect(screen.getByText('公園集')).toBeTruthy()
+
+    // キーワード「珈琲」で絞り込む → カフェ集のみ
+    fireEvent.change(
+      screen.getByRole('textbox', { name: '名前・メモで絞り込む' }),
+      { target: { value: '珈琲' } },
+    )
+    expect(screen.getByText('カフェ集')).toBeTruthy()
+    expect(screen.queryByText('公園集')).toBeNull()
+  })
+
+  it('種別絞り込みで該当種別を持つ冊子だけ残る（選択肢はデータ範囲内）', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'u1', book: 'カフェ集', name: 'テスト珈琲店', tags: JSON.stringify({ amenity: 'cafe' }) }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'u2', book: '公園集', name: 'テスト公園', tags: JSON.stringify({ leisure: 'park' }), latitude: 34.86, longitude: 135.51 }),
+    ])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    await screen.findByText('カフェ集')
+    const select = screen.getByRole('combobox', { name: /種別/ })
+    const optionValues = Array.from(select.options).map((o) => o.value)
+    // 取得データに存在する種別だけ（レストランはデータに無い）
+    expect(optionValues).toContain('カフェ')
+    expect(optionValues).toContain('公園')
+    expect(optionValues).not.toContain('レストラン')
+
+    // 「カフェ」で絞りむ → カフェ集のみ
+    fireEvent.change(select, { target: { value: 'カフェ' } })
+    expect(screen.getByText('カフェ集')).toBeTruthy()
+    expect(screen.queryByText('公園集')).toBeNull()
+  })
+
+  it('絞り込みで0冊子のときは案内文とリセットが出る', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'u1', book: 'カフェ集', name: 'テスト珈琲店' }),
+    ])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    await screen.findByText('カフェ集')
+    fireEvent.change(
+      screen.getByRole('textbox', { name: '名前・メモで絞り込む' }),
+      { target: { value: '図書館' } },
+    )
+    expect(await screen.findByText('該当する冊子はありません。')).toBeTruthy()
+    expect(screen.queryByText('カフェ集')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
+    expect(await screen.findByText('カフェ集')).toBeTruthy()
+  })
+
+  it('公開データがない場合は案内文が表示される', async () => {
+    mockFetch([])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    expect(await screen.findByText('公開データが見つかりませんでした。')).toBeTruthy()
+  })
+
+  it('取得失敗時はエラーと再取得ボタンが表示され、再取得できる', async () => {
+    const calls = []
+    mockFetch(null, { calls, status: 404, body: { code: 'project_not_found', message: 'プロジェクトが見つかりません' } })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('プロジェクトが見つかりません')
+    expect(screen.getByRole('button', { name: '再取得する' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '再取得する' }))
     await new Promise((r) => setTimeout(r, 50))
-    expect(calls).toEqual([])
+    expect(calls).toHaveLength(2)
   })
 })
 
@@ -501,5 +657,195 @@ describe('公開マップ: カード列数の仕様を3画面で統一しCSSを�
     expect(cardList.className).toContain('card-grid')
     // コンテナクエリのため、一覧のスクロールコンテナが container になっている
     expect(cardList.parentElement.className).toContain('[container-type:inline-size]')
+  })
+})
+
+describe('Issue #76 第2段階: このスクラップブックを複製する', () => {
+  // 複製はメモ帳＋ブックストアを変更するため、テスト間で隔離する
+  beforeEach(() => {
+    localStorage.clear()
+    // ストアは変更時のみ localStorage に書き出すため、デフォルトブックを初期値として同期する
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([{ id: 'default', name: 'デフォルト', createdAt: null, public: false }]))
+    resetMemochoStore()
+    resetScrapbooksStore()
+  })
+  afterEach(() => {
+    localStorage.clear()
+    resetMemochoStore()
+    resetScrapbooksStore()
+  })
+
+  // 探索モードで「本集」の1冊子を表示する共通のセットアップ
+  async function openBookDetail() {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'u1', book: '本集', name: 'テスト珈琲店', rating: '5', memo: '窓際がおすすめ' }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'u1', book: '本集', name: 'テスト図書館', tags: JSON.stringify({ amenity: 'library' }), latitude: 34.86, longitude: 135.51 }),
+    ])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('本集')
+    fireEvent.click(screen.getByText('本集').closest('button'))
+  }
+
+  it('探索モードの冊子詳細で「このスクラップブックを複製する」ボタンが表示される', async () => {
+    await openBookDetail()
+    expect(screen.getByText('このスクラップブックを複製する')).toBeTruthy()
+  })
+
+  it('確認ダイアログに初期の冊子名・施設数・施設一覧が表示される', async () => {
+    await openBookDetail()
+    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toBeTruthy()
+    // 名前欄の初期値: 「元の冊子名のコピー」
+    const input = within(dialog).getByRole('textbox', { name: '新しいブックの名前' })
+    expect(input.value).toBe('本集のコピー')
+    // 施設一覧（2件）
+    expect(within(dialog).getByText('テスト珈琲店')).toBeTruthy()
+    expect(within(dialog).getByText('テスト図書館')).toBeTruthy()
+    // 評価・メモの表示
+    expect(within(dialog).getByText('窓際がおすすめ')).toBeTruthy()
+  })
+
+  it('キャンセルでは何も作成されない', async () => {
+    await openBookDetail()
+    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+    const dialog = screen.getByRole('dialog')
+
+    // 名前を入れてもキャンセルなら無視
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }))
+
+    // ダイアログが閉じる・ブックが追加されない
+    expect(screen.queryByRole('dialog')).toBeNull()
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(books).toHaveLength(1) // デフォルトのみ
+    expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
+  })
+
+  it('複製すると非公開の新しい冊子が作られ、全施設が cmmId なしで登録される', async () => {
+    await openBookDetail()
+    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+
+    // 成功メッセージ
+    expect(await screen.findByText(/「複製本集」に2件を追加しました/)).toBeTruthy()
+
+    // 新しいブックが非公開で作られている
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    const newBook = books[books.length - 1]
+    expect(newBook).toBeTruthy()
+    expect(newBook.name).toBe('複製本集')
+    expect(newBook.public).toBe(false)
+
+    // 全施設が新しいブックに cmmId なしで登録される
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    const newBookItems = stored.filter((i) => i.bookId === newBook.id)
+    expect(newBookItems).toHaveLength(2)
+    for (const item of newBookItems) {
+      expect(item.cmmId).toBeUndefined()
+      expect(item.cmmUpdatedAt).toBeUndefined()
+    }
+    expect(newBookItems.some((i) => i.id === 1001 && i.name === 'テスト珈琲店' && i.rating === 5 && i.memo === '窓際がおすすめ')).toBe(true)
+    expect(newBookItems.some((i) => i.id === 2002 && i.name === 'テスト図書館')).toBe(true)
+  })
+
+  it('他冊子に登録済みの施設も省略されない（同じ施設は新しい冊子にも追加される）', async () => {
+    // 事前登録: node/1001 が default にある
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      { type: 'node', id: 1001, name: 'テスト珈琲店', lat: 34.85, lon: 135.5, tags: { amenity: 'cafe' }, memo: '', rating: 0, addedAt: '2026-01-01T00:00:00.000Z' },
+    ]))
+    resetMemochoStore()
+    await openBookDetail()
+    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+    const dialog = screen.getByRole('dialog')
+    // ダイアログに登録済み件数（1件: node/1001）を表示（値は span に分かれている）
+    expect(within(dialog).getByText(/すでに登録済みの施設が/)).toBeTruthy()
+    expect(within(dialog).getByText('1件')).toBeTruthy()
+
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+
+    // 全2件が新しいブックに入っている（node/1001 も）
+    expect(await screen.findByText(/「複製本集」に2件を追加しました/)).toBeTruthy()
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    const newBook = books[books.length - 1]
+    const newBookItems = stored.filter((i) => i.bookId === newBook.id)
+    expect(newBookItems.map((i) => i.id).sort()).toEqual([1001, 2002])
+    // 元の default の登録は変更されていない（node/1001 は1つ）
+    const defaultItems = stored.filter((i) => i.bookId === 'default')
+    expect(defaultItems.filter((i) => i.id === 1001)).toHaveLength(1)
+  })
+
+  it('公開データ側に同じ osmid が重複していても新しい冊子には1件のみ', async () => {
+    mockFetch([
+      makeActivity({ updated_by_userid: 'u1', book: '本集', name: 'テスト珈琲店' }),
+      makeActivity({ id: 1, osmid: 'node/1001', updated_by_userid: 'u1', book: '本集', name: 'テスト珈琲店（重複）' }),
+      makeActivity({ id: 2, osmid: 'node/2002', updated_by_userid: 'u1', book: '本集', name: 'テスト図書館', tags: JSON.stringify({ amenity: 'library' }), latitude: 34.86, longitude: 135.51 }),
+    ])
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('本集')
+    fireEvent.click(screen.getByText('本集').closest('button'))
+    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+
+    // node/1001 は1件のみ
+    expect(await screen.findByText(/「複製本集」に2件を追加しました/)).toBeTruthy()
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    const newBook = books[books.length - 1]
+    const newBookItems = stored.filter((i) => i.bookId === newBook.id)
+    expect(newBookItems).toHaveLength(2)
+    expect(newBookItems.filter((i) => i.id === 1001)).toHaveLength(1)
+  })
+
+  it('冊子上限（100冊）では作成されず案内が出る', async () => {
+    // 100冊を事前作成（デフォルトを含む）
+    const books = [{ id: 'default', name: 'デフォルト', createdAt: null, public: false }]
+    for (let i = 1; i < 100; i++) {
+      books.push({ id: `sb_${i}`, name: `ブック${i}`, createdAt: '2026-01-01T00:00:00.000Z', public: false })
+    }
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify(books))
+    resetScrapbooksStore()
+    await openBookDetail()
+    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+
+    // 作成できない案内
+    expect(await screen.findByText('ブックの数が上限に達しているため複製できません。')).toBeTruthy()
+    // ブック数は変わらない（100冊）
+    const stored = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(stored).toHaveLength(100)
+    expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
+  })
+
+  it('「メモ帳で開く」で新しい冊子をフィルタに設定し、メモ帳画面の導線がある', async () => {
+    await openBookDetail()
+    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+
+    expect(await screen.findByText(/「複製本集」に2件を追加しました/)).toBeTruthy()
+    // 新しい冊子の ID を取得
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    const newBook = books[books.length - 1]
+    // 選択ブックが新しい冊子に設定される（メモ帳ビューでこの冊子が表示される）
+    expect(localStorage.getItem(MEMOCHO_BOOK_FILTER_KEY)).toBe(newBook.id)
+    // 「メモ帳で開く」導線が存在する
+    expect(screen.getByRole('button', { name: 'メモ帳で開く' })).toBeTruthy()
+  })
+
+  it('メモ帳画面への URL は BASE_URL を使って ?view=memo を返す', () => {
+    expect(memoViewUrl()).toBe(`${import.meta.env.BASE_URL}?view=memo`)
   })
 })

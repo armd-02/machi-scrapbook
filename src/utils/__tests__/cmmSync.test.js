@@ -509,11 +509,26 @@ describe('syncMemos', () => {
     expect(body.creates).toEqual([memoToActivity(memo, BOOKS)])
     expect(body.updates).toEqual([])
     expect(body.deletes).toEqual([])
-    expect(result.created).toEqual([created])
+    // (Issue #76 W3) server 応答の created に送信元メモの localBookId が付与される
+    expect(result.created).toEqual([{ ...created, localBookId: 'b-park' }])
     expect(result.imported).toEqual([])
     expect(result.errors).toEqual([])
     // 取得が空なら lastSyncAt は現在時刻（RFC3339 Z）
     expect(result.lastSyncAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/)
+  })
+
+  it('(Issue #76 W3) API ペイロードには localBookId を含めない（created/updates のみ）', async () => {
+    const memo = makeMemo()
+    const created = makeActivity({ id: 'NEW-1' })
+    const { calls } = mockCmm({ activities: [], batchBody: { status: 'ok', created: [created], updated: [], deleted: [] } })
+    const result = await syncMemos({ memos: [memo], ...SYNC_DEFAULTS })
+    const body = JSON.parse(batchCall(calls).options.body)
+    // (Issue #76 W3) server には localBookId を送らない（送信前に除去済み）。
+    // 代わりに result.created に localBookId が付与される
+    expect(body.creates[0]).not.toHaveProperty('localBookId')
+    expect(body.creates).toEqual([memoToActivity(memo, BOOKS)])
+    expect(body.updates).toEqual([])
+    expect(result.created[0]).toHaveProperty('localBookId', 'b-park')
   })
 
   it('リモートが新しい場合は取り込み（imported）して書き込まない', async () => {
@@ -558,7 +573,8 @@ describe('syncMemos', () => {
     const body = JSON.parse(batchCall(calls).options.body)
     expect(body.updates).toEqual([{ ...memoToActivity(memo, BOOKS), id: 'ACT-1' }])
     expect(body.creates).toEqual([])
-    expect(result.updated).toEqual([updated])
+    // (Issue #76 W3) server 応答の updated に送信元メモの localBookId が付与される
+    expect(result.updated).toEqual([{ ...updated, localBookId: 'b-park' }])
     expect(result.imported).toEqual([])
   })
 
@@ -740,7 +756,8 @@ describe('syncMemos', () => {
     const body = JSON.parse(batchCall(calls).options.body)
     expect(body.deletes).toEqual(['ACT-5'])
     expect(body.creates).toEqual([memoToActivity(memo, BOOKS)])
-    expect(result.created).toEqual([created])
+    // (Issue #76 W3) server 応答の created に送信元メモの localBookId が付与される
+    expect(result.created).toEqual([{ ...created, localBookId: 'b-park' }])
   })
 
   it('osmid が一致する同じ冊子（非公開でも）のメモを持つ Activity は取り込まない', async () => {
@@ -784,7 +801,8 @@ describe('syncMemos', () => {
     expect(body.updates).toEqual([])
     expect(result.imported).toHaveLength(1)
     expect(result.imported[0]).toMatchObject({ type: 'update-memo', key: 'node/100', cmmId: 'ACT-1' })
-    expect(result.created).toEqual([created])
+    // (Issue #76 W3) server 応答の created に送信元メモの localBookId が付与される
+    expect(result.created).toEqual([{ ...created, localBookId: 'b-park' }])
   })
 
   it('削除セットに入っている Activity には osmid で対応付けない', async () => {
@@ -982,6 +1000,35 @@ describe('syncMemos（Issue #76 V4: マルチブック対応）', () => {
     expect(result.imported[0]).toMatchObject({ cmmId: 'ACT-A', bookId: 'b-a', cmmUpdatedAt: '2026-11-05T00:00:00Z' })
     expect(result.updated).toEqual([])
   })
+
+  it('(Issue #76 W2) リモートに A の Activity だけ、ローカルに B のメモ（cmmId なし）だけなら B は新規作成になり A は別登録として取り込まれる', async () => {
+    const memoB = makeMemo({ bookId: 'b-b' })
+    const activityA = makeActivity({ id: 'ACT-A', osmid: 'node/100', book: '冊子A', updated_at: '2026-11-05 00:00:00' })
+    const created = makeActivity({ id: 'NEW-B', osmid: 'node/100' })
+    const { calls } = mockCmm({ activities: [activityA], batchBody: { status: 'ok', created: [created], updated: [], deleted: [] } })
+    const result = await syncMemos({ memos: [memoB], books: PUBLIC_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    const body = JSON.parse(batchCall(calls).options.body)
+    // B は A の Activity に誤って対応付かない → 新規作成になる
+    expect(body.creates).toHaveLength(1)
+    expect(body.creates[0].book).toBe('冊子B')
+    expect(result.updated).toEqual([])
+    // A の Activity は冊子が異なる別登録として取り込まれる
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'new-memo', cmmId: 'ACT-A', bookId: 'b-a' })
+  })
+
+  it('(Issue #76 W2) 冊子名が一致する場合は従来どおり対応付ける（回帰）', async () => {
+    const memoB = makeMemo({ bookId: 'b-b' })
+    const activityB = makeActivity({ id: 'ACT-B', osmid: 'node/100', book: '冊子B', updated_at: '2026-11-05 00:00:00' })
+    const { calls } = mockCmm({ activities: [activityB] })
+    const result = await syncMemos({ memos: [memoB], books: PUBLIC_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    // book が一致するため対応付けられ、取り込み対象になる（新規作成ではない）
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-B', bookId: 'b-b' })
+    expect(result.created).toEqual([])
+    expect(result.updated).toEqual([])
+    expect(batchCall(calls)).toBeUndefined()
+  })
 })
 
 /* ---------------------------------------------------------------------------
@@ -1037,7 +1084,8 @@ describe('syncMemos（マルチユーザー: 所有判定）', () => {
       expect(body.updates).toEqual([expect.objectContaining({ id: 'MINE-1', memo: 'ローカル新メモ' })])
       expect(body.creates).toEqual([])
       expect(result.imported).toEqual([])
-      expect(result.updated).toEqual([updated])
+      // (Issue #76 W3) server 応答の updated に送信元メモの localBookId が付与される
+      expect(result.updated).toEqual([{ ...updated, localBookId: 'b-park' }])
     })
 
     it('自分の投稿は従来どおり取り込まれる（new-memo）', async () => {

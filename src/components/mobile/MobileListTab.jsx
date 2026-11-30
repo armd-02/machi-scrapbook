@@ -15,8 +15,9 @@ import {
 import AttributeCompleteness from '../AttributeCompleteness'
 import WorkspacePowerWifiSummary from '../WorkspacePowerWifiSummary'
 import { ATTRIBUTE_LABELS } from '../../utils/statistics'
-import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels } from '../../utils/barrierFreeResults'
+import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels, barrierFreeGroup } from '../../utils/barrierFreeResults'
 import { kerbDetailLabel } from '../../utils/barrierFree'
+import { wheelchairState, wheelchairStateLabel, WHEELCHAIR_STATE_CLASSES } from '../../utils/accessibility'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { getFacilityIcon, facilityIconUrl, FALLBACK_ICON } from '../../utils/facilityIcon'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
@@ -78,7 +79,7 @@ function PoiMobileList() {
 
   // 縁石の高さ絞り込み（kerbHeight）はバリアフリー一覧専用なので、
   // 施設一覧では 'any' に固定して適用しない（旧BF検索の残値で全件が消えるのを防ぐ）
-  const poiFilters = useMemo(() => ({ ...resultFilters, kerbHeight: 'any' }), [resultFilters])
+  const poiFilters = useMemo(() => ({ ...resultFilters, kerbHeight: 'any', wheelchairState: 'all' }), [resultFilters])
 
   // (#44) カテゴリ選択は検索フォームと一覧フィルタを同じ値として扱う。
   // ドロップダウンの操作は検索フォームのcategoryにdispatchし、
@@ -123,7 +124,7 @@ function PoiMobileList() {
   const resetFilters = () => {
     // 検索フォームのカテゴリ・目的選択も一緒に解除する（状態の整合性）
     dispatch({ type: searchFormType, payload: { category: '', purpose: '' } })
-    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: '', purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any' })
+    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: '', purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all' })
   }
 
   return (
@@ -331,12 +332,19 @@ function BarrierFreeMobileList() {
   // バリアフリー検索ではフォームのカテゴリ（barrier_free）は検索条件そのものなので、
   // リセットは表示フィルタのみに限る
   const resetFilters = () => {
-    setFilters({ nameFilter: '', typeFilter: 'all', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any' })
+    setFilters({ nameFilter: '', typeFilter: 'all', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all' })
   }
 
   const hasResults = status === 'success' && (results || []).length > 0
   const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
   const narrowing = filtered.length < (results || []).length
+  // (#70) 対応施設 / 設備 / 移動時の参考・注意箇所 の3グループに分ける。
+  // グループ内は既存の並び順（filtered の順）を維持する。
+  const groups = useMemo(() => {
+    const g = { facility: [], equipment: [], reference: [] }
+    for (const r of visible) g[barrierFreeGroup(r)].push(r)
+    return g
+  }, [visible])
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(visible, results)
   const listRef = useRef(null)
 
@@ -440,6 +448,20 @@ function BarrierFreeMobileList() {
                 <option value="high">縁石の高さ: 高め（3cm超）</option>
                 <option value="unknown">縁石の高さ: 未記録</option>
               </FilterSelect>
+              {/* (#70) 車椅子の状況（バリアフリー一覧専用）: 「対応施設」グループのみを絞り、
+                  設備・移動時の参考・注意箇所は常に残す */}
+              <FilterSelect
+                label="車椅子の状況"
+                value={resultFilters.wheelchairState || 'all'}
+                onChange={(e) => setFilters({ wheelchairState: e.target.value })}
+                filter="wheelchair-state"
+              >
+                <option value="all">車椅子の状況: すべて</option>
+                <option value="yes">対応</option>
+                <option value="limited">条件付き</option>
+                <option value="no">非対応</option>
+                <option value="unknown">不明</option>
+              </FilterSelect>
             </div>
           </>
         )}
@@ -457,16 +479,53 @@ function BarrierFreeMobileList() {
           </div>
         )}
 
-        <div className="card-grid">
-          {visible.map((r) => (
-            <BarrierFreeCard
-              key={`${r.type}/${r.id}`}
-              result={r}
-              selected={selectedKey === `${r.type}/${r.id}`}
-              onSelect={selectFeature}
-            />
-          ))}
-        </div>
+        {/* (#70) 3グループで表示（対応施設 / 設備 / 移動時の参考・注意箇所）。
+            グループが空の場合は見出しごと非表示。グループ内は既存の並び順を維持。 */}
+        {groups.facility.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-sm font-semibold text-slate-700">対応施設</h2>
+            <div className="card-grid">
+              {groups.facility.map((r) => (
+                <BarrierFreeCard
+                  key={`${r.type}/${r.id}`}
+                  result={r}
+                  selected={selectedKey === `${r.type}/${r.id}`}
+                  onSelect={selectFeature}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+        {groups.equipment.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-sm font-semibold text-slate-700">設備</h2>
+            <div className="card-grid">
+              {groups.equipment.map((r) => (
+                <BarrierFreeCard
+                  key={`${r.type}/${r.id}`}
+                  result={r}
+                  selected={selectedKey === `${r.type}/${r.id}`}
+                  onSelect={selectFeature}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+        {groups.reference.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="text-sm font-semibold text-slate-700">移動時の参考・注意箇所</h2>
+            <div className="card-grid">
+              {groups.reference.map((r) => (
+                <BarrierFreeCard
+                  key={`${r.type}/${r.id}`}
+                  result={r}
+                  selected={selectedKey === `${r.type}/${r.id}`}
+                  onSelect={selectFeature}
+                />
+              ))}
+            </div>
+          </section>
+        )}
 
         {filtered.length > MAX_CARDS && (
           <p className="text-xs text-slate-500 text-center">
@@ -549,8 +608,16 @@ function BarrierFreeCard({ result, selected, onSelect }) {
   }
   if (tags.surface) extraChips.push(`路面 ${tags.surface}`)
 
+  // (#70) 対応施設グループのカードにだけ車椅子の4状態バッジを出す（色だけに頼らず文字で）。
+  // wheelchair タグが未登録でも「不明」を表示する（対応施設は常に表示）。
+  const group = barrierFreeGroup(result)
+  const wheelchairStateBadge = group === 'facility'
+    ? { text: wheelchairStateLabel(tags), cls: WHEELCHAIR_STATE_CLASSES[wheelchairState(tags)] }
+    : null
+
   const hasBadges = showTypeBadge || tactileBadge != null || length != null ||
-    signals.length > 0 || kerbBadge != null || extraChips.length > 0
+    signals.length > 0 || kerbBadge != null || extraChips.length > 0 ||
+    wheelchairStateBadge != null
 
   return (
     <div
@@ -589,6 +656,9 @@ function BarrierFreeCard({ result, selected, onSelect }) {
 
       {hasBadges && (
         <div className="flex flex-wrap gap-1.5">
+          {wheelchairStateBadge && (
+            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${wheelchairStateBadge.cls}`}>{wheelchairStateBadge.text}</span>
+          )}
           {tactileBadge && (
             <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${tactileClass}`}>{tactileBadge}</span>
           )}

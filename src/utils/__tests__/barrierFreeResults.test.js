@@ -10,7 +10,8 @@ import {
   lengthLabel,
   signalLabels,
   filterByBbox,
-  kerbHeightClass
+  kerbHeightClass,
+  barrierFreeGroup
 } from '../barrierFreeResults'
 
 /**
@@ -536,5 +537,50 @@ describe('filterByBbox', () => {
     expect(filterByBbox(results, null)).toBe(results)
     // 縮退bbox（south >= north）は無効
     expect(filterByBbox(results, { south: 34.2, west: 135.0, north: 34.0, east: 135.1 })).toBe(results)
+  })
+})
+
+// ===== (#70) 3グループ分類（barrierFreeGroup） =====
+
+describe('barrierFreeGroup (#70)', () => {
+  it.each([
+    [{ highway: 'elevator' }, 'equipment'],
+    [{ parking_space: 'disabled' }, 'equipment'],
+    [{ 'ramp:wheelchair': 'yes' }, 'equipment'],
+    [{ highway: 'steps' }, 'reference'],
+    [{ barrier: 'kerb' }, 'reference'],
+    [{ kerb: 'yes' }, 'reference'],
+    [{ highway: 'footway' }, 'reference'],
+    [{ highway: 'path' }, 'reference'],
+    [{ highway: 'crossing' }, 'reference'],
+    [{ amenity: 'toilets' }, 'facility'],
+    [{ amenity: 'cafe' }, 'facility'],
+    [{}, 'facility']
+  ])(
+    'tags=%j → %s',
+    (tags, expected) => {
+      expect(barrierFreeGroup({ tags, bf: { kind: 'node', hasSound: false, hasVibration: false } })).toBe(expected)
+    }
+  )
+
+  it('エレベーターの node は equipment', () => {
+    expect(barrierFreeGroup(standard({ ...kerbNode, osmId: 'node/900', tags: { highway: 'elevator' } }))).toBe('equipment')
+  })
+
+  it('案内信号（hasSound）の node は reference', () => {
+    expect(barrierFreeGroup(standard(soundNode))).toBe('reference')
+  })
+
+  it('振動案内信号（hasVibration）の node は reference', () => {
+    expect(barrierFreeGroup(standard({ ...soundNode, hasVibration: true, hasSound: false }))).toBe('reference')
+  })
+
+  it('bf が無い通常POI（facility）は facility（影響しない判定）', () => {
+    expect(barrierFreeGroup({ type: 'node', id: 1, tags: { amenity: 'restaurant' } })).toBe('facility')
+  })
+
+  it('undefined / null でもクラッシュせず facility', () => {
+    expect(barrierFreeGroup(undefined)).toBe('facility')
+    expect(barrierFreeGroup(null)).toBe('facility')
   })
 })

@@ -53,6 +53,7 @@
 
 import GeocodeCandidateList from '../GeocodeCandidateList'
 import PlaceNameInput from '../PlaceNameInput'
+import PurposeTile from '../PurposeTile'
 import { CATEGORY_GROUPS } from '../../data/categories'
 
 // 種別（目的グループ）タイル10種。
@@ -210,22 +211,15 @@ export function QuickTopTiles({
           {QUICK_TILES.map((tile) => {
             const selected = selectedTileId === tile.id
             return (
-              <button
+              <PurposeTile
                 key={tile.id}
-                type="button"
+                icon={tile.icon}
+                label={tile.label}
+                state={selected ? 'selected' : 'default'}
                 onClick={() => onTileTap(tile)}
                 disabled={disabled}
-                aria-pressed={selected}
-                className={
-                  selected
-                    ? // 選択中: 枠と背景色でハイライト
-                      'min-h-[64px] rounded-xl border-2 border-primary-600 bg-primary-50 flex flex-col items-center justify-center gap-0.5 text-sm font-medium text-primary-700 disabled:opacity-50'
-                    : 'min-h-[64px] rounded-xl border border-slate-200 bg-slate-50 flex flex-col items-center justify-center gap-0.5 text-sm font-medium text-slate-700 active:bg-primary-50 disabled:opacity-50'
-                }
-              >
-                <span aria-hidden="true" className="text-xl leading-none">{tile.icon}</span>
-                {tile.label}
-              </button>
+                ariaPressed={selected}
+              />
             )
           })}
         </div>
@@ -257,7 +251,7 @@ export function QuickTopTiles({
   )
 }
 
-const SEARCH_TEMPLATES = [
+export const SEARCH_TEMPLATES = [
   {
     id: 'station-cafe',
     category: 'cafe',
@@ -271,11 +265,20 @@ const SEARCH_TEMPLATES = [
     id: 'wheelchair-toilets',
     category: 'toilets',
     wheelchairOnly: true,
-    label: '車いす対応トイレ',
-    description: '高槻市中心部で対応の登録があるトイレを探す',
+    label: '上野公園周辺の車いす対応トイレ',
+    description: '上野公園周辺で対応の登録があるトイレを探す',
     icon: '♿',
-    place: '高槻市中心部',
-    bbox: { south: 34.841, west: 135.609, north: 34.857, east: 135.627 },
+    place: '上野公園周辺',
+    bbox: { south: 35.709, west: 139.766, north: 35.722, east: 139.783 },
+  },
+  {
+    id: 'kyoto-worship',
+    category: 'worship',
+    label: '京都・東山の寺院・神社',
+    description: '東山の寺院・神社を探す',
+    icon: '⛩️',
+    place: '京都・東山',
+    bbox: { south: 34.994, west: 135.774, north: 35.007, east: 135.788 },
   },
 ]
 

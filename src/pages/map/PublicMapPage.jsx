@@ -5,14 +5,21 @@ import CollapsibleResultsMap from '../../components/mobile/CollapsibleResultsMap
 import MobileFacilityCard from '../../components/mobile/MobileFacilityCard'
 import {
   FilterInput, WifiPowerRow, CategorySelect, CuisineChips,
-  RatingStarsRow, PairedFilterRow, KEYWORD_LABEL
+  RatingStarsRow, PairedFilterRow, FilterSelect, KEYWORD_LABEL
 } from '../../components/ResultFilterBar'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
+import { useMemocho } from '../../hooks/useMemocho'
+import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { fetchActivities, toErrorObject } from '../../utils/cmmSync'
 import { activityToMapItem } from '../../utils/publicMapItems'
-import { memochoKeyOf } from '../../utils/memocho'
+import { memochoKeyOf, hasMemocho, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
+import { memoViewUrl } from '../../utils/memoViewUrl'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import { cuisineFacetValues } from '../../utils/resultFilters'
+import BookCopyDialog from '../../components/BookCopyDialog'
+import {
+  groupActivitiesByBook, filterBookGroups, exploreTypeOptions, totalExplorationItems
+} from '../../utils/publicMapExplorer'
 import './publicMapLayout.css'
 
 /**
@@ -44,7 +51,11 @@ import './publicMapLayout.css'
  *   からの追加と同一（useMemocho の addMemocho を再利用）。投稿の
  *   tags もそのまま保存される。
  *
- * userid が無しの場合は案内文を表示し、データ取得は行わない。
+ * (Issue #74) userid が無い場合: 案内文ではなく、全公開 Activity を
+ * fetchActivities({}) で全件取得し、(updated_by_userid, book) で集計した
+ * 探索画面（冊子カード＋キーワード検索＋種別絞り込み）を表示する。
+ * 冊子を選ぶと、取得済みのその冊子の施設を既存の公開マップ表示
+ * （地図＋カード一覧＋既存フィルタ）で閲覧できる。
  *
  * このページは独立した Vite エントリ（map/index.html）で、メインアプリの
  * AppProvider がない。MobileResultsMap が useApp() を呼ぶため、空の
@@ -56,36 +67,216 @@ export default function PublicMapPage() {
     const params = new URLSearchParams(window.location.search)
     return { userid: params.get('userid')?.trim() || null, book: params.get('book') || null }
   }, [])
-  const title = userid
-    ? book ? `${book} | ${userid}さんの公開マップ` : `${userid}さんの公開マップ`
-    : 'まちのスクラップブック 公開マップ'
+  const isExplore = !userid
+
+  // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計し、
+  // 選択した冊子の施設を既存の表示で見る。
+  const [allActivities, setAllActivities] = useState(null) // null = 読み込み中、[] = 完了
+  const [selectedBookKey, setSelectedBookKey] = useState(null)
+  const [exploreKeyword, setExploreKeyword] = useState('')
+  const [exploreType, setExploreType] = useState('all')
+  // 再取得用のリフレッシュキー
+  const [refreshKey, setRefreshKey] = useState(0)
 
   const [state, dispatch] = useReducer(appReducer, createInitialState())
   // null = 読み込み中、[] = 読み込み完了（0件の場合を含む）
   const [items, setItems] = useState(null)
   const [error, setError] = useState(null)
-  // (ピースG2) フィルタ状態はページローカル（メモ帳の memoFilters と同じ形状）
-  const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
 
   useEffect(() => {
-    if (!userid) return undefined
+    setError(null)
+    if (userid) setItems(null)
+    else setAllActivities(null)
     let cancelled = false
     ;(async () => {
       try {
-        const activities = await fetchActivities({ userid, book })
-        if (cancelled) return
-        setItems(activities
-          .filter((activity) => book === null || activity?.book === book)
-          .map(activityToMapItem)
-          .filter(Boolean))
+        if (userid) {
+          const activities = await fetchActivities({ userid, book })
+          if (cancelled) return
+          setItems(activities
+            .filter((activity) => book === null || activity?.book === book)
+            .map(activityToMapItem)
+            .filter(Boolean))
+        } else {
+          const activities = await fetchActivities({})
+          if (cancelled) return
+          setAllActivities(activities)
+        }
       } catch (err) {
         if (!cancelled) setError(toErrorObject(err))
       }
     })()
     return () => { cancelled = true }
-  }, [userid, book])
+  }, [userid, book, refreshKey])
 
-  const listItems = items ?? []
+  // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計
+  const bookGroups = useMemo(
+    () => (isExplore ? groupActivitiesByBook(allActivities ?? []) : []),
+    [isExplore, allActivities]
+  )
+  const selectedBook = useMemo(
+    () => (isExplore && selectedBookKey != null ? bookGroups.find((g) => g.key === selectedBookKey) ?? null : null),
+    [isExplore, selectedBookKey, bookGroups]
+  )
+
+  const title = userid
+    ? book ? `${book} | ${userid}さんの公開マップ` : `${userid}さんの公開マップ`
+    : selectedBook
+      ? (selectedBook.book ? `${selectedBook.book} | 公開マップ` : '公開マップ')
+      : 'まちのスクラップブック 公開マップ'
+
+  // 詳細表示（地図＋カード一覧）で使うアイテム:
+  //  - userid 指定: 取得した items
+  //  - 探索モード: 選択した冊子の施設
+  const listItems = useMemo(() => {
+    if (isExplore) return selectedBook ? selectedBook.items : []
+    return items ?? []
+  }, [isExplore, selectedBook, items])
+
+  // (Issue #74) 探索画面の絞り込み（冊子カード一覧）
+  // 取得データに存在する種別（全冊子の施設から集計）
+  const exploreTypes = useMemo(() => exploreTypeOptions(bookGroups.flatMap((g) => g.items)), [bookGroups])
+  const filteredBookGroups = useMemo(
+    () => filterBookGroups(bookGroups, { keyword: exploreKeyword, type: exploreType }),
+    [bookGroups, exploreKeyword, exploreType]
+  )
+  const exploreFiltersActive = exploreKeyword.trim() !== '' || exploreType !== 'all'
+  const resetExploreFilters = () => { setExploreKeyword(''); setExploreType('all') }
+  const filteredTotalItems = totalExplorationItems(filteredBookGroups)
+
+  // タブタイトルもページタイトルに合わせる
+  useEffect(() => {
+    document.title = title
+  }, [title])
+
+  return (
+    <AppContext.Provider value={{ state, dispatch }}>
+      <div className="h-dvh flex flex-col overflow-hidden bg-slate-100">
+        <header className="shrink-0 px-3 pt-3 pb-2">
+          <h1 className="text-base font-bold text-slate-800 break-words">
+            {title}
+          </h1>
+        </header>
+
+        {userid ? (
+          error ? (
+            <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
+              <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
+                公開スクラップブックを読み込めませんでした: {error.message}
+              </div>
+            </div>
+          ) : items === null ? (
+            <div className="flex-1 min-h-0 grid place-items-center">
+              <p className="text-sm text-slate-500">読み込み中…</p>
+            </div>
+          ) : listItems.length === 0 ? (
+            <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6">
+              <p className="text-sm text-slate-500">
+                {book ? `「${book}」の公開データが見つかりませんでした。` : `ユーザー「${userid}」の公開データが見つかりませんでした。`}
+              </p>
+            </div>
+          ) : (
+            <PublicMapDetailView listItems={listItems} bookName={book} />
+          )
+        ) : error ? (
+          <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700 space-y-2">
+              <p>公開マップを読み込めませんでした: {error.message}</p>
+              <button
+                type="button"
+                onClick={() => setRefreshKey((k) => k + 1)}
+                className="min-h-[44px] px-4 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg"
+              >
+                再取得する
+              </button>
+            </div>
+          </div>
+        ) : allActivities === null ? (
+          <div className="flex-1 min-h-0 grid place-items-center">
+            <p className="text-sm text-slate-500">読み込み中…</p>
+          </div>
+        ) : bookGroups.length === 0 ? (
+          <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6">
+            <div className="space-y-2 text-sm text-slate-500">
+              <p>公開データが見つかりませんでした。</p>
+              <p className="text-xs text-slate-400">この範囲に公開されているスクラップブックはありません。</p>
+            </div>
+          </div>
+        ) : selectedBook ? (
+          <PublicMapDetailView key={selectedBook.key} listItems={selectedBook.items} bookName={selectedBook.book} showBack onBack={() => setSelectedBookKey(null)} />
+        ) : (
+          <ExploreBookList
+            groups={bookGroups}
+            filteredGroups={filteredBookGroups}
+            totalItems={totalExplorationItems(bookGroups)}
+            filteredTotalItems={filteredTotalItems}
+            filtersActive={exploreFiltersActive}
+            typeOptions={exploreTypes}
+            keyword={exploreKeyword}
+            onKeywordChange={setExploreKeyword}
+            type={exploreType}
+            onTypeChange={setExploreType}
+            onResetFilters={resetExploreFilters}
+            onSelectBook={setSelectedBookKey}
+          />
+        )}
+      </div>
+    </AppContext.Provider>
+  )
+}
+
+/**
+ * (Issue #74) 公開マップの詳細表示（地図＋カード一覧＋既存フィルタ）。
+ *
+ * userid 指定モードと探索モードの「冊子選択後」で共有する。
+ * listItems が変化するたびに、地図・カード・フィルタをそのアイテムで表示する。
+ * showBack が true のときは「探索画面に戻る」導線を置く。
+ */
+function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null }) {
+  // (ピースG2) フィルタ状態はページローカル（メモ帳の memoFilters と同じ形状）
+  const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
+
+  // (Issue #76 第2段階) このスクラップブックを複製する
+  const { items: memoItems, copyBookMemos } = useMemocho()
+  const { create } = useScrapbooks()
+  const [showCopyDialog, setShowCopyDialog] = useState(false)
+  const [copyResult, setCopyResult] = useState(null)
+
+  // そのうち、自分のメモ帳にすでに登録済みの施設数（冊子を問わず）
+  const alreadyRegistered = useMemo(
+    () => listItems.filter((item) => hasMemocho(memoItems, memochoKeyOf(item))).length,
+    [listItems, memoItems]
+  )
+
+  const handleCopy = (name) => {
+    const created = create(name)
+    if (!created) {
+      setCopyResult({ type: 'error', message: 'ブックの数が上限に達しているため複製できません。' })
+      return
+    }
+    const { added, ok } = copyBookMemos(listItems, created.id)
+    if (!ok) {
+      setCopyResult({ type: 'error', message: 'メモ帳への保存に失敗しました。' })
+      return
+    }
+    if (added === 0) {
+      setCopyResult({ type: 'warn', message: '追加できる施設がありません。' })
+      return
+    }
+    // 成功: 選択ブックを新しいブックに設定し、メモ帳へ誘導する準備（次回表示で反映）
+    try {
+      localStorage.setItem(MEMOCHO_BOOK_FILTER_KEY, created.id)
+    } catch {
+      // localStorage 不可でもメモ帳への誘導は可能（フィルタは次回表示で反映）
+    }
+    setCopyResult({ type: 'success', message: `「${created.name}」に${added}件を追加しました。` })
+  }
+
+  // (Issue #76 第2段階) メモ帳画面（?view=memo）へ誘導。
+  // 選択ブックは copyBookMemos 時に localStorage に書き出される
+  const openInMemo = () => {
+    window.location.replace(memoViewUrl())
+  }
 
   // (ピースG2) 絞り込み: 各条件 AND 結合（メモ帳と同じロジック）。
   // カード一覧と地図ピンの両方に適用する
@@ -118,137 +309,266 @@ export default function PublicMapPage() {
   // (ピースG2) フィルタで除外されたアイテムはピンにも出ない
   const mapItems = filtered.filter((i) => i.lat != null && i.lon != null)
 
-  // タブタイトルもページタイトルに合わせる
-  useEffect(() => {
-    document.title = title
-  }, [title])
-
   return (
-    <AppContext.Provider value={{ state, dispatch }}>
-      <div className="h-dvh flex flex-col overflow-hidden bg-slate-100">
-        <header className="shrink-0 px-3 pt-3 pb-2">
-          <h1 className="text-base font-bold text-slate-800 break-words">
-            {title}
-          </h1>
-        </header>
+    <main className="public-map-layout flex min-h-0 flex-1 flex-col">
+      {/* 座標を持つアイテムが1件以上あるときだけ地図を表示 */}
+      {mapItems.length > 0 && (
+        <div className="public-map-pane shrink-0 px-3 pt-2">
+          <CollapsibleResultsMap
+            title="公開マップ"
+            initiallyOpen
+            results={mapItems}
+            onMarkerClick={handlePinSelect}
+            selection={selection}
+            heightStorageKey="mapHeight.publicmap"
+          />
+        </div>
+      )}
 
-        {!userid ? (
-          <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6">
-            <div className="bg-white border border-slate-200 rounded-xl p-4 text-sm text-slate-600 space-y-2">
-              <p className="font-medium text-slate-700">ユーザーIDをURLに指定してください</p>
-              <p>
-                URLに <code className="text-xs bg-slate-100 rounded px-1">userid</code> パラメータを付けることで、
-                その人の公開スクラップブックを表示できます。
-              </p>
-              <p>例: /map/?userid=あなたのユーザーID</p>
-            </div>
-          </div>
-        ) : error ? (
-          <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
-            <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
-              公開スクラップブックを読み込めませんでした: {error.message}
-            </div>
-          </div>
-        ) : items === null ? (
-          <div className="flex-1 min-h-0 grid place-items-center">
-            <p className="text-sm text-slate-500">読み込み中…</p>
-          </div>
-        ) : listItems.length === 0 ? (
-          <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6">
-            <p className="text-sm text-slate-500">
-              {book ? `「${book}」の公開データが見つかりませんでした。` : `ユーザー「${userid}」の公開データが見つかりませんでした。`}
+      <div className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]">
+        {/* (Issue #74) 探索画面からの戻り導線 */}
+        {showBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="min-h-[44px] px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50"
+          >
+            ← 探索画面に戻る
+          </button>
+        )}
+        {/* (Issue #76 第2段階) このスクラップブックを複製する */}
+        {bookName && (
+          <button
+            type="button"
+            onClick={() => setShowCopyDialog(true)}
+            className="min-h-[44px] px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50"
+          >
+            このスクラップブックを複製する
+          </button>
+        )}
+        {/* (Issue #76 第2段階) 複製の結果表示 */}
+        {copyResult && (
+          <div
+            className={`rounded-xl p-3 border ${
+              copyResult.type === 'success' ? 'bg-emerald-50 border-emerald-200'
+                : copyResult.type === 'warn' ? 'bg-amber-50 border-amber-200'
+                : 'bg-red-50 border-red-200'
+            }`}
+          >
+            <p role="status" className={`text-sm ${copyResult.type === 'success' ? 'text-emerald-800' : copyResult.type === 'warn' ? 'text-amber-800' : 'text-red-700'}`}>
+              {copyResult.message}
             </p>
+            <div className="mt-2 flex items-center justify-end gap-2">
+              {copyResult.type === 'success' && (
+                <button
+                  type="button"
+                  onClick={openInMemo}
+                  className="min-h-[44px] px-3 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
+                >
+                  メモ帳で開く
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setCopyResult(null)}
+                className="min-h-[44px] px-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        )}
+        {/* (ピースG2) フィルタバー（メモ帳画面と同じ構成・部品を再利用） */}
+        <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+          <FilterInput
+            label={KEYWORD_LABEL}
+            value={memoFilters.nameFilter}
+            onChange={(e) => setMemoFilters((f) => ({ ...f, nameFilter: e.target.value }))}
+            filter="keyword"
+            heading={null}
+            showClearAll={filtersActive}
+            onClearAll={resetMemoFilters}
+          />
+          <WifiPowerRow
+            wifiValue={memoFilters.wifi}
+            onWifiChange={(v) => setMemoFilters((f) => ({ ...f, wifi: v }))}
+            powerValue={memoFilters.power}
+            onPowerChange={(v) => setMemoFilters((f) => ({ ...f, power: v }))}
+            wheelchairValue={memoFilters.wheelchair}
+            onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
+          />
+          <PairedFilterRow>
+            <RatingStarsRow
+              value={memoFilters.rating}
+              onChange={(v) => setMemoFilters((f) => ({ ...f, rating: v }))}
+            />
+          </PairedFilterRow>
+          <CategorySelect
+            items={listItems}
+            value={memoFilters.catFilter || ''}
+            onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
+          />
+          <CuisineChips
+            facets={cuisineFacets}
+            value={memoFilters.cuisine || ''}
+            onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
+          />
+        </div>
+
+        <p className="text-xs text-slate-500">
+          {filtersActive
+            ? `全${listItems.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
+            : `${listItems.length}件`}
+        </p>
+
+        {filtered.length === 0 ? (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-2">
+            <p className="text-sm text-amber-800">現在の絞り込み条件に一致するアイテムはありません。</p>
+            <button
+              type="button"
+              onClick={resetMemoFilters}
+              className="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg"
+            >
+              フィルタをリセット
+            </button>
           </div>
         ) : (
-          <main className="public-map-layout flex min-h-0 flex-1 flex-col">
-            {/* 座標を持つアイテムが1件以上あるときだけ地図を表示 */}
-            {mapItems.length > 0 && (
-              <div className="public-map-pane shrink-0 px-3 pt-2">
-                <CollapsibleResultsMap
-                  title="公開マップ"
-                  initiallyOpen
-                  results={mapItems}
-                  onMarkerClick={handlePinSelect}
-                  selection={selection}
-                  heightStorageKey="mapHeight.publicmap"
+          <ul className="card-grid">
+            {filtered.map((item) => (
+              <li key={memochoKeyOf(item)}>
+                <PublicMapCard
+                  item={item}
+                  onSelect={selectFacility}
+                  selected={selectedKey === memochoKeyOf(item)}
                 />
-              </div>
-            )}
-
-            <div className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]">
-              {/* (ピースG2) フィルタバー（メモ帳画面と同じ構成・部品を再利用） */}
-              <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
-                <FilterInput
-                  label={KEYWORD_LABEL}
-                  value={memoFilters.nameFilter}
-                  onChange={(e) => setMemoFilters((f) => ({ ...f, nameFilter: e.target.value }))}
-                  filter="keyword"
-                  heading={null}
-                  showClearAll={filtersActive}
-                  onClearAll={resetMemoFilters}
-                />
-                <WifiPowerRow
-                  wifiValue={memoFilters.wifi}
-                  onWifiChange={(v) => setMemoFilters((f) => ({ ...f, wifi: v }))}
-                  powerValue={memoFilters.power}
-                  onPowerChange={(v) => setMemoFilters((f) => ({ ...f, power: v }))}
-                  wheelchairValue={memoFilters.wheelchair}
-                  onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
-                />
-                <PairedFilterRow>
-                  <RatingStarsRow
-                    value={memoFilters.rating}
-                    onChange={(v) => setMemoFilters((f) => ({ ...f, rating: v }))}
-                  />
-                </PairedFilterRow>
-                <CategorySelect
-                  items={listItems}
-                  value={memoFilters.catFilter || ''}
-                  onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
-                />
-                <CuisineChips
-                  facets={cuisineFacets}
-                  value={memoFilters.cuisine || ''}
-                  onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
-                />
-              </div>
-
-              <p className="text-xs text-slate-500">
-                {filtersActive
-                  ? `全${listItems.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
-                  : `${listItems.length}件`}
-              </p>
-
-              {filtered.length === 0 ? (
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-2">
-                  <p className="text-sm text-amber-800">現在の絞り込み条件に一致するアイテムはありません。</p>
-                  <button
-                    type="button"
-                    onClick={resetMemoFilters}
-                    className="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg"
-                  >
-                    フィルタをリセット
-                  </button>
-                </div>
-              ) : (
-                <ul className="card-grid">
-                  {filtered.map((item) => (
-                    <li key={memochoKeyOf(item)}>
-                      <PublicMapCard
-                        item={item}
-                        onSelect={selectFacility}
-                        selected={selectedKey === memochoKeyOf(item)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </main>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
-    </AppContext.Provider>
+
+      {/* (Issue #76 第2段階) 「このスクラップブックを複製する」確認ダイアログ */}
+      {showCopyDialog && (
+        <BookCopyDialog
+          defaultBookName={`${bookName}のコピー`}
+          totalToImport={listItems.length}
+          alreadyRegistered={alreadyRegistered}
+          facilities={listItems}
+          onCopy={handleCopy}
+          onCancel={() => setShowCopyDialog(false)}
+        />
+      )}
+    </main>
   )
+}
+
+/**
+ * (Issue #74) 探索画面: 全公開冊子のカード一覧＋キーワード検索＋種別絞り込み。
+ *
+ * - 各カード: 冊子名、ユーザーID（「更新者」）、施設数、最終更新日時。
+ *   Activity には作成者フィールドがないため、最終更新者ベースであることを
+ *   「更新者」と表記する（作成者と断定しない）。
+ * - 件数表示: 「公開中の全○冊子・○件を表示」（全件取得である旨を明示）。
+ *   フィルタ適用中は絞り込み件数も表示する。
+ */
+function ExploreBookList({
+  groups, filteredGroups, totalItems, filteredTotalItems, filtersActive,
+  typeOptions, keyword, onKeywordChange, type, onTypeChange, onResetFilters, onSelectBook
+}) {
+  return (
+    <main className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3 [container-type:inline-size]">
+      {/* フィルタバー（キーワード＋種別） */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+        <FilterInput
+          label={KEYWORD_LABEL}
+          value={keyword}
+          onChange={(e) => onKeywordChange(e.target.value)}
+          filter="keyword"
+          heading={null}
+          showClearAll={filtersActive}
+          onClearAll={onResetFilters}
+        />
+        <FilterSelect
+          label="種別で絞り込む"
+          value={type}
+          onChange={(e) => onTypeChange(e.target.value)}
+          filter="category"
+        >
+          <option value="all">すべて</option>
+          {typeOptions.map((t) => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </FilterSelect>
+      </div>
+
+      <p className="text-xs text-slate-500">
+        {filtersActive
+          ? `公開中の全${groups.length.toLocaleString()}冊子・${totalItems.toLocaleString()}件中、${filteredGroups.length.toLocaleString()}冊子・${filteredTotalItems.toLocaleString()}件を表示`
+          : `公開中の全${groups.length.toLocaleString()}冊子・${totalItems.toLocaleString()}件を表示`}
+      </p>
+
+      {filteredGroups.length === 0 ? (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-2">
+          <p className="text-sm text-amber-800">該当する冊子はありません。</p>
+          <button
+            type="button"
+            onClick={onResetFilters}
+            className="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg"
+          >
+            条件をリセット
+          </button>
+        </div>
+      ) : (
+        <ul className="card-grid">
+          {filteredGroups.map((group) => (
+            <li key={group.key}>
+              <ExploreBookCard group={group} onSelect={() => onSelectBook(group.key)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  )
+}
+
+/**
+ * (Issue #74) 探索画面の1冊子のカード。
+ * タップするとその冊子の施設を詳細表示する。
+ */
+function ExploreBookCard({ group, onSelect }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="w-full text-left bg-white border rounded-xl shadow-sm p-3 space-y-1 transition hover:border-primary-400"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-semibold text-slate-800 break-words">
+          {group.book ?? '冊子なし'}
+        </span>
+        <span className="shrink-0 text-xs text-slate-500">{group.count.toLocaleString()}件</span>
+      </div>
+      <p className="text-xs text-slate-500">
+        <span className="text-slate-400">更新者</span>
+        <span className="ml-1">{group.userid ?? '不明'}</span>
+      </p>
+      <p className="text-xs text-slate-400">
+        <span className="text-slate-400">最終更新</span>
+        <span className="ml-1">{formatUpdatedAt(group.lastUpdatedAt)}</span>
+      </p>
+    </button>
+  )
+}
+
+/** ISO 形式の日付を「yyyy/mm/dd」で表示する（欠落は「不明」）。 */
+function formatUpdatedAt(value) {
+  if (typeof value !== 'string' || value === '') return '不明'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}/${m}/${d}`
 }
 
 /**
@@ -257,9 +577,9 @@ export default function PublicMapPage() {
  *
  * - (ピースG2) 「メモ帳に追加」ボタンは検索結果カードと同じもの
  *   （MobileFacilityCard 内蔵のトグル・useMemocho の addMemocho を利用）。
- *   追加先はこの端末のメモ帳のデフォルト冊子で、投稿の tags も保存される。
- *   未登録は緑の円形「＋」、登録済みは白の円形「✕」に切り替わり、タップで
- *   削除（ごみ箱）になる（検索結果側と同一の扱い）。
+ *   追加先はこの端末のメモ帳のデフォルト冊子で、保存形式・重複時の扱いは検索結果
+ *   からの追加と同一（useMemocho の addMemocho を再利用）。投稿の
+ *   tags もそのまま保存される。
  * - 編集操作（メモ編集・評価変更）は無い。
  * - カードDOMの id は map-card-<key>（ピンタップ時のスクロール先）。
  */

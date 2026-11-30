@@ -227,8 +227,8 @@ describe('CategoryPicker（mobile: 種類別の表示順・バリアフリー）
     const bf = screen.getByRole('button', { name: 'バリアフリー' })
     // グリッド内に位置する
     expect(grid.contains(bf)).toBe(true)
-    // 他のチップと同じスタイル
-    expect(bf.className).toContain('min-h-[48px]')
+    // 他のチップと同じスタイル（共用の PurposeTile: min-h-[64px]）
+    expect(bf.className).toContain('min-h-[64px]')
     expect(bf.className).toContain('border-slate-200')
   })
 

@@ -468,6 +468,70 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(cardOf('way/330').querySelector('img')).toBeTruthy()
     expect(cardOf('way/333').querySelector('img')).toBeNull()
   })
+
+  // ===== (#70) バリアフリーの視点: 3グループ + 4状態ラベル + フィルタ =====
+
+  it('対応施設 / 設備 / 移動時の参考・注意箇所の3グループで見出しごとに表示する', () => {
+    const results = [
+      bfWayFixture(1, { amenity: 'toilets', wheelchair: 'yes' }, null), // 対応施設
+      bfWayFixture(10, { highway: 'elevator' }, null),                 // 設備
+      bfWayFixture(20, { highway: 'footway' }, null),                  // 参考・注意
+    ]
+    render(<Harness preActions={bfMobileActions(results)} />)
+    expect(screen.getByText('対応施設')).toBeTruthy()
+    expect(screen.getByText('設備')).toBeTruthy()
+    expect(screen.getByText('移動時の参考・注意箇所')).toBeTruthy()
+  })
+
+  it('対応施設カードは車椅子の4状態を文字で表示する（未登録は「不明」）', () => {
+    const results = [
+      bfWayFixture(1, { amenity: 'toilets', wheelchair: 'yes' }, null),
+      bfWayFixture(2, { amenity: 'toilets', wheelchair: 'limited' }, null),
+      bfWayFixture(3, { amenity: 'toilets', wheelchair: 'no' }, null),
+      bfWayFixture(4, { amenity: 'toilets' }, null),
+    ]
+    render(<Harness preActions={bfMobileActions(results)} />)
+    expect(within(cardOf('way/1')).getByText('対応（登録情報）')).toBeTruthy()
+    expect(within(cardOf('way/2')).getByText('条件付き')).toBeTruthy()
+    expect(within(cardOf('way/3')).getByText('非対応（登録情報）')).toBeTruthy()
+    expect(within(cardOf('way/4')).getByText('不明')).toBeTruthy()
+  })
+
+  it('設備・参考のカードには4状態バッジを出さない（対応施設のみ）', () => {
+    const results = [
+      bfWayFixture(10, { highway: 'elevator' }, null), // 設備
+      bfWayFixture(20, { highway: 'footway' }, null),  // 参考
+    ]
+    render(<Harness preActions={bfMobileActions(results)} />)
+    for (const id of ['way/10', 'way/20']) {
+      expect(within(cardOf(id)).queryByText('対応（登録情報）')).toBeNull()
+      expect(within(cardOf(id)).queryByText('条件付き')).toBeNull()
+      expect(within(cardOf(id)).queryByText('非対応（登録情報）')).toBeNull()
+      expect(within(cardOf(id)).queryByText('不明')).toBeNull()
+    }
+  })
+
+  it('車椅子の状況フィルタ（セレクト）で対応施設だけ絞り、設備・参考は残す', () => {
+    const results = [
+      bfWayFixture(1, { amenity: 'toilets', wheelchair: 'yes' }, null),
+      bfWayFixture(2, { amenity: 'toilets', wheelchair: 'no' }, null),
+      bfWayFixture(10, { highway: 'elevator' }, null),
+      bfWayFixture(20, { highway: 'footway' }, null),
+    ]
+    render(<Harness preActions={bfMobileActions(results)} />)
+
+    const select = screen.getByRole('combobox', { name: '車椅子の状況' })
+    expect(select.value).toBe('all')
+    fireEvent.change(select, { target: { value: 'no' } })
+
+    // wheelchair=no の施設だけが残る（yes は消える）
+    expect(within(cardOf('way/2')).getByText('非対応（登録情報）')).toBeTruthy()
+    expect(cardOf('way/1')).toBeNull()
+    // 設備・参考は残る
+    expect(cardOf('way/10')).toBeTruthy()
+    expect(cardOf('way/20')).toBeTruthy()
+    expect(screen.getByText(/4件中、3件を表示/)).toBeTruthy()
+  })
 })
 
 // ===== (修正) モバイル結果マップ =====

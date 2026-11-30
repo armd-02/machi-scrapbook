@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   addMemocho,
+  addCopiedBookMemos,
   activeItems,
   hasMemocho,
   hasMemochoInBook,
@@ -248,6 +249,20 @@ export function useMemocho() {
       const moved = next !== current
       if (moved) setStore(next)
       return moved
+    },
+
+    /**
+     * (Issue #76 第2段階) 公開データ（表示アイテム）の全施設を指定のブックに複製する。
+     * cmmId / cmmUpdatedAt は引き継がない。同一ブック内の重複は排除される。
+     * 戻り値: { added, ok }（added は実際に追加された件数、ok は保存ができたか）
+     */
+    copyBookMemos: (source, bookId) => {
+      const current = getStore()
+      const next = addCopiedBookMemos(current, source, bookId)
+      const added = next.length - current.length
+      // added > 0 のときのみ保存を試み、その成否（localStorage 容量超過など）を ok として返す
+      const ok = added > 0 ? setStore(next) : true
+      return { added, ok }
     },
 
     /**

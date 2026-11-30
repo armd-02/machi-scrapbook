@@ -116,13 +116,13 @@ export function useCmmSync() {
       saveLastUserId(userId)
       setLastUserId(userId)
     }
-    applySyncResult(syncResult, { memocho, scrapbooks })
+    const { unresolved } = applySyncResult(syncResult, { memocho, scrapbooks })
     if (syncResult.lastSyncAt != null) {
       saveLastSyncAt(syncResult.lastSyncAt)
       setLastSyncAt(syncResult.lastSyncAt)
     }
     setStatus('done')
-    const displayResult = { ...syncResult, userId }
+    const displayResult = { ...syncResult, userId, unresolved }
     setResult(displayResult)
     return displayResult
   }
@@ -141,14 +141,19 @@ export function useCmmSync() {
  */
 function applySyncResult(result, { memocho, scrapbooks }) {
   // ① 作成・更新された投稿 → 対応メモに cmmId と cmmUpdatedAt を保存
+  // (Issue #76 W3) localBookId（送信元メモの bookId）を最優先で使う。localBookId が
+  // 無い場合は冊子名で引き、名目で一意に決まる場合（一致が1冊だけ）だけ書き戻す。
+  // 同名が複数ある、または該当が無い場合は書き戻しを行わない（保留件数として記録）。
+  let unresolved = 0
   for (const activity of [...result.created, ...result.updated]) {
     if (activity == null || typeof activity.osmid !== 'string' || activity.osmid === '') continue
     if (typeof activity.id !== 'string' || activity.id === '') continue
     const ts = cmmToMs(activity.updated_at)
-    // (Issue #76 V4) 同一 osmid が複数冊子に存在し得るため、book 名で所属冊子を特定して
-    // 書き戻しをスコープする。book 名が解決できない場合は従来どおりキー単体（全冊子）に
-    // 書き戻す（キー単体での書き戻しは他の冊子の登録を壊すため、解決できた分だけ限定）
-    const bookId = resolveBookIdByName(loadScrapbooks(), activity.book)
+    const bookId = resolveWriteBackBook(activity, loadScrapbooks())
+    if (bookId == null) {
+      unresolved += 1
+      continue
+    }
     memocho.updateItemFields(activity.osmid, {
       cmmId: activity.id,
       cmmUpdatedAt: cmmToRfc3339Z(ts != null ? ts : Date.now()),
@@ -160,9 +165,12 @@ function applySyncResult(result, { memocho, scrapbooks }) {
   if (deletedSet.size > 0) {
     saveCmmTombstones(loadCmmTombstones().filter((id) => !deletedSet.has(id)))
     // ① で cmmId が書き換わったメモもあるため、ここで現在の状態を再読み込みする
+    // (Issue #76 W1) item 自身の bookId を渡して書き戻しをその登録だけに限定する。
+    // bookId を省略するとキー（OSM型＋ID）に一致する全冊子の登録がクリアされ、
+    // 同じ施設が別々の cmmId で複数冊子に登録されている場合、他冊子の cmmId も消える
     for (const item of loadMemocho()) {
       if (item != null && isValidCmmId(item.cmmId) && deletedSet.has(item.cmmId)) {
-        memocho.updateItemFields(memochoKeyOf(item), { cmmId: '', cmmUpdatedAt: '' })
+        memocho.updateItemFields(memochoKeyOf(item), { cmmId: '', cmmUpdatedAt: '' }, item.bookId)
       }
     }
   }
@@ -170,10 +178,10 @@ function applySyncResult(result, { memocho, scrapbooks }) {
   // ③ 取り込み → 既存メモの更新／新規メモの追加（ブックが無くれば作成して公開）
   for (const entry of result.imported) {
     if (entry == null || typeof entry.key !== 'string') continue
-    const bookId = resolveImportedBook(entry, scrapbooks)
-    if (bookId == null) continue
 
     if (entry.type === 'new-memo') {
+      const bookId = resolveImportedBook(entry, scrapbooks)
+      if (bookId == null) continue
       memocho.addImported({
         key: entry.key,
         name: entry.name,
@@ -190,7 +198,19 @@ function applySyncResult(result, { memocho, scrapbooks }) {
     } else {
       // update-memo: リモートが新しい場合、既存メモの内容を上書きする。
       // undefined のフィールドは既存値を維持する（patch に含めない）
-      const patch = { bookId }
+      // (Issue #76 W3) 対象メモは entry の cmmId で特定し、そのメモ自身の bookId を
+      // 書き戻し先にする。cmmId で特定できない場合は従来どおり entry.bookId で解決する。
+      let targetBookId
+      const targetMemo = isValidCmmId(entry.cmmId)
+        ? loadMemocho().find((m) => m != null && isValidCmmId(m.cmmId) && m.cmmId === entry.cmmId)
+        : null
+      if (targetMemo != null && targetMemo.bookId != null) {
+        targetBookId = targetMemo.bookId
+      } else {
+        targetBookId = resolveImportedBook(entry, scrapbooks)
+        if (targetBookId == null) continue
+      }
+      const patch = { bookId: targetBookId }
       if (entry.name !== undefined) patch.name = entry.name === '' ? '名称なし' : String(entry.name)
       if (entry.memo !== undefined) patch.memo = String(entry.memo)
       if (entry.rating !== undefined) patch.rating = entry.rating
@@ -201,10 +221,11 @@ function applySyncResult(result, { memocho, scrapbooks }) {
       if (typeof entry.cmmUpdatedAt === 'string' && entry.cmmUpdatedAt !== '') {
         patch.cmmUpdatedAt = entry.cmmUpdatedAt
       }
-      // (Issue #76 V4) 同一 osmid が複数冊子に存在し得るため、書き戻しは所属冊子に限定する
-      memocho.updateItemFields(entry.key, patch, bookId)
+      // (Issue #76 W3) 書き戻しは所属冊子に限定する
+      memocho.updateItemFields(entry.key, patch, targetBookId)
     }
   }
+  return { unresolved }
 }
 
 /**
@@ -234,12 +255,20 @@ function resolveImportedBook(entry, scrapbooks) {
 }
 
 /**
- * ブック名からブック ID を解決する。名前が未指定・無匹配なら null を返す。
- * (Issue #76 V4) 同一 osmid が複数冊子に存在し得るため、書き戻しを所属冊子に
- * スコープする際に使用する。
+ * created/updated の書き戻し先（所属冊子）を解決する。
+ * (Issue #76 W3) localBookId（送信元メモの bookId）を最優先で使う。localBookId が
+ * 無い場合は冊子名で引き、名目で一意に決まる場合（一致が1冊だけ）だけ返す。
+ * 同名が複数ある、または該当が無い場合は null を返す（書き戻しを行わない）。
  */
-function resolveBookIdByName(books, bookName) {
-  if (typeof bookName !== 'string' || bookName === '') return null
-  const found = (Array.isArray(books) ? books : []).find((b) => b != null && b.name === bookName)
-  return found ? found.id : null
+function resolveWriteBackBook(activity, books) {
+  const list = Array.isArray(books) ? books : []
+  const localBookId = activity.localBookId
+  if (typeof localBookId === 'string' && localBookId !== '') {
+    if (list.some((b) => b != null && b.id === localBookId)) return localBookId
+  }
+  const name = activity.book
+  if (typeof name !== 'string' || name === '') return null
+  const matches = list.filter((b) => b != null && b.name === name)
+  if (matches.length === 1) return matches[0].id
+  return null
 }

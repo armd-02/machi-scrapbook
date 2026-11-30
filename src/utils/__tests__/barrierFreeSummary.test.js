@@ -134,17 +134,17 @@ describe('summarizeBarrierFree: ノードの信号・縁石（roleOf による�
 describe('summarizeBarrierFree: 空入力・不正入力', () => {
   it('空配列は全て 0 を返す', () => {
     const s = summarizeBarrierFree([])
-    expect(s).toEqual({ ways: 0, yes: 0, no: 0, unknown: 0, totalLengthM: 0, yesLengthM: 0, signals: 0, kerbs: 0 })
+    expect(s).toEqual({ ways: 0, yes: 0, no: 0, unknown: 0, totalLengthM: 0, yesLengthM: 0, signals: 0, kerbs: 0, facilityTotal: 0, facilityYes: 0, facilityLimited: 0, facilityNo: 0, facilityUnknown: 0 })
   })
 
   it('null / undefined は全て 0 を返す（エラーにならない）', () => {
-    const expected = { ways: 0, yes: 0, no: 0, unknown: 0, totalLengthM: 0, yesLengthM: 0, signals: 0, kerbs: 0 }
+    const expected = { ways: 0, yes: 0, no: 0, unknown: 0, totalLengthM: 0, yesLengthM: 0, signals: 0, kerbs: 0, facilityTotal: 0, facilityYes: 0, facilityLimited: 0, facilityNo: 0, facilityUnknown: 0 }
     expect(summarizeBarrierFree(null)).toEqual(expected)
     expect(summarizeBarrierFree(undefined)).toEqual(expected)
   })
 
   it('配列で無い値（文字列等）は全て 0 を返す', () => {
-    const expected = { ways: 0, yes: 0, no: 0, unknown: 0, totalLengthM: 0, yesLengthM: 0, signals: 0, kerbs: 0 }
+    const expected = { ways: 0, yes: 0, no: 0, unknown: 0, totalLengthM: 0, yesLengthM: 0, signals: 0, kerbs: 0, facilityTotal: 0, facilityYes: 0, facilityLimited: 0, facilityNo: 0, facilityUnknown: 0 }
     expect(summarizeBarrierFree('oops')).toEqual(expected)
   })
 
@@ -158,5 +158,49 @@ describe('summarizeBarrierFree: 空入力・不正入力', () => {
     expect(s.ways).toBe(1)
     expect(s.yes).toBe(1)
     expect(s.totalLengthM).toBe(40)
+  })
+})
+
+describe('summarizeBarrierFree: 対応施設の wheelchair 登録状況 (#70)', () => {
+  const facility = (id, wheelchair) =>
+    node(id, { tags: wheelchair != null ? { amenity: 'toilets', wheelchair } : { amenity: 'toilets' } })
+
+  it('対応施設グループの wheelchair 状態を対応/条件付き/非対応/未登録で集計する', () => {
+    const results = [
+      facility(1, 'yes'),
+      facility(2, 'yes'),
+      facility(3, 'limited'),
+      facility(4, 'no'),
+      facility(5)
+    ]
+    const s = summarizeBarrierFree(results)
+    expect(s.facilityTotal).toBe(5)
+    expect(s.facilityYes).toBe(2)
+    expect(s.facilityLimited).toBe(1)
+    expect(s.facilityNo).toBe(1)
+    expect(s.facilityUnknown).toBe(1)
+  })
+
+  it('designated は yes に帰結する', () => {
+    const s = summarizeBarrierFree([facility(1, 'designated')])
+    expect(s.facilityYes).toBe(1)
+    expect(s.facilityUnknown).toBe(0)
+  })
+
+  it('設備・参考の要素は対応施設の集計に含めない', () => {
+    const results = [
+      node(1, { tags: { highway: 'elevator' } }), // 設備
+      node(2, { tags: { highway: 'footway' } }),  // 参考
+      node(3, { tags: { barrier: 'kerb' } }),     // 参考
+      node(4, { tags: { amenity: 'toilets', wheelchair: 'yes' } }) // 対応施設
+    ]
+    const s = summarizeBarrierFree(results)
+    expect(s.facilityTotal).toBe(1)
+    expect(s.facilityYes).toBe(1)
+  })
+
+  it('bf なし（POI）の要素は対応施設の集計に含めない', () => {
+    const s = summarizeBarrierFree([{ id: 1, type: 'node', tags: { amenity: 'cafe', wheelchair: 'yes' } }])
+    expect(s.facilityTotal).toBe(0)
   })
 })

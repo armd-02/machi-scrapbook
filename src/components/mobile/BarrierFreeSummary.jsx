@@ -23,7 +23,8 @@ function formatLength(m) {
 
 export default function BarrierFreeSummary({ results }) {
   const s = summarizeBarrierFree(results)
-  if (s.ways === 0) return null
+  // 歩道が0件かつ対応施設が0件のときは表示しない
+  if (s.ways === 0 && s.facilityTotal === 0) return null
 
   const pctOfWays = (n) => (s.ways > 0 ? Math.round((n / s.ways) * 100) : 0)
   const registered = s.yes + s.no
@@ -37,40 +38,57 @@ export default function BarrierFreeSummary({ results }) {
     <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1.5" aria-label="データの充実度">
       <div className="text-xs font-semibold text-slate-700">データの充実度（参考）</div>
 
-      <p className="text-xs text-slate-700">
-        歩道 {s.ways} 件のうち点字ブロック登録あり {registered} 件（{registeredPct}%）
-      </p>
+      {s.ways > 0 && (
+        <div className="space-y-1.5">
+          <p className="text-xs text-slate-700">
+            歩道 {s.ways} 件のうち点字ブロック登録あり {registered} 件（{registeredPct}%）
+          </p>
 
-      {/* 積み上げ横バー: あり（緑）/ なし（赤）/ 未記録（濃いグレー）の幅比 */}
-      <div
-        className="flex h-2.5 w-full overflow-hidden rounded-full"
-        role="img"
-        aria-label={`点字ブロックの内訳: あり ${s.yes} 件、なし ${s.no} 件、未記録 ${s.unknown} 件`}
-      >
-        {s.yes > 0 && (
-          <div style={{ width: `${(s.yes / s.ways) * 100}%`, backgroundColor: TACTILE_LINE_COLORS.yes }} />
-        )}
-        {s.no > 0 && (
-          <div style={{ width: `${(s.no / s.ways) * 100}%`, backgroundColor: TACTILE_LINE_COLORS.no }} />
-        )}
-        {s.unknown > 0 && (
-          <div style={{ width: `${(s.unknown / s.ways) * 100}%`, backgroundColor: TACTILE_LINE_COLORS.unknown }} />
-        )}
-      </div>
+          {/* 積み上げ横バー: あり（緑）/ なし（赤）/ 未記録（濃いグレー）の幅比 */}
+          <div
+            className="flex h-2.5 w-full overflow-hidden rounded-full"
+            role="img"
+            aria-label={`点字ブロックの内訳: あり ${s.yes} 件、なし ${s.no} 件、未記録 ${s.unknown} 件`}
+          >
+            {s.yes > 0 && (
+              <div style={{ width: `${(s.yes / s.ways) * 100}%`, backgroundColor: TACTILE_LINE_COLORS.yes }} />
+            )}
+            {s.no > 0 && (
+              <div style={{ width: `${(s.no / s.ways) * 100}%`, backgroundColor: TACTILE_LINE_COLORS.no }} />
+            )}
+            {s.unknown > 0 && (
+              <div style={{ width: `${(s.unknown / s.ways) * 100}%`, backgroundColor: TACTILE_LINE_COLORS.unknown }} />
+            )}
+          </div>
 
-      <p className="text-[11px] text-slate-500">
-        あり {s.yes} 件（{yesPct}%）・なし {s.no} 件（{noPct}%）・未記録 {s.unknown} 件（{unknownPct}%）
-      </p>
+          <p className="text-[11px] text-slate-500">
+            あり {s.yes} 件（{yesPct}%）・なし {s.no} 件（{noPct}%）・未記録 {s.unknown} 件（{unknownPct}%）
+          </p>
 
-      {s.totalLengthM > 0 && (
-        <p className="text-[11px] text-slate-500">
-          点字ブロックありの延長: 約{formatLength(s.yesLengthM)}（歩道全体の {yesLenPct}%）
-        </p>
+          {s.totalLengthM > 0 && (
+            <p className="text-[11px] text-slate-500">
+              点字ブロックありの延長: 約{formatLength(s.yesLengthM)}（歩道全体の {yesLenPct}%）
+            </p>
+          )}
+
+          <p className="text-[11px] text-slate-500">
+            音声・振動案内信号 {s.signals} 件・縁石 {s.kerbs} 件
+          </p>
+        </div>
       )}
 
-      <p className="text-[11px] text-slate-500">
-        音声・振動案内信号 {s.signals} 件・縁石 {s.kerbs} 件
-      </p>
+      {/* (#70) 対応施設グループの wheelchair 登録状況: 登録率を通行可能率のように表現しない */}
+      {s.facilityTotal > 0 && (
+        <div className="pt-1.5 border-t border-slate-100 space-y-1">
+          <div className="text-xs font-semibold text-slate-700">対応施設（車椅子）のデータ登録状況</div>
+          <p className="text-[11px] text-slate-500">
+            対応施設 {s.facilityTotal} 件のうち、対応 {s.facilityYes} 件・条件付き {s.facilityLimited} 件・非対応 {s.facilityNo} 件・未登録 {s.facilityUnknown} 件
+          </p>
+          <p className="text-[11px] text-slate-400">
+            ※ 未登録は、この検索で取得した施設のうち wheelchair タグがないものです（地域の全施設を意味しません）。
+          </p>
+        </div>
+      )}
 
       <p className="text-[11px] text-slate-400">
         ※ この範囲で取得したデータだけの集計です。未記録でも実際には設置されている場合があります。

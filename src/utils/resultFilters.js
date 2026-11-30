@@ -23,6 +23,9 @@
  *     （yes/designated）。未登録（tags.wheelchair が無い）は絞り込み指定時は該当しない。
  *   - rating:       ★評価（all | gte1〜gte4 | eq5）。rating は整数 0-5（0 = 未評価）。
  *     未評価は「すべて」にのみ該当する。まちメモ帳専用の絞り込み。
+ *   - wheelchairState: 車椅子の4状態（all | yes | limited | no | unknown）。
+ *     (#70) バリアフリー一覧専用。「対応施設」グループのみを絞り、
+ *     「設備」「移動時の参考・注意箇所」は常に残す。bf を持たない結果（施設一覧）は影響しない。
  *   - kerbHeight:   縁石の高さ（any | flat | low | high | unknown）。
  *     bf を持つ結果のみ kerbHeightClass（barrierFreeResults.js）で分類し、
  *     一致するものだけ残す。bf を持たない結果は除外される。
@@ -36,7 +39,8 @@
 import { categoryMatchesElement } from './categoryMatch'
 import { facilityName } from './facilityLabels'
 import { getCategoriesForPurpose } from '../data/categories'
-import { kerbHeightClass } from './barrierFreeResults'
+import { kerbHeightClass, barrierFreeGroup } from './barrierFreeResults'
+import { wheelchairState } from './accessibility'
 import { powerStatus, wifiStatus } from './powerWifi'
 
 
@@ -348,6 +352,7 @@ export function hasActiveFilters(filters) {
     (f.power && f.power !== 'all') ||
     wheelchairActive(f) ||
     (f.rating && f.rating !== 'all') ||
+    (f.wheelchairState && f.wheelchairState !== 'all') ||
     (f.kerbHeight && f.kerbHeight !== 'any') ||
     (f.sortDir && f.sortDir !== 'none')
   )
@@ -403,6 +408,16 @@ export function applyResultFilters(results, filters) {
     out = out.filter((r) => {
       if (!r || !r.bf || typeof r.bf !== 'object') return false
       return kerbHeightClass(r) === f.kerbHeight
+    })
+  }
+
+  // (#70) 車椅子の4状態（バリアフリー一覧専用）: 「対応施設」グループのみを絞り、
+  // 「設備」「移動時の参考・注意箇所」は常に残す。bf を持たない結果（施設一覧）は影響しない。
+  if (f.wheelchairState && f.wheelchairState !== 'all') {
+    out = out.filter((r) => {
+      if (!r || !r.bf || typeof r.bf !== 'object') return true
+      if (barrierFreeGroup(r) !== 'facility') return true
+      return wheelchairState(r.tags) === f.wheelchairState
     })
   }
 

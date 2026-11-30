@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import PurposeTile from './PurposeTile'
 import { CATEGORY_GROUPS, getCategoriesForPurpose, getCategoryById, getPurposeOfCategory } from '../data/categories'
 
 // 目的グループの表示順は CATEGORY_GROUPS の定義順そのままを使う: 「すること」系
@@ -107,28 +108,21 @@ function MobileChips({ value, onChange, onPurposeChange = () => {} }) {
   return (
     <div>
       {/* 目的チップ: CATEGORY_GROUPS の定義順（バリアフリーを含む全10種） */}
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-2 gap-2">
         {GRID_GROUPS.map((g) => {
           const isSel = selectedCat && purposeOf(selectedCat.id) === g.name
           const isOpen = openPurpose === g.name
+          const state = isSel ? 'selected' : isOpen ? 'open' : 'default'
           return (
-            <button
+            <PurposeTile
               key={g.name}
-              type="button"
+              icon={g.icon}
+              label={g.name}
+              state={state}
               onClick={() => tapPurpose(g.name)}
-              aria-expanded={isOpen}
-              aria-pressed={!!isSel}
-              className={`min-h-[48px] rounded-xl border px-1 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                isSel
-                  ? 'bg-primary-50 border-primary-400 text-primary-700'
-                  : isOpen
-                    ? 'bg-primary-50 border-primary-300'
-                    : 'bg-white border-slate-200 text-slate-600 active:bg-slate-50'
-              }`}
-            >
-              <span className="text-lg leading-none" aria-hidden="true">{g.icon}</span>
-              <span className="text-xs font-medium">{g.name}</span>
-            </button>
+              ariaPressed={!!isSel}
+              ariaExpanded={isOpen}
+            />
           )
         })}
       </div>

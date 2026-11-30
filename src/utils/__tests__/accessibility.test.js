@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseAccessibility, wheelchairBadge, toneOf, pickLocalized, parseBarrierFreeMeasurements } from '../accessibility'
+import { parseAccessibility, wheelchairBadge, toneOf, pickLocalized, parseBarrierFreeMeasurements, wheelchairState, wheelchairStateLabel, WHEELCHAIR_STATE_CLASSES } from '../accessibility'
 
 /**
  * (#61) バリアフリータグ解釈のテスト
@@ -164,6 +164,43 @@ describe('wheelchairBadge', () => {
   it('未定義値は生値をそのまま使う', () => {
     const badge = wheelchairBadge({ wheelchair: 'permissive' })
     expect(badge.text).toBe('♿ permissive')
+  })
+})
+
+describe('wheelchairState (#70)', () => {
+  it.each([
+    ['yes', 'yes'],
+    ['designated', 'yes'],
+    ['limited', 'limited'],
+    ['no', 'no'],
+    [null, 'unknown'],
+    [undefined, 'unknown'],
+    ['weird-value', 'unknown']
+  ])('tags=%s → %s', (value, expected) => {
+    expect(wheelchairState({ wheelchair: value })).toBe(expected)
+  })
+
+  it('タグがなければ unknown', () => {
+    expect(wheelchairState(null)).toBe('unknown')
+    expect(wheelchairState({})).toBe('unknown')
+    expect(wheelchairState({ amenity: 'cafe' })).toBe('unknown')
+  })
+
+  it.each([
+    ['yes', '対応（登録情報）'],
+    ['limited', '条件付き'],
+    ['no', '非対応（登録情報）'],
+    ['unknown', '不明']
+  ])('wheelchairState=%s → %s', (state, label) => {
+    expect(wheelchairStateLabel({ wheelchair: state === 'unknown' ? null : state })).toBe(label)
+  })
+
+  it('WHEELCHAIR_STATE_CLASSES は各状態に色付きクラスを持つ', () => {
+    expect(Object.keys(WHEELCHAIR_STATE_CLASSES).sort()).toEqual(['limited', 'no', 'unknown', 'yes'])
+    expect(WHEELCHAIR_STATE_CLASSES.yes).toContain('emerald')
+    expect(WHEELCHAIR_STATE_CLASSES.limited).toContain('amber')
+    expect(WHEELCHAIR_STATE_CLASSES.no).toContain('rose')
+    expect(WHEELCHAIR_STATE_CLASSES.unknown).toContain('slate')
   })
 })
 

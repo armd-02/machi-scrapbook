@@ -241,6 +241,44 @@ export function barrierFreeTypeLabel(result) {
 }
 
 /**
+ * (#70) バリアフリー結果の3グループ分類
+ *
+ * 一覧を「対応施設 / 設備 / 移動時の参考・注意箇所」の3グループで表示するための
+ * 分類。要素の種別（tags / bf）に基づいて判定する。
+ *
+ * - 'facility'  対応施設: wheelchair 属性が意味を持つ施設（トイレ・店舗・施設などの POI 系）
+ * - 'equipment' 設備: エレベーター / 車椅子用駐車スペース / スロープ
+ * - 'reference' 移動時の参考・注意箇所: 階段 / 縁石 / 歩道・通路 / 横断歩道 / 案内信号 など
+ *
+ * 分類は既存の検索クエリが返す要素種別に基づいて判定する（barrierFreeTypeLabel と同じ優先順）。
+ * どの種別にも該当しない（POI 系・その他）は 'facility'（対応施設）に分類する。
+ *
+ * @param {object} result - 共通結果形状（bf を持つバリアフリー結果）
+ * @returns {'facility'|'equipment'|'reference'}
+ */
+export function barrierFreeGroup(result) {
+  const r = result || {}
+  const tags = r.tags || {}
+  const bf = r.bf && typeof r.bf === 'object' ? r.bf : null
+
+  // 設備: エレベーター / 車椅子用駐車スペース / スロープ
+  if (tags.highway === 'elevator') return 'equipment'
+  if (tags.parking_space === 'disabled') return 'equipment'
+  if (tags['ramp:wheelchair'] != null) return 'equipment'
+
+  // 移動時の参考・注意箇所: 階段 / 縁石 / 歩道・通路 / 横断歩道 / 案内信号
+  if (tags.highway === 'steps') return 'reference'
+  if (tags.barrier === 'kerb' || tags.kerb != null) return 'reference'
+  if (tags.highway === 'footway') return 'reference'
+  if (tags.highway === 'path') return 'reference'
+  if (tags.highway === 'crossing') return 'reference'
+  if (bf && (bf.hasSound || bf.hasVibration)) return 'reference'
+
+  // 対応施設: トイレ・店舗・施設などの POI 系・その他
+  return 'facility'
+}
+
+/**
  * 縁石要素の「縁石の高さ」分類
  *
  * 縁石要素かどうかは既存の仕組み（barrierFreeTypeLabel / カードバッジと同一）で

@@ -2,7 +2,7 @@
 import React from 'react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import { QuickTopTiles, QUICK_TILES } from '../MobileQuickTop'
+import { QuickTopTiles, QUICK_TILES, SEARCH_TEMPLATES, QuickSearchTemplates } from '../MobileQuickTop'
 import { CATEGORY_GROUPS } from '../../../data/categories'
 
 // CATEGORY_GROUPS からタイルを組み立てたとき预期される形（実装と同一のマッピング）
@@ -99,5 +99,61 @@ describe('QuickTopTiles: 描画', () => {
     // 選択中はプライマリの枠線・背景になる
     expect(bf.className).toContain('border-primary-600')
     expect(bf.className).toContain('bg-primary-50')
+  })
+})
+
+describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
+  it('3件表示され、各サンプルの id・category・label・icon・place・bbox が指定通り', () => {
+    expect(SEARCH_TEMPLATES).toHaveLength(3)
+    const byId = (id) => SEARCH_TEMPLATES.find((t) => t.id === id)
+
+    // 1件目: 高槻駅周辺のカフェ（変更なし）
+    expect(byId('station-cafe')).toEqual({
+      id: 'station-cafe',
+      category: 'cafe',
+      label: '高槻駅周辺のカフェ',
+      description: 'JR高槻駅のすぐ近くで探す',
+      icon: '☕',
+      place: 'JR高槻駅周辺',
+      bbox: { south: 34.8503, west: 135.6161, north: 34.8529, east: 135.6193 },
+    })
+
+    // 2件目: 上野公園周辺の車いす対応トイレ（場所変更）
+    expect(byId('wheelchair-toilets')).toEqual({
+      id: 'wheelchair-toilets',
+      category: 'toilets',
+      wheelchairOnly: true,
+      label: '上野公園周辺の車いす対応トイレ',
+      description: '上野公園周辺で対応の登録があるトイレを探す',
+      icon: '♿',
+      place: '上野公園周辺',
+      bbox: { south: 35.709, west: 139.766, north: 35.722, east: 139.783 },
+    })
+
+    // 3件目: 京都・東山の寺院・神社（新規）
+    expect(byId('kyoto-worship')).toEqual({
+      id: 'kyoto-worship',
+      category: 'worship',
+      label: '京都・東山の寺院・神社',
+      description: '東山の寺院・神社を探す',
+      icon: '⛩️',
+      place: '京都・東山',
+      bbox: { south: 34.994, west: 135.774, north: 35.007, east: 135.788 },
+    })
+  })
+
+  it('車いす対応トイレのサンプルに旧「高槻市中心部」の bbox・文言が残っていない', () => {
+    const t = SEARCH_TEMPLATES.find((x) => x.id === 'wheelchair-toilets')
+    expect(t.place).toBe('上野公園周辺')
+    expect(t.label).not.toContain('高槻市中心部')
+    expect(t.description).not.toContain('高槻市中心部')
+    // 旧 bbox（高槻市中心部）は使われていない
+    expect(t.bbox).not.toEqual({ south: 34.841, west: 135.609, north: 34.857, east: 135.627 })
+    expect(t.bbox).toEqual({ south: 35.709, west: 139.766, north: 35.722, east: 139.783 })
+  })
+
+  it('3件のサンプルをボタンとして描画する', () => {
+    const { container } = render(<QuickSearchTemplates selected={null} onSearch={vi.fn()} />)
+    expect(container.querySelectorAll('button')).toHaveLength(3)
   })
 })

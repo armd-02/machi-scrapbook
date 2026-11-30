@@ -180,3 +180,38 @@ export function parseBarrierFreeMeasurements(tags) {
   }
   return items
 }
+
+// (#70) wheelchair タグの「4状態」判定（対応施設カードの表示用）
+//   yes → 'yes'、limited → 'limited'、no → 'no'、未登録または不明な値 → 'unknown'
+// designated（車椅子専用スペースあり）は「対応」に含める。
+// toneOf と独立に、4状態に収束させる（designated は yes に統合）。
+export function wheelchairState(tags) {
+  const v = (tags || {}).wheelchair
+  if (v == null) return 'unknown'
+  if (v === 'yes' || v === 'designated') return 'yes'
+  if (v === 'limited') return 'limited'
+  if (v === 'no') return 'no'
+  return 'unknown'
+}
+
+// (#70) wheelchair タグの4状態の日本語表示ラベル
+// 色だけに頼らず文字で示すため、各状態に明確な文字ラベルを付ける。
+export const WHEELCHAIR_STATE_LABELS = {
+  yes: '対応（登録情報）',
+  limited: '条件付き',
+  no: '非対応（登録情報）',
+  unknown: '不明'
+}
+
+// (#70) wheelchair タグの4状態のバッジ色（文字と併用。色だけに頼らない）
+export const WHEELCHAIR_STATE_CLASSES = {
+  yes: 'bg-emerald-50 text-emerald-700',
+  limited: 'bg-amber-50 text-amber-700',
+  no: 'bg-rose-50 text-rose-600',
+  unknown: 'bg-slate-100 text-slate-500'
+}
+
+// (#70) wheelchair タグの4状態ラベルを返す（未登録 → 「不明」）
+export function wheelchairStateLabel(tags) {
+  return WHEELCHAIR_STATE_LABELS[wheelchairState(tags)]
+}

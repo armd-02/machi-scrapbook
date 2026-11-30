@@ -4,7 +4,7 @@ import MemochoTrash from './MemochoTrash'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
 import { useMemocho } from '../../hooks/useMemocho'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
-import { memochoKeyOf, activeItems } from '../../utils/memocho'
+import { memochoKeyOf, activeItems, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { captureMapImage } from '../../utils/mapCapture'
 import { linkifySegments } from '../../utils/linkify'
 import { cuisineFacetValues } from '../../utils/resultFilters'
@@ -146,7 +146,10 @@ function formatLastSyncAt(rfc) {
 }
 
 // (スクラップブックバー) 選択中のブックを localStorage に保存するキー
-const BOOK_FILTER_STORAGE_KEY = 'machi-memocho-book-filter'
+// (Issue #76 第2段階) 選択中のブックは localStorage（MEMOCHO_BOOK_FILTER_KEY）に
+// 保存され、公開マップページの「複製する」からこのキーに直接書き込むことで、
+// メモ帳画面に指定ブックを表示して誘導する。
+const BOOK_FILTER_STORAGE_KEY = MEMOCHO_BOOK_FILTER_KEY
 
 // 地図サムネイルの生成を試行済みのキー（セッション内のみ。失敗の再試行防止）
 const attemptedMapKeys = new Set()

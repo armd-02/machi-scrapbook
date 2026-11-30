@@ -74,6 +74,13 @@ describe('hasActiveFilters', () => {
     expect(hasActiveFilters({ ...BASE, kerbHeight: 'any' })).toBe(false)
     expect(hasActiveFilters(BASE)).toBe(false)
   })
+
+  it('wheelchairState（車椅子の4状態）が all 以外ならtrue', () => {
+    expect(hasActiveFilters({ ...BASE, wheelchairState: 'yes' })).toBe(true)
+    expect(hasActiveFilters({ ...BASE, wheelchairState: 'unknown' })).toBe(true)
+    expect(hasActiveFilters({ ...BASE, wheelchairState: 'all' })).toBe(false)
+    expect(hasActiveFilters(BASE)).toBe(false)
+  })
 })
 
 // ===== 料理ジャンルファセット（cuisine） =====
@@ -279,6 +286,62 @@ describe('applyResultFilters: kerbHeight（縁石の高さ）', () => {
     const namedLowered = { type: 'node', id: 129, name: '公園縁石', tags: { barrier: 'kerb', name: '公園縁石', kerb: 'lowered' }, bf: { kind: 'node', kerb: 'lowered' } }
     const out = applyResultFilters([namedFlush, namedLowered], { ...BASE, kerbHeight: 'flat', nameFilter: '駅前' })
     expect(out.map((r) => r.id)).toEqual([128])
+  })
+})
+
+// ===== (#70) 車椅子の4状態（wheelchairState）: 対応施設グループのみを絞り =====
+
+describe('applyResultFilters: wheelchairState (#70)', () => {
+  // facilityグループ（トイレ系）: wheelchair タグで4状態
+  const toYes = { type: 'node', id: 1, tags: { amenity: 'toilets', wheelchair: 'yes' }, bf: { kind: 'node' } }
+  const toLimited = { type: 'node', id: 2, tags: { amenity: 'toilets', wheelchair: 'limited' }, bf: { kind: 'node' } }
+  const toNo = { type: 'node', id: 3, tags: { amenity: 'toilets', wheelchair: 'no' }, bf: { kind: 'node' } }
+  const toUnknown = { type: 'node', id: 4, tags: { amenity: 'toilets' }, bf: { kind: 'node' } }
+  const toDesignated = { type: 'node', id: 5, tags: { amenity: 'toilets', wheelchair: 'designated' }, bf: { kind: 'node' } }
+  // equipmentグループ: エレベーター / 駐車スペース / スロープ
+  const elevator = { type: 'way', id: 10, tags: { highway: 'elevator' }, bf: { kind: 'way' } }
+  const parking = { type: 'node', id: 11, tags: { parking_space: 'disabled' }, bf: { kind: 'node' } }
+  const ramp = { type: 'way', id: 12, tags: { 'ramp:wheelchair': 'yes' }, bf: { kind: 'way' } }
+  // referenceグループ: 歩道 / 縁石 / 階段 / 横断歩道
+  const footway = { type: 'way', id: 20, tags: { highway: 'footway' }, bf: { kind: 'way' } }
+  const kerb = { type: 'node', id: 21, tags: { barrier: 'kerb' }, bf: { kind: 'node' } }
+  const steps = { type: 'way', id: 22, tags: { highway: 'steps' }, bf: { kind: 'way' } }
+  const crossing = { type: 'node', id: 23, tags: { highway: 'crossing' }, bf: { kind: 'node' } }
+  // bf なし POI
+  const poi = { type: 'node', id: 30, tags: { amenity: 'cafe' } }
+  const all = [toYes, toLimited, toNo, toUnknown, toDesignated, elevator, parking, ramp, footway, kerb, steps, crossing, poi]
+  const nonFacilityIds = [10, 11, 12, 20, 21, 22, 23, 30]
+
+  it('all / 未設定なら全件維持', () => {
+    expect(applyResultFilters(all, { ...BASE, wheelchairState: 'all' })).toHaveLength(13)
+    expect(applyResultFilters(all, BASE)).toHaveLength(13)
+  })
+
+  it.each([
+    ['yes', [1, 5]],
+    ['limited', [2]],
+    ['no', [3]],
+    ['unknown', [4]]
+  ])('facility の %s だけ残る（designated は yes に帰結）', (state, facilityIds) => {
+    const out = applyResultFilters(all, { ...BASE, wheelchairState: state }).map((r) => r.id)
+    // facility グループの該当のみが残り、非 facility は常に残る
+    for (const id of facilityIds) expect(out).toContain(id)
+    for (const id of [1, 2, 3, 4, 5]) if (!facilityIds.includes(id)) expect(out).not.toContain(id)
+    for (const id of nonFacilityIds) expect(out).toContain(id)
+  })
+
+  it('非 facility グループ（equipment/reference）と bf なし POI はどの状態でも残る', () => {
+    for (const s of ['yes', 'limited', 'no', 'unknown']) {
+      const out = applyResultFilters(all, { ...BASE, wheelchairState: s }).map((r) => r.id)
+      for (const id of nonFacilityIds) expect(out).toContain(id)
+    }
+  })
+
+  it('nameFilter と組み合わせられる（AND・facility のみ）', () => {
+    const namedYes = { type: 'node', id: 40, name: '駅トイレ', tags: { amenity: 'toilets', name: '駅トイレ', wheelchair: 'yes' }, bf: { kind: 'node' } }
+    const namedNo = { type: 'node', id: 41, name: '公園トイレ', tags: { amenity: 'toilets', name: '公園トイレ', wheelchair: 'no' }, bf: { kind: 'node' } }
+    const out = applyResultFilters([namedYes, namedNo], { ...BASE, wheelchairState: 'yes', nameFilter: '駅' })
+    expect(out.map((r) => r.id)).toEqual([40])
   })
 })
 

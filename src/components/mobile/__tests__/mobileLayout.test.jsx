@@ -1318,13 +1318,17 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
   }, IT_TIMEOUT)
 
   it.each([
-    [true, /車いす対応トイレ/, 'amenity=toilets', true, '34.841000,135.609000,34.857000,135.627000', '高槻市中心部'],
+    [true, /車いす対応トイレ/, 'amenity=toilets', true, '35.709000,139.766000,35.722000,139.783000', '上野公園周辺'],
     [false, /高槻駅周辺のカフェ/, 'amenity=cafe', false, '34.850300,135.616100,34.852900,135.619300', 'JR高槻駅周辺'],
+    [false, /京都・東山の寺院・神社/, 'amenity=place_of_worship', false, '34.994000,135.774000,35.007000,135.788000', '京都・東山'],
   ])('検索サンプルの場所を設定し、結果に案内を表示する（スマホ=%s）', async (mobile, title, categoryTag, wheelchairOnly, bbox, place) => {
     mediaMatches = mobile
+    const [tagKey, tagValue] = categoryTag.split('=')
+    // モックの要素を bbox の中心に置く（結果は bbox でクライアント側フィルタされる）
+    const [south, west, north, east] = bbox.split(',').map(Number)
     overpassElements = [{
-      type: 'node', id: 5001, lat: 34.851, lon: 135.618,
-      tags: { name: 'テスト施設', amenity: wheelchairOnly ? 'toilets' : 'cafe', wheelchair: 'yes' },
+      type: 'node', id: 5001, lat: (south + north) / 2, lon: (west + east) / 2,
+      tags: { name: 'テスト施設', [tagKey]: tagValue, wheelchair: 'yes' },
     }]
     renderApp()
     if (!mobile) await setAreaByGeocode()

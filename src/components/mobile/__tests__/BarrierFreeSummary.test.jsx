@@ -145,3 +145,50 @@ describe('BarrierFreeSummary: 積み上げ横バー', () => {
     expect(bar.querySelectorAll('div')).toHaveLength(1)
   })
 })
+
+describe('BarrierFreeSummary: 対応施設（車椅子）のデータ登録状況 (#70)', () => {
+  // 対応施設グループ（トイレ系）のノード生成（bf を持つ）
+  const facility = (id, wheelchair) =>
+    node(id, { tags: wheelchair != null ? { amenity: 'toilets', wheelchair } : { amenity: 'toilets' } })
+
+  it('対応施設があるときは見出しと件数で登録状況を表示する', () => {
+    // 対応 2 / 条件付き 1 / 非対応 1 / 未登録 1 → 対応施設 5 件
+    const results = [
+      facility(1, 'yes'),
+      facility(2, 'yes'),
+      facility(3, 'limited'),
+      facility(4, 'no'),
+      facility(5)
+    ]
+    render(<BarrierFreeSummary results={results} />)
+    expect(screen.getByText('対応施設（車椅子）のデータ登録状況')).toBeTruthy()
+    expect(screen.getByText('対応施設 5 件のうち、対応 2 件・条件付き 1 件・非対応 1 件・未登録 1 件')).toBeTruthy()
+    // 「地域の全施設を意味しません」の注記
+    expect(screen.getByText(/地域の全施設を意味しません/)).toBeTruthy()
+  })
+
+  it('歩道が0件でも対応施設があれば表示する（歩道行は出ない）', () => {
+    const results = [facility(1, 'yes'), facility(2, 'no')]
+    render(<BarrierFreeSummary results={results} />)
+    expect(screen.getByText('対応施設（車椅子）のデータ登録状況')).toBeTruthy()
+    expect(screen.getByText('対応施設 2 件のうち、対応 1 件・条件付き 0 件・非対応 1 件・未登録 0 件')).toBeTruthy()
+    expect(screen.queryByText(/歩道 .* 件のうち点字ブロック登録あり/)).toBeNull()
+  })
+
+  it('対応施設が0件（歩道のみ）のときは登録状況セクションを表示しない', () => {
+    const results = [way(1, { tactile: 'yes', tags: { highway: 'footway' } }), way(2, { tactile: 'no', tags: { highway: 'footway' } })]
+    render(<BarrierFreeSummary results={results} />)
+    expect(screen.queryByText('対応施設（車椅子）のデータ登録状況')).toBeNull()
+  })
+
+  it('歩道と対応施設がともにあるときは両方を表示する', () => {
+    const results = [
+      way(1, { tactile: 'yes', tags: { highway: 'footway' } }),
+      facility(1, 'yes')
+    ]
+    render(<BarrierFreeSummary results={results} />)
+    expect(screen.getByText('対応施設（車椅子）のデータ登録状況')).toBeTruthy()
+    expect(screen.getByText('対応施設 1 件のうち、対応 1 件・条件付き 0 件・非対応 0 件・未登録 0 件')).toBeTruthy()
+    expect(screen.getByText('歩道 1 件のうち点字ブロック登録あり 1 件（100%）')).toBeTruthy()
+  })
+})

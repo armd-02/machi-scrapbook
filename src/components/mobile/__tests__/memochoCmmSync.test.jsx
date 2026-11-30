@@ -332,7 +332,7 @@ describe('同期実行', () => {
 
   it('成功 → 結果パネル（role="status"）で件数サマリーが表示される', async () => {
     syncMemos.mockResolvedValue(
-      okResult({ created: [{ id: 'act/11', osmid: 'node/1001', updated_at: '2026-01-18T14:32:00Z' }] })
+      okResult({ created: [{ id: 'act/11', osmid: 'node/1001', localBookId: 'default', updated_at: '2026-01-18T14:32:00Z' }] })
     )
     returnFromLogin()
 

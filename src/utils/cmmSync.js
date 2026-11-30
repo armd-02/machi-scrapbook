@@ -153,6 +153,15 @@ export function memoToActivity(memo, books = []) {
 }
 
 /**
+ * memoToActivity に送信元メモの bookId（localBookId）を付した Activity を作る。
+ * (Issue #76 W3) 同期結果のエントリに保持して書き戻し先を特定するために使う。
+ * API ペイロードには含めない（送信前に stripLocalBookId で除去する）。
+ */
+function memoActivity(memo, books) {
+  return { ...memoToActivity(memo, books), localBookId: memo.bookId }
+}
+
+/**
  * (ピースG0) Activity の tags（JSON 文字列）をメモの tags オブジェクトへ解釈する。
  * - 項目が無い（undefined / null）: undefined を返す（パッチに含めない＝従来どおり）
  * - 文字列: JSON として解釈し、プレーンオブジェクトならそれを返す。
@@ -286,8 +295,9 @@ export async function fetchActivities({ since = null, userid = null, book = null
  * @returns {Promise<{created: Array, updated: Array, deleted: Array, errors: Array}>}
  */
 export async function saveBatch({ creates = [], updates = [], deletes = [] } = {}, session = null) {
-  const createsList = asArray(creates)
-  const updatesList = asArray(updates)
+  // (Issue #76 W3) localBookId は API ペイロードには含めない（送信前に除去）
+  const createsList = asArray(creates).map((entry) => stripLocalBookId(entry))
+  const updatesList = asArray(updates).map((entry) => stripLocalBookId(entry))
   const deletesList = asArray(deletes)
   const result = { created: [], updated: [], deleted: [], errors: [] }
   const total = createsList.length + updatesList.length + deletesList.length
@@ -450,6 +460,55 @@ function newMemoEntry(activity, books) {
 }
 
 /**
+ * Activity から localBookId プロパティだけを除去した shallow コピーを返す。
+ * (Issue #76 W3) API ペイロードには localBookId を含めないための補助。
+ */
+function stripLocalBookId(entry) {
+  if (entry == null || typeof entry !== 'object') return entry
+  const { localBookId, ...rest } = entry
+  return rest
+}
+
+/**
+ * server 応答の created / updated エントリに、送信元ローカルメモの bookId（localBookId）を
+ * 付与する。
+ * (Issue #76 W3) server 応答のエントリは localBookId を持たないため、送信したローカル側
+ * エントリとの一致で付与する。updated は id で、created は (osmid, book) で一致
+ * （同一キーの複数件は送信順で対応付ける）。
+ */
+function attachLocalBookId(serverEntries, localCreates, localUpdates) {
+  const bookIdById = new Map()
+  for (const entry of localUpdates ?? []) {
+    if (entry != null && typeof entry.id === 'string' && entry.id !== '') {
+      bookIdById.set(entry.id, entry.localBookId)
+    }
+  }
+  const bookIdByKey = new Map()
+  for (const entry of localCreates ?? []) {
+    const key = `${entry.osmid ?? ''}::${entry.book ?? ''}`
+    if (!bookIdByKey.has(key)) bookIdByKey.set(key, [])
+    bookIdByKey.get(key).push(entry.localBookId)
+  }
+  const usedByKey = new Map()
+  return (serverEntries ?? []).map((entry) => {
+    if (entry == null || typeof entry !== 'object') return entry
+    let bookId = null
+    if (typeof entry.id === 'string' && entry.id !== '' && bookIdById.has(entry.id)) {
+      bookId = bookIdById.get(entry.id)
+    } else if (typeof entry.osmid === 'string' && entry.osmid !== '') {
+      const key = `${entry.osmid}::${entry.book ?? ''}`
+      const list = bookIdByKey.get(key)
+      if (list != null && list.length > 0) {
+        const index = usedByKey.get(key) ?? 0
+        usedByKey.set(key, index + 1)
+        bookId = list[index]
+      }
+    }
+    return bookId != null ? { ...entry, localBookId: bookId } : entry
+  })
+}
+
+/**
  * まちメモ帳と CMM の同期を実行する。入力を変更せず（mutate せず）、
  * ローカル側に適用すべき変更（imported）とリモートへの書き込み結果
  * （created/updated/deleted）を返す。localStorage には触れない。
@@ -529,7 +588,7 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     // cmmId が削除セットに入っている（トンブストーン済み、または非同期メモが
     // 所有している）場合は stale 扱い → 新規作成に降格する
     if (isValidCmmId(memo.cmmId) && deleteSet.has(memo.cmmId)) {
-      creates.push(memoToActivity(memo, books))
+      creates.push(memoActivity(memo, books))
       continue
     }
 
@@ -542,7 +601,7 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
         paired = byId
       } else if (byId) {
         // cmmId 指向の Activity が既に別のメモに対応付け済み → stale 扱い
-        creates.push(memoToActivity(memo, books))
+        creates.push(memoActivity(memo, books))
         continue
       }
     } else {
@@ -551,17 +610,14 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
       // 削除セット（トンブストーン等）に入っている Activity や、既に別のメモに
       // 対応付け済みの Activity は除外する。
       const usable = candidates.filter((a) => !deleteSet.has(a.id) && !matchedActivityIds.has(a.id))
-      if (usable.length > 0) {
-        const memoBookName = bookNameOf(books, memo.bookId)
-        // 第2: book（冊子名）がメモの冊子名と一致するものを優先して対応付ける。
-        const byBook = usable.filter((a) => a.book === memoBookName)
-        if (byBook.length > 0) {
-          paired = byBook[0]
-        } else if (usable.length === 1) {
-          // 第3: book 一致なしだが未対応の Activity がちょうど1件だけの場合のみ対応付ける。
-          paired = usable[0]
-        }
-        // 複数あって book も一致しない場合は対応付けない（新規作成に降格）。
+      // (Issue #76 W2) cmmId なしメモの対応付けは、book（冊子名）が一致する Activity
+      // だけに対応付ける。一致しない候補だけの場合は対応付けない（新規作成に降格）。
+      // 従来は未対応の Activity がちょうど1件だけなら対応付けていたが、他冊子の
+      // Activity を誤って取得・更新してしまうため、この推測対応（「第3」）を廃止する。
+      const memoBookName = bookNameOf(books, memo.bookId)
+      const byBook = usable.filter((a) => a.book === memoBookName)
+      if (byBook.length > 0) {
+        paired = byBook[0]
       }
     }
 
@@ -571,19 +627,19 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
       if (action === 'import') {
         result.imported.push(memoImportEntry(memo, paired, books))
       } else if (action === 'update') {
-        updates.push(withId(memoToActivity(memo, books), paired.id))
+        updates.push(withId(memoActivity(memo, books), paired.id))
       }
       continue
     }
 
     if (!isValidCmmId(memo.cmmId)) {
-      creates.push(memoToActivity(memo, books))
+      creates.push(memoActivity(memo, books))
       continue
     }
 
     // cmmId ありだが取得セットに無い（最後に同期して以来リモート変更なし）
     // → 内容を比較できないため、ローカル内容を送る（冪等的）
-    updates.push(withId(memoToActivity(memo, books), memo.cmmId))
+    updates.push(withId(memoActivity(memo, books), memo.cmmId))
   }
 
   // ② 取り込み: リモートにだけ存在する Activity を新規メモとして返す
@@ -608,8 +664,10 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
   // ③④⑤ リモートへ書き込む
   if (creates.length > 0 || updates.length > 0 || deleteSet.size > 0) {
     const batch = await saveBatch({ creates, updates, deletes: [...deleteSet] }, session)
-    result.created.push(...batch.created)
-    result.updated.push(...batch.updated)
+    // (Issue #76 W3) server 応答のエントリに送信元メモの bookId（localBookId）を
+    // 付与する（API ペイロードには含めない。送信前に stripLocalBookId で除去済み）
+    result.created.push(...attachLocalBookId(batch.created, creates, updates))
+    result.updated.push(...attachLocalBookId(batch.updated, creates, updates))
     result.deleted.push(...batch.deleted)
     result.errors.push(...batch.errors)
   }
