@@ -213,6 +213,8 @@ function PoiMobileList() {
                 wheelchairValue={resultFilters.wheelchair}
                 onWheelchairChange={(v) => setFilters({ wheelchair: v })}
               />
+              {/* 並び順と種別詳細は1行にまとめる（並び順だけで1行使わない。
+                  幅が足りない画面では PairedFilterRow の flex-wrap で折り返す） */}
               <PairedFilterRow>
                 <FilterSelect
                   label="並び順"
@@ -225,12 +227,13 @@ function PoiMobileList() {
                   <option value="asc">名前あ行順</option>
                   <option value="desc">名前逆順</option>
                 </FilterSelect>
+                <CategorySelect
+                  items={results}
+                  value={activeSearch.category || ''}
+                  onChange={(e) => changeCategory(e.target.value)}
+                  className="flex-[1_1_12rem] min-w-0"
+                />
               </PairedFilterRow>
-              <CategorySelect
-                items={results}
-                value={activeSearch.category || ''}
-                onChange={(e) => changeCategory(e.target.value)}
-              />
               {/* 料理ジャンル: 結果にcuisineタグがあるときだけチップ行を表示
                   （単一選択トグル。再クリックで解除） */}
               <CuisineChips
