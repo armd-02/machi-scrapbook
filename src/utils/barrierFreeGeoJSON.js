@@ -5,9 +5,7 @@
  * 地図上の線（way）と点（node）描画用GeoJSONに変換する。
  * - way: bf.geometry（[[lon, lat], ...]）を LineString として使う
  *   （頂点平均の近似中心点は地図上では使わない）
- * - way: 線に加え、形状の中点（距離基準）に Point の「way-icon」を付与する
- *   （#73）線はタップしにくいので、中点にアイコンを置き、線をタップしたのと
- *   同じ key（`${type}/${id}`）を持つことで同じウェイが選択される
+ *   （ウェイ自体は当たり判定レイヤでタップできる。中点アイコンは 2026-12-01 に廃止）
  * - node: bf.geometry（[lon, lat]）を Point として使う
  *
  * 色定数（TACTILE_LINE_COLORS / NODE_ROLE_COLORS）は MapView の
@@ -92,54 +90,14 @@ export function roleOf(result) {
 }
 
 /**
- * ウェイの線形状の中点（距離基準）を計算する。
- * 全頂点を順に辿り、総長的一半の位置にある点を [lon, lat] で返す。
- * 2点未満（総長ゼロ）のときは先頭点（または null）を返す。
- * @param {Array<[number, number]>} geometry - [[lon, lat], ...]
- * @returns {[number, number] | null} 中点
- */
-export function lineMidpoint(geometry) {
-  if (!Array.isArray(geometry) || geometry.length < 2) return null
-  const R = 6371000 // 地球半径 m
-  const toRad = (deg) => deg * Math.PI / 180
-  const distM = (lat1, lon1, lat2, lon2) => {
-    const dLat = toRad(lat2 - lat1)
-    const dLon = toRad(lon2 - lon1)
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-  }
-  let total = 0
-  for (let i = 1; i < geometry.length; i++) {
-    const [lon1, lat1] = geometry[i - 1]
-    const [lon2, lat2] = geometry[i]
-    total += distM(lat1, lon1, lat2, lon2)
-  }
-  if (total <= 0) return [geometry[0][0], geometry[0][1]]
-  const half = total / 2
-  let acc = 0
-  for (let i = 1; i < geometry.length; i++) {
-    const [lon1, lat1] = geometry[i - 1]
-    const [lon2, lat2] = geometry[i]
-    const d = distM(lat1, lon1, lat2, lon2)
-    if (acc + d >= half) {
-      const t = d === 0 ? 0 : (half - acc) / d
-      return [lon1 + (lon2 - lon1) * t, lat1 + (lat2 - lat1) * t]
-    }
-    acc += d
-  }
-  const [lon, lat] = geometry[geometry.length - 1]
-  return [lon, lat]
-}
-
-/**
  * バリアフリー検索結果（標準結果形状、bf フィールド付き）を
  * 地図描画用GeoJSON（FeatureCollection）に変換する。
  *
  * 各featureのproperties:
  * - key: `${type}/${id}`（結果リストのキーと同一。クリック時の特定用）
- * - kind: 'way' | 'way-icon' | 'node'
+ * - kind: 'way' | 'node'
  * - name: name タグの値（無ければ null）
- * - way / way-icon のみ: tactile（'yes' | 'no' | null）
+ * - way のみ: tactile（'yes' | 'no' | null）
  * - node のみ: role（'signal' | 'kerb' | 'kerb+signal' | 'other'）
  * - T1追加対象（#70）: newType（'elevator' | 'steps' | 'toilets' | 'parking' | 'ramp'）。
  *   追加対象でなければ付与されない（既存の歩道等には存在しない）。
@@ -174,24 +132,6 @@ export function barrierFreeToMapGeoJSON(results) {
           tactile
         }
       })
-      // (#73) ウェイの中点アイコン: 線と同じ key を持ち、タップで同じウェイが選択される。
-      // 色分けは線と同じ（crossing / newType / tactile）。線描画自体は残す。
-      const mid = lineMidpoint(geom)
-      if (mid) {
-        features.push({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: mid },
-          properties: {
-            key,
-            kind: 'way-icon',
-            name: r.name || null,
-            ...(r.tags?.footway === 'crossing' ? { crossing: true } : {}),
-            // (#70) T1追加対象の種別（既存の歩道等には付与しない）
-            ...(newType ? { newType } : {}),
-            tactile
-          }
-        })
-      }
     } else if (r.bf && r.bf.kind === 'node' && geom.length === 2) {
       features.push({
         type: 'Feature',

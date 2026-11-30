@@ -6,10 +6,8 @@ import { BASEMAP_STYLE } from '../../utils/mapStyle'
 import {
   BF_LINE_LAYER_DEF,
   BF_NODE_LAYER_DEF,
-  BF_WAY_ICON_LAYER_DEF,
   BF_LINE_HIT_LAYER_DEF,
   BF_NODE_HIT_LAYER_DEF,
-  BF_WAY_ICON_HIT_LAYER_DEF
 } from '../MapView'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useDraggableHeight } from '../../hooks/useDraggableHeight'
@@ -32,8 +30,6 @@ import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
  * - kind='poi'      → 白い円の上に施設アイコンを表示（circle + symbol レイヤ）
  *   kind='barrier_free' → 歩道を線・縁石/案内信号を点として表示
  *   （MapView と同じレイヤ定義・色を使うため、見た目が一致する）
- *   (#73) ウェイの中点アイコン（bf-way-icon）も MapView と同様に表示し、
- *   線と同じ key なのでタップで同じウェイが選択される
  * - (アイコンピン) kind='poi': アイコン解決は施設カードと同じ getFacilityIcon /
  *   facilityIconUrl（utils/facilityIcon.js）。必要なアイコン画像のみを
  *   map.loadImage + map.addImage で読み込み・登録し、読込に成功したアイコンは
@@ -171,17 +167,6 @@ const SELECTED_BF_NODE = {
     'circle-stroke-width': 2,
   },
 }
-const SELECTED_BF_WAY_ICON = {
-  ...BF_WAY_ICON_LAYER_DEF,
-  id: 'bf-selected-way-icon',
-  paint: {
-    'circle-radius': 9,
-    'circle-color': '#93c5fd',
-    'circle-stroke-color': '#2563eb',
-    'circle-stroke-width': 2,
-  },
-}
-
 function selectedKeyFilter(selection) {
   return ['==', ['get', 'key'], selection?.key ?? '']
 }
@@ -408,7 +393,6 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
     if (kind === 'barrier_free') {
       map.setFilter(SELECTED_BF_LINE.id, ['all', SELECTED_BF_LINE.filter, filter])
       map.setFilter(SELECTED_BF_NODE.id, ['all', SELECTED_BF_NODE.filter, filter])
-      map.setFilter(SELECTED_BF_WAY_ICON.id, ['all', SELECTED_BF_WAY_ICON.filter, filter])
     } else {
       map.setFilter(SELECTED_POI_BACKGROUND.id, filter)
       map.setFilter(SELECTED_POI_ICON.id, ['all', HAS_POI_ICON, filter])
@@ -476,6 +460,8 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
     })
     // タイル規約の表示義務を満足するため compact 表記制御を付ける
     map.addControl(new maplibregl.AttributionControl({ compact: true }))
+    // 現在地ボタン: タップで現在地へ移動する (ユーザー指示 2026-12-01、全地図共通)
+    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }), 'bottom-right')
     mapRef.current = map
     loadedRef.current = false
     // (アイコンピン) 新マップのためアイコン読込状態を初期化（旧マップで登録した
@@ -489,23 +475,19 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
       let clickableLayers
       if (kind === 'barrier_free') {
         map.addSource(BF_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
-        // (修正) 当たり判定レイヤ（透明）は、線（bf-line-hit）は点（bf-node-hit /
-        // bf-way-icon-hit）より下に来るように配置する。重なった場所では点が選ばれ、
+        // (修正) 当たり判定レイヤ（透明）は、線（bf-line-hit）を点（bf-node-hit）
+        // より下に来るように配置する。重なった場所では点が選ばれ、
         // 指でのタップを外しにくい（半径18px・幅20px）。
         map.addLayer(BF_LINE_LAYER_DEF)
         map.addLayer(BF_LINE_HIT_LAYER_DEF)
         map.addLayer(BF_NODE_LAYER_DEF)
         map.addLayer(BF_NODE_HIT_LAYER_DEF)
-        map.addLayer(BF_WAY_ICON_LAYER_DEF)
-        map.addLayer(BF_WAY_ICON_HIT_LAYER_DEF)
         map.addLayer({ ...SELECTED_BF_LINE, filter: ['all', SELECTED_BF_LINE.filter, filter] })
         map.addLayer({ ...SELECTED_BF_NODE, filter: ['all', SELECTED_BF_NODE.filter, filter] })
-        map.addLayer({ ...SELECTED_BF_WAY_ICON, filter: ['all', SELECTED_BF_WAY_ICON.filter, filter] })
         clickableLayers = [
           BF_LINE_LAYER_DEF.id, BF_LINE_HIT_LAYER_DEF.id,
           BF_NODE_LAYER_DEF.id, BF_NODE_HIT_LAYER_DEF.id,
-          BF_WAY_ICON_LAYER_DEF.id, BF_WAY_ICON_HIT_LAYER_DEF.id,
-          SELECTED_BF_LINE.id, SELECTED_BF_NODE.id, SELECTED_BF_WAY_ICON.id
+          SELECTED_BF_LINE.id, SELECTED_BF_NODE.id
         ]
       } else {
         map.addSource(POI_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })

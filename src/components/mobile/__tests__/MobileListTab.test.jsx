@@ -839,12 +839,12 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(mapBlock.contains(mapCanvas)).toBe(true)
     expect(screen.getByText('凡例').nextElementSibling.className).toContain('grid-cols-2')
 
-    // 線（LineString）・ウェイ中点アイコン・点（Point）が設定され、結果範囲にfitBoundsされる
+    // 線（LineString）・点（Point）が設定され、結果範囲にfitBoundsされる
     await waitFor(async () => {
       const map = mockState.api._state.maps.at(-1)
       const features = map._lastGeoJSON?.data?.features || []
-      expect(features.length).toBe(3)
-      expect(features.map((f) => f.geometry.type).sort()).toEqual(['LineString', 'Point', 'Point'])
+      expect(features.length).toBe(2)
+      expect(features.map((f) => f.geometry.type).sort()).toEqual(['LineString', 'Point'])
     })
     const map = mockState.api._state.maps.at(-1)
     // 線（135.0〜135.02, 34.0〜34.01）と点（135.1, 34.1）を含む範囲
@@ -874,7 +874,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
     await waitFor(async () => {
       const map = mockState.api._state.maps.at(-1)
-      expect(map._lastGeoJSON?.data?.features?.length).toBe(3)
+      expect(map._lastGeoJSON?.data?.features?.length).toBe(2)
     })
     const map = mockState.api._state.maps.at(-1)
     expect(screen.getByRole('application', { name: 'バリアフリー要素マップ' })).toBeTruthy()
@@ -890,7 +890,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(screen.getByRole('application', { name: 'バリアフリー要素マップ' })).toBeTruthy()
 
     const map = mockState.api._state.maps.at(-1)
-    await waitFor(() => expect(map._lastGeoJSON?.data.features).toHaveLength(3))
+    await waitFor(() => expect(map._lastGeoJSON?.data.features).toHaveLength(2))
     const highlight = (id) => map._layers.find((layer) => layer.id === id).filter
     const keyFilter = (key) => ['==', ['get', 'key'], key]
     expect(highlight('bf-selected-line')).toEqual(['all', ['==', ['get', 'kind'], 'way'], keyFilter('way/100')])
@@ -915,7 +915,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
   it('バリアフリー地図の地物を選ぶと、固定された地図の下で対応カードへスクロールする', async () => {
     render(<Harness preActions={bfMobileActions()} />)
     const map = mockState.api._state.maps.at(-1)
-    await waitFor(() => expect(map._lastGeoJSON?.data.features).toHaveLength(3))
+    await waitFor(() => expect(map._lastGeoJSON?.data.features).toHaveLength(2))
     const card = document.getElementById('barrier-free-card-node/200')
     const list = card.closest('.overflow-y-auto')
     list.scrollTo = vi.fn()

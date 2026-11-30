@@ -27,12 +27,10 @@ const CLUSTER_COUNT_LAYER = 'cluster-count'
 const BF_SOURCE = 'barrier-free'
 const BF_LINE_LAYER = 'bf-line'
 const BF_NODE_LAYER = 'bf-node'
-const BF_WAY_ICON_LAYER = 'bf-way-icon'
 // (修正) バリアフリー結果マップの当たり判定専用レイヤ（透明：見た目を変えない）。
 // 実際の描画レイヤよりタップ範囲を広げることで、指でのタップを外しにくくする。
 const BF_LINE_HIT_LAYER = 'bf-line-hit'
 const BF_NODE_HIT_LAYER = 'bf-node-hit'
-const BF_WAY_ICON_HIT_LAYER = 'bf-way-icon-hit'
 
 // 空のFeatureCollection（ソースのデータクリア用。共有して再利用する）
 const EMPTY_FC = { type: 'FeatureCollection', features: [] }
@@ -96,8 +94,6 @@ export const CLUSTER_COUNT_LAYER_DEF = {
 // - bf-line: way を線描画。色は点字ブロックの登録状態（tactile）で分ける。
 //   way の近似中心点（頂点平均）はマーカーとしては描画しない。
 // - bf-node: node を点描画。色は役割（role: signal / kerb / kerb+signal）で分ける。
-// - bf-way-icon: way の形状中点に置いた Point アイコン。タップしにくい線をタップしやすくするための。
-//   線と同じ key を持ち、色は線と同じ（crossing / newType / tactile）で分ける。
 export const BF_LINE_LAYER_DEF = {
   id: BF_LINE_LAYER,
   type: 'line',
@@ -147,34 +143,10 @@ export const BF_NODE_LAYER_DEF = {
   }
 }
 
-// (#73) ウェイの中点アイコン（線と同じ key）。線と同色の種別色（crossing / newType / tactile）。
-// 半径は通常の施設ピン（point-circle）と同程度（6）にしてタップしやすい。
-export const BF_WAY_ICON_LAYER_DEF = {
-  id: BF_WAY_ICON_LAYER,
-  type: 'circle',
-  source: BF_SOURCE,
-  filter: ['==', ['get', 'kind'], 'way-icon'],
-  paint: {
-    'circle-radius': 6,
-    'circle-color': ['case', ['==', ['get', 'crossing'], true], CROSSING_COLOR,
-      ['==', ['get', 'newType'], 'elevator'], BF_NEW_ELEMENT_COLORS.elevator,
-      ['==', ['get', 'newType'], 'toilets'], BF_NEW_ELEMENT_COLORS.toilets,
-      ['==', ['get', 'newType'], 'parking'], BF_NEW_ELEMENT_COLORS.parking,
-      ['==', ['get', 'newType'], 'steps'], BF_NEW_ELEMENT_COLORS.steps,
-      ['==', ['get', 'newType'], 'ramp'], BF_NEW_ELEMENT_COLORS.ramp,
-      ['match', ['get', 'tactile'],
-        'yes', TACTILE_LINE_COLORS.yes,
-        'no', TACTILE_LINE_COLORS.no,
-        TACTILE_LINE_COLORS.unknown]],
-    'circle-stroke-width': 2,
-    'circle-stroke-color': '#ffffff'
-  }
-}
-
 // (修正) バリアフリー結果マップの当たり判定専用レイヤ（透明: opacity 0、visibility は visible のまま）。
 // 見た目は一切変えないが、タップ範囲を広げる。既存レイヤと同じ source・フィルタを使い、
 // feature も同じ properties（key を含む）を持つため、選択処理（key で結果を引く）は従来どおり。
-// 優先順位は「点（bf-node / bf-way-icon の当たり判定）> 線（bf-line の当たり判定）」で、
+// 優先順位は「点（bf-node の当たり判定）> 線（bf-line の当たり判定）」で、
 // MobileResultsMap では点の当たり判定レイヤを線の当たり判定レイヤより上に配置する。
 export const BF_LINE_HIT_LAYER_DEF = {
   id: BF_LINE_HIT_LAYER,
@@ -196,17 +168,6 @@ export const BF_NODE_HIT_LAYER_DEF = {
     'circle-opacity': 0,
   }
 }
-export const BF_WAY_ICON_HIT_LAYER_DEF = {
-  id: BF_WAY_ICON_HIT_LAYER,
-  type: 'circle',
-  source: BF_SOURCE,
-  filter: ['==', ['get', 'kind'], 'way-icon'],
-  paint: {
-    'circle-radius': 18,
-    'circle-opacity': 0,
-  }
-}
-
 // (#xx) 検索範囲矩形（BBOXオーバーレイ）— 確定した検索範囲を地図上に矩形で描画
 const BBOX_OVERLAY_SOURCE = 'bbox-overlay'
 const BBOX_OVERLAY_LAYER = 'bbox-overlay-line'
@@ -576,11 +537,9 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
     })
     map.addLayer(BF_LINE_LAYER_DEF)
     map.addLayer(BF_NODE_LAYER_DEF)
-    map.addLayer(BF_WAY_ICON_LAYER_DEF)
-    // (#62 第4ピース) 線（way）・点（node）・ウェイ中点アイコンのクリックでポップアップを表示。
+    // (#62 第4ピース) 線（way）・点（node）のクリックでポップアップを表示。
     // ポイントレイヤ（POINT_LAYER）と同一のハンドラを共有する。
-    // (#73) ウェイアイコンは線と同じ key を持ち、タップで同じウェイが選択される。
-    for (const layerId of [BF_LINE_LAYER, BF_NODE_LAYER, BF_WAY_ICON_LAYER]) {
+    for (const layerId of [BF_LINE_LAYER, BF_NODE_LAYER]) {
       map.on('click', layerId, makeFeatureClickHandler(map))
       map.on('mouseenter', layerId, () => {
         const canvas = map.getCanvas?.()
@@ -598,7 +557,6 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
     if (!map.getSource(BF_SOURCE)) return
     map.removeLayer(BF_LINE_LAYER)
     map.removeLayer(BF_NODE_LAYER)
-    map.removeLayer(BF_WAY_ICON_LAYER)
     map.removeSource(BF_SOURCE)
   }
 
@@ -647,6 +605,8 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
     // Leaflet版は左上のズームコントロール。MapLibre標準は右上のため
     // 地名検索ツールバー（右上）と重ならないよう左上に配置。
     map.addControl(new maplibregl.NavigationControl(), 'top-left')
+    // 現在地ボタン: タップで現在地へ移動する (ユーザー指示 2026-12-01、全地図共通)
+    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }), 'bottom-right')
 
     mapInstanceRef.current = map
     setMapInstance(map)

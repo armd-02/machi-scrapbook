@@ -9,7 +9,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   barrierFreeToMapGeoJSON,
-  lineMidpoint,
   roleOf,
   newElementType,
   TACTILE_LINE_COLORS,
@@ -45,14 +44,10 @@ describe('barrierFreeToMapGeoJSON', () => {
     const geom = [[135.48, 34.67], [135.481, 34.671], [135.482, 34.672]]
     const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'footway', tactile_paving: 'yes' }, 'yes', geom)])
     expect(fc.type).toBe('FeatureCollection')
-    expect(fc.features).toHaveLength(2)
+    expect(fc.features).toHaveLength(1)
     const f = fc.features[0]
     expect(f.geometry).toEqual({ type: 'LineString', coordinates: geom })
     expect(f.properties).toEqual({ key: 'way/1', kind: 'way', name: null, tactile: 'yes' })
-    // (#73) 線に伴って中点アイコン（Point）が付与される（同じ key）
-    const icon = fc.features[1]
-    expect(icon.geometry.type).toBe('Point')
-    expect(icon.properties).toEqual({ key: 'way/1', kind: 'way-icon', name: null, tactile: 'yes' })
   })
 
   it('way の tactile が未記録（null）でも properties.tactile は null になる', () => {
@@ -92,9 +87,8 @@ describe('barrierFreeToMapGeoJSON', () => {
       wayResult(1, { highway: 'footway' }, 'yes', [[135.48, 34.67], [135.481, 34.671]]),
       nodeResult(2, { 'traffic_signals:vibration': 'yes' }, { hasVibration: true })
     ])
-    // (#73) way に伴って中点アイコン（Point）が付与される
-    expect(fc.features.map((f) => f.geometry.type)).toEqual(['LineString', 'Point', 'Point'])
-    expect(fc.features.map((f) => f.properties.key)).toEqual(['way/1', 'way/1', 'node/2'])
+    expect(fc.features.map((f) => f.geometry.type)).toEqual(['LineString', 'Point'])
+    expect(fc.features.map((f) => f.properties.key)).toEqual(['way/1', 'node/2'])
   })
 
   it('空配列・非配列入力は空の FeatureCollection を返す', () => {
@@ -174,71 +168,6 @@ describe('barrierFreeToMapGeoJSON', () => {
       const fc = barrierFreeToMapGeoJSON([nodeResult(1, tags, {})])
       expect(fc.features[0].properties.newType).toBe(expected)
     }
-  })
-})
-
-describe('way-icon (#73)', () => {
-  it('way の中点に Point の way-icon を付与する（線と同じ key・色分け用プロパティ）', () => {
-    const geom = [[135.48, 34.67], [135.481, 34.671], [135.482, 34.672]]
-    const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'footway' }, 'yes', geom)])
-    const icon = fc.features.find((f) => f.properties.kind === 'way-icon')
-    expect(icon).toBeTruthy()
-    expect(icon.geometry.type).toBe('Point')
-    expect(icon.properties).toEqual({ key: 'way/1', kind: 'way-icon', name: null, tactile: 'yes' })
-  })
-
-  it('T1追加対象の way の way-icon には newType が付与される', () => {
-    const geom = [[135.48, 34.67], [135.481, 34.67]]
-    const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'steps' }, null, geom)])
-    const icon = fc.features.find((f) => f.properties.kind === 'way-icon')
-    expect(icon.properties.newType).toBe('steps')
-  })
-
-  it('横断歩道の way の way-icon には crossing が付与される', () => {
-    const geom = [[135.48, 34.67], [135.481, 34.67]]
-    const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'footway', footway: 'crossing' }, 'yes', geom)])
-    const icon = fc.features.find((f) => f.properties.kind === 'way-icon')
-    expect(icon.properties.crossing).toBe(true)
-  })
-
-  it('頂点が2点未満の way は icon も付与されない', () => {
-    const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'footway' }, 'yes', [[135.48, 34.67]])])
-    expect(fc.features.some((f) => f.properties.kind === 'way-icon')).toBe(false)
-  })
-})
-
-describe('lineMidpoint (#73)', () => {
-  it('2点の線は中点（平均）を返す', () => {
-    const mid = lineMidpoint([[135.48, 34.67], [135.482, 34.67]])
-    expect(mid[0]).toBeCloseTo(135.481, 6)
-    expect(mid[1]).toBeCloseTo(34.67, 6)
-  })
-
-  it('3点の等間隔線は総長的一半（2番目の頂点）を返す', () => {
-    const geom = [[135.48, 34.67], [135.481, 34.67], [135.482, 34.67]]
-    const mid = lineMidpoint(geom)
-    expect(mid[0]).toBeCloseTo(135.481, 6)
-    expect(mid[1]).toBeCloseTo(34.67, 6)
-  })
-
-  it('不等間隔の線は距離基準で中点を返す（頂点平均ではない）', () => {
-    const geom = [[0, 0], [1, 0], [10, 0]]
-    const mid = lineMidpoint(geom)
-    const vertexAvg = (0 + 1 + 10) / 3
-    // 2番目の辺が長いので、距離基準の中点は頂点平均より C の近く
-    expect(mid[0]).toBeGreaterThan(vertexAvg)
-    expect(mid[0]).toBeLessThan(10)
-    expect(mid[1]).toBeCloseTo(0)
-  })
-
-  it('2点未満は null を返す', () => {
-    expect(lineMidpoint([])).toBeNull()
-    expect(lineMidpoint([[135.48, 34.67]])).toBeNull()
-    expect(lineMidpoint(null)).toBeNull()
-  })
-
-  it('全頂点が同一（総長ゼロ）の場合は先頭点を返す', () => {
-    expect(lineMidpoint([[135.48, 34.67], [135.48, 34.67]])).toEqual([135.48, 34.67])
   })
 })
 

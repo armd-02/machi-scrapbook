@@ -281,6 +281,16 @@ export function createMapLibreMock(options = {}) {
     return control
   }
 
+  function GeolocateControl(controlOptions) {
+    const control = {
+      _options: controlOptions || {},
+      addTo: () => control,
+      remove: () => control,
+    }
+    state.controls.push(control)
+    return control
+  }
+
   function AttributionControl(controlOptions) {
     const control = {
       _options: controlOptions || {},
@@ -300,6 +310,7 @@ export function createMapLibreMock(options = {}) {
     Marker,
     Popup,
     NavigationControl,
+    GeolocateControl,
     AttributionControl,
     LngLatBounds,
     // テストから querySourceFeatures の戻り値を動的に設定できる
