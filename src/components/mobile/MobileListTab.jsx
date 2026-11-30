@@ -222,6 +222,7 @@ function PoiMobileList() {
                   onChange={(e) => setFilters({ sortDir: e.target.value })}
                   className="flex-[1_1_9rem] min-w-0"
                   filter="sort"
+                  heading={null}
                 >
                   <option value="none">並び順</option>
                   <option value="asc">名前あ行順</option>
@@ -232,6 +233,7 @@ function PoiMobileList() {
                   value={activeSearch.category || ''}
                   onChange={(e) => changeCategory(e.target.value)}
                   className="flex-[1_1_12rem] min-w-0"
+                  heading={null}
                 />
               </PairedFilterRow>
               {/* 料理ジャンル: 結果にcuisineタグがあるときだけチップ行を表示

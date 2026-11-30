@@ -1356,15 +1356,16 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
     // クリアスロット（w-9）が入力欄の右側に常時確保される
     expect(kw.parentElement.lastElementChild.className).toContain('w-9')
 
-    // カテゴリ・並び順セレクト: 見出し（アイコン＋文言）がセレクトの右隣に並ぶ
+    // カテゴリ・並び順セレクト: 見出しはアイコンのみ（文言はセレクト自体の
+    // 表示と重複するため除去。ユーザー決定 2026-12-01）
     const cat = screen.getByRole('combobox', { name: '種別詳細で絞り込む' })
     expect(cat.parentElement.className).toContain('flex')
-    expect(cat.previousElementSibling.textContent).toContain('種別詳細')
     expect(cat.previousElementSibling.textContent).toContain('📁')
+    expect(cat.previousElementSibling.textContent).not.toContain('種別詳細')
     const sort = screen.getByRole('combobox', { name: '並び順' })
     expect(sort.parentElement.className).toContain('flex')
-    expect(sort.previousElementSibling.textContent).toContain('並び順')
     expect(sort.previousElementSibling.textContent).toContain('↕️')
+    expect(sort.previousElementSibling.textContent).not.toContain('並び順')
   })
 
   it('バリアフリー一覧: 要素種別セレクトとリセットが1行に横並びし、種別見出しはセレクトの右隣', () => {

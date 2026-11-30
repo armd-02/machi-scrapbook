@@ -202,11 +202,12 @@ export function FilterInput({ label, value, onChange, className = 'w-full', filt
  * @param {React.ReactNode} children - <option> 群
  * @param {string} [className='w-full'] - 幅指定（w-full | w-36 | 'flex-1 min-w-0'）
  */
-export function FilterSelect({ label, value, onChange, children, className = 'w-full', filter = null }) {
+export function FilterSelect({ label, value, onChange, children, className = 'w-full', filter = null, heading = undefined }) {
   const meta = metaOf(filter)
+  const finalHeading = heading === undefined ? meta.heading : heading
   return (
     <div className={`${className} ${ROW_CLASS}`}>
-      <FilterHeading icon={meta.icon} heading={meta.heading} />
+      <FilterHeading icon={meta.icon} heading={finalHeading} />
       <select value={value} onChange={onChange} aria-label={label} className={`flex-1 min-w-0 ${FIELD_CLASS}`}>
         {children}
       </select>
@@ -495,7 +496,7 @@ const CATEGORY_GROUPS = getGroupedCategories()
  * @param {(value: string) => void} onChange - 選択値のコールバック
  * @param {string} [className='w-full'] - 幅指定
  */
-export function CategorySelect({ items, value, onChange, className = 'w-full', filter = 'category' }) {
+export function CategorySelect({ items, value, onChange, className = 'w-full', filter = 'category', heading = undefined }) {
   const data = items || []
   const hasData = data.length > 0
   const counts = useMemo(() => countCategoriesInResults(data), [data])
@@ -505,7 +506,7 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
   )
   const fmt = (n) => (n || 0).toLocaleString('ja-JP')
   return (
-    <FilterSelect label="種別詳細で絞り込む" value={value || ''} onChange={onChange} className={className} filter={filter}>
+    <FilterSelect label="種別詳細で絞り込む" value={value || ''} onChange={onChange} className={className} filter={filter} heading={heading}>
       <option value="">{hasData ? `種別詳細: すべて（${fmt(data.length)}件）` : '種別詳細: すべて'}</option>
       {groups.map((g) => (
         <optgroup key={g.group} label={g.group}>

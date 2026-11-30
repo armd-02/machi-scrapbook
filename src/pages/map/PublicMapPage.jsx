@@ -454,6 +454,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             items={listItems}
             value={memoFilters.catFilter || ''}
             onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
+            heading={null}
           />
           <CuisineChips
             facets={cuisineFacets}

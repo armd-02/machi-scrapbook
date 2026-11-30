@@ -737,6 +737,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               items={activeItems(items)}
               value={memoFilters.catFilter || ''}
               onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
+              heading={null}
             />
             {/* 料理の種別: アイテムに cuisine タグがあるときだけ行を表示（一覧タブと同じ
                 CuisineChips 共用・折りたたみ式） */}
