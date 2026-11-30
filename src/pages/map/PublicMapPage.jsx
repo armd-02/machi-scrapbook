@@ -444,18 +444,21 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             wheelchairValue={memoFilters.wheelchair}
             onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
           />
+          {/* 評価と種別詳細は1行にまとめる（幅が足りない画面では
+              PairedFilterRow の flex-wrap で折り返す） */}
           <PairedFilterRow>
             <RatingStarsRow
               value={memoFilters.rating}
               onChange={(v) => setMemoFilters((f) => ({ ...f, rating: v }))}
             />
+            <CategorySelect
+              items={listItems}
+              value={memoFilters.catFilter || ''}
+              onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
+              className="flex-[1_1_12rem] min-w-0"
+              heading={null}
+            />
           </PairedFilterRow>
-          <CategorySelect
-            items={listItems}
-            value={memoFilters.catFilter || ''}
-            onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
-            heading={null}
-          />
           <CuisineChips
             facets={cuisineFacets}
             value={memoFilters.cuisine || ''}

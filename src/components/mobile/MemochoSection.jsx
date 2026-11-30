@@ -11,7 +11,7 @@ import { cuisineFacetValues } from '../../utils/resultFilters'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import {
   FilterInput, WifiPowerRow, CategorySelect, CuisineChips,
-  RatingStarsRow, PairedFilterRow, KEYWORD_LABEL
+  RatingStarsRow, PairedFilterRow, FilterSelect, KEYWORD_LABEL
 } from '../ResultFilterBar'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { normalizeBookId, DEFAULT_BOOK_ID, MAX_BOOKS } from '../../utils/scrapbooks'
@@ -61,6 +61,8 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *   - ★評価（rating）: rating フィールド（0＝未評価）ベース。★N以上＝rating >= N、
  *     ★5のみ＝rating === 5。未評価（0）は「すべて」にのみ該当。UIは星ボタン5つ
  *     （カードの★評価行と同じ見た目・操作: 星nを押すと★N以上、同じ星を再タップで解除）
+ *   - 並び順（sortDir）: 施設名で並び替え（none | asc | desc）。既定 'none' は
+ *     登録順のまま。絞り込み結果（リストとメモマップのピン）に効く
  *   - 絞り込み中は見出しの件数が「全n件中 m件を表示」になり、キーワード行の入力欄の
  *     右側に全条件を一括解除するシンボル（✕・aria-label「フィルタをクリア」）が出る
  *     （右側の固定幅スロットは常時確保されるため、表示・非表示でレイアウトがずれない）
@@ -727,18 +729,33 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               wheelchairValue={memoFilters.wheelchair}
               onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
             />
+            {/* 評価・並び順・種別詳細は1行にまとめる（並び順だけで1行使わない。
+                幅が足りない画面では PairedFilterRow の flex-wrap で折り返す） */}
             <PairedFilterRow>
               <RatingStarsRow
                 value={memoFilters.rating}
                 onChange={(v) => setMemoFilters((f) => ({ ...f, rating: v }))}
               />
+              <FilterSelect
+                label="並び順"
+                value={memoFilters.sortDir}
+                onChange={(e) => setMemoFilters((f) => ({ ...f, sortDir: e.target.value }))}
+                className="flex-[1_1_9rem] min-w-0"
+                filter="sort"
+                heading={null}
+              >
+                <option value="none">並び順</option>
+                <option value="asc">名前あ行順</option>
+                <option value="desc">名前逆順</option>
+              </FilterSelect>
+              <CategorySelect
+                items={activeItems(items)}
+                value={memoFilters.catFilter || ''}
+                onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
+                className="flex-[1_1_12rem] min-w-0"
+                heading={null}
+              />
             </PairedFilterRow>
-            <CategorySelect
-              items={activeItems(items)}
-              value={memoFilters.catFilter || ''}
-              onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
-              heading={null}
-            />
             {/* 料理の種別: アイテムに cuisine タグがあるときだけ行を表示（一覧タブと同じ
                 CuisineChips 共用・折りたたみ式） */}
             <CuisineChips

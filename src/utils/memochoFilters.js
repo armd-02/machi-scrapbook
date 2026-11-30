@@ -19,8 +19,10 @@
  *   - wheelchair:    車椅子対応（しきい値型の単一選択）。'all' | 'gte_partial' | 'gte_yes'。
  *     'gte_partial' = 一部対応以上、'gte_yes' = 対応可のみ。未登録は絞り込み時に除外。
  *   - rating:        ★評価（all | gte1〜gte4 | eq5。0 = 未評価）
+ *   - sortDir:       施設名で並び替え（none | asc | desc）。'none'（既定）は
+ *     登録順のまま（applyResultFilters が施設名順にソートしない）
  *
- * 各条件は AND 結合。
+ * 各条件は AND 結合（sortDir は並び順なので判定には関わらず、絞り込み結果をソートする）。
  */
 import {
   applyResultFilters,
@@ -42,7 +44,8 @@ export const DEFAULT_MEMO_FILTERS = {
   wifi: 'all',
   power: 'all',
   wheelchair: 'all',
-  rating: 'all'
+  rating: 'all',
+  sortDir: 'none'
 }
 
 /**

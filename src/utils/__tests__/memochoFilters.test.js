@@ -51,6 +51,7 @@ describe('DEFAULT_MEMO_FILTERS', () => {
       power: 'all',
       wheelchair: 'all',
       rating: 'all',
+      sortDir: 'none',
     })
   })
 })
@@ -208,6 +209,8 @@ describe('isMemoFilterActive（共通の hasActiveFilters に委譲）', () => {
     expect(isMemoFilterActive({ ...base, wheelchair: 'gte_partial' })).toBe(true)
     expect(isMemoFilterActive({ ...base, rating: 'gte1' })).toBe(true)
     expect(isMemoFilterActive({ ...base, rating: 'eq5' })).toBe(true)
+    expect(isMemoFilterActive({ ...base, sortDir: 'asc' })).toBe(true)
+    expect(isMemoFilterActive({ ...base, sortDir: 'desc' })).toBe(true)
   })
 
   it('キーワードが空白だけなら絞り込み中ではない', () => {
@@ -301,6 +304,28 @@ describe('applyMemochoFilters（共通の applyResultFilters への委譲）', (
     expect(names(applyMemochoFilters(ALL, { rating: 'gte3' }))).toEqual(['カフェA', 'ラーメンC', '寿司D'])
     expect(names(applyMemochoFilters(ALL, { rating: 'gte4' }))).toEqual(['カフェA', '寿司D'])
     expect(names(applyMemochoFilters(ALL, { rating: 'eq5' }))).toEqual(['寿司D'])
+  })
+
+  it('並び順（sortDir）: asc は施設名で昇順、desc は降順', () => {
+    // ジャパンロケール順: カフェA < カフェB < みらい公園 < ラーメンC < ラーメンE < 寿司D
+    expect(names(applyMemochoFilters(ALL, { sortDir: 'asc' }))).toEqual([
+      'カフェA', 'カフェB', 'みらい公園', 'ラーメンC', 'ラーメンE', '寿司D',
+    ])
+    expect(names(applyMemochoFilters(ALL, { sortDir: 'desc' }))).toEqual([
+      '寿司D', 'ラーメンE', 'ラーメンC', 'みらい公園', 'カフェB', 'カフェA',
+    ])
+  })
+
+  it('並び順（sortDir）: 既定の none は登録順のまま（ソートしない）', () => {
+    expect(names(applyMemochoFilters(ALL, { sortDir: 'none' }))).toEqual([
+      'カフェA', 'カフェB', 'ラーメンC', 'ラーメンE', '寿司D', 'みらい公園',
+    ])
+  })
+
+  it('並び順（sortDir）: 絞り込み結果にも効く（AND 結合）', () => {
+    expect(names(applyMemochoFilters(ALL, { catFilter: 'restaurant', sortDir: 'asc' }))).toEqual([
+      'ラーメンC', 'ラーメンE', '寿司D',
+    ])
   })
 
   it('複数条件は AND で適用される', () => {
