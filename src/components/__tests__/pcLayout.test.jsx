@@ -205,14 +205,12 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     renderApp()
     openFormView()
     switchToMapMode()
-    expect(selectCategoryChip('カフェ')).toBe(true)
     await runMapSearch()
     await expectRightListVisible()
 
-    // 右ペイン: 一覧。モックはクエリ問わず3件返すが、選択したカテゴリ（カフェ）が
-    // reducerによってcatFilterにミラーされるため、表示は該当1件のみ（3件中、1件）。
-    // フィルタ適用中のとき「（フィルタ適用中）」が末尾に付くため正規表現で照合
-    expect(within(getRightPane()).getByText(/3件中、1件を表示/)).toBeTruthy()
+    // 右ペイン: 一覧。モックはクエリ問わず3件返し、種別フィルタ（catFilter）は
+    // 検索フォームのカテゴリをミラーしないため、全3件が表示される（3件中、3件）。
+    expect(within(getRightPane()).getByText(/3件中、3件を表示/)).toBeTruthy()
     // 左ペイン: 検索フォームがそのまま（地図モードの検索ボタンが在席）
     expect(getLeftPane().hasAttribute('hidden')).toBe(false)
     expect(within(getLeftPane()).getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()

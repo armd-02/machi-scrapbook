@@ -11,7 +11,8 @@
  *   - nameFilter:   キーワード（name / name:ja / メモ本文の部分一致、大文字小文字無視）。
  *     一覧・まちメモ帳で共用（matchesKeyword）。メモ帳はメモ本文（memo）にも効く
  *   - typeFilter:   OSM要素種別（all | node | way | relation）
- *   - catFilter:    施設カテゴリID（categoryMatchesElement で判定）
+ *   - catFilter:    施設タイプラベル（facilityTypeLabel で判定）。カードに現れる種別名で一致させる。
+ *     旧形式（カテゴリIDなど、現在のラベル集合にない値）はフィルタなし（全件）として扱う。
  *   - purposeFilter: 目的名（その目的に属するカテゴリのいずれかに一致するものだけ）
  *   - cuisine:      料理ジャンル（tags.cuisine の '; ' 区切り値の一部一致・大小文字無視）。
  *     選択肢は cuisineFacetValues（フィルタ適用前の結果から集計）が提供する。
@@ -32,12 +33,12 @@
  *     バリアフリー一覧専用の絞り込み（施設一覧にはUIを出さない）。
  *   - sortDir:      施設名で並び替え（none | asc | desc）
  *
- * (#44) catFilter / purposeFilter は検索フォームのカテゴリ・目的選択のミラー
- * として reducer（appReducer.js）が同期する。カテゴリが設定されている間は
- * purposeFilter は空になる（カテゴリ > 目的 の優先度）。
+ * (#44) purposeFilter は検索フォームの目的選択のミラーとして reducer（appReducer.js）が
+ * 同期する。カテゴリが設定されている間は purposeFilter は空になる（カテゴリ > 目的 の優先度）。
+ * catFilter は表示フィルタとしてカードに現れる施設タイプラベル（日本語）を直接保持する。
  */
 import { categoryMatchesElement } from './categoryMatch'
-import { facilityName } from './facilityLabels'
+import { facilityName, facilityTypeLabel } from './facilityLabels'
 import { getCategoriesForPurpose } from '../data/categories'
 import { kerbHeightClass, barrierFreeGroup } from './barrierFreeResults'
 import { wheelchairState } from './accessibility'
@@ -375,7 +376,13 @@ export function applyResultFilters(results, filters) {
   }
 
   if (f.catFilter) {
-    out = out.filter((r) => categoryMatchesElement(f.catFilter, r))
+    // (#44) カードに現れる施設タイプラベル（facilityTypeLabel）で一致させる。
+    // 旧形式（カテゴリIDなど、現在のラベル集合にない値）はフィルタなし（全件）として扱い、
+    // 結果が空にならないようにする。ラベル集合は他のフィルタ適用前の全体結果から導出する。
+    const labels = new Set((results || []).map((r) => facilityTypeLabel(r)))
+    if (labels.has(f.catFilter)) {
+      out = out.filter((r) => facilityTypeLabel(r) === f.catFilter)
+    }
   }
 
   if (f.purposeFilter) {

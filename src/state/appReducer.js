@@ -3,15 +3,17 @@
  *
  * App.jsx の useReducer から抽出し、単体テスト可能にする。
  *
- * 追加仕様（#44: データ取得後のカテゴリ選択で絞り込み）:
+ * 追加仕様（#44: データ取得後の目的選択で絞り込み）:
  *   検索結果がロード済み（results.length > 0）のとき、**アクティブな検索フォーム**
  *   （searchSource が map → simpleSearch / municipality → municipalitySearch）の
- *   category・purpose を resultFilters.catFilter / purposeFilter にミラーする。
- *   これにより、取得後に検索フォームでカテゴリ（または目的）を選択すると、
+ *   purpose を resultFilters.purposeFilter にミラーする。
+ *   これにより、取得後に検索フォームで目的を選択すると、
  *   再検索せずにクライアント側で表示結果が絞り込まれる。
  *
  *   - カテゴリ > 目的 の優先度を保つ: category が設定されていれば
  *     purposeFilter は空にする（クエリ生成の優先度と一致させる）。
+ *   - catFilter は検索フォームのカテゴリIDをミラーしない。表示フィルタとして
+ *     カードに現れる施設タイプラベル（日本語）を直接保持する。
  *   - ミラーは SET_SIMPLE_SEARCH / SET_MUNICIPALITY_SEARCH（アクティブモードのみ）、
  *     SET_RESULTS、SET_SEARCH_SOURCE、SET_SEARCH_MODE で再導出する。
  */
@@ -77,7 +79,8 @@ export function syncCategoryFilters(state) {
     ...state,
     resultFilters: {
       ...state.resultFilters,
-      catFilter: cat,
+      // catFilter は表示フィルタ（施設タイプラベル）であり、フォームのカテゴリIDを
+      // ミラーしない。目的スコープのみミラーする。
       // カテゴリが選ばれている間は目的スコープのミラーは使わない（カテゴリ優先）
       purposeFilter: cat ? '' : (act.purpose || '')
     }

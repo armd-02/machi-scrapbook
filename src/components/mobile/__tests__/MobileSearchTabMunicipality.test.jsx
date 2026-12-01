@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 /**
- * (top) モバイル「検索」タブ 一般向けトップ表示: 「都道府県から探す」折りたたみセクション テスト
+ * (top) モバイル「検索」タブ 一般向けトップ表示: 「都道府県から探す」セクション（タブ化）テスト
  *
- * 場所入力（QuickTopIntro）のすぐ下・地図（mapBlock）の上に配置された新しいセクションの検証:
- * - 既定で閉じた状態: 見出しボタンのみ表示され、MunicipalitySearch と「検索する」は描画されない
- * - 見出しタップで開き MunicipalitySearch（モバイル変種: 都道府県→市区町村→任意でカテゴリ）が
- *   表示され、再度タップで閉じる
- * - 開いたセクションで市区町村を選択し「検索する」を押すと、自治体モードの検索が実行される
+ * 場所入力（QuickTopIntro）のすぐ下・地図（mapBlock）の上に配置されたセクションの検証:
+ * - 見出し行の位置に「都道府県から探す」/「地図の表示範囲で検索」の2タブを横並びで配置。
+ *   既定は「都道府県から探す」タブが選択済みで、その中身（MunicipalitySearch と「検索する」）は
+ *   従来どおり描画される
+ * - 「地図の表示範囲で検索」タブに切替すると、地図の現在表示範囲の表示（AreaCard）と
+ *   「検索する」ボタンが表示される。押すと地図の表示範囲（liveBounds）で検索が実行される
+ * - 「都道府県から探す」タブの市区町村選択→「検索する」で、自治体モードの検索が実行される
  *   （#47 パターン: 状態スナップショット → buildSearchCriteria → search()）。
  *   クエリに市区町村のBBOXが含まれ、成功時に一覧タブへ自動切替（既存の挙動）
  *
@@ -43,6 +45,18 @@ const OVERPASS_ELEMENTS = [
   { type: 'way', id: 2001, center: { lat: 34.705, lon: 135.505 }, tags: { name: 'テスト書店', shop: 'books' } },
 ]
 
+// Nominatim応答行（「梅田」の単一候補）。確定場所（bboxSource: geocode）の
+// 設定を検証するためのフィクスチャ
+const UEDA_ROW = {
+  lat: '34.700000',
+  lon: '135.500000',
+  display_name: '大阪府大阪市北区梅田1丁目',
+  name: '梅田',
+  type: 'suburb',
+  boundingbox: ['34.69', '34.71', '135.49', '135.51'],
+  address: { state: '大阪府', county: '北区', city: '大阪市' },
+}
+
 // ===== フック =====
 let overpassCalls = []
 
@@ -60,12 +74,31 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   }
+  // Geolocation API のモック（jsdom には実装が無い）。現在位置は固定値（34.7, 135.5）
+  Object.defineProperty(navigator, 'geolocation', {
+    configurable: true,
+    value: {
+      getCurrentPosition: (ok) => {
+        setTimeout(() => ok({ coords: { latitude: 34.7, longitude: 135.5 } }), 0)
+      },
+      watchPosition: () => 0,
+      clearWatch: () => {},
+    },
+  })
   overpassCalls = []
 
   const mockFetch = vi.fn(async (url, options = {}) => {
     const u = String(url)
     if (u.includes('municipalities.json')) {
       return { ok: true, status: 200, headers: new Map(), json: async () => MUNI_DATA }
+    }
+    if (u.includes('nominatim')) {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Map(),
+        json: async () => [UEDA_ROW],
+      }
     }
     if (u.includes('interpreter') || u.includes('sakura') || u.includes('overpass')) {
       const body = options.body || ''
@@ -100,9 +133,9 @@ function getSection() {
   return screen.getByRole('region', { name: '都道府県から探す' })
 }
 
-// 見出しトグルボタン（「都道府県から探す ▾ 開く」 / 「都道府県から探す ▴ 閉じる」）
-function getHeading(section) {
-  return within(section).getByRole('button', { name: /都道府県から探す/ })
+// タブボタン（「都道府県から探す」/「地図の表示範囲で検索」）
+function getTab(section, name) {
+  return within(section).getByRole('tab', { name })
 }
 
 // 下部ナビのタブボタン群
@@ -112,7 +145,7 @@ function navButtons() {
 
 const IT_TIMEOUT = 15000
 
-describe('(top) 「都道府県から探す」折りたたみセクション（モバイル検索タブトップ表示）', () => {
+describe('(top) 「都道府県から探す」セクション（モバイル検索タブトップ表示）', () => {
   it('並び順: 説明・場所入力 → 「都道府県から探す」セクション → 地図 → 目的タイル', () => {
     const { container } = renderApp()
 
@@ -155,16 +188,28 @@ describe('(top) 「都道府県から探す」折りたたみセクション（�
     expect(section.classList.contains('shadow-sm')).toBe(true)
   })
 
-  it('既定で閉じた状態: 見出しボタンのみ表示され、MunicipalitySearch の要素と「検索する」は描画されない', () => {
+  it('既定: 「都道府県から探す」タブが選択済みで中身が表示され、「地図の表示範囲で検索」タブの中身は表示されない', async () => {
     renderApp()
 
     const section = getSection()
-    const heading = getHeading(section)
-    expect(heading.getAttribute('aria-expanded')).toBe('false')
+    const muniTab = getTab(section, '都道府県から探す')
+    const mapAreaTab = getTab(section, '地図の表示範囲で検索')
+    expect(muniTab.getAttribute('aria-selected')).toBe('true')
+    expect(mapAreaTab.getAttribute('aria-selected')).toBe('false')
 
-    // セクション本体（MunicipalitySearch＋「検索する」）は描画されない
-    expect(within(section).queryByText('どの県で探す？')).toBeNull()
-    expect(within(section).queryByRole('button', { name: '検索する' })).toBeNull()
+    // MunicipalitySearch（モバイル変種）が描画される
+    // （自治体データのfetchはモックだが非同期。読み込み完了を待ってから検証する）
+    await waitFor(() => {
+      expect(within(section).getByText('どの県で探す？')).toBeTruthy()
+    }, { timeout: 3000 })
+    // 都道府県タイルグリッド（fixtureから大阪府）
+    expect(within(section).getByRole('button', { name: '大阪府' })).toBeTruthy()
+    // 「検索する」ボタンは表示されるが無効（市区町村未選択）
+    const searchBtn = within(section).getByRole('button', { name: '検索する' })
+    expect(searchBtn.hasAttribute('disabled')).toBe(true)
+
+    // 「地図の表示範囲で検索」タブの中身（AreaCard・「検索する」）は表示されない
+    expect(within(section).queryByText('地図の現在表示範囲')).toBeNull()
 
     // 既存のトップ表示の要素は影響を受けていない
     expect(screen.getByRole('region', { name: 'どこで探すか' })).toBeTruthy()
@@ -177,39 +222,37 @@ describe('(top) 「都道府県から探す」折りたたみセクション（�
     expect(screen.queryByRole('tab', { name: '地図から探す' })).toBeNull()
   })
 
-  it('見出しタップで開く: 都道府県グリッド・市区町村入力・「検索する」が表示され、再度タップで閉じる', async () => {
+  it('タブ切替: 「地図の表示範囲で検索」タブに切替すると範囲表示と「検索する」が出て、戻すと「都道府県から探す」の中身に戻る', async () => {
     renderApp()
 
     const section = getSection()
-    const heading = getHeading(section)
 
-    // 開く
-    fireEvent.click(heading)
-    expect(heading.getAttribute('aria-expanded')).toBe('true')
-    // MunicipalitySearch（モバイル変種）が描画される
-    // （自治体データのfetchはモックだが非同期。読み込み完了を待ってから検証する）
+    // 「地図の表示範囲で検索」タブに切替
+    fireEvent.click(getTab(section, '地図の表示範囲で検索'))
+    expect(getTab(section, '地図の表示範囲で検索').getAttribute('aria-selected')).toBe('true')
+    expect(getTab(section, '都道府県から探す').getAttribute('aria-selected')).toBe('false')
+
+    // 中身が切り替わる: AreaCard の「地図の現在表示範囲」表示と「検索する」ボタン
+    expect(within(section).getByText('地図の現在表示範囲')).toBeTruthy()
+    const mapAreaSearchBtn = within(section).getByRole('button', { name: '検索する' })
+    expect(mapAreaSearchBtn).toBeTruthy()
+    // MunicipalitySearch は表示されない
+    expect(within(section).queryByText('どの県で探す？')).toBeNull()
+
+    // 「都道府県から探す」タブに戻す
+    fireEvent.click(getTab(section, '都道府県から探す'))
+    expect(getTab(section, '都道府県から探す').getAttribute('aria-selected')).toBe('true')
+    expect(within(section).queryByText('地図の現在表示範囲')).toBeNull()
     await waitFor(() => {
       expect(within(section).getByText('どの県で探す？')).toBeTruthy()
     }, { timeout: 3000 })
-    // 都道府県タイルグリッド（fixtureから大阪府）
-    expect(within(section).getByRole('button', { name: '大阪府' })).toBeTruthy()
-    // 「検索する」ボタンは表示されるが無効（市区町村未選択）
-    const searchBtn = within(section).getByRole('button', { name: '検索する' })
-    expect(searchBtn.hasAttribute('disabled')).toBe(true)
-
-    // 閉じる
-    fireEvent.click(heading)
-    expect(heading.getAttribute('aria-expanded')).toBe('false')
-    expect(within(section).queryByText('どの県で探す？')).toBeNull()
-    expect(within(section).queryByRole('button', { name: '検索する' })).toBeNull()
   })
 
-  it('開いたセクションで市区町村選択→「検索する」: 自治体BBOXのPOIクエリが送出され、成功で一覧タブへ自動切替', async () => {
+  it('市区町村選択→「検索する」: 自治体BBOXのPOIクエリが送出され、成功で一覧タブへ自動切替', async () => {
     renderApp()
 
-    // セクションを開く
+    // セクションは既定で「都道府県から探す」タブが選択済み（中身が表示される）
     const section = getSection()
-    fireEvent.click(getHeading(section))
 
     // 都道府県選択（sr-only select フォールバック。既存テストと同一パターン）
     const prefSelect = await waitFor(() => {
@@ -257,6 +300,44 @@ describe('(top) 「都道府県から探す」折りたたみセクション（�
     }, { timeout: 8000 })
     await waitFor(() => {
       expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    }, { timeout: 8000 })
+  }, IT_TIMEOUT)
+
+  it('「地図の表示範囲で検索」: 確定した場所があっても地図の表示範囲（liveBounds）で検索される', async () => {
+    renderApp()
+
+    // 地名を入力して「地名検索」を押す（Nominatim結果を返す → 検索エリアが確定する: geocode）
+    fireEvent.change(screen.getByPlaceholderText('地名・駅名（例: 大阪駅）'), { target: { value: '梅田' } })
+    fireEvent.click(screen.getByRole('button', { name: '地名検索' }))
+
+    // 検索エリアが設定される（確定場所: geocode）
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('地名・駅名（例: 大阪駅）').className).toContain('border-green-500')
+    }, { timeout: 8000 })
+
+    // 「地図の表示範囲で検索」タブに切替
+    const section = getSection()
+    fireEvent.click(getTab(section, '地図の表示範囲で検索'))
+
+    // 「検索する」を押す
+    fireEvent.click(within(section).getByRole('button', { name: '検索する' }))
+
+    // Overpassクエリに地図の表示範囲（mockのbbox）が含まれ、確定場所（梅田）は含まない
+    await waitFor(() => {
+      expect(overpassCalls).toHaveLength(1)
+    }, { timeout: 8000 })
+    const q = overpassCalls[0]
+    expect(q).toContain('34.800000,135.400000,34.900000,135.600000')
+    expect(q).not.toContain('34.690000,135.490000,34.710000,135.510000')
+
+    // 検索成功で一覧タブへ自動切替される
+    await waitFor(() => {
+      expect(navButtons().getByRole('button', { name: '一覧' }).getAttribute('aria-current')).toBe('page')
+    }, { timeout: 8000 })
+    // 地図の表示範囲（mockのbbox）内にはfixtureの施設がないため0件で、
+    // 0件ガイダンス（EditPanel）が表示される
+    await waitFor(() => {
+      expect(screen.getByText(/検索結果が見つかりませんでした。この地域ではまだOSMにデータが登録されていない可能性があります/)).toBeTruthy()
     }, { timeout: 8000 })
   }, IT_TIMEOUT)
 })

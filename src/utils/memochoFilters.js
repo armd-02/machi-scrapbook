@@ -12,7 +12,7 @@
  * アプリ全体の resultFilters（App reducer）とは混ぜない。
  *
  *   - nameFilter:    キーワード（name + name:ja + メモ本文の部分一致）
- *   - catFilter:     カテゴリ（categoryMatchesElement）
+ *   - catFilter:     施設タイプラベル（facilityTypeLabel）。カードに現れる種別名で一致
  *   - cuisine:       料理ジャンル
  *   - wifi:          WiFi（all | yes | no。未登録はどちらにも含めない）
  *   - power:         電源（all | yes。「あり」= 3状態判定の 'yes' のみ）

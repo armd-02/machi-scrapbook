@@ -195,9 +195,10 @@ function openFormView() {
   fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
 }
 
-// (#xx) トップ画面の「都道府県から探す」セクションを開く（既定は閉じた状態）
+// (#xx) トップ画面の「都道府県から探す」セクション。「都道府県から探す」タブが
+// 既定で選択済みで中身が常に表示されるため、開く操作は不要（no-op）
 function openMuniSection() {
-  fireEvent.click(screen.getByRole('button', { name: /都道府県から探す/ }))
+  // noop
 }
 
 // 「都道府県から探す」セクション要素（scope 用）

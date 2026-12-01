@@ -94,9 +94,8 @@ describe('再現: タイル選択 → 都道府県・市区町村選択', () => 
     fireEvent.click(eatTile)
     expect(eatTile.getAttribute('aria-pressed')).toBe('true')
 
-    // 2. 「都道府県から探す」を開く
+    // 2. 「都道府県から探す」（セクションは既定で開いている）
     const section = screen.getByRole('region', { name: '都道府県から探す' })
-    fireEvent.click(within(section).getByRole('button', { name: /都道府県から探す/ }))
 
     // 3. 都道府県=大阪府 を選択
     const prefSelect = await waitFor(() => within(section).getByLabelText('どの県で探す？'), { timeout: 3000 })
@@ -132,7 +131,6 @@ describe('再現: タイル選択 → 都道府県・市区町村選択', () => 
     const tilesRegion = () => screen.getByRole('region', { name: '目的から探す' })
     fireEvent.click(within(tilesRegion()).getByRole('button', { name: /食べる/ }))
     const section = screen.getByRole('region', { name: '都道府県から探す' })
-    fireEvent.click(within(section).getByRole('button', { name: /都道府県から探す/ }))
     const prefSelect = await waitFor(() => within(section).getByLabelText('どの県で探す？'), { timeout: 3000 })
     const prefOpt = [...prefSelect.querySelectorAll('option')].find((o) => o.textContent === '大阪府')
     fireEvent.change(prefSelect, { target: { value: prefOpt.value } })
@@ -156,7 +154,6 @@ describe('再現: タイル選択 → 都道府県・市区町村選択', () => 
     window.history.replaceState(null, '', '/')
     render(<App />)
     const section = screen.getByRole('region', { name: '都道府県から探す' })
-    fireEvent.click(within(section).getByRole('button', { name: /都道府県から探す/ }))
     const prefSelect = await waitFor(() => within(section).getByLabelText('どの県で探す？'), { timeout: 3000 })
     const prefOpt = [...prefSelect.querySelectorAll('option')].find((o) => o.textContent === '大阪府')
     fireEvent.change(prefSelect, { target: { value: prefOpt.value } })

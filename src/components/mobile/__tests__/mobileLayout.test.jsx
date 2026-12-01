@@ -706,6 +706,8 @@ describe('(#59) 検索タブ: 地図モード検索', () => {
     openFormView()
     await switchToMapMode()
 
+    // フォームのカテゴリ選択は検索クエリに反映されるが、表示フィルタ（catFilter）には
+    // ミラーされない。モックはクエリ非依存で3件を返す。
     selectCategoryChip('カフェ')
     fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
 
@@ -713,13 +715,12 @@ describe('(#59) 検索タブ: 地図モード検索', () => {
       expect(tabIsCurrent('一覧')).toBe(true)
     }, { timeout: 8000 })
 
-    // (#44) 選択カテゴリ（カフェ）で結果が絞り込まれる: cafeカードのみ表示
-    // （モックはクエリ非依存の3件を返すが、reducerのミラーでcatFilter=cafeが適用される）
+    // (#44) 全3件が表示される（種別フィルタはフォームのカテゴリをミラーしない）
     // 電話帳型カード: 施設名はh3（heading）で表示される
     expect(screen.getByRole('heading', { name: /テスト珈琲店/ })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: /ラーメン屋テスト/ })).toBeNull()
-    expect(screen.queryByRole('heading', { name: /テスト書店/ })).toBeNull()
-    expect(screen.getByText(/3件中、\s*1\s*件を表示/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /ラーメン屋テスト/ })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /テスト書店/ })).toBeTruthy()
+    expect(screen.getByText(/3件中、\s*3\s*件を表示/)).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('タブを離れても検索条件（キーワード入力）が保持される', async () => {
@@ -1015,7 +1016,7 @@ describe('(#59) 自治体モード検索', () => {
     renderApp()
 
     // (#xx) 自治体検索はトップ画面の「都道府県から探す」セクションから
-    fireEvent.click(screen.getByRole('button', { name: /都道府県から探す/ }))
+    // （既定で「都道府県から探す」タブが選択済みで中身が表示される）
     const sec = screen.getByRole('region', { name: '都道府県から探す' })
 
     // 大阪府→大阪市（都府県レベル）を選択（モバイルラベル）
@@ -1232,7 +1233,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     overpassElements = BF_ELEMENTS_HIGASHIOSAKA
 
     // (#xx) 自治体検索はトップ画面の「都道府県から探す」セクションから
-    fireEvent.click(screen.getByRole('button', { name: /都道府県から探す/ }))
+    // （既定で「都道府県から探す」タブが選択済みで中身が表示される）
     const sec = screen.getByRole('region', { name: '都道府県から探す' })
     await selectMunicipality('大阪府', '東大阪市', 'どの県で探す？', 'どの市区町村で探す？')
 
@@ -1330,10 +1331,10 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
   }, IT_TIMEOUT)
 
   it.each([
-    [true, /車いす対応トイレ/, 'amenity=toilets', true, '35.709000,139.766000,35.722000,139.783000', '上野公園周辺'],
-    [false, /高槻駅周辺のカフェ/, 'amenity=cafe', false, '34.850300,135.616100,34.852900,135.619300', 'JR高槻駅周辺'],
-    [false, /京都・東山の寺院・神社/, 'amenity=place_of_worship', false, '34.994000,135.774000,35.007000,135.788000', '京都・東山'],
-  ])('検索サンプルの場所を設定し、結果に案内を表示する（スマホ=%s）', async (mobile, title, categoryTag, wheelchairOnly, bbox, place) => {
+    [true, /車いす対応トイレ/, 'amenity=toilets', false, '35.709446,139.767895,35.721172,139.778639', '上野公園周辺', 'gte_partial'],
+    [false, /高槻駅周辺のカフェ/, 'amenity=cafe', false, '34.846620,135.612673,34.856620,135.622673', 'JR高槻駅周辺', null],
+    [false, /京都・東山の寺院・神社/, 'amenity=place_of_worship', false, '34.969955,135.764644,35.010854,135.791137', '京都・東山', null],
+  ])('検索サンプルの場所を設定し、結果に案内を表示する（スマホ=%s）', async (mobile, title, categoryTag, wheelchairOnly, bbox, place, initialWheelchair) => {
     mediaMatches = mobile
     const [tagKey, tagValue] = categoryTag.split('=')
     // モックの要素を bbox の中心に置く（結果は bbox でクライアント側フィルタされる）
@@ -1357,6 +1358,11 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
       if (mobile) expect(tabIsCurrent('一覧')).toBe(true)
       else expect(screen.getByTestId('pc-right-list').hidden).toBe(false)
     })
+
+    // (#xx) 結果フィルタの車椅子: wheelchair-toilets サンプルのみ初期値でチェック済み
+    const wheelchairCheckbox = screen.getByRole('checkbox', { name: '車椅子' })
+    expect(wheelchairCheckbox.checked).toBe(Boolean(initialWheelchair))
+
     const guide = screen.getByRole('complementary', { name: '検索サンプルの案内' })
     expect(within(guide).getByText(place)).toBeTruthy()
     expect(within(guide).getByText(/まちメモ帳に保存/)).toBeTruthy()
@@ -1630,10 +1636,9 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     overpassElements = OVERPASS_ELEMENTS_UMEDA
     renderApp()
 
-    // トップの「都道府県から探す」セクションを開き、市区町村を選択する。
+    // トップの「都道府県から探す」セクションで市区町村を選択する。
     // 選択でそのbboxが検索エリア（state.bbox）に設定される
     const section = screen.getByRole('region', { name: '都道府県から探す' })
-    fireEvent.click(within(section).getByRole('button', { name: /都道府県から探す/ }))
 
     // 都道府県選択（sr-only select。MobileSearchTabMunicipality.test.jsx と同一パターン）
     const prefSelect = await waitFor(() => {

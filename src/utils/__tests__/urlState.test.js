@@ -170,8 +170,8 @@ describe('encodeStateToURL / decodeURLToState: 一覧フィルタ (A2)', () => {
     expect(decoded.resultFilters).toEqual({ nameFilter: 'test', typeFilter: 'way', sortDir: 'desc' })
   })
 
-  it('catFilter/purposeFilter（フォームミラー）はエンコード対象外である', () => {
-    const state = { ...baseState, resultFilters: { ...baseFilters, catFilter: 'cafe', purposeFilter: '食べる' } }
+  it('catFilter（表示フィルタ）・purposeFilter（フォームミラー）はエンコード対象外である', () => {
+    const state = { ...baseState, resultFilters: { ...baseFilters, catFilter: 'カフェ', purposeFilter: '食べる' } }
     const qs = encodeStateToURL(state)
     expect(qs).not.toContain('cf=')
     expect(qs).not.toContain('pf=')

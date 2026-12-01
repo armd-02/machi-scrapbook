@@ -51,7 +51,7 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *    utils/memochoFilters.js が薄いアダプタとして再利用）、以下の条件は
  *   すべて AND 結合:
  *   - キーワード（nameFilter）: 名前（name / name:ja）とメモ本文の対象にした部分一致
- *   - カテゴリ（catFilter）: 一覧と同じ categoryMatchesElement
+ *   - カテゴリ（catFilter）: 一覧と同じ facilityTypeLabel（カードに現れる施設種別ラベル）
  *   - 料理の種別（cuisine）: アイテムの tags.cuisine を cuisineFacetValues で集計
  *   - WiFi（wifi）: internet_access タグの3状態判定（wifiStatus）。あり＝'yes'、
  *     なし＝'no'。未登録（unknown）はどちらにも含めない

@@ -114,8 +114,9 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
   const [selectedTemplate, setSelectedTemplate] = useState(null)
   const hasTopArea = isValidBbox(bbox)
 
-  // (top) 「都道府県から探す」折りたたみセクションの開閉（既定は閉じた状態）
-  const [muniSectionOpen, setMuniSectionOpen] = useState(false)
+  // (top) 「都道府県から探す」セクションのタブ選択:
+  // 'municipality'（都道府県から探す）/ 'mapArea'（地図の表示範囲で検索）。既定は「都道府県から探す」
+  const [topAreaTab, setTopAreaTab] = useState('municipality')
 
   // (top) 地名入力のサジェスト: 入力欄の下に表示する候補（自治体候補＋
   // Overpass 周辺キャッシュの端末内照合。入力中の Nominatim 問い合わせは行わない）
@@ -355,11 +356,18 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
 
   const handleSampleSearch = (template) => {
     if (state.status === 'loading' || geocoding || locating) return
-    const areaBbox = { ...template.bbox, source: 'geocode' }
+    // (#xx) 検索範囲: サンプルテンプレートは確定済みの点（point）を持つ。地名検索と同じ
+    // 経路（searchAreaFromGeocode）で計算する。point に boundingbox があればそれを
+    // 使う（面積 1km² 以上）、なければ点中心の ±0.75km 正方形（既定側長 1.5km）。
+    const areaBbox = { ...searchAreaFromGeocode(template.point), source: 'geocode' }
     setSelectedTile(null)
     setSelectedTemplate(template)
-    setMuniSectionOpen(false)
     confirmPlace({ query: template.place, displayName: template.place, bbox: areaBbox, remember: false })
+    // (#xx) サンプルが結果フィルタの初期値を持つ場合（例: 車椅子「一部対応以上」）は
+    // 検索と同時に適用する（通常のフィルタ操作で外すことも可能）
+    if (template.initialWheelchairFilter) {
+      dispatch({ type: 'SET_RESULT_FILTERS', payload: { wheelchair: template.initialWheelchairFilter } })
+    }
     runTopSearch(template, areaBbox, { place: template.place, label: template.label })
   }
 
@@ -508,6 +516,43 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
       dispatch({ type: 'SET_MUNICIPALITY_SEARCH', payload: ms })
     }
     const criteria = buildSearchCriteria(next, { wheelchairOnly: selectedTemplate?.wheelchairOnly })
+    if (criteria.ok !== true) return
+    search(criteria)
+  }
+
+  // (#xx) 「地図の表示範囲で検索」タブ: 地図の現在表示範囲（liveBounds）を
+  // 検索範囲として検索を実行。地図の表示範囲は確定場所（geocode/自治体）より
+  // 優先される（bboxOverride）。種別の条件はトップ画面で選択中の種別タイル／
+  // 目的スコープをそのまま使い、何も選択されていなければ種別指定なしで検索する
+  // （フォーム側でカテゴリ未選択のときと同じ）。
+  const buildMapAreaCriteria = (mapBounds) => {
+    const selection = selectedTemplate ?? selectedTile
+    const conditions = selection
+      ? tileConditions(selection)
+      : { category: '', cuisine: '', keyword: '', purpose: '' }
+    const bbox = mapBounds ? boundsToBbox(mapBounds) : null
+    const next = {
+      ...state,
+      searchSource: 'map',
+      searchMode: 'simple',
+      simpleSearch: { ...state.simpleSearch, ...conditions }
+    }
+    return buildSearchCriteria(next, bbox ? { bboxOverride: bbox } : {})
+  }
+
+  // (top) 「地図の表示範囲で検索」タブ「検索する」ボタンの無効判定
+  // （地図の現在表示範囲＋選択中の種別タイルの条件スナップショット）
+  const mapAreaCriteria = useMemo(() => {
+    const map = getMapInstance()
+    const mapBounds = map && typeof map.getBounds === 'function' ? map.getBounds() : null
+    return buildMapAreaCriteria(mapBounds)
+  }, [state, selectedTemplate, selectedTile])
+
+  const handleMapAreaSearch = () => {
+    if (state.status === 'loading') return
+    // クリック時点で地図表示範囲を新鮮に読み取る
+    const mapBounds = readMapBounds()
+    const criteria = buildMapAreaCriteria(mapBounds)
     if (criteria.ok !== true) return
     search(criteria)
   }
@@ -880,24 +925,48 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
               locating={locating}
             />
 
-            {/* (top) 「都道府県から探す」入口: 折りたたみセクション（既定は閉じた状態、見出しタップで開閉）
+            {/* (top) 「都道府県から探す」入口: タブメニュー（「都道府県から探す」/「地図の表示範囲で検索」）。
+                既定は「都道府県から探す」タブが選択済み（中身は常に表示）。
                 overflow-hidden は付けない（市区町村サジェスト一覧が position:absolute で
                 セクション下端を越えて地図上に伸びるため、クリップされてしまう）。
                 角丸は内部要素がパディング内で収まるため外側のクリップが不要。
                 relative z-30: 地図（mapBlock）より上側の重なり順にし、サジェスト一覧が
                 地図に隠れないようにする */}
             <section className="bg-white rounded-xl shadow-sm relative z-30" aria-label="都道府県から探す">
-              <button
-                type="button"
-                onClick={() => setMuniSectionOpen((o) => !o)}
-                aria-expanded={muniSectionOpen}
-                className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between text-sm font-medium text-slate-700"
-              >
-                <span>都道府県から探す</span>
-                <span className="text-xs text-slate-500">{muniSectionOpen ? '▴ 閉じる' : '▾ 開く'}</span>
-              </button>
-              {muniSectionOpen && (
-                <div className="p-3 space-y-3 border-t border-slate-100">
+              <div role="tablist" aria-label="検索エリアの指定" className="flex gap-1">
+                <button
+                  type="button"
+                  role="tab"
+                  id="top-area-tab-municipality"
+                  aria-selected={topAreaTab === 'municipality'}
+                  aria-controls="top-area-panel-municipality"
+                  onClick={() => setTopAreaTab('municipality')}
+                  className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
+                    topAreaTab === 'municipality'
+                      ? 'bg-primary-50 text-primary-700 font-medium'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  都道府県から探す
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="top-area-tab-maparea"
+                  aria-selected={topAreaTab === 'mapArea'}
+                  aria-controls="top-area-panel-maparea"
+                  onClick={() => setTopAreaTab('mapArea')}
+                  className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
+                    topAreaTab === 'mapArea'
+                      ? 'bg-primary-50 text-primary-700 font-medium'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  地図の表示範囲で検索
+                </button>
+              </div>
+              {topAreaTab === 'municipality' && (
+                <div role="tabpanel" id="top-area-panel-municipality" aria-labelledby="top-area-tab-municipality" className="p-3 space-y-3 border-t border-slate-100">
                   {/* 従来フォームと同一の MunicipalitySearch（モバイル変種）を内嵌 */}
                   <MunicipalitySearch variant="mobile" locationOnly={Boolean(selectedTemplate)} />
                   {selectedTemplate && <p className="text-sm text-slate-700">適用中の条件 {selectedTemplate.label}</p>}
@@ -905,6 +974,20 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
                     type="button"
                     onClick={handleMuniSectionSearch}
                     disabled={state.status === 'loading' || muniCriteria.ok !== true}
+                    className="w-full min-h-[44px] text-sm font-medium bg-primary-600 text-white rounded-lg disabled:opacity-50"
+                  >
+                    検索する
+                  </button>
+                </div>
+              )}
+              {topAreaTab === 'mapArea' && (
+                <div role="tabpanel" id="top-area-panel-maparea" aria-labelledby="top-area-tab-maparea" className="p-3 space-y-3 border-t border-slate-100">
+                  {/* フォーム側と同一の AreaCard: 地図の現在表示範囲が検索範囲になることを表示 */}
+                  <AreaCard state={state} liveBounds={mapBbox} />
+                  <button
+                    type="button"
+                    onClick={handleMapAreaSearch}
+                    disabled={state.status === 'loading' || mapAreaCriteria.ok !== true}
                     className="w-full min-h-[44px] text-sm font-medium bg-primary-600 text-white rounded-lg disabled:opacity-50"
                   >
                     検索する

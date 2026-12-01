@@ -27,9 +27,10 @@ const PARAM_KEYS = {
   cuisine: 'cu',     // (#54) cuisine value (cuisine filter, food categories only)
   purpose: 'p',      // (#44) purpose scope (食べる・遊ぶなど、カテゴリ未選択時の絞り込み)
   // (A2) 一覧フィルタ（結果表示の絞り込み・並び替え）
-  // 注: catFilter/purposeFilter は検索フォームのミラーであり（reducerが
+  // 注: purposeFilter は検索フォームの目的選択のミラーであり（reducerが
   // syncCategoryFilters で再導出する）、ユーザーが直接設定できない。
-  // URLにエンコードしても再検索時にフォーム値で上書きされるため対象外。
+  // catFilter は種別ラベルの表示フィルタ（ユーザーがドロップダウンで設定）だが、
+  // 検索フォームのカテゴリ（c）とは別物であり、ここでは URL にエンコードしない。
   nameFilter: 'nf',  // 施設名の部分一致
   typeFilter: 'tf',  // OSM要素種別 (node/way/relation)
   sortDir: 'sd',     // 施設名並び替え (asc/desc)

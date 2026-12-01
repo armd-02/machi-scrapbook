@@ -90,10 +90,10 @@ function renderApp(query = '') {
 }
 
 // (#xx) ブロック地図（タイルグリッド）はトップ画面の「都道府県から探す」
-// 折りたたみセクション内にある。セクションを開くとMunicipalitySearch
-// （PrefectureTileMap含む）が表示される。
+// セクション内にある。「都道府県から探す」タブが既定で選択済みで中身が常に表示
+// されるため、開く操作は不要（no-op）。
 function openMuniSection() {
-  fireEvent.click(screen.getByRole('button', { name: /都道府県から探す/ }))
+  // noop
 }
 
 function getSelectByLabel(label) {

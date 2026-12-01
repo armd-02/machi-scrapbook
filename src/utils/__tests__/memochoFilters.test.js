@@ -200,7 +200,7 @@ describe('isMemoFilterActive（共通の hasActiveFilters に委譲）', () => {
 
   it('各条件が初期値から外れると true', () => {
     expect(isMemoFilterActive({ ...base, nameFilter: 'カフェ' })).toBe(true)
-    expect(isMemoFilterActive({ ...base, catFilter: 'cafe' })).toBe(true)
+    expect(isMemoFilterActive({ ...base, catFilter: 'カフェ' })).toBe(true)
     expect(isMemoFilterActive({ ...base, cuisine: 'ramen' })).toBe(true)
     expect(isMemoFilterActive({ ...base, wifi: 'yes' })).toBe(true)
     expect(isMemoFilterActive({ ...base, wifi: 'no' })).toBe(true)
@@ -249,9 +249,9 @@ describe('applyMemochoFilters（共通の applyResultFilters への委譲）', (
     expect(names(applyMemochoFilters(ALL, { nameFilter: 'WIFI' }))).toEqual(['カフェA']) // 大小文字無視
   })
 
-  it('カテゴリ（catFilter）: 一覧と同じ categoryMatchesElement 判定', () => {
-    expect(names(applyMemochoFilters(ALL, { catFilter: 'restaurant' }))).toEqual(['ラーメンC', 'ラーメンE', '寿司D'])
-    expect(names(applyMemochoFilters(ALL, { catFilter: 'cafe' }))).toEqual(['カフェA', 'カフェB'])
+  it('カテゴリ（catFilter）: カードに現れる施設タイプラベルで判定', () => {
+    expect(names(applyMemochoFilters(ALL, { catFilter: 'レストラン' }))).toEqual(['ラーメンC', 'ラーメンE', '寿司D'])
+    expect(names(applyMemochoFilters(ALL, { catFilter: 'カフェ' }))).toEqual(['カフェA', 'カフェB'])
   })
 
   it("WiFi: あり＝'yes'（登録済みで no 以外）、なし＝'no' のみ（未登録は含めない）", () => {
@@ -323,7 +323,7 @@ describe('applyMemochoFilters（共通の applyResultFilters への委譲）', (
   })
 
   it('並び順（sortDir）: 絞り込み結果にも効く（AND 結合）', () => {
-    expect(names(applyMemochoFilters(ALL, { catFilter: 'restaurant', sortDir: 'asc' }))).toEqual([
+    expect(names(applyMemochoFilters(ALL, { catFilter: 'レストラン', sortDir: 'asc' }))).toEqual([
       'ラーメンC', 'ラーメンE', '寿司D',
     ])
   })

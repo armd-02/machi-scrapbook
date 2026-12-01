@@ -40,8 +40,8 @@ describe('applyResultFilters: purposeFilter（目的スコープ）', () => {
   })
 
   it('catFilterとpurposeFilterはANDで効く', () => {
-    // cafe（食べる）をcatFilterで選択し、遊ぶ・巡るのpurposeFilterも設定 → 一致なし
-    const out = applyResultFilters(RESULTS, { ...BASE, catFilter: 'cafe', purposeFilter: '遊ぶ・巡る' })
+    // cafe（食べる）のラベル「カフェ」をcatFilterで選択し、遊ぶ・巡るのpurposeFilterも設定 → 一致なし
+    const out = applyResultFilters(RESULTS, { ...BASE, catFilter: 'カフェ', purposeFilter: '遊ぶ・巡る' })
     expect(out).toHaveLength(0)
   })
 
@@ -53,6 +53,45 @@ describe('applyResultFilters: purposeFilter（目的スコープ）', () => {
     ]
     const out = applyResultFilters(named, { ...BASE, purposeFilter: '遊ぶ・公園', nameFilter: '中央' })
     expect(out.map(r => r.id)).toEqual([10])
+  })
+})
+
+describe('applyResultFilters: catFilter（施設タイプラベル）', () => {
+  it('ラベルで選択するとその種別の施設だけが残る', () => {
+    // cafe のラベル「カフェ」を選べば id 1 のみ
+    const out = applyResultFilters(RESULTS, { ...BASE, catFilter: 'カフェ' })
+    expect(out.map(r => r.id)).toEqual([1])
+  })
+
+  it('ラベルで選択するとその種別の施設だけが残る（公園）', () => {
+    const out = applyResultFilters(RESULTS, { ...BASE, catFilter: '公園' })
+    expect(out.map(r => r.id)).toEqual([2])
+  })
+
+  it('旧形式のカテゴリID（現在のラベル集合にない）はフィルタしない（全件）', () => {
+    // 'cafe' はカテゴリIDで、現在のラベル集合（カフェ/公園/ホテル/コンビニエンスストア）にない
+    const out = applyResultFilters(RESULTS, { ...BASE, catFilter: 'cafe' })
+    expect(out.map(r => r.id)).toEqual([1, 2, 3, 4])
+  })
+
+  it('選択中のラベルは他のフィルタで0件になっても適用される', () => {
+    // catFilter='カフェ'（cafe のみ）かつ nameFilter で cafe を除外 → 0件
+    const named = [
+      { type: 'node', id: 10, name: 'カフェA', tags: { amenity: 'cafe', name: 'カフェA' } },
+      { type: 'node', id: 11, name: '公園X', tags: { leisure: 'park', name: '公園X' } }
+    ]
+    const out = applyResultFilters(named, { ...BASE, catFilter: 'カフェ', nameFilter: '公園' })
+    expect(out).toHaveLength(0)
+  })
+
+  it('ラベル集合は他のフィルタ適用前の全体結果から導出される', () => {
+    // nameFilter が cafe をすべて除外しても、'カフェ' は全体ラベル集合にあり適用される → 0件
+    const named = [
+      { type: 'node', id: 10, name: 'カフェA', tags: { amenity: 'cafe', name: 'カフェA' } },
+      { type: 'node', id: 11, name: 'カフェB', tags: { amenity: 'cafe', name: 'カフェB' } }
+    ]
+    const out = applyResultFilters(named, { ...BASE, catFilter: 'カフェ', nameFilter: '存在しない' })
+    expect(out).toHaveLength(0)
   })
 })
 
@@ -491,7 +530,7 @@ describe('hasActiveFilters（共通キー拡張）', () => {
 
   it('共通キーが初期値から外れると true', () => {
     expect(hasActiveFilters({ ...base, nameFilter: 'カフェ' })).toBe(true)
-    expect(hasActiveFilters({ ...base, catFilter: 'cafe' })).toBe(true)
+    expect(hasActiveFilters({ ...base, catFilter: 'カフェ' })).toBe(true)
     expect(hasActiveFilters({ ...base, cuisine: 'ramen' })).toBe(true)
     expect(hasActiveFilters({ ...base, wifi: 'yes' })).toBe(true)
     expect(hasActiveFilters({ ...base, wifi: 'no' })).toBe(true)

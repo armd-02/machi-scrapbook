@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
 import { applyResultFilters, hasActiveFilters, cuisineFacetValues } from '../../utils/resultFilters'
-import { activeSearchOf } from '../../state/appReducer'
 import EditPanel from '../EditPanel'
 import MobileFacilityCard from './MobileFacilityCard'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
@@ -109,12 +108,9 @@ function PoiMobileList() {
   // 施設一覧では 'any' に固定して適用しない（旧BF検索の残値で全件が消えるのを防ぐ）
   const poiFilters = useMemo(() => ({ ...resultFilters, kerbHeight: 'any', wheelchairState: 'all' }), [resultFilters])
 
-  // (#44) カテゴリ選択は検索フォームと一覧フィルタを同じ値として扱う。
-  // ドロップダウンの操作は検索フォームのcategoryにdispatchし、
-  // reducerが resultFilters.catFilter をミラーする（データ取得後なら即絞り込み）。
-  const activeSearch = activeSearchOf(state) || {}
+  // (#44) カテゴリ選択は表示フィルタ（resultFilters.catFilter）として扱う。
+  // 選択肢はカードに現れる施設タイプラベル（日本語）で、検索フォームのカテゴリとは独立。
   const searchFormType = searchSource === 'municipality' ? 'SET_MUNICIPALITY_SEARCH' : 'SET_SIMPLE_SEARCH'
-  const changeCategory = (value) => dispatch({ type: searchFormType, payload: { category: value } })
 
   const setFilters = (patch) => dispatch({ type: 'SET_RESULT_FILTERS', payload: patch })
 
@@ -264,8 +260,8 @@ function PoiMobileList() {
                 </FilterSelect>
                 <CategorySelect
                   items={results}
-                  value={activeSearch.category || ''}
-                  onChange={(e) => changeCategory(e.target.value)}
+                  value={resultFilters.catFilter || ''}
+                  onChange={(e) => setFilters({ catFilter: e.target.value })}
                   className="flex-[1_1_12rem] min-w-0"
                   heading={null}
                 />

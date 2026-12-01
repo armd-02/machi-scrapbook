@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { getGroupedCategories } from '../data/categories'
-import { countCategoriesInResults, filterGroupsByCounts } from '../utils/resultCategories'
+import { facilityTypeLabel } from '../utils/facilityLabels'
 import { cuisineLabelOf, normalizeWheelchair } from '../utils/resultFilters'
 
 /**
@@ -104,7 +103,7 @@ export const FILTER_META = {
   wifi:        { icon: '📶', heading: 'Wi-Fi' },
   power:       { icon: '⚡', heading: '電源' },
   wheelchair:  { icon: '♿', heading: '車椅子' },
-  category:    { icon: '📁', heading: '種別詳細' },
+  category:    { icon: '📁', heading: '種別' },
   cuisine:     { icon: '🍜', heading: '料理ジャンル' },
   rating:      { icon: '★', heading: '評価' },
   sort:        { icon: '↕️', heading: '並び順' },
@@ -482,40 +481,43 @@ export function CuisineChips({ facets, value, onChange }) {
   )
 }
 
-const CATEGORY_GROUPS = getGroupedCategories()
-
 /**
- * カテゴリ選択（件数付きの動的選択肢）。一覧・まちメモ帳で共用。
+ * 種別選択（件数付きの動的選択肢）。一覧・まちメモ帳で共用。
  *
- * 選択肢は items に実際に出現したカテゴリのみを件数付きで表示し、目的別に
- * グループ分けする（optgroup）。現在選択中のカテゴリは0件でも選択肢に残る
- * （filterGroupsByCounts の selectedId 挙動）。
+ * 選択肢は items に実際に出現した施設タイプラベル（facilityTypeLabel、カードに現れる
+ * 種別名）のみを件数付きで表示し、件数の降順に並べる。現在選択中のラベルは0件でも
+ * 選択肢に残す。フラットなリストで表示する（optgroup によるグループ分けはしない）。
  *
  * @param {Array} items - 集計対象（検索結果 or メモ帳アイテム。type/tags 形状）
- * @param {string} value - 現在選択中のカテゴリID（'' = すべて）
+ * @param {string} value - 現在選択中の施設タイプラベル（'' = すべて）
  * @param {(value: string) => void} onChange - 選択値のコールバック
  * @param {string} [className='w-full'] - 幅指定
  */
 export function CategorySelect({ items, value, onChange, className = 'w-full', filter = 'category', heading = undefined }) {
   const data = items || []
   const hasData = data.length > 0
-  const counts = useMemo(() => countCategoriesInResults(data), [data])
-  const groups = useMemo(
-    () => (hasData ? filterGroupsByCounts(CATEGORY_GROUPS, counts, value || '') : CATEGORY_GROUPS),
-    [hasData, counts, value]
-  )
+  const counts = useMemo(() => {
+    const c = {}
+    for (const r of data) {
+      const label = facilityTypeLabel(r)
+      c[label] = (c[label] || 0) + 1
+    }
+    return c
+  }, [data])
+  const options = useMemo(() => {
+    const entries = Object.entries(counts).sort((a, b) => (b[1] || 0) - (a[1] || 0))
+    // 現在選択中のラベルは件数0でも選択肢に残す
+    if (value && counts[value] === undefined) entries.push([value, 0])
+    return entries
+  }, [counts, value])
   const fmt = (n) => (n || 0).toLocaleString('ja-JP')
   return (
-    <FilterSelect label="種別詳細で絞り込む" value={value || ''} onChange={onChange} className={className} filter={filter} heading={heading}>
-      <option value="">{hasData ? `種別詳細: すべて（${fmt(data.length)}件）` : '種別詳細: すべて'}</option>
-      {groups.map((g) => (
-        <optgroup key={g.group} label={g.group}>
-          {g.categories.map((c) => (
-            <option key={c.id} value={c.id}>
-              {hasData ? `${c.label}（${fmt(c.count)}件）` : c.label}
-            </option>
-          ))}
-        </optgroup>
+    <FilterSelect label="種別で絞り込む" value={value || ''} onChange={onChange} className={className} filter={filter} heading={heading}>
+      <option value="">{hasData ? `種別: すべて（${fmt(data.length)}件）` : '種別: すべて'}</option>
+      {options.map(([label, count]) => (
+        <option key={label} value={label}>
+          {hasData ? `${label}（${fmt(count)}件）` : label}
+        </option>
       ))}
     </FilterSelect>
   )

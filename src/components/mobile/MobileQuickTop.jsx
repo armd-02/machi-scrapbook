@@ -259,17 +259,36 @@ export const SEARCH_TEMPLATES = [
     description: 'JR高槻駅のすぐ近くで探す',
     icon: '☕',
     place: 'JR高槻駅周辺',
-    bbox: { south: 34.8503, west: 135.6161, north: 34.8529, east: 135.6193 },
+    // (#xx) 確定済みの場所の点（アプリの地名検索で得られるJR高槻駅の候補と同じ点）。
+    // point に候補の boundingbox を持たせる。searchAreaFromGeocode は boundingbox の面積
+    // が 1km² 以上ならそのまま検索範囲にするため、手動で地名検索してJR高槻駅の候補を
+    // 選んだ場合と検索範囲が完全に一致する（点中心の ±0.75km 正方形にならない）。
+    point: {
+      lat: 34.8516198,
+      lon: 135.6176729,
+      boundingbox: { south: 34.8466198, north: 34.8566198, west: 135.6126729, east: 135.6226729 },
+    },
   },
   {
     id: 'wheelchair-toilets',
     category: 'toilets',
-    wheelchairOnly: true,
     label: '上野公園周辺の車いす対応トイレ',
     description: '上野公園周辺で対応の登録があるトイレを探す',
     icon: '♿',
     place: '上野公園周辺',
-    bbox: { south: 35.709, west: 139.766, north: 35.722, east: 139.783 },
+    // (#xx) 確定済みの場所の点（アプリの地名検索で得られる上野公園の候補と同じ点）。
+    // point に上野公園（公園候補）の boundingbox を持たせる。searchAreaFromGeocode は
+    // boundingbox の面積が 1km² 以上ならそのまま検索範囲にするため、手動で地名検索
+    // して上野公園の公園候補を選んだ場合と検索範囲が完全に一致する（点中心の ±0.75km
+    // 正方形にならない）。Overpass クエリには wheelchair 条件を含めず、結果フィルタの
+    // 車椅子を初期値としてチェックする。
+    point: {
+      lat: 35.7140191,
+      lon: 139.7739291,
+      boundingbox: { south: 35.7094463, north: 35.7211723, west: 139.7678948, east: 139.7786394 },
+    },
+    // 検索後の結果フィルタの初期値: 車椅子「一部対応以上」（チェック済み）
+    initialWheelchairFilter: 'gte_partial',
   },
   {
     id: 'kyoto-worship',
@@ -278,7 +297,15 @@ export const SEARCH_TEMPLATES = [
     description: '東山の寺院・神社を探す',
     icon: '⛩️',
     place: '京都・東山',
-    bbox: { south: 34.994, west: 135.774, north: 35.007, east: 135.788 },
+    // (#xx) 確定済みの場所の点（アプリの地名検索で得られる東山区の候補と同じ点）。
+    // point に候補の boundingbox を持たせる。searchAreaFromGeocode は boundingbox の面積
+    // が 1km² 以上ならそのまま検索範囲にするため、手動で地名検索して東山区の候補を
+    // 選んだ場合と検索範囲が完全に一致する（点中心の ±0.75km 正方形にならない）。
+    point: {
+      lat: 34.9970931,
+      lon: 135.7764641,
+      boundingbox: { south: 34.9699550, north: 35.0108540, west: 135.7646440, east: 135.7911370 },
+    },
   },
 ]
 
