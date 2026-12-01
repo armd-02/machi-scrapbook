@@ -431,7 +431,7 @@ afterEach(() => {
 // ===== テスト =====
 
 describe('(#xx) 地図モードの場所入力（「どの街・エリアで探す？」セクション）', () => {
-  it('地図モードでは場所入力欄と「地図の現在表示範囲」のカードが表示される', async () => {
+  it('地図モードでは場所入力欄が表示され、未確定時は範囲カードは座標・説明文を非表示にする', async () => {
     renderApp()
     await openMapMode()
 
@@ -439,10 +439,38 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(within(section).getByText('どの街・エリアで探す？')).toBeTruthy()
     // 場所入力欄（トップの QuickTopIntro と同じplaceholder）
     expect(within(section).getByPlaceholderText('地名・駅名（例: 大阪駅）')).toBeTruthy()
-    // 未確定時は地図の現在表示範囲を表示
-    expect(within(section).getByText('地図の現在表示範囲')).toBeTruthy()
+    // 未確定時は見出し・説明文・座標を表示しない
+    expect(within(section).queryByText('地図の現在表示範囲')).toBeNull()
+    expect(within(section).queryByText('場所を指定しない場合は')).toBeNull()
+    expect(within(section).queryByText(/km²/)).toBeNull()
     // 検索ボタンラベルは「この表示範囲で検索」
     expect(screen.getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
+  })
+
+  it('範囲が大きすぎ（2500km²超）の場合はAreaCardに警告が表示される', async () => {
+    renderApp()
+    await openMapMode()
+
+    const section = screen.getByRole('region', { name: '検索範囲' })
+    // 未確定で通常サイズなら警告は出ない
+    expect(within(section).queryByText(/検索範囲が広すぎます/)).toBeNull()
+
+    // 地図の表示範囲を広すぎる大きさに書き換え（area > 2500 km²）+ moveend発火
+    const map = getMapInstance()
+    const bounds = map.getBounds()
+    bounds._southWest = { lat: 30.0, lng: 130.0 }
+    bounds._northEast = { lat: 40.0, lng: 140.0 }
+    map.fire('moveend')
+
+    // AreaCard に「広すぎ」警告が表示される
+    await waitFor(() => {
+      expect(within(section).getByText(/検索範囲が広すぎます/)).toBeTruthy()
+    }, { timeout: 4000 })
+
+    // モックの bounds オブジェクトはファイル内で共有されるため、次のテストに
+    // 漏れないようデフォルト値に復元する
+    bounds._southWest = { lat: 34.8, lng: 135.4 }
+    bounds._northEast = { lat: 34.9, lng: 135.6 }
   })
 
   it('遠方の駅は全国駅ファイルから候補に出る（「東京」で東京駅）', async () => {
@@ -496,7 +524,11 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(screen.getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'この表示範囲で検索' })).toBeNull()
     const section = screen.getByRole('region', { name: '検索範囲' })
+    // 確定場所モード: 場所名と説明が残る
     expect(within(section).getByText(/検索範囲: 梅田駅/)).toBeTruthy()
+    expect(within(section).getByText('確定した場所の範囲で検索されます。')).toBeTruthy()
+    // 座標の行は非表示
+    expect(within(section).queryByText(/km²/)).toBeNull()
 
     // state.bbox（source: geocode）は MapView に渡り、地図上に矩形が描画される。
     // 駅（点）候補は約1.5km正方形に拡大される
@@ -696,11 +728,11 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     const map = getMapInstance()
     expect(map._layers.some((l) => l.id === 'bbox-overlay-line')).toBe(false)
 
-    // 緑が解除され、カード・ボタンラベルが地図表示範囲に戻る
+    // 緑が解除され、カードの「地図の現在表示範囲」表示は消え、ボタンラベルが地図表示範囲に戻る
     expect(getLocationInput().className).not.toContain('border-green-500')
     expect(screen.queryByText(/検索エリアに.*を設定しました/)).toBeNull()
     const section = screen.getByRole('region', { name: '検索範囲' })
-    expect(within(section).getByText('地図の現在表示範囲')).toBeTruthy()
+    expect(within(section).queryByText('地図の現在表示範囲')).toBeNull()
     expect(screen.getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
 
     // クリア後の検索は地図の表示範囲で実行される（周辺候補クエリを除く）

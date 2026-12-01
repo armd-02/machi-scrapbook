@@ -195,14 +195,14 @@ function openFormView() {
   fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
 }
 
-// (#xx) トップ画面の「都道府県から探す」セクション。「都道府県から探す」タブが
-// 既定で選択済みで中身が常に表示されるため、開く操作は不要（no-op）
+// (#161) トップ画面の「場所の指定」セクション。既定は「地名・施設から探す」タブなので、
+// 「都道府県から探す」タブの中身を出すにはタブ切り替えが必要
 function openMuniSection() {
-  // noop
+  fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
 }
 
-// 「都道府県から探す」セクション要素（scope 用）
-const muniSection = () => screen.getByRole('region', { name: '都道府県から探す' })
+// 「場所の指定」セクション要素（scope 用）
+const muniSection = () => screen.getByRole('region', { name: '場所の指定' })
 
 // セクション内の「検索する」ボタン（トップ画面には同名ボタンが複数あるため必ずscope指定）
 const sectionSearchBtn = (scope) => within(scope).getByRole('button', { name: '検索する' })

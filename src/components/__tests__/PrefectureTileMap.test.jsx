@@ -89,11 +89,10 @@ function renderApp(query = '') {
   render(<App />)
 }
 
-// (#xx) ブロック地図（タイルグリッド）はトップ画面の「都道府県から探す」
-// セクション内にある。「都道府県から探す」タブが既定で選択済みで中身が常に表示
-// されるため、開く操作は不要（no-op）。
+// (#161) ブロック地図（タイルグリッド）はトップ画面の「場所の指定」セクション内にある。
+// 既定は「地名・施設から探す」タブなので、「都道府県から探す」タブの中身を出すには切り替えが必要
 function openMuniSection() {
-  // noop
+  fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
 }
 
 function getSelectByLabel(label) {
@@ -226,7 +225,7 @@ describe('MunicipalitySearch 統合（ブロック地図選択）', () => {
     const input = await pickMunicipality('高槻市')
     expect(input.value).toBe('高槻市')
     // トップ画面には同名ボタンが複数あるため、セクション内の「検索する」に限定
-    const sec = screen.getByRole('region', { name: '都道府県から探す' })
+    const sec = screen.getByRole('region', { name: '場所の指定' })
     fireEvent.click(within(sec).getByRole('button', { name: '検索する' }))
 
     await waitFor(() => expect(overpassCalls.length).toBe(1), { timeout: 5000 })

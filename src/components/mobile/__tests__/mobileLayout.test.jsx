@@ -1015,9 +1015,10 @@ describe('(#59) 自治体モード検索', () => {
     overpassElements = OVERPASS_ELEMENTS_UMEDA
     renderApp()
 
-    // (#xx) 自治体検索はトップ画面の「都道府県から探す」セクションから
-    // （既定で「都道府県から探す」タブが選択済みで中身が表示される）
-    const sec = screen.getByRole('region', { name: '都道府県から探す' })
+    // (#xx) 自治体検索はトップ画面の「場所の指定」セクションから
+    // (#161) 「都道府県から探す」タブに切替して中身を表示する
+    const sec = screen.getByRole('region', { name: '場所の指定' })
+    fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
 
     // 大阪府→大阪市（都府県レベル）を選択（モバイルラベル）
     await selectMunicipality('大阪府', '大阪市（都府県）', 'どの県で探す？', 'どの市区町村で探す？')
@@ -1232,9 +1233,10 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     renderApp()
     overpassElements = BF_ELEMENTS_HIGASHIOSAKA
 
-    // (#xx) 自治体検索はトップ画面の「都道府県から探す」セクションから
-    // （既定で「都道府県から探す」タブが選択済みで中身が表示される）
-    const sec = screen.getByRole('region', { name: '都道府県から探す' })
+    // (#xx) 自治体検索はトップ画面の「場所の指定」セクションから
+    // (#161) 「都道府県から探す」タブに切替して中身を表示する
+    const sec = screen.getByRole('region', { name: '場所の指定' })
+    fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
     await selectMunicipality('大阪府', '東大阪市', 'どの県で探す？', 'どの市区町村で探す？')
 
     // 目的チップ「バリアフリー」でバリアフリー検索に（セクション内に限定）
@@ -1636,9 +1638,10 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     overpassElements = OVERPASS_ELEMENTS_UMEDA
     renderApp()
 
-    // トップの「都道府県から探す」セクションで市区町村を選択する。
-    // 選択でそのbboxが検索エリア（state.bbox）に設定される
-    const section = screen.getByRole('region', { name: '都道府県から探す' })
+    // トップの「場所の指定」セクションで市区町村を選択する。
+    // (#161) 「都道府県から探す」タブに切替して中身を表示する
+    const section = screen.getByRole('region', { name: '場所の指定' })
+    fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
 
     // 都道府県選択（sr-only select。MobileSearchTabMunicipality.test.jsx と同一パターン）
     const prefSelect = await waitFor(() => {

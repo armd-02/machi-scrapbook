@@ -67,11 +67,28 @@ const toTile = (group) => ({ id: group.name, label: group.name, icon: group.icon
 export const QUICK_TILES = CATEGORY_GROUPS.map(toTile)
 
 /**
- * トップ冒頭ブロック: 説明一行 ＋ 場所指定（地名・駅名入力）。
+ * トップ冒頭ブロック: 説明一行（「まちを探す。集める。共有する。」＋説明文）。
+ * (#161) 場所指定部分は「地名・施設から探す」タブのパネルへ移され、ここでは説明文のみを
+ * タブの外に固定表示で残す。
+ */
+export function QuickTopIntro() {
+  return (
+    <div className="space-y-1 pt-1">
+      <p className="text-base font-semibold text-slate-800">まちを探す。集める。共有する。</p>
+      <p className="text-sm text-slate-600">まちのお店や施設を探して、気になる場所をまとめよう。</p>
+    </div>
+  )
+}
+
+/**
+ * 場所指定: 地名・駅名を入力し、「地名検索」を押すと geocode → 検索エリア確定 が実行される。
  *
  * 入力欄の右に「地名検索」ボタンを置く（onGeocode を渡した場合）: 押下（または
  * 入力欄で Enter）で Nominatim ジオコードを実行し、検索エリアを設定する。
  * 施設検索は目的タイルの下にある「指定した場所と種別で検索」ボタンで行う。
+ *
+ * (#161) トップの「場所の指定」セクションの「地名・施設から探す」タブのパネルに
+ * 配置される。ここではカード枠を持たず、パネルの padding を使う（他タブの中身と揃える）。
  *
  * @param {string} placeQuery 場所入力値（親が管理: 切替時に状態を保持）
  * @param {(value: string) => void} onPlaceQueryChange
@@ -101,7 +118,7 @@ export const QUICK_TILES = CATEGORY_GROUPS.map(toTile)
  * @param {boolean} [locating] 現在位置取得中。「現在地付近」ボタンを無効化し
  *   ボタン内をスピナーにする。
  */
-export function QuickTopIntro({
+export function QuickTopPlaceInput({
   placeQuery = '',
   onPlaceQueryChange = () => {},
   onGeocode = null,
@@ -127,55 +144,46 @@ export function QuickTopIntro({
     }
   }
   return (
-    <>
-      <div className="space-y-1 pt-1">
-        <p className="text-base font-semibold text-slate-800">まちを探す。集める。共有する。</p>
-        <p className="text-sm text-slate-600">まちのお店や施設を探して、気になる場所をまとめよう。</p>
-      </div>
-
-      {/* 場所指定: 地名・駅名を入力し、「地名検索」を押すと
-          geocode → 検索エリア確定 が実行される */}
-      <section className="bg-white rounded-xl p-3 shadow-sm space-y-2" aria-label="どこで探すか" onBlur={onPlaceBlur}>
-        <label htmlFor="quick-place-input" className="block text-sm font-semibold text-slate-700">
-          どこあたりの場所？
-        </label>
-        <PlaceNameInput
-          id="quick-place-input"
-          value={placeQuery}
-          onChange={onPlaceQueryChange}
-          onKeyDown={handleKeyDown}
-          onFocus={onFocus}
-          onGeocode={onGeocode}
-          placeholder="地名・駅名（例: 大阪駅）"
+    <section className="space-y-2" aria-label="どこで探すか" onBlur={onPlaceBlur}>
+      <label htmlFor="quick-place-input" className="block text-sm font-semibold text-slate-700">
+        どこあたりの場所？
+      </label>
+      <PlaceNameInput
+        id="quick-place-input"
+        value={placeQuery}
+        onChange={onPlaceQueryChange}
+        onKeyDown={handleKeyDown}
+        onFocus={onFocus}
+        onGeocode={onGeocode}
+        placeholder="地名・駅名（例: 大阪駅）"
+        disabled={disabled}
+        geocoding={geocoding}
+        geocodeDisabled={geocodeDisabled}
+        areaSet={areaSet}
+        onCurrentLocation={onUseCurrentLocation}
+        currentLocationBusy={locating}
+      />
+      {/* 地名候補リスト（入力欄の下）。サジェスト（入力中の候補: 自治体＋
+          Overpass 周辺キャッシュ）と「候補が複数あります」の提示で共通の
+          GeocodeCandidateList を使う。候補タップで検索エリアが設定され、
+          リストは閉じる（親で制御） */}
+      {candidates && candidates.length > 0 && (
+        <GeocodeCandidateList
+          candidates={candidates}
+          heading={candidatesHeading}
+          onSelect={onCandidateSelect}
           disabled={disabled}
-          geocoding={geocoding}
-          geocodeDisabled={geocodeDisabled}
-          areaSet={areaSet}
-          onCurrentLocation={onUseCurrentLocation}
-          currentLocationBusy={locating}
         />
-        {/* 地名候補リスト（入力欄の下）。サジェスト（入力中の候補: 自治体＋
-            Overpass 周辺キャッシュ）と「候補が複数あります」の提示で共通の
-            GeocodeCandidateList を使う。候補タップで検索エリアが設定され、
-            リストは閉じる（親で制御） */}
-        {candidates && candidates.length > 0 && (
-          <GeocodeCandidateList
-            candidates={candidates}
-            heading={candidatesHeading}
-            onSelect={onCandidateSelect}
-            disabled={disabled}
-          />
-        )}
-        {searchError && (
-          <p role="alert" className="text-sm text-red-600">{searchError}</p>
-        )}
-        {stationError && (
-          <p role="alert" className="text-sm text-red-600">{stationError}</p>
-        )}
-        {/* 成功フィードバック（「設定しました」文言）は廃止: 候補を選ぶと
-            入力欄に候補の表示名が入るため、何が設定されたか欄から分かる */}
-      </section>
-    </>
+      )}
+      {searchError && (
+        <p role="alert" className="text-sm text-red-600">{searchError}</p>
+      )}
+      {stationError && (
+        <p role="alert" className="text-sm text-red-600">{stationError}</p>
+      )}
+      {/* 成功フィードバック（「設定しました」文言）は廃止: 候補を選ぶと
+          入力欄に候補の表示名が入るため、何が設定されたか欄から分かる */}
+    </section>
   )
 }
 
