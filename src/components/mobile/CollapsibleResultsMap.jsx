@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import MobileResultsMap from './MobileResultsMap'
+import { boundsToBbox } from '../../utils/searchBbox'
 
 /**
  * (抽出) 折りたたみ式の結果マップ（検索結果画面・まちメモ帳一覧画面で共用）
@@ -23,6 +24,12 @@ import MobileResultsMap from './MobileResultsMap'
  * - title: 見出しテキスト（検索結果画面は「検索結果マップ」、メモ帳一覧は
  *   「メモマップ」）。既定は「検索結果マップ」。
  * - results / bbox: 検索結果の絞り込み後のデータやメモ帳のデータを渡せる。
+ * - onResearchArea: 任意のコールバック（bbox を引数で受け取る）。渡されている場合
+ *   だけ、地図が開いている間に地図エリアの上部中央に「このエリアで再検索」ボタンを
+ *   表示する。クリック時は地図の表示範囲（map.getBounds()）を boundsToBbox() で
+ *   {south, west, north, east} に変換して onResearchArea(bbox) を呼ぶ（変換結果が
+ *   null＝縮退範囲の場合は何もしない）。渡されていなければ何も表示しない
+ *   （メモ帳マップ・公開マップの利用箇所は従来どおり）。
  *
  * 折りたたみ状態はこのコンポーネントのローカルstateに置く。親のフック構成
  * （早期returnとuseMemoの順序）を変えずに済むため、切替によるフック数の
@@ -49,9 +56,22 @@ export default function CollapsibleResultsMap({
   // (Issue #76) 選択用キーの関数。複数冊子で同一施設を登録した場合、
   // bookId を含む複合キー（例: 'default/node/123'）を渡すことで選択を区別する
   keyOf = DEFAULT_KEY_OF,
+  // (このエリアで再検索) 地図の表示範囲の bbox を受け取るコールバック
+  onResearchArea = null,
 }) {
   const [visible, setVisible] = useState(initiallyOpen)
   const [maximized, setMaximized] = useState(false)
+  // (このエリアで再検索) 地図インスタンス（onMapReady 経由で保持。地図が作り
+  // 直されたら ref も更新される: 生成時に map、破棄時に null）
+  const mapRef = useRef(null)
+  const handleResearchArea = () => {
+    const map = mapRef.current
+    if (!map || !onResearchArea) return
+    // 地図の表示範囲を {south, west, north, east} に変換（縮退範囲なら null）
+    const bbox = boundsToBbox(map.getBounds())
+    if (!bbox) return
+    onResearchArea(bbox)
+  }
   useEffect(() => {
     if (!maximized) return
     const onKey = (e) => { if (e.key === 'Escape') setMaximized(false) }
@@ -124,7 +144,7 @@ export default function CollapsibleResultsMap({
         )}
       </div>
       {visible && (
-        <div className={maximized ? 'flex-1 min-h-0' : undefined}>
+        <div className={`relative ${maximized ? 'flex-1 min-h-0' : undefined}`}>
           <MobileResultsMap
             kind={kind}
             onMarkerClick={onMarkerClick}
@@ -135,7 +155,18 @@ export default function CollapsibleResultsMap({
             heightStorageKey={heightStorageKey}
             fillHeight={maximized}
             keyOf={keyOf}
+            // (このエリアで再検索) ボタン用の地図インスタンスを保持
+            onMapReady={(map) => { mapRef.current = map }}
           />
+          {onResearchArea && (
+            <button
+              type="button"
+              onClick={handleResearchArea}
+              className="absolute left-1/2 top-2 -translate-x-1/2 bg-white border border-slate-200 shadow rounded-full px-4 py-2 text-sm"
+            >
+              このエリアで再検索
+            </button>
+          )}
         </div>
       )}
     </div>

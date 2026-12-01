@@ -23,6 +23,8 @@ import { getFacilityIcon, facilityIconUrl, FALLBACK_ICON } from '../../utils/fac
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
+import { useSearch } from '../../hooks/useSearch'
+import { buildSearchCriteria } from '../../utils/searchCriteria'
 import { DEFAULT_BOOK_ID } from '../../utils/scrapbooks'
 
 /**
@@ -45,6 +47,30 @@ function scrollResultCard(list, cardId) {
   const listBounds = list.getBoundingClientRect()
   const top = list.scrollTop + cardBounds.top - listBounds.top - (list.clientHeight - cardBounds.height) / 2
   list.scrollTo?.({ top, behavior: 'smooth' })
+}
+
+// (このエリアで再検索) 地図の表示範囲（bboxOverride）で新しい検索を実行する。
+// POI検索・バリアフリー検索の共通ハンドラ。
+// status が 'loading' の間は何かをしない。criteria の検証が失敗した場合は
+// MobileSearchTab と同じ形式でエラーを dispatch する（壊れた criteria を
+// search() に渡さない）。
+function useResearchArea(search) {
+  const { state, dispatch } = useApp()
+  return useCallback((bbox) => {
+    if (state.status === 'loading') return
+    const criteria = buildSearchCriteria(state, { bboxOverride: bbox })
+    if (criteria.ok !== true) {
+      dispatch({ type: 'SET_STATUS', payload: 'error' })
+      dispatch({
+        type: 'SET_ERROR',
+        payload: criteria.message,
+        errorType: 'validation',
+        errorSuggestion: criteria.suggestion
+      })
+      return
+    }
+    search(criteria)
+  }, [state, dispatch, search])
 }
 
 export default function MobileListTab() {
@@ -112,6 +138,8 @@ function PoiMobileList() {
 
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(visible, results)
   const listRef = useRef(null)
+  const { search } = useSearch()
+  const handleResearchArea = useResearchArea(search)
 
   // 結果マップのピンタップ: カードが表示されているならスクロールして選択する。
   // カードが非表示（フィルタ除外・MAX_CARDS を超える分）なら何もしない。
@@ -160,6 +188,10 @@ function PoiMobileList() {
             showWindowControls
             onMarkerClick={handleMarkerSelect}
             selection={selection}
+            // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
+            // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
+            // state に無い）にはボタンを出さない
+            onResearchArea={searchSource === 'municipality' || resultSample != null ? null : handleResearchArea}
           />
         </div>
       )}
@@ -319,7 +351,7 @@ function PoiMobileList() {
  */
 function BarrierFreeMobileList() {
   const { state, dispatch } = useApp()
-  const { results, status, resultFilters } = state
+  const { results, status, resultFilters, searchSource, resultSample } = state
 
   // バリアフリー要素には意味のないフィルタ（料理ジャンル・
   // WiFi・電源・車椅子）は適用しない（旧POI検索の残値で全件が消えるのを防ぐ）
@@ -352,6 +384,8 @@ function BarrierFreeMobileList() {
   }, [visible])
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(visible, results)
   const listRef = useRef(null)
+  const { search } = useSearch()
+  const handleResearchArea = useResearchArea(search)
 
   const selectFeature = (result) => {
     const feature = barrierFreeToMapGeoJSON([result]).features[0]
@@ -373,6 +407,10 @@ function BarrierFreeMobileList() {
             showWindowControls
             selection={selection}
             onMarkerClick={handleMarkerSelect}
+            // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
+            // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
+            // state に無い）にはボタンを出さない
+            onResearchArea={searchSource === 'municipality' || resultSample != null ? null : handleResearchArea}
           />
           {/* 凡例は地図ブロック側（固定領域）に置く。リストのスクロール領域から
               外すことで、リストをスクロールしても凡例が表示され続ける。 */}
