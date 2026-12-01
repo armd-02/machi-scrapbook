@@ -9,7 +9,7 @@ import { TACTILE_LINE_COLORS } from '../../utils/barrierFreeGeoJSON'
  * 点字ブロック等のバリアフリー情報がどれだけ登録されているかを可視化する。
  * 目的は登録状況を可視化し、データの充実（例: StepBy での点字情報追加）を促すこと。
  *
- * - 歩道（way）が0件のときは非表示（null）。歩道が1件以上あるときだけ出す。
+ * - 歩道・歩行者用通路（way）が0件のときは非表示（null）。1件以上あるときだけ出す。
  * - 集計対象は props.results 全体（フィルタ適用前）。
  * - 色は barrierFreeGeoJSON.js の TACTILE_LINE_COLORS を使い、凡例・地図と同色にする。
  */
@@ -41,7 +41,7 @@ export default function BarrierFreeSummary({ results }) {
       {s.ways > 0 && (
         <div className="space-y-1.5">
           <p className="text-xs text-slate-700">
-            歩道 {s.ways} 件のうち点字ブロック登録あり {registered} 件（{registeredPct}%）
+            歩道・歩行者用通路 {s.ways} 件のうち点字ブロック登録あり {registered} 件（{registeredPct}%）
           </p>
 
           {/* 積み上げ横バー: あり（緑）/ なし（赤）/ 未記録（濃いグレー）の幅比 */}
@@ -67,7 +67,7 @@ export default function BarrierFreeSummary({ results }) {
 
           {s.totalLengthM > 0 && (
             <p className="text-[11px] text-slate-500">
-              点字ブロックありの延長: 約{formatLength(s.yesLengthM)}（歩道全体の {yesLenPct}%）
+              点字ブロックありの延長: 約{formatLength(s.yesLengthM)}（歩道・歩行者用通路全体の {yesLenPct}%）
             </p>
           )}
 
@@ -80,9 +80,9 @@ export default function BarrierFreeSummary({ results }) {
       {/* (#70) 対応施設グループの wheelchair 登録状況: 登録率を通行可能率のように表現しない */}
       {s.facilityTotal > 0 && (
         <div className="pt-1.5 border-t border-slate-100 space-y-1">
-          <div className="text-xs font-semibold text-slate-700">対応施設（車椅子）のデータ登録状況</div>
+          <div className="text-xs font-semibold text-slate-700">施設（車椅子）のデータ登録状況</div>
           <p className="text-[11px] text-slate-500">
-            対応施設 {s.facilityTotal} 件のうち、対応 {s.facilityYes} 件・条件付き {s.facilityLimited} 件・非対応 {s.facilityNo} 件・未登録 {s.facilityUnknown} 件
+            施設 {s.facilityTotal} 件のうち、対応 {s.facilityYes} 件・条件付き {s.facilityLimited} 件・非対応 {s.facilityNo} 件・未登録 {s.facilityUnknown} 件
           </p>
           <p className="text-[11px] text-slate-400">
             ※ 未登録は、この検索で取得した施設のうち wheelchair タグがないものです（地域の全施設を意味しません）。

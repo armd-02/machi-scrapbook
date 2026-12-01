@@ -31,7 +31,7 @@ vi.mock('maplibre-gl', async () => {
 const cafeWithWeb = { type: 'node', id: 1, name: 'カフェA', tags: { amenity: 'cafe', website: 'https://cafe.example.jp', name: 'カフェA' } }
 const park = { type: 'node', id: 2, name: '中央公園', tags: { leisure: 'park', name: '中央公園' } }
 
-function Harness({ preActions = [], log = [], children }) {
+function Harness({ preActions = [], log = [], onOpenDetail = null, children }) {
   const [state, rawDispatch] = React.useReducer(
     appReducer,
     preActions,
@@ -43,7 +43,7 @@ function Harness({ preActions = [], log = [], children }) {
   }
   return (
     <AppContext.Provider value={{ state, dispatch }}>
-      {children || <MobileListTab />}
+      {children || <MobileListTab onOpenDetail={onOpenDetail} />}
     </AppContext.Provider>
   )
 }
@@ -336,6 +336,50 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(screen.getByText('80 m')).toBeTruthy()
   })
 
+  it('#70: 歩道以外の way（トイレ等）には点字ブロックバッジ・延長を表示しない', () => {
+    const bfToiletWay = {
+      type: 'way',
+      id: 102,
+      name: null,
+      lat: 34.003333,
+      lon: 135.01,
+      tags: { amenity: 'toilets', tactile_paving: 'yes' },
+      osmId: 'way/102',
+      bf: { kind: 'way', tactile: 'yes', lengthM: 120, kerb: null, hasSound: false, hasVibration: false, geometry: [[135.0, 34.0], [135.01, 34.01]] }
+    }
+    render(<Harness preActions={bfMobileActions([bfToiletWay])} />)
+
+    const card = cardOf('way/102')
+    expect(card).toBeTruthy()
+    // 種別ラベルは出る（トイレ）
+    expect(within(card).getByText('トイレ')).toBeTruthy()
+    // 点字ブロックバッジは出ない
+    expect(within(card).queryByText('点字ブロック 有')).toBeNull()
+    expect(within(card).queryByText(/点字ブロック/)).toBeNull()
+    // 延長チップは出ない
+    expect(within(card).queryByText('120 m')).toBeNull()
+  })
+
+  it('#70: 歩行者用通路（path）の way は点字ブロックバッジ・延長を表示する', () => {
+    const bfPath = {
+      type: 'way',
+      id: 103,
+      name: null,
+      lat: 34.003333,
+      lon: 135.01,
+      tags: { highway: 'path', tactile_paving: 'yes' },
+      osmId: 'way/103',
+      bf: { kind: 'way', tactile: 'yes', lengthM: 200, kerb: null, hasSound: false, hasVibration: false, geometry: [[135.0, 34.0], [135.01, 34.01]] }
+    }
+    render(<Harness preActions={bfMobileActions([bfPath])} />)
+
+    const card = cardOf('way/103')
+    expect(card).toBeTruthy()
+    expect(within(card).getByText('歩行者用通路')).toBeTruthy()
+    expect(within(card).getByText('点字ブロック 有')).toBeTruthy()
+    expect(within(card).getByText('200 m')).toBeTruthy()
+  })
+
   it('案内信号バッジは名称が無名でも表示される', () => {
     render(<Harness preActions={bfMobileActions([bfSoundNode])} />)
 
@@ -462,7 +506,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
       bfWayFixture(20, { highway: 'footway' }, null),                  // 参考・注意
     ]
     render(<Harness preActions={bfMobileActions(results)} />)
-    expect(screen.getByText('対応施設')).toBeTruthy()
+    expect(screen.getByText('施設')).toBeTruthy()
     expect(screen.getByText('設備')).toBeTruthy()
     expect(screen.getByText('移動時の参考・注意箇所')).toBeTruthy()
   })
@@ -515,6 +559,39 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(cardOf('way/10')).toBeTruthy()
     expect(cardOf('way/20')).toBeTruthy()
     expect(screen.getByText(/4件中、3件を表示/)).toBeTruthy()
+  })
+
+  it('#70 Y4: バリアフリーカードの「詳細」ボタンをタップすると onOpenDetail が result として呼ばれる', () => {
+    const onOpenDetail = vi.fn()
+    render(<Harness preActions={bfMobileActions()} onOpenDetail={onOpenDetail} />)
+
+    const card = cardOf('way/100')
+    const btn = within(card).getByRole('button', { name: '中央通り歩道の詳細を表示' })
+    fireEvent.click(btn)
+
+    expect(onOpenDetail).toHaveBeenCalledTimes(1)
+    expect(onOpenDetail).toHaveBeenCalledWith(bfFootway)
+  })
+
+  it('#70 Y4: カード本体のタップは従来通り地図選択（onOpenDetail は呼ばれない）', () => {
+    const onOpenDetail = vi.fn()
+    render(<Harness preActions={bfMobileActions()} onOpenDetail={onOpenDetail} />)
+
+    const card = cardOf('way/100')
+    fireEvent.click(card)
+
+    expect(onOpenDetail).not.toHaveBeenCalled()
+    // 選択状態（ハイライトリング）
+    expect(card.className).toContain('ring-primary-500')
+  })
+
+  it('#70 Y4: POI 一覧のカードには「詳細」ボタンが出ない', () => {
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
+      { type: 'SET_STATUS', payload: 'success' }
+    ]} />)
+
+    expect(screen.queryByRole('button', { name: /の詳細を表示/ })).toBeNull()
   })
 })
 

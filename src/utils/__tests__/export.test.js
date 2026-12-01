@@ -242,6 +242,16 @@ describe('toGeoJSON バリアフリー項目（#62 ピース5）', () => {
       geometry: [135.484, 34.672]
     }
   }
+  // (#70) 対応施設（車いす属性のある施設）の relation: center の1点
+  const bfRelation = {
+    id: 5003, type: 'relation', osmId: 'relation/5003',
+    tags: { name: '駅前ビル', wheelchair: 'yes' },
+    lat: 34.673, lon: 135.485, name: '駅前ビル',
+    bf: {
+      kind: 'relation', tactile: null, lengthM: null, kerb: null, hasSound: false, hasVibration: false,
+      geometry: [135.485, 34.673]
+    }
+  }
 
   it('bf way → bf.geometry を LineString として、bf node → bf.geometry を Point として出力する', () => {
     const geojson = JSON.parse(toGeoJSON([bfWay, bfNode], {}))
@@ -274,6 +284,15 @@ describe('toGeoJSON バリアフリー項目（#62 ピース5）', () => {
     const namedWay = { ...bfWay, name: '駅前通り歩道', osmId: 'way/5003' }
     const geojson = JSON.parse(toGeoJSON([namedWay], {}))
     expect(geojson.features[0].properties.name).toBe('駅前通り歩道')
+  })
+
+  it('(#70) bf relation は中心点 Point を出力し、geometry_note を付かない', () => {
+    const geojson = JSON.parse(toGeoJSON([bfRelation], {}))
+    expect(geojson.features[0].geometry).toEqual({ type: 'Point', coordinates: [135.485, 34.673] })
+    // center は取得済みなので注記は付かない
+    expect(geojson.features[0].properties).not.toHaveProperty('geometry_note')
+    expect(geojson.features[0].properties.osmId).toBe('relation/5003')
+    expect(geojson.features[0].properties.kind).toBe('relation')
   })
 
   it('混在出力: 施設結果は従来どおり中心点 Point、バリアフリー項目は正確な形状', () => {

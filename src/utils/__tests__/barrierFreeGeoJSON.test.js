@@ -39,6 +39,18 @@ const nodeResult = (id, tags, { kerb = null, hasSound = false, hasVibration = fa
   bf: { kind: 'node', tactile, lengthM: null, kerb, hasSound, hasVibration, geometry }
 })
 
+// (#70) 対応施設（車いす属性のある施設）の relation: geometry は center の1点
+const relationResult = (id, tags, { geometry = [135.48, 34.67] } = {}) => ({
+  id,
+  type: 'relation',
+  tags,
+  lat: geometry[1],
+  lon: geometry[0],
+  name: tags.name || null,
+  osmId: `relation/${id}`,
+  bf: { kind: 'relation', tactile: null, lengthM: null, kerb: null, hasSound: false, hasVibration: false, geometry }
+})
+
 describe('barrierFreeToMapGeoJSON', () => {
   it('way は bf.geometry を LineString として変換する（近似中心点は使わない）', () => {
     const geom = [[135.48, 34.67], [135.481, 34.671], [135.482, 34.672]]
@@ -79,6 +91,19 @@ describe('barrierFreeToMapGeoJSON', () => {
 
   it('座標が無い node は除外される', () => {
     const fc = barrierFreeToMapGeoJSON([nodeResult(1, { barrier: 'kerb' }, { kerb: 'cut', geometry: [] })])
+    expect(fc.features).toHaveLength(0)
+  })
+
+  it('(#70) relation は中心点を Point として変換する（node と同じ扱い）', () => {
+    const fc = barrierFreeToMapGeoJSON([relationResult(1, { name: '駅前ビル', wheelchair: 'yes' }, { geometry: [135.5, 34.7] })])
+    expect(fc.features).toHaveLength(1)
+    const f = fc.features[0]
+    expect(f.geometry).toEqual({ type: 'Point', coordinates: [135.5, 34.7] })
+    expect(f.properties).toEqual({ key: 'relation/1', kind: 'node', name: '駅前ビル', role: 'other' })
+  })
+
+  it('(#70) 座標が無い relation は除外される', () => {
+    const fc = barrierFreeToMapGeoJSON([relationResult(1, { wheelchair: 'yes' }, { geometry: [] })])
     expect(fc.features).toHaveLength(0)
   })
 

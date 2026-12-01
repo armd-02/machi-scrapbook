@@ -114,6 +114,7 @@ function csvEscape(value) {
  * - (#62 第5ピース) バリアフリー項目（bf 付き）は線と点の混在で出力:
  *   way（bf.kind='way'）→ bf.geometry を LineString として、
  *   node（bf.kind='node'）→ bf.geometry を Point として出力する。
+ *   relation（bf.kind='relation'）→ 中心点（bf.geometry の1点）を Point として出力する。
  *   bf 項目の properties は仕様どおり
  *   { osmId, kind, tactile, kerb, hasSound, hasVibration, lengthM, name(ある場合), tags }
  *   であり、通常結果のスキーマ（osm_type/osm_id/url/...）とは別に扱う。
@@ -127,7 +128,7 @@ export function toGeoJSON(results, meta = {}) {
       let geometryNote = null
       if (bf.kind === 'way' && geom.length >= 2) {
         geometry = { type: 'LineString', coordinates: geom }
-      } else if (bf.kind === 'node' && geom.length === 2) {
+      } else if ((bf.kind === 'node' || bf.kind === 'relation') && geom.length === 2) {
         geometry = { type: 'Point', coordinates: geom }
       } else {
         // 使用可能なジオメトリが無い場合は中心点にフォールバックして明示

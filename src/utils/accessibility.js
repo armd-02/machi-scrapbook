@@ -211,6 +211,15 @@ export const WHEELCHAIR_STATE_CLASSES = {
   unknown: 'bg-slate-100 text-slate-500'
 }
 
+// (#70 Y4) 詳細シート用の車椅子状態ラベル。カードのバッジ（WHEELCHAIR_STATE_LABELS）より
+// 「（登録情報）」注記を省略した短い表示（フィルタ選択肢と同じ文字列）
+export const WHEELCHAIR_STATE_DETAIL_LABELS = {
+  yes: '対応',
+  limited: '条件付き',
+  no: '非対応',
+  unknown: '不明'
+}
+
 // (#70) wheelchair タグの4状態ラベルを返す（未登録 → 「不明」）
 export function wheelchairStateLabel(tags) {
   return WHEELCHAIR_STATE_LABELS[wheelchairState(tags)]

@@ -72,10 +72,50 @@ describe('buildBarrierFreeQuery (#62)', () => {
     expect(query).not.toContain('node[ramp:wheelchair]')
   })
 
+  // --- (#70) 対応施設（車いす属性のある店舗・施設）のセレクタ ---
+
+  it('wheelchair タグ（yes/limited/no/designated）は node / way / relation のすべてで取得される', () => {
+    const query = buildBarrierFreeQuery(testBbox)
+    for (const v of ['yes', 'limited', 'no', 'designated']) {
+      expect(query).toContain(`node[wheelchair=${v}]`)
+      expect(query).toContain(`way[wheelchair=${v}]`)
+      expect(query).toContain(`relation[wheelchair=${v}]`)
+    }
+  })
+
+  it('toilets:wheelchair タグは node / way / relation のすべてで取得される（コロン付きキーはダブルクォート）', () => {
+    const query = buildBarrierFreeQuery(testBbox)
+    expect(query).toContain('node["toilets:wheelchair"]')
+    expect(query).toContain('way["toilets:wheelchair"]')
+    expect(query).toContain('relation["toilets:wheelchair"]')
+    // コロン付きキーはダブルクォートで囲まれている（引用符なしの形式は出現しない）
+    expect(query).not.toContain('node[toilets:wheelchair]')
+    expect(query).not.toContain('way[toilets:wheelchair]')
+    expect(query).not.toContain('relation[toilets:wheelchair]')
+  })
+
+  it('車いす属性の無い店舗・施設は取得されない（wheelchair 以外の POI セレクタなし）', () => {
+    const query = buildBarrierFreeQuery(testBbox)
+    expect(query).not.toContain('node[amenity=cafe]')
+    expect(query).not.toContain('node[amenity=restaurant]')
+    expect(query).not.toContain('node[shop]')
+    expect(query).not.toContain('relation[amenity=cafe]')
+  })
+
+  it('relation の取得は out center で行う（way は out geom / node は out body を維持）', () => {
+    const query = buildBarrierFreeQuery(testBbox)
+    expect(query).toContain('out geom;')
+    expect(query).toContain('out body;')
+    expect(query).toContain('out center;')
+    // relation だけ中心点が必要なため、別ブロック + out center
+    expect(query).toContain('relation[wheelchair=yes]')
+    expect(query).toContain(');\nout center;')
+  })
+
   it('生成クエリが正しい Overpass QL 文法構造である（全体構造の完全一致）', () => {
     const query = buildBarrierFreeQuery(testBbox)
     // クエリ全体を完全一致で固定:
-    // - union（forブロック）は `);` で閉じ、`out geom;` / `out body;` は独立した文
+    // - union（forブロック）は `);` で閉じ、`out geom;` / `out body;` / `out center;` は独立した文
     // - コロンを含むタグキーはダブルクォートで囲む
     expect(query).toBe(`[out:json][timeout:60];
 (
@@ -86,6 +126,11 @@ describe('buildBarrierFreeQuery (#62)', () => {
   way[amenity=toilets](34.700000,135.480000,34.710000,135.490000);
   way[parking_space=disabled](34.700000,135.480000,34.710000,135.490000);
   way["ramp:wheelchair"](34.700000,135.480000,34.710000,135.490000);
+  way[wheelchair=yes](34.700000,135.480000,34.710000,135.490000);
+  way[wheelchair=limited](34.700000,135.480000,34.710000,135.490000);
+  way[wheelchair=no](34.700000,135.480000,34.710000,135.490000);
+  way[wheelchair=designated](34.700000,135.480000,34.710000,135.490000);
+  way["toilets:wheelchair"](34.700000,135.480000,34.710000,135.490000);
 );
 out geom;
 (
@@ -98,8 +143,21 @@ out geom;
   node[amenity=toilets](34.700000,135.480000,34.710000,135.490000);
   node[parking_space=disabled](34.700000,135.480000,34.710000,135.490000);
   node["ramp:wheelchair"](34.700000,135.480000,34.710000,135.490000);
+  node[wheelchair=yes](34.700000,135.480000,34.710000,135.490000);
+  node[wheelchair=limited](34.700000,135.480000,34.710000,135.490000);
+  node[wheelchair=no](34.700000,135.480000,34.710000,135.490000);
+  node[wheelchair=designated](34.700000,135.480000,34.710000,135.490000);
+  node["toilets:wheelchair"](34.700000,135.480000,34.710000,135.490000);
 );
 out body;
+(
+  relation[wheelchair=yes](34.700000,135.480000,34.710000,135.490000);
+  relation[wheelchair=limited](34.700000,135.480000,34.710000,135.490000);
+  relation[wheelchair=no](34.700000,135.480000,34.710000,135.490000);
+  relation[wheelchair=designated](34.700000,135.480000,34.710000,135.490000);
+  relation["toilets:wheelchair"](34.700000,135.480000,34.710000,135.490000);
+);
+out center;
 `)
     // 不正な並び `) out`（閉じ括弧の直後に out）が存在しない
     expect(query).not.toContain(') out')
@@ -222,6 +280,34 @@ describe('parseBarrierFreeElements (#62)', () => {
     expect(n.tactile).toBeNull()
   })
 
+  it('#70: traffic_signals:sound / vibration は値が yes のときだけ true（no は false）', () => {
+    const elements = [{
+      type: 'node',
+      id: 123,
+      lat: 34.705,
+      lon: 135.485,
+      tags: { 'traffic_signals:sound': 'no', 'traffic_signals:vibration': 'no' },
+    }]
+    const result = parseBarrierFreeElements(elements)
+    expect(result).toHaveLength(1)
+    expect(result[0].hasSound).toBe(false)
+    expect(result[0].hasVibration).toBe(false)
+  })
+
+  it('#70: traffic_signals:sound / vibration の未知の値も false になる', () => {
+    const elements = [{
+      type: 'node',
+      id: 124,
+      lat: 34.705,
+      lon: 135.485,
+      tags: { 'traffic_signals:sound': 'maybe', 'traffic_signals:vibration': 'unknown' },
+    }]
+    const result = parseBarrierFreeElements(elements)
+    expect(result).toHaveLength(1)
+    expect(result[0].hasSound).toBe(false)
+    expect(result[0].hasVibration).toBe(false)
+  })
+
   it('barrier=kerb のみで kerb タグがない場合: kerb は null', () => {
     const elements = [{
       type: 'node',
@@ -276,6 +362,75 @@ describe('parseBarrierFreeElements (#62)', () => {
     expect(result).toHaveLength(2)
     expect(result[0].osmId).toBe('node/1')
     expect(result[1].osmId).toBe('node/2')
+  })
+
+  // --- (#70) レレーション（対応施設） ---
+
+  it('レレーションを整形する: kind, osmId, geometry (center), tags, tactile', () => {
+    const elements = [{
+      type: 'relation',
+      id: 98765,
+      center: { lat: 34.705, lon: 135.485 },
+      tags: { name: '駅前ビル', wheelchair: 'yes' },
+    }]
+    const result = parseBarrierFreeElements(elements)
+    expect(result).toHaveLength(1)
+    const r = result[0]
+    expect(r.kind).toBe('relation')
+    expect(r.osmId).toBe('relation/98765')
+    expect(r.geometry).toEqual([135.485, 34.705])
+    expect(r.tags).toEqual({ name: '駅前ビル', wheelchair: 'yes' })
+    expect(r.tactile).toBeNull()
+    expect(r.kerb).toBeNull()
+    expect(r.hasSound).toBe(false)
+    expect(r.hasVibration).toBe(false)
+  })
+
+  it('center の無いレレーションは除外される', () => {
+    const elements = [
+      { type: 'relation', id: 1, tags: { wheelchair: 'yes' } }, // center なし
+      { type: 'relation', id: 2, center: { lat: 34.7, lon: 135.48 }, tags: { wheelchair: 'no' } },
+    ]
+    const result = parseBarrierFreeElements(elements)
+    expect(result).toHaveLength(1)
+    expect(result[0].osmId).toBe('relation/2')
+  })
+
+  it('同一レレーションが複数条件に該当しても1件にまとまる', () => {
+    // 同じレレーションが wheelchair=yes と toilets:wheelchair の両方から取得された場合
+    const elements = [
+      {
+        type: 'relation', id: 42, center: { lat: 34.7, lon: 135.48 },
+        tags: { name: 'ビル', wheelchair: 'yes', 'toilets:wheelchair': 'yes' },
+      },
+      {
+        // 同一レレーションの重複（Overpassが複数セレクタで返すケース）
+        type: 'relation', id: 42, center: { lat: 34.7, lon: 135.48 },
+        tags: { name: 'ビル', wheelchair: 'yes', 'toilets:wheelchair': 'yes' },
+      },
+    ]
+    const result = parseBarrierFreeElements(elements)
+    expect(result).toHaveLength(1)
+    expect(result[0].osmId).toBe('relation/42')
+    expect(result[0].geometry).toEqual([135.48, 34.7])
+  })
+
+  it('既存対象（トイレ）と車いす属性が重なっても type+id で1件に統合される', () => {
+    // 同一ノードが amenity=toilets と wheelchair=yes の両方から取得された場合
+    const elements = [
+      {
+        type: 'node', id: 42, lat: 34.7, lon: 135.48,
+        tags: { amenity: 'toilets', wheelchair: 'yes', 'toilets:wheelchair': 'yes' },
+      },
+      {
+        // 同一ノードの重複（Overpassが複数セレクタで返すケース）
+        type: 'node', id: 42, lat: 34.7, lon: 135.48,
+        tags: { amenity: 'toilets', wheelchair: 'yes', 'toilets:wheelchair': 'yes' },
+      },
+    ]
+    const result = parseBarrierFreeElements(elements)
+    expect(result).toHaveLength(1)
+    expect(result[0].osmId).toBe('node/42')
   })
 
   // --- 混合 ---
@@ -427,8 +582,16 @@ describe('barrierFreeLabel (#62 仕様4)', () => {
     expect(barrierFreeLabel(nodeEl({ parking_space: 'disabled' }))).toBe('車椅子用駐車場')
   })
 
-  it('ramp:wheelchair が付いたノード → スロープ', () => {
-    expect(barrierFreeLabel(nodeEl({ 'ramp:wheelchair': 'left' }))).toBe('スロープ')
+  it('ramp:wheelchair=yes のノード → スロープ', () => {
+    expect(barrierFreeLabel(nodeEl({ 'ramp:wheelchair': 'yes' }))).toBe('スロープ')
+  })
+
+  it('#70: ramp:wheelchair=no のノードはスロープと表示されない', () => {
+    expect(barrierFreeLabel(nodeEl({ 'ramp:wheelchair': 'no' }))).toBe('バリアフリー要素')
+  })
+
+  it('#70: ramp:wheelchair の未知の値（left 等）はスロープと表示されない', () => {
+    expect(barrierFreeLabel(nodeEl({ 'ramp:wheelchair': 'left' }))).toBe('バリアフリー要素')
   })
 
   it('エレベーターノードは案内信号より優先されない（タグが両方ある場合）', () => {

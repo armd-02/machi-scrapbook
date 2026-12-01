@@ -11,7 +11,7 @@
  */
 
 import { roleOf } from './barrierFreeGeoJSON'
-import { barrierFreeGroup } from './barrierFreeResults'
+import { barrierFreeGroup, isFootwayWay } from './barrierFreeResults'
 import { wheelchairState } from './accessibility'
 
 /**
@@ -26,13 +26,13 @@ import { wheelchairState } from './accessibility'
  *   facilityNo:number, facilityUnknown:number
  * }}
  *
- * - 歩道（bf.kind === 'way'）:
- *   - ways: 歩道の総数
+ * - 歩道・歩行者用通路（bf.kind === 'way' かつ highway=footway / highway=path）:
+ *   - ways: 歩道・歩行者用通路の総数
  *   - yes: tactile === 'yes' の件数
  *   - no:  tactile === 'no' の件数
  *   - unknown: tactile が 'yes'/'no' 以外（null・未記録）の件数
- *   - totalLengthM: lengthM が数値の歩道の延長合計
- *   - yesLengthM: tactile === 'yes' かつ lengthM が数値の歩道の延長合計
+ *   - totalLengthM: lengthM が数値の歩道・歩行者用通路の延長合計
+ *   - yesLengthM: tactile === 'yes' かつ lengthM が数値の歩道・歩行者用通路の延長合計
  * - ノード（bf.kind === 'node'）の roleOf による内訳:
  *   - signals: role が 'signal' か 'kerb+signal' のノード数（音声・振動案内信号）
  *   - kerbs:   role が 'kerb' か 'kerb+signal' のノード数（縁石）
@@ -42,7 +42,7 @@ import { wheelchairState } from './accessibility'
  *   - facilityLimited: wheelchair の状態が 'limited' の件数
  *   - facilityNo:      wheelchair の状態が 'no' の件数
  *   - facilityUnknown: wheelchair タグが未登録の件数
- *   （bf を持つバリアフリー結果のみを対象に集計する）
+ *   （bf を持つバリアフリー結果のみを対象に集計する: way / node / relation）
  *
  * results が空・null・undefined の場合は全て 0 を返す。
  */
@@ -60,7 +60,9 @@ export function summarizeBarrierFree(results) {
     const bf = r.bf || {}
     const tags = r.tags || {}
 
-    if (bf.kind === 'way') {
+    // (#70) 歩道の集計は歩道・歩行者用通路に限定（エレベーター・階段・トイレ・
+    // 車椅子用駐車スペース・スロープ等の way は分母・分子の両方に含めない）
+    if (bf.kind === 'way' && isFootwayWay(r)) {
       summary.ways += 1
       if (bf.tactile === 'yes') {
         summary.yes += 1
@@ -79,7 +81,7 @@ export function summarizeBarrierFree(results) {
     }
 
     // (#70) 対応施設グループの wheelchair 登録状況（bf を持つバリアフリー結果のみ）
-    if ((bf.kind === 'way' || bf.kind === 'node') && barrierFreeGroup(r) === 'facility') {
+    if ((bf.kind === 'way' || bf.kind === 'node' || bf.kind === 'relation') && barrierFreeGroup(r) === 'facility') {
       summary.facilityTotal += 1
       const state = wheelchairState(tags)
       if (state === 'yes') summary.facilityYes += 1

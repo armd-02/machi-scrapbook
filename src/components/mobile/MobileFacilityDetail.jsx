@@ -6,7 +6,8 @@ import {
   safeWebsite,
   buildSnsLink
 } from '../../utils/facilityLabels'
-import { parseAccessibility, parseBarrierFreeMeasurements } from '../../utils/accessibility'
+import { parseAccessibility, parseBarrierFreeMeasurements, wheelchairState, WHEELCHAIR_STATE_DETAIL_LABELS, WHEELCHAIR_STATE_CLASSES } from '../../utils/accessibility'
+import { kerbDetailLabel } from '../../utils/barrierFree'
 import { getFacilityIcon, facilityIconUrl, FALLBACK_ICON } from '../../utils/facilityIcon'
 import { buildOsmElementUrl } from '../../utils/editLinks'
 import { keyInfoFor } from '../../utils/categoryProfiles'
@@ -104,8 +105,19 @@ export default function MobileFacilityDetail({ detail, onClose }) {
     ? (getFacilityIcon(tags) === FALLBACK_ICON ? null : facilityIconUrl(getFacilityIcon(tags)))
     : null
 
-  // (#70) バリアフリー要素の数値情報（幅・勾配・平滑度・路面）。登録ありのみ表示。
-  const bfMeasurements = result.bf != null ? parseBarrierFreeMeasurements(tags) : []
+  // (#70 Y4) バリアフリー要素: 縁石の高さ（登録ありのみ表示）。カードと同一の判定。
+  const kerbValue = result.bf?.kerb ?? tags.kerb ?? null
+  const isKerb = tags.barrier === 'kerb' || kerbValue != null
+  const kerbDetail = isKerb ? kerbDetailLabel(kerbValue, tags['kerb:height']) : null
+
+  // (#70 Y4) バリアフリー要素: 車椅子対応の状態。車椅子タグが登録されている場合のみ表示。
+  const hasWheelchairTag = tags.wheelchair != null && tags.wheelchair !== ''
+
+  // (#70) バリアフリー要素の数値情報（幅・勾配・平滑度・路面・縁石の高さ）。登録ありのみ表示。
+  const bfMeasurements = result.bf != null ? [
+    ...parseBarrierFreeMeasurements(tags),
+    ...(kerbDetail != null ? [{ key: 'kerb-height', label: '縁石の高さ', value: kerbDetail }] : []),
+  ] : []
 
   // (A3) カテゴリ別の追加項目（基本4項目・wheelchair は除外。カードと同じ条件）
   const extraItems = keyInfoFor(result).items.filter(
@@ -329,7 +341,17 @@ export default function MobileFacilityDetail({ detail, onClose }) {
                     <span className="inline-flex items-center gap-1.5">
                       <span aria-hidden="true">{it.icon}</span>
                       <span className="text-slate-700">{it.label}</span>
-                      <span className={`border rounded-full px-2 py-0.5 ${it.cls}`}>{it.status}</span>
+                      <span
+                        className={`border rounded-full px-2 py-0.5 ${
+                          it.key === 'wheelchair' && result.bf != null && hasWheelchairTag
+                            ? WHEELCHAIR_STATE_CLASSES[wheelchairState(tags)]
+                            : it.cls
+                        }`}
+                      >
+                        {it.key === 'wheelchair' && result.bf != null && hasWheelchairTag
+                          ? WHEELCHAIR_STATE_DETAIL_LABELS[wheelchairState(tags)]
+                          : it.status}
+                      </span>
                     </span>
                     {it.note && (
                       <span className="block text-[11px] text-slate-500 mt-0.5 break-words">{it.note}</span>

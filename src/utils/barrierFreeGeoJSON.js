@@ -7,6 +7,8 @@
  *   （頂点平均の近似中心点は地図上では使わない）
  *   （ウェイ自体は当たり判定レイヤでタップできる。中点アイコンは 2026-12-01 に廃止）
  * - node: bf.geometry（[lon, lat]）を Point として使う
+ * - relation: (#70) 対応施設。中心点（bf.geometry の1点）を Point として使う
+ *   （node と同じ扱い: 地図上で点として扱える形にする）
  *
  * 色定数（TACTILE_LINE_COLORS / NODE_ROLE_COLORS）は MapView の
  * レイヤ定義と凡例（BarrierFreeLegend）で共有する。
@@ -95,16 +97,17 @@ export function roleOf(result) {
  *
  * 各featureのproperties:
  * - key: `${type}/${id}`（結果リストのキーと同一。クリック時の特定用）
- * - kind: 'way' | 'node'
+ * - kind: 'way' | 'node'（relation も 'node' として扱われる）
  * - name: name タグの値（無ければ null）
  * - way のみ: tactile（'yes' | 'no' | null）
  * - node のみ: role（'signal' | 'kerb' | 'kerb+signal' | 'other'）
  * - T1追加対象（#70）: newType（'elevator' | 'steps' | 'toilets' | 'parking' | 'ramp'）。
  *   追加対象でなければ付与されない（既存の歩道等には存在しない）。
  *
- * 線・点の仕分けは bf.kind（'way' / 'node'）で行う（仕様2）。
+ * 線・点の仕分けは bf.kind（'way' / 'node' / 'relation'）で行う（仕様2）。
+ * relation は中心点の Point として描画（node と同一の扱い）。
  *
- * 描画に使えるジオメトリが無い要素（wayが1点未満、nodeが座標なし）は除外する。
+ * 描画に使えるジオメトリが無い要素（wayが1点未満、node/relationが座標なし）は除外する。
  * @param {Array} results - toStandardResults の出力
  * @returns {{type:'FeatureCollection', features:Array}}
  */
@@ -133,6 +136,20 @@ export function barrierFreeToMapGeoJSON(results) {
         }
       })
     } else if (r.bf && r.bf.kind === 'node' && geom.length === 2) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: geom },
+        properties: {
+          key,
+          kind: 'node',
+          name: r.name || null,
+          role: roleOf(r),
+          // (#70) T1追加対象の種別（既存の縁石等には付与しない）
+          ...(newType ? { newType } : {})
+        }
+      })
+    } else if (r.bf && r.bf.kind === 'relation' && geom.length === 2) {
+      // (#70) 対応施設（relation）は中心点を Point として描画（node と同じ扱い）
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: geom },

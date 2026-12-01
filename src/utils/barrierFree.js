@@ -4,7 +4,7 @@
  * (#62) バリアフリー検索ピース2
  * - 歩道ウェイ（highway=footway / highway=path）
  * - 縁石ノード（barrier=kerb / kerb タグ）
- * - 音声案内ノード（traffic_signals:sound / traffic_signals:vibration）
+ * - 音声案内ノード（traffic_signals:sound / traffic_signals:vibration、値が yes のときのみ有効）
  *
  * (#70) 追加対象（バリアフリー検索の広げ）:
  * - エレベーター（highway=elevator、node / way）
@@ -12,6 +12,11 @@
  * - 車椅子用駐車スペース（parking_space=disabled、node / way）
  * - 階段（highway=steps、way）
  * - スロープ（ramp:wheelchair が付いた要素、node / way）
+ *
+ * (#70) 対応施設（車いす属性のある店舗・施設、node / way / relation）:
+ * - wheelchair タグの値が yes / limited / no / designated のいずれか
+ * - toilets:wheelchair タグがある（実値は yes / limited / no）
+ *   車いす属性の無い店舗・施設は取得しない（無制限に広げない）
  */
 
 // ===== クエリ生成 =====
@@ -26,6 +31,10 @@
  *   （`) out geom;` のように続けて書くと parse error になる）
  * - コロンを含むタグキー（traffic_signals:sound 等）はダブルクォートで囲む
  *   （`node[traffic_signals:sound]` は parse error。`node["traffic_signals:sound"]` が正しい）
+ * - out 句の geometry キーワードは最後に書いたものが有効になるため、
+ *   取得内容の「形状」が異なるブロックは別々の union + out 文にする:
+ *   way → out geom（ライン描画用）、node → out body、
+ *   relation → out center（中心点だけを使うため）
  */
 export function buildBarrierFreeQuery(bbox) {
   const { south, west, north, east } = bbox
@@ -40,6 +49,12 @@ export function buildBarrierFreeQuery(bbox) {
     `  way[amenity=toilets](${bboxStr});`,
     `  way[parking_space=disabled](${bboxStr});`,
     `  way["ramp:wheelchair"](${bboxStr});`,
+    // (#70) 対応施設: 車いす属性のあるウェイ
+    `  way[wheelchair=yes](${bboxStr});`,
+    `  way[wheelchair=limited](${bboxStr});`,
+    `  way[wheelchair=no](${bboxStr});`,
+    `  way[wheelchair=designated](${bboxStr});`,
+    `  way["toilets:wheelchair"](${bboxStr});`,
     ');',
     'out geom;',
     '(',
@@ -52,8 +67,23 @@ export function buildBarrierFreeQuery(bbox) {
     `  node[amenity=toilets](${bboxStr});`,
     `  node[parking_space=disabled](${bboxStr});`,
     `  node["ramp:wheelchair"](${bboxStr});`,
+    // (#70) 対応施設: 車いす属性のあるノード
+    `  node[wheelchair=yes](${bboxStr});`,
+    `  node[wheelchair=limited](${bboxStr});`,
+    `  node[wheelchair=no](${bboxStr});`,
+    `  node[wheelchair=designated](${bboxStr});`,
+    `  node["toilets:wheelchair"](${bboxStr});`,
     ');',
     'out body;',
+    '(',
+    // (#70) 対応施設: 車いす属性のあるレレーション（中心点のみで十分）
+    `  relation[wheelchair=yes](${bboxStr});`,
+    `  relation[wheelchair=limited](${bboxStr});`,
+    `  relation[wheelchair=no](${bboxStr});`,
+    `  relation[wheelchair=designated](${bboxStr});`,
+    `  relation["toilets:wheelchair"](${bboxStr});`,
+    ');',
+    'out center;',
   ].join('\n')
 
   return `[out:json][timeout:60];\n${body}\n`
@@ -104,8 +134,10 @@ function calcWayLengthM(geometry) {
  * Overpass の elements 配列を受け取り、バリアフリー検索用の整形済み配列を返す。
  * - ウェイ: { kind:'way', osmId, geometry:[[lon,lat],...], tags, tactile, lengthM }
  * - ノード: { kind:'node', osmId, geometry:[lon,lat], tags, kerb, hasSound, hasVibration, tactile }
- * - 同一 OSM ID の要素は1件にまとめる（重複排除）
- * - geometry の無いウェイ、lat/lon の無いノードは除外
+ * - レレーション: { kind:'relation', osmId, geometry:[lon,lat], tags, tactile }
+ *   （geometry は Overpass の center（out center）を使う）
+ * - 同一 OSM ID（type+id）の要素は1件にまとめる（重複排除）
+ * - geometry の無いウェイ、lat/lon の無いノード、center の無いレレーションは除外
  *
  * @param {Array} elements - Overpass API の elements 配列
  * @returns {Array} 整形済み要素の配列
@@ -145,8 +177,10 @@ export function parseBarrierFreeElements(elements) {
         geometry: [el.lon, el.lat],
         tags,
         kerb: tags.kerb ?? null,
-        hasSound: 'traffic_signals:sound' in tags,
-        hasVibration: 'traffic_signals:vibration' in tags,
+        // (#70) traffic_signals:sound / vibration は値が 'yes' のときのみ有効
+        // （'no' は false、未知の値も false になる）
+        hasSound: tags['traffic_signals:sound'] === 'yes',
+        hasVibration: tags['traffic_signals:vibration'] === 'yes',
         tactile: normalizeTactile(tags),
       }
 
@@ -154,6 +188,35 @@ export function parseBarrierFreeElements(elements) {
       const existing = map.get(osmId)
       if (existing) {
         // 複数条件に該当した場合、真偽値は OR で統合
+        if (item.hasSound) existing.hasSound = true
+        if (item.hasVibration) existing.hasVibration = true
+        if (item.kerb != null) existing.kerb = item.kerb
+      } else {
+        map.set(osmId, item)
+      }
+    } else if (el.type === 'relation') {
+      // center が無いレレーションは除外（out center で中心点を取得しているため）
+      const center = el.center
+      if (!center || center.lon == null || center.lat == null) continue
+
+      const osmId = `relation/${el.id}`
+      const tags = el.tags || {}
+
+      const item = {
+        kind: 'relation',
+        osmId,
+        geometry: [center.lon, center.lat],
+        tags,
+        kerb: null,
+        hasSound: false,
+        hasVibration: false,
+        tactile: normalizeTactile(tags),
+      }
+
+      // 重複排除: 同一レレーションが複数条件（例: wheelchair=yes と
+      // toilets:wheelchair の両方）に該当して2回出てきた場合は1件にまとめる
+      const existing = map.get(osmId)
+      if (existing) {
         if (item.hasSound) existing.hasSound = true
         if (item.hasVibration) existing.hasVibration = true
         if (item.kerb != null) existing.kerb = item.kerb
@@ -233,7 +296,7 @@ export function barrierFreeLabel(item) {
     if (tags.highway === 'steps') return '階段'
     if (tags.amenity === 'toilets') return 'トイレ'
     if (tags.parking_space === 'disabled') return '車椅子用駐車場'
-    if (tags['ramp:wheelchair'] != null) return 'スロープ'
+    if (tags['ramp:wheelchair'] === 'yes') return 'スロープ'
 
     const hwy = tags.highway
     const base = hwy === 'footway'
@@ -269,7 +332,7 @@ export function barrierFreeLabel(item) {
   if (tags.highway === 'elevator') return 'エレベーター'
   if (tags.amenity === 'toilets') return 'トイレ'
   if (tags.parking_space === 'disabled') return '車椅子用駐車場'
-  if (tags['ramp:wheelchair'] != null) return 'スロープ'
+  if (tags['ramp:wheelchair'] === 'yes') return 'スロープ'
 
   return 'バリアフリー要素'
 }

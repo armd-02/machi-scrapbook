@@ -381,6 +381,94 @@ describe('MobileFacilityDetail: バリアフリー情報（#61）', () => {
   })
 })
 
+describe('MobileFacilityDetail: バリアフリー要素の登録情報（#70 Y4）', () => {
+  const bfKerbNode = {
+    type: 'node', id: 30, lat: 34.8, lon: 135.5,
+    tags: { barrier: 'kerb', kerb: 'lowered', 'kerb:height': '0.02' },
+    bf: { kind: 'node', tactile: null, lengthM: null, kerb: 'lowered', hasSound: false, hasVibration: false, geometry: [135.5, 34.8] }
+  }
+
+  it('縁石の高さ登録時は「数値情報」に「縁石の高さ」行が表示される', () => {
+    renderDetail(bfKerbNode)
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('数値情報')).toBeTruthy()
+    expect(within(dialog).getByText('縁石の高さ')).toBeTruthy()
+    expect(within(dialog).getByText('2 cm')).toBeTruthy()
+  })
+
+  it('縁石の値は kerb のタグ値でも表示される（高さ未登録）', () => {
+    renderDetail({ ...bfKerbNode, tags: { barrier: 'kerb', kerb: 'lowered' } })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('縁石の高さ')).toBeTruthy()
+    expect(within(dialog).getByText('低め（3 cm以下）')).toBeTruthy()
+  })
+
+  it('縁石タグが無い要素では「縁石の高さ」は出ない', () => {
+    renderDetail({
+      type: 'way', id: 31, lat: 34.8, lon: 135.5,
+      tags: { highway: 'footway' },
+      bf: { kind: 'way', tactile: 'yes', lengthM: 100, kerb: null, hasSound: false, hasVibration: false, geometry: [[135.5, 34.8], [135.51, 34.8]] }
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByText('縁石の高さ')).toBeNull()
+  })
+
+  it('車椅子状態は4状態の文字表示: wheelchair=yes → 対応', () => {
+    renderDetail({
+      type: 'node', id: 32, lat: 34.8, lon: 135.5,
+      tags: { amenity: 'restaurant', wheelchair: 'yes' },
+      bf: { kind: 'node', tactile: null, lengthM: null, kerb: null, hasSound: false, hasVibration: false, geometry: [135.5, 34.8] }
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('対応')).toBeTruthy()
+    expect(within(dialog).queryByText('車椅子対応')).toBeNull()
+  })
+
+  it('車椅子状態は4状態の文字表示: wheelchair=limited → 条件付き', () => {
+    renderDetail({
+      type: 'node', id: 33, lat: 34.8, lon: 135.5,
+      tags: { amenity: 'restaurant', wheelchair: 'limited' },
+      bf: { kind: 'node', tactile: null, lengthM: null, kerb: null, hasSound: false, hasVibration: false, geometry: [135.5, 34.8] }
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('条件付き')).toBeTruthy()
+    expect(within(dialog).queryByText('車椅子一部対応')).toBeNull()
+  })
+
+  it('車椅子状態は4状態の文字表示: wheelchair=no → 非対応', () => {
+    renderDetail({
+      type: 'node', id: 34, lat: 34.8, lon: 135.5,
+      tags: { amenity: 'restaurant', wheelchair: 'no' },
+      bf: { kind: 'node', tactile: null, lengthM: null, kerb: null, hasSound: false, hasVibration: false, geometry: [135.5, 34.8] }
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('非対応')).toBeTruthy()
+    expect(within(dialog).queryByText('車椅子非対応')).toBeNull()
+  })
+
+  it('車椅子タグが未登録の bf 要素では車椅子の状態は出ない', () => {
+    renderDetail({
+      type: 'node', id: 35, lat: 34.8, lon: 135.5,
+      tags: { amenity: 'restaurant' },
+      bf: { kind: 'node', tactile: null, lengthM: null, kerb: null, hasSound: false, hasVibration: false, geometry: [135.5, 34.8] }
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByText('車椅子')).toBeNull()
+    expect(within(dialog).queryByText(/バリアフリー情報/)).toBeNull()
+  })
+
+  it('toilets:wheelchair は値に応じて表示される（bf）', () => {
+    renderDetail({
+      type: 'node', id: 36, lat: 34.8, lon: 135.5,
+      tags: { amenity: 'restaurant', 'toilets:wheelchair': 'yes' },
+      bf: { kind: 'node', tactile: null, lengthM: null, kerb: null, hasSound: false, hasVibration: false, geometry: [135.5, 34.8] }
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('バリアフリートイレ')).toBeTruthy()
+    expect(within(dialog).getByText('あり')).toBeTruthy()
+  })
+})
+
 describe('MobileFacilityDetail: SNSリンク', () => {
   it('SNSタグが登録されている場合のみ、正しいURLでラベル付き外部リンクが表示される', () => {
     renderDetail({

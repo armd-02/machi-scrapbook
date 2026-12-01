@@ -176,7 +176,7 @@ export default function PcShell() {
           className="flex-1 min-w-0 min-h-0 relative"
         >
           <div data-testid="pc-right-list" hidden={rightTab !== 'list'} className="absolute inset-0">
-            <MobileListTab />
+            <MobileListTab onOpenDetail={openDetail} />
           </div>
           <div data-testid="pc-right-memo" hidden={rightTab !== 'memo'} className="absolute inset-0">
             <div className="h-full overflow-y-auto">

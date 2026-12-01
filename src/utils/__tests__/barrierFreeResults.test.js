@@ -13,6 +13,7 @@ import {
   kerbHeightClass,
   barrierFreeGroup
 } from '../barrierFreeResults'
+import { wheelchairState } from '../accessibility'
 
 /**
  * (#62) バリアフリー検索 第3ピース:
@@ -48,6 +49,18 @@ const soundNode = {
   tags: { traffic_signals: 'sound', 'traffic_signals:sound': 'yes' },
   kerb: null,
   hasSound: true,
+  hasVibration: false,
+  tactile: null
+}
+
+// (#70) 対応施設（車いす属性のある施設）の relation（geometry は center の1点）
+const facilityRelation = {
+  kind: 'relation',
+  osmId: 'relation/400',
+  geometry: [135.05, 34.05],
+  tags: { name: '駅前ビル', wheelchair: 'yes' },
+  kerb: null,
+  hasSound: false,
   hasVibration: false,
   tactile: null
 }
@@ -130,6 +143,21 @@ describe('toStandardResults', () => {
     expect(out.map((r) => r.type)).toEqual(['way', 'node', 'node'])
     expect(out.map((r) => r.id)).toEqual([100, 200, 300])
   })
+
+  it('(#70) relation を共通結果形状に正規化する（lat/lon は center、点として扱える）', () => {
+    const [r] = toStandardResults([facilityRelation])
+    expect(r.type).toBe('relation')
+    expect(r.id).toBe(400)
+    expect(r.osmId).toBe('relation/400')
+    expect(r.lat).toBe(34.05)
+    expect(r.lon).toBe(135.05)
+    expect(r.name).toBe('駅前ビル')
+    expect(r.bf.kind).toBe('relation')
+    expect(r.bf.lengthM).toBeNull()
+    expect(r.bf.hasSound).toBe(false)
+    expect(r.bf.hasVibration).toBe(false)
+    expect(r.bf.geometry).toBe(facilityRelation.geometry)
+  })
 })
 
 describe('parseBarrierFreeResponse', () => {
@@ -179,6 +207,46 @@ describe('parseBarrierFreeResponse', () => {
     expect(parseBarrierFreeResponse(null)).toEqual([])
     expect(parseBarrierFreeResponse({})).toEqual([])
     expect(parseBarrierFreeResponse({ elements: [] })).toEqual([])
+  })
+
+  it('(#70) relation（center 座標）も結果に入り、既存対象との重複は type+id で1件に統合される', () => {
+    const data = {
+      version: 0.6,
+      elements: [
+        {
+          type: 'relation',
+          id: 400,
+          center: { lon: 135.05, lat: 34.05 },
+          tags: { name: '駅前ビル', wheelchair: 'yes' }
+        },
+        {
+          type: 'node',
+          id: 300,
+          tags: { amenity: 'toilets', wheelchair: 'yes' },
+          lat: 34.2,
+          lon: 135.2
+        },
+        // 同一ノードの重複（wheelchair=yes と toilets:wheelchair で2回取得されたケース）
+        {
+          type: 'node',
+          id: 300,
+          tags: { amenity: 'toilets', wheelchair: 'yes', 'toilets:wheelchair': 'yes' },
+          lat: 34.2,
+          lon: 135.2
+        }
+      ]
+    }
+    const out = parseBarrierFreeResponse(data)
+    expect(out).toHaveLength(2)
+    const rel = out.find((r) => r.type === 'relation')
+    expect(rel).toBeTruthy()
+    expect(rel.id).toBe(400)
+    expect(rel.osmId).toBe('relation/400')
+    expect(rel.lat).toBe(34.05)
+    expect(rel.lon).toBe(135.05)
+    expect(rel.bf.kind).toBe('relation')
+    // ノードは1件に統合されている
+    expect(out.filter((r) => r.type === 'node')).toHaveLength(1)
   })
 })
 
@@ -249,12 +317,28 @@ describe('barrierFreeTypeLabel', () => {
     }))).toBe('車椅子用駐車場')
   })
 
-  it('ramp:wheelchair が付いた node → スロープ', () => {
+  it('ramp:wheelchair=yes の node → スロープ', () => {
     expect(barrierFreeTypeLabel(standard({
       ...kerbNode,
       osmId: 'node/303',
-      tags: { 'ramp:wheelchair': 'left' }
+      tags: { 'ramp:wheelchair': 'yes' }
     }))).toBe('スロープ')
+  })
+
+  it('#70: ramp:wheelchair=no の node はスロープと表示されない', () => {
+    expect(barrierFreeTypeLabel(standard({
+      ...kerbNode,
+      osmId: 'node/304',
+      tags: { 'ramp:wheelchair': 'no' }
+    }))).toBe('バリアフリー要素')
+  })
+
+  it('#70: ramp:wheelchair の未知の値の node はスロープと表示されない', () => {
+    expect(barrierFreeTypeLabel(standard({
+      ...kerbNode,
+      osmId: 'node/305',
+      tags: { 'ramp:wheelchair': 'left' }
+    }))).toBe('バリアフリー要素')
   })
   it('undefined でもクラッシュしない', () => {
     expect(barrierFreeTypeLabel(undefined)).toBe('バリアフリー要素')
@@ -379,6 +463,11 @@ describe('filterByBbox', () => {
     osmId: `node/${id}`,
     geometry: [lon, lat]
   })
+  const makeRelation = (lon, lat, id = 400) => standard({
+    ...facilityRelation,
+    osmId: `relation/${id}`,
+    geometry: [lon, lat]
+  })
 
   it('範囲外（完全に外側）のウェイは落ちる', () => {
     const out = filterByBbox([makeWay([[135.2, 34.2], [135.3, 34.2]])], bbox)
@@ -433,6 +522,17 @@ describe('filterByBbox', () => {
     expect(out).toHaveLength(1)
   })
 
+  it('(#70) relation は中心点（center）で判定する: 範囲内は残り、範囲外は落ちる', () => {
+    const out = filterByBbox([makeRelation(135.05, 34.05), makeRelation(135.2, 34.2, 401)], bbox)
+    expect(out).toHaveLength(1)
+    expect(out[0].osmId).toBe('relation/400')
+  })
+
+  it('(#70) 境界上の relation は残る（境界を含む）', () => {
+    const out = filterByBbox([makeRelation(135.1, 34.1, 402)], bbox)
+    expect(out).toHaveLength(1)
+  })
+
   it('ウェイは頂点平均（近似中心）ではなく線分で判定する', () => {
     // 西・南・東の外側を回り込む V 字型ウェイ。
     // 頂点平均は (135.05, 34.0) で bbox 内（境界を含む）に入るが、
@@ -476,6 +576,8 @@ describe('barrierFreeGroup (#70)', () => {
     [{ highway: 'elevator' }, 'equipment'],
     [{ parking_space: 'disabled' }, 'equipment'],
     [{ 'ramp:wheelchair': 'yes' }, 'equipment'],
+    [{ 'ramp:wheelchair': 'no' }, 'facility'],
+    [{ 'ramp:wheelchair': 'left' }, 'facility'],
     [{ highway: 'steps' }, 'reference'],
     [{ barrier: 'kerb' }, 'reference'],
     [{ kerb: 'yes' }, 'reference'],
@@ -496,6 +598,12 @@ describe('barrierFreeGroup (#70)', () => {
     expect(barrierFreeGroup(standard({ ...kerbNode, osmId: 'node/900', tags: { highway: 'elevator' } }))).toBe('equipment')
   })
 
+  it('#70: highway=steps の way は ramp:wheelchair=yes でも「階段」と「reference」（ラベルと分類が一致）', () => {
+    const r = standard({ ...footway, osmId: 'way/205', tags: { highway: 'steps', 'ramp:wheelchair': 'yes' } })
+    expect(barrierFreeTypeLabel(r)).toBe('階段')
+    expect(barrierFreeGroup(r)).toBe('reference')
+  })
+
   it('案内信号（hasSound）の node は reference', () => {
     expect(barrierFreeGroup(standard(soundNode))).toBe('reference')
   })
@@ -506,6 +614,16 @@ describe('barrierFreeGroup (#70)', () => {
 
   it('bf が無い通常POI（facility）は facility（影響しない判定）', () => {
     expect(barrierFreeGroup({ type: 'node', id: 1, tags: { amenity: 'restaurant' } })).toBe('facility')
+  })
+
+  it('(#70) 車いす属性のある施設 relation は facility', () => {
+    expect(barrierFreeGroup(standard(facilityRelation))).toBe('facility')
+  })
+
+  it('(#70) 車いす属性のある施設 node は facility で、wheelchair の状態は tags に保持される', () => {
+    const r = standard({ ...kerbNode, osmId: 'node/901', tags: { name: 'カフェ', wheelchair: 'limited' } })
+    expect(barrierFreeGroup(r)).toBe('facility')
+    expect(wheelchairState(r.tags)).toBe('limited')
   })
 
   it('undefined / null でもクラッシュせず facility', () => {

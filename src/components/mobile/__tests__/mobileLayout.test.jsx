@@ -1201,6 +1201,32 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     expect(screen.getAllByText('凡例')).toHaveLength(2)
   }, IT_TIMEOUT)
 
+  it('地図モード: バリアフリーカードの「詳細」ボタンで詳細ボトムシートが開く（#70 Y4）', async () => {
+    renderApp()
+    overpassElements = BF_ELEMENTS
+
+    openFormView()
+    await switchToMapMode()
+
+    // 目的チップ「バリアフリー」でバリアフリー検索に
+    fireEvent.click(screen.getByRole('button', { name: 'バリアフリー' }))
+    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
+    }, { timeout: 8000 })
+
+    // 一覧タブの歩道カードの「詳細」ボタンをタップ → 詳細ボトムシートが開く
+    const footwayCard = document.getElementById('barrier-free-card-way/3001')
+    expect(footwayCard).toBeTruthy()
+    const btn = within(footwayCard).getByRole('button', { name: '中央通り歩道の詳細を表示' })
+    fireEvent.click(btn)
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: /施設詳細/ })).toBeTruthy()
+    }, { timeout: 3000 })
+  }, IT_TIMEOUT)
+
   it('自治体モード: バリアフリー検索成功 → 「一覧」タブへ切替され、searchSourceは自治体モードのまま', async () => {
     renderApp()
     overpassElements = BF_ELEMENTS_HIGASHIOSAKA

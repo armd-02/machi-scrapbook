@@ -10,7 +10,8 @@ import { describe, it, expect } from 'vitest'
 import { summarizeBarrierFree } from '../barrierFreeSummary'
 
 // toStandardResults（barrierFreeResults.js）の出力形状を模した標準結果の生成ヘルパ
-const way = (id, { tactile = null, lengthM = null, tags = {} } = {}) => ({
+// 既定の way は歩道（highway=footway）として扱う（#70 で歩道集計の対象は歩道・歩行者用通路のみ）
+const way = (id, { tactile = null, lengthM = null, tags = { highway: 'footway' } } = {}) => ({
   id,
   type: 'way',
   tags,
@@ -30,6 +31,18 @@ const node = (id, { tags = {}, hasSound = false, hasVibration = false } = {}) =>
   name: tags.name || null,
   osmId: `node/${id}`,
   bf: { kind: 'node', tactile: null, lengthM: null, kerb: null, hasSound, hasVibration, geometry: [135.48, 34.67] }
+})
+
+// (#70) 対応施設（車いす属性のある施設）の relation（geometry は center の1点）
+const relation = (id, { tags = {} } = {}) => ({
+  id,
+  type: 'relation',
+  tags,
+  lat: 34.67,
+  lon: 135.48,
+  name: tags.name || null,
+  osmId: `relation/${id}`,
+  bf: { kind: 'relation', tactile: null, lengthM: null, kerb: null, hasSound: false, hasVibration: false, geometry: [135.48, 34.67] }
 })
 
 describe('summarizeBarrierFree: 歩道の tactile 数え分け', () => {
@@ -70,6 +83,48 @@ describe('summarizeBarrierFree: 歩道の tactile 数え分け', () => {
     const s = summarizeBarrierFree(results)
     expect(s.ways).toBe(1)
     expect(s.yes).toBe(1)
+  })
+
+  it('#70: トイレ・階段・エレベーター・駐車スペース・スロープの way は歩道の集計に入らない', () => {
+    const results = [
+      way(1, { tactile: 'yes', lengthM: 100, tags: { amenity: 'toilets' } }),
+      way(2, { tactile: 'no', lengthM: 50, tags: { highway: 'steps' } }),
+      way(3, { tactile: 'yes', lengthM: 30, tags: { highway: 'elevator' } }),
+      way(4, { tactile: 'no', lengthM: 20, tags: { parking_space: 'disabled' } }),
+      way(5, { tactile: 'yes', lengthM: 15, tags: { 'ramp:wheelchair': 'yes' } }),
+      way(6, { tactile: 'yes', lengthM: 100, tags: { highway: 'footway' } }),
+      way(7, { tactile: 'no', lengthM: 50, tags: { highway: 'path' } })
+    ]
+    const s = summarizeBarrierFree(results)
+    // 歩道・歩行者用通路のみ: way6 (yes) + way7 (no)
+    expect(s.ways).toBe(2)
+    expect(s.yes).toBe(1)
+    expect(s.no).toBe(1)
+    expect(s.unknown).toBe(0)
+    expect(s.totalLengthM).toBe(150) // 100 + 50
+    expect(s.yesLengthM).toBe(100)
+  })
+
+  it('#70: highway タグがない way（車椅子属性の施設等）は歩道の集計に入らない', () => {
+    const results = [way(1, { tactile: 'yes', lengthM: 100, tags: { wheelchair: 'yes' } })]
+    const s = summarizeBarrierFree(results)
+    expect(s.ways).toBe(0)
+    expect(s.yes).toBe(0)
+    expect(s.totalLengthM).toBe(0)
+    expect(s.yesLengthM).toBe(0)
+  })
+
+  it('#70: path の way も従来どおり歩道の集計に入る', () => {
+    const results = [
+      way(1, { tactile: 'yes', lengthM: 120, tags: { highway: 'path' } }),
+      way(2, { tactile: 'no', lengthM: 80, tags: { highway: 'path' } })
+    ]
+    const s = summarizeBarrierFree(results)
+    expect(s.ways).toBe(2)
+    expect(s.yes).toBe(1)
+    expect(s.no).toBe(1)
+    expect(s.totalLengthM).toBe(200)
+    expect(s.yesLengthM).toBe(120)
   })
 })
 
@@ -202,5 +257,18 @@ describe('summarizeBarrierFree: 対応施設の wheelchair 登録状況 (#70)', 
   it('bf なし（POI）の要素は対応施設の集計に含めない', () => {
     const s = summarizeBarrierFree([{ id: 1, type: 'node', tags: { amenity: 'cafe', wheelchair: 'yes' } }])
     expect(s.facilityTotal).toBe(0)
+  })
+
+  it('(#70) 車いす属性のある施設 relation も対応施設の集計に入る', () => {
+    const results = [
+      relation(1, { tags: { name: '駅前ビル', wheelchair: 'yes' } }),
+      relation(2, { tags: { name: '商店街', wheelchair: 'no' } }),
+      relation(3, { tags: { name: 'ビル' } })
+    ]
+    const s = summarizeBarrierFree(results)
+    expect(s.facilityTotal).toBe(3)
+    expect(s.facilityYes).toBe(1)
+    expect(s.facilityNo).toBe(1)
+    expect(s.facilityUnknown).toBe(1)
   })
 })

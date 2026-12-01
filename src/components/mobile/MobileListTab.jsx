@@ -15,7 +15,7 @@ import {
 import AttributeCompleteness from '../AttributeCompleteness'
 import WorkspacePowerWifiSummary from '../WorkspacePowerWifiSummary'
 import { ATTRIBUTE_LABELS } from '../../utils/statistics'
-import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels, barrierFreeGroup } from '../../utils/barrierFreeResults'
+import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels, barrierFreeGroup, isFootwayWay } from '../../utils/barrierFreeResults'
 import { kerbDetailLabel } from '../../utils/barrierFree'
 import { wheelchairState, wheelchairStateLabel, WHEELCHAIR_STATE_CLASSES } from '../../utils/accessibility'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
@@ -73,9 +73,11 @@ function useResearchArea(search) {
   }, [state, dispatch, search])
 }
 
-export default function MobileListTab() {
+export default function MobileListTab({ onOpenDetail = null }) {
   const { state } = useApp()
-  return state.resultKind === 'barrier_free' ? <BarrierFreeMobileList /> : <PoiMobileList />
+  // (#70 Y4) バリアフリー一覧のカードから詳細を開く操作（シェル側の openDetail を渡す）。
+  // POI 一覧・メモ帳一覧には渡さない（既存の選択動作のみ）。
+  return state.resultKind === 'barrier_free' ? <BarrierFreeMobileList onOpenDetail={onOpenDetail} /> : <PoiMobileList />
 }
 
 function PoiMobileList() {
@@ -349,7 +351,7 @@ function PoiMobileList() {
  * 名称は name タグがなければ barrierFreeLabel（タグから生成した表示名）を表示する。
  * フィルタは名称・要素種別のみに絞る（カテゴリ・Webサイト・属性欠落は対象外）。
  */
-function BarrierFreeMobileList() {
+function BarrierFreeMobileList({ onOpenDetail = null }) {
   const { state, dispatch } = useApp()
   const { results, status, resultFilters, searchSource, resultSample } = state
 
@@ -526,7 +528,7 @@ function BarrierFreeMobileList() {
             グループが空の場合は見出しごと非表示。グループ内は既存の並び順を維持。 */}
         {groups.facility.length > 0 && (
           <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-slate-700">対応施設</h2>
+            <h2 className="text-sm font-semibold text-slate-700">施設</h2>
             <div className="card-grid">
               {groups.facility.map((r) => (
                 <BarrierFreeCard
@@ -534,6 +536,7 @@ function BarrierFreeMobileList() {
                   result={r}
                   selected={selectedKey === `${r.type}/${r.id}`}
                   onSelect={selectFeature}
+                  onOpen={onOpenDetail}
                 />
               ))}
             </div>
@@ -549,6 +552,7 @@ function BarrierFreeMobileList() {
                   result={r}
                   selected={selectedKey === `${r.type}/${r.id}`}
                   onSelect={selectFeature}
+                  onOpen={onOpenDetail}
                 />
               ))}
             </div>
@@ -564,6 +568,7 @@ function BarrierFreeMobileList() {
                   result={r}
                   selected={selectedKey === `${r.type}/${r.id}`}
                   onSelect={selectFeature}
+                  onOpen={onOpenDetail}
                 />
               ))}
             </div>
@@ -589,13 +594,16 @@ function BarrierFreeMobileList() {
  * 点字ブロックの状態はタイトルに含まず、バッジとして表示する。
  * barrierFreeLabel はこのカードでは使わない（地図ポップアップ・poiDescription 専用）。
  */
-function BarrierFreeCard({ result, selected, onSelect }) {
+function BarrierFreeCard({ result, selected, onSelect, onOpen }) {
   const named = !!result.name
   const tags = result.tags || {}
   const tactile = tactileStatus(result)
-  const length = lengthLabel(result)
   const signals = signalLabels(result)
   const kind = result.bf?.kind
+  // (#70) 点字ブロックバッジ・延長表示は歩道・歩行者用通路（highway=footway / highway=path）の way のみ。
+  // 他の way（階段・トイレ等）には出さない（barrierFreeSummary の歩道集計と同一の判定）。
+  const isFootway = kind === 'way' && isFootwayWay(result)
+  const length = isFootway ? lengthLabel(result) : null
 
   // タイトル: 名称があれば名称、なければ種別ラベルのみ
   const title = named ? result.name : barrierFreeTypeLabel(result)
@@ -604,11 +612,12 @@ function BarrierFreeCard({ result, selected, onSelect }) {
   // 歩道・縁石・案内信号等（fallback）はアイコンを出さない。
   const iconUrl = getFacilityIcon(tags) === FALLBACK_ICON ? null : facilityIconUrl(getFacilityIcon(tags))
 
-  // 点字ブロックバッジ: 歩道（way）では 有/無/未記録 のどれか必ず1つ出す。
+  // 点字ブロックバッジ: 歩道・歩行者用通路の way では 有/無/未記録 のどれか必ず1つ出す。
   // ノードでは tactile が記録されている場合のみ 有/無 を出す。
+  // 他の way（階段・トイレ等）には出さない (#70)。
   let tactileBadge = null
   let tactileClass = ''
-  if (kind === 'way') {
+  if (isFootway) {
     if (tactile === '有') {
       tactileBadge = '点字ブロック 有'
       tactileClass = 'bg-emerald-50 text-emerald-700'
@@ -619,7 +628,7 @@ function BarrierFreeCard({ result, selected, onSelect }) {
       tactileBadge = '点字ブロック 未記録'
       tactileClass = 'bg-rose-50 text-rose-400'
     }
-  } else if (tactile != null) {
+  } else if (kind !== 'way' && tactile != null) {
     tactileBadge = `点字ブロック ${tactile}`
     tactileClass = tactile === '有' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
   }
@@ -695,6 +704,21 @@ function BarrierFreeCard({ result, selected, onSelect }) {
           </span>
         )}
         <span className="text-sm font-medium text-slate-800 truncate">{title}</span>
+        {/* (#70 Y4) 詳細を開く操作: カード本体のタップ（地図選択）と独立したボタン。
+            カードの keydown/onSelect と干渉しないよう propagation を止める。 */}
+        {onOpen && (
+          <button
+            type="button"
+            onClick={(event) => { event.stopPropagation(); onOpen(result) }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+            }}
+            aria-label={`${title}の詳細を表示`}
+            className="shrink-0 min-h-[32px] px-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-primary-500"
+          >
+            🔎 詳細
+          </button>
+        )}
       </div>
 
       {hasBadges && (

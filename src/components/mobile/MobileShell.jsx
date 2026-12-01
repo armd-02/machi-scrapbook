@@ -150,7 +150,7 @@ export default function MobileShell() {
           />
         </div>
         <div className="absolute inset-0" {...panelProps('list')}>
-          <MobileListTab />
+          <MobileListTab onOpenDetail={openDetail} />
         </div>
         <div className="absolute inset-0" {...panelProps('memo')}>
           {/* まちメモ帳: 独立タブ。

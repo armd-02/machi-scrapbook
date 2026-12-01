@@ -31,6 +31,7 @@ export function isBarrierFreeCriteria(category, purpose) {
  *   - way の lat/lon は頂点の平均（近似中心点）。
  *     正確な形状は bf.geometry に保持し、地図描画（第4ピース）と
  *     ダウンロード（第5ピース）で使う。
+ *   - relation の lat/lon は Overpass の center（中心点）。地図上では点として扱う。
  * バリアフリー専用フィールド: osmId（'way/123' 形式）、
  *   bf: { kind, tactile, lengthM, kerb, hasSound, hasVibration, geometry }
  */
@@ -61,8 +62,28 @@ export function toStandardResults(elements) {
           geometry: geom
         }
       })
+    } else if (el.kind === 'relation') {
+      // relation: 中心点は Overpass の center（geometry は [lon, lat] の1点）
+      out.push({
+        id,
+        type: 'relation',
+        tags,
+        lat: geom.length > 0 ? geom[1] : null,
+        lon: geom.length > 0 ? geom[0] : null,
+        name,
+        osmId: el.osmId,
+        bf: {
+          kind: 'relation',
+          tactile: el.tactile ?? null,
+          lengthM: null,
+          kerb: null,
+          hasSound: false,
+          hasVibration: false,
+          geometry: geom
+        }
+      })
     } else {
-      // way: 中心点は頂点平均
+      // way（および未知の kind）: 中心点は頂点平均
       let lat = null
       let lon = null
       if (geom.length > 0) {
@@ -109,6 +130,7 @@ export function parseBarrierFreeResponse(data) {
  *
  * 判定規則:
  * - node: lat/lon が bbox 内（境界上を含む）なら残し、外なら落とす。
+ * - relation: center（lat/lon）で判定する。形状そのものの交差は見ない。
  * - way: bf.geometry（[lon, lat] 配列）のいずれかの頂点が bbox 内にあるか、
  *        いずれかの線分が bbox と交差するなら残す。完全に外側なら落とす。
  *        （頂点平均の近似中心 lat/lon で判定しない）
@@ -126,6 +148,11 @@ export function filterByBbox(results, bbox) {
 
   return results.filter((r) => {
     if (r.type === 'node') {
+      return typeof r.lon === 'number' && typeof r.lat === 'number' &&
+        pointInBbox(r.lon, r.lat, bbox)
+    }
+    if (r.type === 'relation') {
+      // (#70) 対応施設（relation）は中心点（center）で判定する
       return typeof r.lon === 'number' && typeof r.lat === 'number' &&
         pointInBbox(r.lon, r.lat, bbox)
     }
@@ -220,7 +247,7 @@ export function barrierFreeTypeLabel(result) {
     if (tags.highway === 'steps') return '階段'
     if (tags.amenity === 'toilets') return 'トイレ'
     if (tags.parking_space === 'disabled') return '車椅子用駐車場'
-    if (tags['ramp:wheelchair'] != null) return 'スロープ'
+    if (tags['ramp:wheelchair'] === 'yes') return 'スロープ'
     if (tags.highway === 'footway') return '歩道'
     if (tags.highway === 'path') return '歩行者用通路'
     return tags.highway ? `通路(${tags.highway})` : '通路'
@@ -236,8 +263,25 @@ export function barrierFreeTypeLabel(result) {
   if (tags.highway === 'elevator') return 'エレベーター'
   if (tags.amenity === 'toilets') return 'トイレ'
   if (tags.parking_space === 'disabled') return '車椅子用駐車場'
-  if (tags['ramp:wheelchair'] != null) return 'スロープ'
+  if (tags['ramp:wheelchair'] === 'yes') return 'スロープ'
   return 'バリアフリー要素'
+}
+
+/**
+ * (#70) 要素が歩道・歩行者用通路（highway=footway / highway=path）かどうか
+ *
+ * summarizeBarrierFree の「歩道」集計（ways / yes / no / unknown /
+ * totalLengthM / yesLengthM）の対象と、カードの点字ブロックバッジ・延長表示の対象。
+ * 判定はタグ（種別）で行い、barrierFreeTypeLabel の種別判定と矛盾しない:
+ * 「歩道」「歩行者用通路」のみの要素が true、エレベーター / 階段 / トイレ /
+ * 車椅子用駐車場 / スロープ等の way は false。
+ *
+ * @param {object} result - 共通結果形状（tags を持つ）
+ * @returns {boolean}
+ */
+export function isFootwayWay(result) {
+  const tags = (result && result.tags) || {}
+  return tags.highway === 'footway' || tags.highway === 'path'
 }
 
 /**
@@ -262,9 +306,10 @@ export function barrierFreeGroup(result) {
   const bf = r.bf && typeof r.bf === 'object' ? r.bf : null
 
   // 設備: エレベーター / 車椅子用駐車スペース / スロープ
+  // （highway=steps の要素はスロープタグがあっても 'reference' で統一: ラベル「階段」と分類が一致する）
   if (tags.highway === 'elevator') return 'equipment'
   if (tags.parking_space === 'disabled') return 'equipment'
-  if (tags['ramp:wheelchair'] != null) return 'equipment'
+  if (tags['ramp:wheelchair'] === 'yes' && tags.highway !== 'steps') return 'equipment'
 
   // 移動時の参考・注意箇所: 階段 / 縁石 / 歩道・通路 / 横断歩道 / 案内信号
   if (tags.highway === 'steps') return 'reference'
