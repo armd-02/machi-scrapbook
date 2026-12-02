@@ -33,20 +33,16 @@ export default function MobileShell() {
   const { state, dispatch } = useApp()
   const [tab, setTab] = useState('search')
   const [detail, setDetail] = useState(null) // { result, origin }
-  // (#63) 検索タブ内のビュー（'top' 一般向けトップ | 'form' 従来検索フォーム）。
-  // 初期表示はトップ。検索成功でリストタブへ切替しても値は保持し、検索タブへ
-  // 戻ったとき直前の文脈（トップ⇄フォーム）を引き継ぐ
-  const [searchView, setSearchView] = useState('top')
 
   // (#80) 画面 ↔ state.screen 同期（ブックマーク・URL連動）
-  // ローカル（tab, searchView）の射影と state.screen を一致させる。
+  // ローカル（tab）の射影と state.screen を一致させる。
   // 双方向を別々の effect で行うと、片方の変更が相手に届く前の古い値で
   // 逆向きの同期が走り、値が往復して無限ループになる（screenUrl テストの
   // ハングで判明）。単一の effect で「直前に一致していた値」
   // （lastScreenRef）と比べ、変わった側に合わせて片方向だけ同期する。
   const lastScreenRef = useRef(state.screen)
   useEffect(() => {
-    const s = tab === 'search' ? (searchView === 'form' ? 'form' : 'top')
+    const s = tab === 'search' ? 'top'
       : tab === 'list' ? 'list'
       : tab === 'memo' ? 'memo'
       : 'other'
@@ -57,9 +53,8 @@ export default function MobileShell() {
     if (state.screen !== lastScreenRef.current) {
       // 外部の画面変更（URL復元・戻る／進む）→ ローカルへ反映
       lastScreenRef.current = state.screen
-      if (state.screen === 'top' || state.screen === 'form') {
+      if (state.screen === 'top') {
         if (tab !== 'search') setTab('search')
-        if (searchView !== state.screen) setSearchView(state.screen)
       } else if (tab !== state.screen) {
         // 'list' | 'memo' | 'other' はタブIDと同名
         setTab(state.screen)
@@ -69,7 +64,7 @@ export default function MobileShell() {
       lastScreenRef.current = s
       dispatch({ type: 'SET_SCREEN', payload: s })
     }
-  }, [tab, searchView, state.screen, dispatch])
+  }, [tab, state.screen, dispatch])
 
   // 検索完了（loading → success/error）でタブを自動切替。
   // 検索の種類によらず、成功時は常に「一覧」タブ、エラー時は「検索」タブへ。
@@ -120,11 +115,10 @@ export default function MobileShell() {
     if (tab === 'list' && state.status === 'idle') setTab('search')
   }, [tab, state.status])
 
-  // ヘッダーのタイトルボタン: どこから押しても一般向けトップ（searchタブの
-  // searchView='top'）へ戻す。詳細シートが開いていれば閉じる（selectTab と同じ挙動）
+  // ヘッダーのタイトルボタン: どこから押しても一般向けトップ（searchタブ）へ戻す。
+  // 詳細シートが開いていれば閉じる（selectTab と同じ挙動）
   const goTop = () => {
     selectTab('search')
-    setSearchView('top')
   }
 
   // 非活性タブは hidden 属性で隠す（アンマウントしない＝状態保持）。
@@ -143,8 +137,6 @@ export default function MobileShell() {
       <main className="flex-1 min-h-0 relative">
         <div className="absolute inset-0" {...panelProps('search')}>
           <MobileSearchTab
-            view={searchView}
-            onViewChange={setSearchView}
             onViewResults={() => setTab('list')}
             onMarkerClick={(r) => openDetail(r, 'map')}
           />

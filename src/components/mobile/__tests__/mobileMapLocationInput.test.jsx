@@ -310,18 +310,13 @@ function renderApp() {
 
 // ===== 操作ヘルパー =====
 
-// (#xx) フォームは常に地図モード（ソース切替タブは撤去済み）。フォームへ
-// 切替して地図モードの操作を行う
-async function openMapMode() {
-  fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
-  await waitFor(() => {
-    expect(screen.getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
-  }, { timeout: 4000 })
-}
+// (#xx) 「くわしく探す」フォームは廃止済み。場所入力はトップ表示の
+// 「地名・施設から探す」タブ（既定）にあるため、ここでは何もしない。
+async function openMapMode() {}
 
-// 地図モードの場所入力欄（「どの街・エリアで探す？」セクション内）
+// 地図モードの場所入力欄（「地名・施設から探す」タブの「どこで探すか」セクション内）
 function getLocationInput() {
-  return within(screen.getByRole('region', { name: '検索範囲' }))
+  return within(screen.getByRole('region', { name: 'どこで探すか' }))
     .getByPlaceholderText('地名・駅名（例: 大阪駅）')
 }
 
@@ -378,6 +373,12 @@ function selectCategoryChip(catLabel) {
   throw new Error(`カテゴリチップが見つからない: ${catLabel}`)
 }
 
+// トップ表示では目的グループ（タイル）単位で選択する（単一カテゴリチップは廃止）。
+// 「食べる」にはカフェが含まれる
+function selectPurposeTile(purpose) {
+  fireEvent.click(screen.getByRole('button', { name: purpose }))
+}
+
 // jsdomではgetBoundingClientRectが常に0を返すため、fitBounds系テストでは
 // コンテナのサイズをパッチして「表示中」を再現する（MapView.test.jsx と同じ）
 function mockVisibleContainer() {
@@ -431,29 +432,29 @@ afterEach(() => {
 // ===== テスト =====
 
 describe('(#xx) 地図モードの場所入力（「どの街・エリアで探す？」セクション）', () => {
-  it('地図モードでは場所入力欄が表示され、未確定時は範囲カードは座標・説明文を非表示にする', async () => {
+  it('トップ表示では場所入力欄が表示され、未確定時は範囲カードは座標・説明文を非表示にする', async () => {
     renderApp()
     await openMapMode()
 
-    const section = screen.getByRole('region', { name: '検索範囲' })
-    expect(within(section).getByText('どの街・エリアで探す？')).toBeTruthy()
+    const section = screen.getByRole('region', { name: 'どこで探すか' })
     // 場所入力欄（トップの QuickTopIntro と同じplaceholder）
     expect(within(section).getByPlaceholderText('地名・駅名（例: 大阪駅）')).toBeTruthy()
-    // 未確定時は見出し・説明文・座標を表示しない
+    // 未確定時は座標・説明文などを表示しない
     expect(within(section).queryByText('地図の現在表示範囲')).toBeNull()
     expect(within(section).queryByText('場所を指定しない場合は')).toBeNull()
     expect(within(section).queryByText(/km²/)).toBeNull()
-    // 検索ボタンラベルは「この表示範囲で検索」
-    expect(screen.getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
+    // タイル下の検索ボタンラベル（既定タブ）は「指定した場所と種別で検索」
+    expect(screen.getByRole('button', { name: '指定した場所と種別で検索' })).toBeTruthy()
   })
 
-  it('範囲が大きすぎ（2500km²超）の場合はAreaCardに警告が表示される', async () => {
+  it('範囲が大きすぎ（2500km²超）の場合は「地図で検索」タブのAreaCardに警告が表示される', async () => {
     renderApp()
     await openMapMode()
 
-    const section = screen.getByRole('region', { name: '検索範囲' })
+    // 「地図で検索」タブに切替（AreaCardを表示する）
+    fireEvent.click(screen.getByRole('tab', { name: '地図で検索' }))
     // 未確定で通常サイズなら警告は出ない
-    expect(within(section).queryByText(/検索範囲が広すぎます/)).toBeNull()
+    expect(screen.queryByText(/検索範囲が広すぎます/)).toBeNull()
 
     // 地図の表示範囲を広すぎる大きさに書き換え（area > 2500 km²）+ moveend発火
     const map = getMapInstance()
@@ -464,7 +465,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
 
     // AreaCard に「広すぎ」警告が表示される
     await waitFor(() => {
-      expect(within(section).getByText(/検索範囲が広すぎます/)).toBeTruthy()
+      expect(screen.getByText(/検索範囲が広すぎます/)).toBeTruthy()
     }, { timeout: 4000 })
 
     // モックの bounds オブジェクトはファイル内で共有されるため、次のテストに
@@ -520,15 +521,11 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(input.value).toBe('梅田駅')
     expect(screen.queryByText(/検索エリアに.*を設定しました/)).toBeNull()
 
-    // 検索ボタンラベルが「この範囲で検索」に変わり、AreaCardは確定場所を表示
-    expect(screen.getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'この表示範囲で検索' })).toBeNull()
-    const section = screen.getByRole('region', { name: '検索範囲' })
-    // 確定場所モード: 場所名と説明が残る
-    expect(within(section).getByText(/検索範囲: 梅田駅/)).toBeTruthy()
-    expect(within(section).getByText('確定した場所の範囲で検索されます。')).toBeTruthy()
+    // 確定場所: 「地図で検索」タブに切替するとAreaCardが確定場所を表示
+    fireEvent.click(screen.getByRole('tab', { name: '地図で検索' }))
+    expect(screen.getByText('確定した場所の範囲で検索されます。')).toBeTruthy()
     // 座標の行は非表示
-    expect(within(section).queryByText(/km²/)).toBeNull()
+    expect(screen.queryByText(/km²/)).toBeNull()
 
     // state.bbox（source: geocode）は MapView に渡り、地図上に矩形が描画される。
     // 駅（点）候補は約1.5km正方形に拡大される
@@ -689,9 +686,10 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     await typeAndAwaitSuggest('梅田')
     await confirmAndAwaitArea()
 
-    // カフェを検索（mock地図の既定表示範囲は 34.8–34.9 / 135.4–135.6）
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この範囲で検索' }))
+    // 目的グループ「食べる」（カフェ含む）を選択（mock地図の既定表示範囲は 34.8–34.9 / 135.4–135.6）
+    selectPurposeTile('食べる')
+    // トップ表示の既定タブ（地名・施設から探す）のボタンは確定bboxで検索する
+    fireEvent.click(screen.getByRole('button', { name: '指定した場所と種別で検索' }))
 
     // Overpass クエリに確定範囲（梅田）が含まれ、地図表示範囲は含まれない。
     // overpassCalls には周辺候補取得クエリ（around:5000）も混入するため、
@@ -728,16 +726,17 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     const map = getMapInstance()
     expect(map._layers.some((l) => l.id === 'bbox-overlay-line')).toBe(false)
 
-    // 緑が解除され、カードの「地図の現在表示範囲」表示は消え、ボタンラベルが地図表示範囲に戻る
+    // 緑が解除され、カードの「地図の現在表示範囲」表示は消える
     expect(getLocationInput().className).not.toContain('border-green-500')
     expect(screen.queryByText(/検索エリアに.*を設定しました/)).toBeNull()
-    const section = screen.getByRole('region', { name: '検索範囲' })
-    expect(within(section).queryByText('地図の現在表示範囲')).toBeNull()
-    expect(screen.getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
+
+    // 「地図で検索」タブに切替（ボタンラベルが「この範囲で検索」に変わる）
+    fireEvent.click(screen.getByRole('tab', { name: '地図で検索' }))
+    expect(screen.getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
 
     // クリア後の検索は地図の表示範囲で実行される（周辺候補クエリを除く）
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    selectPurposeTile('食べる')
+    fireEvent.click(screen.getByRole('button', { name: 'この範囲で検索' }))
     await waitFor(() => {
       expect(overpassCalls.some((q) => !q.includes('around:5000') &&
         q.includes('34.800000,135.400000,34.900000,135.600000'))).toBe(true)
@@ -755,7 +754,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
 
     // 「地名検索」ボタンを押下 → geocodeCandidates が走り、
     // リクエスト開始でスピナーが表示される
-    const section = screen.getByRole('region', { name: '検索範囲' })
+    const section = screen.getByRole('region', { name: 'どこで探すか' })
     fireEvent.click(within(section).getByRole('button', { name: '地名検索' }))
 
     // スピナーが現れるまで待つ（率制限待ちを含む）
@@ -807,9 +806,9 @@ describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
     }, { timeout: 8000 })
   }
 
-  // 「地名検索」ボタンを押下する（フォームの場所入力欄）
+  // 「地名検索」ボタンを押下する（トップ表示の場所入力欄）
   function clickGeocode() {
-    const section = screen.getByRole('region', { name: '検索範囲' })
+    const section = screen.getByRole('region', { name: 'どこで探すか' })
     fireEvent.click(within(section).getByRole('button', { name: '地名検索' }))
   }
 

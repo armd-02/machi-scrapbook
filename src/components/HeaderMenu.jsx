@@ -8,6 +8,7 @@ import { downloadCSV, downloadGeoJSON, downloadFile, toCSV } from '../utils/expo
 import { applyResultFilters, hasActiveFilters } from '../utils/resultFilters'
 import { serializeMemocho, parseMemochoJSON, trashItems } from '../utils/memocho'
 import { loadScrapbooks, saveScrapbooks, mergeScrapbooks, DEFAULT_BOOK_ID } from '../utils/scrapbooks'
+import { loadSubmissionLinks, restoreSubmissionLinks } from '../utils/guildSubmissionStore'
 import {
   OVERPASS_PREFERENCE_OPTIONS,
   getOverpassPreference,
@@ -137,8 +138,14 @@ export default function HeaderMenu() {
 
   // ===== まちメモ帳の書き出し・読み込み（#79: MemochoSection の☰メニューから集約） =====
   const onMemochoExportJSON = () => {
-    // items に加えてブックリスト（ID・名前）も書き出す（読み込み時に復元される）
-    downloadFile(serializeMemocho(items, loadScrapbooks()), 'machi-memocho.json', 'application/json')
+    // items に加えてブックリスト（ID・名前）も書き出す（読み込み時に復元される）。
+    // (Issue #77 第1段階-5) ギルド申請対応付け（施設 UUID → 申請リンク）も任意セクション
+    // として含める（認証情報・CSRF トークン・Cookie は含まれない）
+    downloadFile(
+      serializeMemocho(items, loadScrapbooks(), loadSubmissionLinks()),
+      'machi-memocho.json',
+      'application/json'
+    )
     setNotice({ kind: 'ok', text: 'まちメモ帳をJSONとして書き出しました。' })
     closeMenu()
   }
@@ -168,7 +175,7 @@ export default function HeaderMenu() {
     reader.onerror = () => setNotice({ kind: 'err', text: '読み込みに失敗しました: ファイルを読めませんでした。' })
     reader.onload = () => {
       try {
-        const { items: importedItems, books: importedBooks } = parseMemochoJSON(String(reader.result))
+        const { items: importedItems, books: importedBooks, guildSubmissions } = parseMemochoJSON(String(reader.result))
         // ブックリストを先に合流する（同一IDは既存を優先してスキップ）。
         // 旧形式のファイルでは importedBooks は [] なので何も起きない。
         // (ピースH) 上限（100冊）を超えるブックは作らず、そのブックに属する
@@ -190,6 +197,11 @@ export default function HeaderMenu() {
             : item
         ))
         const { added, skipped } = importItems(items)
+        // (Issue #77 第1段階-5) ギルド申請対応付けのセクション（任意）をストアへ書き戻す。
+        // 旧形式のバックアップ（セクションなし）では guildSubmissions が null なので何も起きない
+        if (guildSubmissions != null) {
+          restoreSubmissionLinks(guildSubmissions)
+        }
         const text =
           added > 0 && skipped > 0
             ? `${added}件を取り込みました（${skipped}件は登録済みのためスキップ）`

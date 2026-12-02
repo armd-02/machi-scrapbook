@@ -176,7 +176,16 @@ export function createMapLibreMock(options = {}) {
       getBounds() { return bounds },
       getZoom() { return options.zoom ?? 12 },
       // 実MapLibreのgetCenter()はLngLatオブジェクト（.lat/.lngプロパティ付き）を返す
-      getCenter() { return options.center || { lat: (bbox.south + bbox.north) / 2, lng: (bbox.west + bbox.east) / 2 } },
+      // Mapコンストラクタに[経度, 緯度]配列でcenterを渡した場合は、それをLngLatに変換する。
+      // 現在の中心は _options.center を参照する（move/panTo などで更新された値を反映）
+      getCenter() {
+        const c = this._options && this._options.center
+        if (c) {
+          if (Array.isArray(c)) return { lng: c[0], lat: c[1] }
+          return c
+        }
+        return { lat: (bbox.south + bbox.north) / 2, lng: (bbox.west + bbox.east) / 2 }
+      },
       getCanvas() { return { style: {} } },
       addControl() { return this },
       removeControl() { return this },

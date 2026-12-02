@@ -879,3 +879,29 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
     }
   })
 })
+
+describe('MobileFacilityCard: ローカル施設（#77 P1-3）', () => {
+  const LOCAL = {
+    type: 'local',
+    id: '9f8e7d6c5b4a3210',
+    name: '街角の喫茶店',
+    lat: 34.85,
+    lon: 135.5,
+    tags: { name: '街角の喫茶店', amenity: 'cafe' },
+  }
+
+  it('ローカル施設のカードに「手動追加」ラベルが出て、OSM 地物には出ない', () => {
+    render(<MobileFacilityCard result={LOCAL} onOpen={vi.fn()} />)
+    expect(screen.getByText('手動追加')).toBeTruthy()
+    // 種別ラベルは従来どおり tags から表示される
+    expect(screen.getByText('カフェ')).toBeTruthy()
+    // OSM ID 行は出ない（local/uuid は node/way/relation ではないため）
+    expect(screen.queryByText('local/9f8e7d6c5b4a3210')).toBeNull()
+
+    cleanup()
+    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    expect(screen.queryByText('手動追加')).toBeNull()
+    // OSM 地物は従来どおり OSM ID 行が表示される
+    expect(screen.getByText('node/1001')).toBeTruthy()
+  })
+})

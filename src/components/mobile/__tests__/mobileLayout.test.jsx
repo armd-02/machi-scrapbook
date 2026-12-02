@@ -6,7 +6,6 @@ import App from '../../../App'
 import { getMapInstance } from '../../../hooks/useMapRef'
 import { clearCache } from '../../../utils/overpass'
 import { PLACE_HISTORY_KEY } from '../../../utils/placeHistory'
-import { CATEGORY_GROUPS, getCategoriesForPurpose } from '../../../data/categories'
 
 // (#59) モバイルレイアウト E2E テスト
 //
@@ -18,8 +17,7 @@ import { CATEGORY_GROUPS, getCategoriesForPurpose } from '../../../data/categori
 // - 検索結果カードやサムネイルで地図上の施設を選択
 // - マーカータップ → 詳細ボトムシート
 // - 自治体モード検索
-// - (#xx) フォームは常に地図モード（ソース切替タブは撤去済み）。地図モード検証
-//   テストはフォームビューでフォーム要素の描画を待ってから操作する
+// - (#63) 地図で検索タブ: 地図の現在表示範囲で検索（地図移動だけでは実行しない）
 // - エラー時: バannerがタブ切替をまたいで表示される
 //
 // MapLibre GLはWebGLが必要でjsdomでは初期化できないためモジュール全体をモックする。
@@ -331,19 +329,13 @@ function getSuggestOptions() {
 }
 
 /**
- * (#44) 目的チップ→カテゴリチップ でカテゴリを選択する
- * 例: selectCategoryChip('カフェ') → 「食べる」をタップ → 「カフェ」をタップ
+ * (#63) 目的タイルを選択する。トップ画面はカテゴリチップを持たず、目的単位で
+ * 選択する（目的選択は目的に属する全カテゴリのunionクエリになる）。
+ * 例: selectPurposeTile('食べる') → 「食べる」をタップ
  */
-function selectCategoryChip(catLabel) {
-  for (const g of CATEGORY_GROUPS) {
-    const cats = getCategoriesForPurpose(g.name) || []
-    const cat = cats.find((c) => c.label === catLabel)
-    if (!cat) continue
-    fireEvent.click(screen.getByRole('button', { name: g.name }))
-    fireEvent.click(screen.getByRole('button', { name: catLabel }))
-    return true
-  }
-  throw new Error(`カテゴリチップが見つからない: ${catLabel}`)
+function selectPurposeTile(purpose) {
+  fireEvent.click(screen.getByRole('button', { name: purpose }))
+  return true
 }
 
 // ヘッダーのタイトルボタン（アプリアイコン＋「まちのスクラップブック」。押下でトップ画面に戻る）
@@ -352,17 +344,16 @@ function getHeaderButton() {
 }
 
 // (#63) 検索タブの初期表示は一般向けトップ（QuickTop）。
-// 「くわしく探す」で従来の検索フォーム（目的チップ・検索実行ボタンがあるview）へ切替する
-function openFormView() {
-  fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
+// 「地図で検索」タブに切替すると地図が表示され、地図の現在表示範囲で検索する
+// （旧フォームの「この表示範囲で検索」に相当する検索入口）。
+function openMapAreaTab() {
+  fireEvent.click(screen.getByRole('tab', { name: '地図で検索' }))
 }
 
-// (#xx) フォームは常に地図モード（ソース切替タブは撤去済み）。フォームビューで
-// フォーム要素の描画を確認してから操作する。
-async function switchToMapMode() {
-  await waitFor(() => {
-    expect(screen.getByRole('button', { name: '＋ 条件を追加（詳細検索）' })).toBeTruthy()
-  }, { timeout: 3000 })
+// (#63) 「目的から探す」セクション内の検索ボタン。「地図で検索」タブでは
+// 「この範囲で検索」（地図の現在表示範囲で検索）になる。
+function getMapAreaSearchButton() {
+  return within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: 'この範囲で検索' })
 }
 
 // (#63) 「検索エリアが設定済み」状態をテスト上で再現する: 地名を入力して
@@ -507,8 +498,8 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
     expect(within(nav).queryByRole('button', { name: '一覧' })).toBeNull()
     expect(tabIsCurrent('メモ帳')).toBe(true)
 
-    // 左ペイン: 一般向けトップ表示（「くわしく探す」ボタンが在席）
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
+    // 左ペイン: 一般向けトップ表示（目的タイル＋検索ボタンが在席）
+    expect(screen.getByRole('region', { name: '目的から探す' })).toBeTruthy()
     expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
 
     // (#63) トップ画面には地図を描画しない（マウントされたままhidden）
@@ -543,7 +534,7 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
     // (#63) 検索タブの初期表示は一般向けトップ: トップ固有要素を確認
     expect(screen.getByRole('navigation', { name: 'モバイルナビゲーション' })).toBeTruthy()
     expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
+    expect(screen.getByRole('region', { name: '目的から探す' })).toBeTruthy()
 
     // 元に戻る → PC: 2ペイン構造が復帰
     fireMediaChange(false)
@@ -587,10 +578,9 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
     renderApp()
 
     // 従来フォーム→地図モードで検索し、一覧タブへ自動切替させる
-    openFormView()
-    await switchToMapMode()
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    openMapAreaTab()
+    selectPurposeTile('食べる')
+    fireEvent.click(getMapAreaSearchButton())
     await waitFor(() => {
       expect(tabIsCurrent('一覧')).toBe(true)
     }, { timeout: 8000 })
@@ -602,31 +592,11 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
     expect(tabIsCurrent('検索')).toBe(true)
     expect(tabIsCurrent('一覧')).toBe(false)
     expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
+    expect(screen.getByRole('region', { name: '目的から探す' })).toBeTruthy()
 
     // 従来フォームの要素は消える（view='top' でアンマウントされる）
     expect(screen.queryByRole('button', { name: 'この表示範囲で検索' })).toBeNull()
     expect(screen.queryByRole('tab', { name: '自治体から探す' })).toBeNull()
-  }, IT_TIMEOUT)
-
-  it('従来フォーム表示からボタンを押すとトップ画面に戻る（searchViewが「top」に切替）', async () => {
-    renderApp()
-
-    // トップ → 従来フォーム
-    openFormView()
-    // (#xx) フォームは常に地図モード（ソース切替タブは撤去済み）
-    expect(screen.getByRole('button', { name: /トップへ戻る/ })).toBeTruthy()
-    expect(screen.queryByText('まちを探す。集める。共有する。')).toBeNull()
-
-    // ヘッダーのタイトルボタンを押す
-    fireEvent.click(getHeaderButton())
-
-    // トップ画面の要素が戻り、フォームの要素は消える
-    expect(tabIsCurrent('検索')).toBe(true)
-    expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
-    expect(screen.queryByRole('tab', { name: '自治体から探す' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /トップへ戻る/ })).toBeNull()
   }, IT_TIMEOUT)
 
   it('その他タブからボタンを押すとトップ画面に戻る', () => {
@@ -642,17 +612,16 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
     expect(tabIsCurrent('検索')).toBe(true)
     expect(tabIsCurrent('その他')).toBe(false)
     expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
+    expect(screen.getByRole('region', { name: '目的から探す' })).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('詳細シートが開いている状態でボタンを押すと: シートが閉じてトップ画面に戻る', async () => {
     renderApp()
 
     // 検索し、検索タブの地図から詳細シートを開く
-    openFormView()
-    await switchToMapMode()
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    openMapAreaTab()
+    selectPurposeTile('食べる')
+    fireEvent.click(getMapAreaSearchButton())
     await waitFor(() => {
       expect(tabIsCurrent('一覧')).toBe(true)
     }, { timeout: 8000 })
@@ -680,14 +649,13 @@ describe('(#59) 検索タブ: 地図モード検索', () => {
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから目的チップでカテゴリ選択
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
     // カテゴリ=cafe を目的チップで選択（食べる → カフェ）
-    expect(selectCategoryChip('カフェ')).toBe(true)
+    expect(selectPurposeTile('食べる')).toBe(true)
 
     // フッター（スロールームの外）の「この表示範囲で検索」を押す
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    fireEvent.click(getMapAreaSearchButton())
 
     await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
     // カテゴリフィルタと地図の現在表示範囲（モックBBOX）がクエリに含まれる
@@ -703,13 +671,12 @@ describe('(#59) 検索タブ: 地図モード検索', () => {
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから検索
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
     // フォームのカテゴリ選択は検索クエリに反映されるが、表示フィルタ（catFilter）には
     // ミラーされない。モックはクエリ非依存で3件を返す。
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    selectPurposeTile('食べる')
+    fireEvent.click(getMapAreaSearchButton())
 
     await waitFor(() => {
       expect(tabIsCurrent('一覧')).toBe(true)
@@ -723,25 +690,22 @@ describe('(#59) 検索タブ: 地図モード検索', () => {
     expect(screen.getByText(/3件中、\s*3\s*件を表示/)).toBeTruthy()
   }, IT_TIMEOUT)
 
-  it('タブを離れても検索条件（キーワード入力）が保持される', async () => {
+  it('タブを離れても選択中の目的タイルが保持される', async () => {
     renderApp()
 
-    // (#63) キーワード入力欄は従来フォーム側。フォームへ切替してから入力
-    openFormView()
-    await switchToMapMode()
-
-    // キーワード入力（検索タブ）
-    const kwInput = screen.getByPlaceholderText('例: 珈琲、ラーメン')
-    fireEvent.change(kwInput, { target: { value: 'テスト' } })
+    // (#63) 目的タイル選択はトップ画面側。地図タブで選択する
+    openMapAreaTab()
+    selectPurposeTile('食べる')
+    const eatTile = screen.getByRole('button', { name: '食べる' })
+    expect(eatTile.getAttribute('aria-pressed')).toBe('true')
 
     // 一覧タブ→その他タブ→検索タブ と往復
     clickTab('一覧')
     clickTab('その他')
     clickTab('検索')
 
-    // 入力が保持されている（コンポーネントがアンマウントされていない）
-    const kwAfter = screen.getByPlaceholderText('例: 珈琲、ラーメン')
-    expect(kwAfter.value).toBe('テスト')
+    // 選択状態が保持されている（コンポーネントがアンマウントされていない）
+    expect(screen.getByRole('button', { name: '食べる' }).getAttribute('aria-pressed')).toBe('true')
   }, IT_TIMEOUT)
 })
 
@@ -750,11 +714,10 @@ describe('(#59/#60) 検索タブ: 地図の明示的な検索トリガー', () =
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してからカテゴリを設定
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
     // 検索タブでカテゴリを設定（レストラン）
-    selectCategoryChip('レストラン')
+    selectPurposeTile('食べる')
     expect(overpassCalls).toHaveLength(0)
 
     // 地図のmoveend（移動・拡大）だけでは検索が実行されない
@@ -767,7 +730,7 @@ describe('(#59/#60) 検索タブ: 地図の明示的な検索トリガー', () =
     expect(overpassCalls).toHaveLength(0)
 
     // 明示的なボタン押下で検索が実行される（moveend後の再レンダリングで有効化される）
-    const mapSearchBtn = screen.getByRole('button', { name: 'この表示範囲で検索' })
+    const mapSearchBtn = getMapAreaSearchButton()
     await waitFor(() => {
       expect(mapSearchBtn.hasAttribute('disabled')).toBe(false)
     }, { timeout: 3000 })
@@ -781,11 +744,10 @@ describe('(#59/#60) 検索タブ: 地図の明示的な検索トリガー', () =
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから検索
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    selectPurposeTile('食べる')
+    fireEvent.click(getMapAreaSearchButton())
 
     // 検索成功後は一覧タブに自動切替される。検索タブに戻って地図のマーカーをタップ
     await waitFor(() => {
@@ -822,11 +784,10 @@ describe('(#59) 一覧タブ: 結果マップのピンタップ→カード選�
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから地図モード
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    selectPurposeTile('食べる')
+    fireEvent.click(getMapAreaSearchButton())
 
     // 検索成功後は一覧タブに自動切替される。結果マップは折りたたみ（非表示）
     await waitFor(() => {
@@ -877,11 +838,10 @@ describe('(#59) 施設カードと詳細ボトムシート', () => {
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから検索
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    selectPurposeTile('食べる')
+    fireEvent.click(getMapAreaSearchButton())
 
     // 一覧タブがアクティブになりカードが表示される
     await waitFor(() => {
@@ -944,14 +904,11 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
   it('施設名フィルタでカードが絞られ、件数表示も更新される', async () => {
     renderApp()
 
-    // (#63) 初期表示は一般向けトップ。キーワード入力欄は従来フォーム側
-    openFormView()
-    await switchToMapMode()
+    // (#63) 初期表示は一般向けトップ。カテゴリ未選択で地図範囲検索（汎用POIクエリ）
+    openMapAreaTab()
 
     // キーワード検索（カテゴリ未選択=汎用POIクエリ）→ 全3件がフィルタ対象になる
-    const kwInput = screen.getByPlaceholderText('例: 珈琲、ラーメン')
-    fireEvent.change(kwInput, { target: { value: 'テスト' } })
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    fireEvent.click(getMapAreaSearchButton())
 
     await waitFor(() => {
       expect(tabIsCurrent('一覧')).toBe(true)
@@ -994,11 +951,10 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
     })
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから検索
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    selectPurposeTile('食べる')
+    fireEvent.click(getMapAreaSearchButton())
 
     // 0件ガイダンスが表示され、一覧タブに自動切替される
     await waitFor(() => {
@@ -1040,27 +996,19 @@ describe('(#59) 自治体モード検索', () => {
   }, IT_TIMEOUT)
 })
 
-describe('(#44) 目的チップ', () => {
-  it('目的チップ: 「買う」をタップすると具体カテゴリチップが展開し、選択すると解除ボタンが出る', async () => {
+describe('(#63) 目的タイル', () => {
+  it('目的タイル: 「買う」をタップすると選択状態になり、別タイルをタップすると切り替わる', async () => {
     renderApp()
 
-    // (#63) 目的チップは従来フォーム側。まずフォームへ
-    openFormView()
-    await switchToMapMode()
+    // (#63) トップ画面はカテゴリチップを持たず、目的単位で選択する
+    const buyTile = screen.getByRole('button', { name: '買う' })
+    fireEvent.click(buyTile)
+    expect(buyTile.getAttribute('aria-pressed')).toBe('true')
 
-    // 「買う」目的チップをタップ → 2つのカテゴリチップが展開
-    fireEvent.click(screen.getByRole('button', { name: '買う' }))
-    expect(screen.getByRole('button', { name: 'コンビニ・スーパー' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '小売店' })).toBeTruthy()
-
-    // 「コンビニ・スーパー」を選択 → 選択中バッジと解除ボタン（チップ行は閉じる）
-    fireEvent.click(screen.getByRole('button', { name: 'コンビニ・スーパー' }))
-    expect(screen.getByText(/コンビニ・スーパー/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: '解除' })).toBeTruthy()
-
-    // 解除で選択がリセットされる（チップ行も閉じる）
-    fireEvent.click(screen.getByRole('button', { name: '解除' }))
-    expect(screen.queryByRole('button', { name: 'コンビニ・スーパー' })).toBeNull()
+    // 「食べる」をタップ → 選択が切り替わる
+    fireEvent.click(screen.getByRole('button', { name: '食べる' }))
+    expect(buyTile.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: '食べる' }).getAttribute('aria-pressed')).toBe('true')
   }, IT_TIMEOUT)
 
 })
@@ -1071,11 +1019,10 @@ describe('(#59) エラー表示の継続性', () => {
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから検索
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    selectPurposeTile('食べる')
+    fireEvent.click(getMapAreaSearchButton())
 
     // フォールバックチェーン（3エンドポイント）を順に試したあとエラーになる
     await waitFor(() => {
@@ -1100,11 +1047,10 @@ describe('StatusBanner: まちメモ帳タブ表示中は出さない', () => {
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから検索
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
-    selectCategoryChip('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    selectPurposeTile('食べる')
+    fireEvent.click(getMapAreaSearchButton())
 
     // 成功で一覧タブへ自動切替され、成功バナーが表示される（一覧タブ ✓）
     await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
@@ -1172,12 +1118,11 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     overpassElements = BF_ELEMENTS
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから目的チップを選択
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
     // 目的チップ「バリアフリー」でバリアフリー検索に
     fireEvent.click(screen.getByRole('button', { name: 'バリアフリー' }))
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    fireEvent.click(getMapAreaSearchButton())
 
     await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
     // バリアフリークエリ（footway等）が送出される
@@ -1207,12 +1152,11 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     renderApp()
     overpassElements = BF_ELEMENTS
 
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
     // 目的チップ「バリアフリー」でバリアフリー検索に
     fireEvent.click(screen.getByRole('button', { name: 'バリアフリー' }))
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    fireEvent.click(getMapAreaSearchButton())
 
     await waitFor(() => {
       expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
@@ -1262,14 +1206,11 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
     expect(screen.getByText('2件中、2件を表示')).toBeTruthy()
 
-    // (#xx) セクション検索後に検索タブへ戻り、フォームを開くと、フォームは常に
-    // 地図モード（ソースが自治体でも地図モードへ自動切替）。フッターは地図モードラベル
+    // (#xx) セクション検索後に検索タブへ戻ると、一般向けトップが表示される
     clickTab('検索')
     expect(tabIsCurrent('検索')).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
-    }, { timeout: 5000 })
+    expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
+    expect(screen.getByRole('region', { name: '目的から探す' })).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('バリアフリー検索エラー → 「検索」タブへ自動切替される', async () => {
@@ -1278,12 +1219,11 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから目的チップを選択
-    openFormView()
-    await switchToMapMode()
+    openMapAreaTab()
 
     // 目的チップ「バリアフリー」でバリアフリー検索に
     fireEvent.click(screen.getByRole('button', { name: 'バリアフリー' }))
-    fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+    fireEvent.click(getMapAreaSearchButton())
 
     // フォールバックチェーン（3エンドポイント）を順に試したあとエラーになる
     await waitFor(() => {
@@ -1298,7 +1238,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
 })
 
 describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検索', () => {
-  it('初期表示は一般向けトップ: intro・場所指定・目的タイル・「くわしく探す」が表示され、従来フォーム要素は出ない', () => {
+  it('初期表示は一般向けトップ: intro・場所指定・目的タイルが表示され、従来フォーム要素は出ない', () => {
     renderApp()
 
     // introと場所指定
@@ -1310,8 +1250,8 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
       expect(screen.getByRole('button', { name: label })).toBeTruthy()
     }
 
-    // 従来フォームへの「くわしく探す」導線
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
+    // 「くわしく探す」導線は撤去済み（トップ画面は目的タイル＋検索ボタンのみ）
+    expect(screen.queryByRole('button', { name: /くわしく探す/ })).toBeNull()
 
     // タイル下の「指定した場所と種別で検索」ボタン（施設検索の実行入口）が表示される
     expect(getTopSearchButton()).toBeTruthy()
@@ -1565,33 +1505,6 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(overpassCalls[0]).toContain('34.690000,135.490000,34.710000,135.510000')
   }, IT_TIMEOUT)
 
-  it('「くわしく探す」で従来フォームへ移り、「トップへ戻る」でトップへ戻れる（地図インスタンスは保持）', async () => {
-    renderApp()
-
-    const mapBefore = getMapInstance()
-    expect(mapBefore).toBeTruthy()
-
-    // トップ → 従来フォーム
-    fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
-    // (#xx) フォームは常に地図モード（ソース切替タブは撤去済み）
-    await switchToMapMode()
-    // フォーム要素が表示される（エリアカード・キーワード入力・フッターの地図モード検索ボタン）
-    expect(screen.getByText('どの街・エリアで探す？')).toBeTruthy()
-    expect(screen.getByPlaceholderText('例: 珈琲、ラーメン')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
-    // トップ固有要素が消える
-    expect(screen.queryByText('まちを探す。集める。共有する。')).toBeNull()
-    expect(screen.queryByRole('button', { name: /くわしく探す/ })).toBeNull()
-
-    // 従来フォーム → トップ
-    fireEvent.click(screen.getByRole('button', { name: /トップへ戻る/ }))
-    expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'この表示範囲で検索' })).toBeNull()
-
-    // 切替で地図が再マウントされていない（単一インスタンス。位置・表示範囲が引き継がれる）
-    expect(getMapInstance()).toBe(mapBefore)
-  }, IT_TIMEOUT)
 })
 
 describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定した場所と種別で検索」の制御', () => {

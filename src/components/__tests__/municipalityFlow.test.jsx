@@ -2,9 +2,8 @@
 /**
  * (#xx) 自治体検索 E2E 統合テスト — トップ画面「都道府県から探す」セクション
  *
- * 背景: 「くわしく探す」フォームは常に地図モード（「地図から探す」）となり、
- * 「自治体から探す」タブとフォーム内蔵 MunicipalitySearch は廃止された。
- * 自治体検索はトップ画面の折りたたみセクション「都道府県から探す」から
+ * 背景: 「くわしく探す」フォームは廃止され、自治体検索はトップ画面の
+ * 「都道府県から探す」タブ（MunicipalitySearch: 都道府県→市区町村→カテゴリ等）から
  * 実行する単一導線になった。本テストはセクション経由のフローを検証する。
  *
  * (#47 追跡) ユーザー報告: 「カテゴリが全く変わってない」— 自治体検索でカテゴリ
@@ -16,17 +15,16 @@
  * 2. 検索後のカテゴリ変更 → 再検索: クエリが更新カテゴリで再発行される
  * 3. ディスパッチ競合: カテゴリ変更dispatchと検索クリックが連続しても
  *    buildSearchCriteriaのスナップショットで最新値が使える（#47）
- * 4. URL復元: 旧自治体モード共有URL（src=m&mun=..&c=..&b=..）は地図モードとして
- *    復元され、都道府県セクション・フォームの双方で地域と条件が使えて検索できる
- * 5. ハンドオフ: 都道府県セクション検索後にフォームを開くと、セクションの条件
- *    （カテゴリ+料理）が地図モードへ引き継がれ、フォームから検索できる（#49）
- * 6. 地図モードURL（src=map&c=..）のカテゴリ復元とフォーム検索
- * 7. 目的のみ選択（カテゴリ未選択）→ 検索: クエリは該当目的の施設種別で
+ * 4. URL復元: 旧自治体モード共有URL（src=m&mun=..&c=..&b=..）はセクションに
+ *    地域と条件として復元され、検索できる
+ * 5. 目的のみ選択（カテゴリ未選択）→ 検索: クエリは該当目的の施設種別で
  *    限定される（#44）
  *
  * 補足: トップ画面では「何する？」クイックタイルとセクションが同居し、同名の
  * ボタンが複数存在する（例: 「食べる」タイルと「食べる」目的チップ）。
  * セクション内のチップ・ボタン操作はセクションを scope に指定する。
+ *
+ * (#54) 料理フィルタは自治体セクションに存在するため、セクション経由で検証する。
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -190,11 +188,6 @@ function renderApp(query = '') {
   render(<App />)
 }
 
-// (#63) 初期表示は一般向けトップ。フォーム要素は「くわしく探す」で表示される
-function openFormView() {
-  fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
-}
-
 // (#161) トップ画面の「場所の指定」セクション。既定は「地名・施設から探す」タブなので、
 // 「都道府県から探す」タブの中身を出すにはタブ切り替えが必要
 function openMuniSection() {
@@ -321,12 +314,12 @@ describe('自治体検索 E2E（トップ画面「都道府県から探す」セ
     expect(overpassCalls[0]).toContain('amenity=pharmacy')
   }, IT_TIMEOUT)
 
-  it('URL復元: 旧自治体モード共有URLは地図モードとして復元され、セクション・フォーム双方で地域と条件が使えて検索できる', async () => {
+  it('URL復元: 旧自治体モード共有URLはセクションに地域と条件として復元され、検索できる', async () => {
     // 高槻市のbbox + カテゴリ=cafe をエンコードした旧自治体モード共有URL
     renderApp('src=m&mun=272078&c=cafe&b=34.780510,135.557190,34.976670,135.672640')
 
     // (#xx) 旧自治体モードURLは地図モード（searchSource=map）として復元される。
-    // 地域・条件はセクション（都道府県から探す）でもフォーム（地図モード）でも使える。
+    // 地域・条件はセクション（都道府県から探す）にも反映され、引き続き自治体検索に使える。
     openMuniSection()
     const sec = muniSection()
 
@@ -344,78 +337,6 @@ describe('自治体検索 E2E（トップ画面「都道府県から探す」セ
     await waitFor(() => expect(overpassCalls.length).toBe(1), { timeout: 5000 })
     expect(overpassCalls[0]).toContain('amenity=cafe')
     expect(overpassCalls[0]).toContain('34.78051')
-
-    // 地図モード（フォーム）にも条件が復元される
-    await waitFor(() => {
-      expect(sectionSearchBtn(sec).disabled).toBe(false)
-    }, { timeout: 5000 })
-    clickTab('検索')
-    openFormView()
-    await expectCategoryLabel('カフェ', null, 5000)
-  }, IT_TIMEOUT)
-
-  it('ハンドオフ: 都道府県セクション検索後にフォームを開くと、セクションの条件（カテゴリ+料理）が地図モードへ引き継がれる（#49）', async () => {
-    renderApp()
-    openMuniSection()
-    const sec = muniSection()
-    await selectMunicipality('大阪府', '高槻市')
-
-    // セクションで カフェ+寿司 を設定して検索
-    expect(selectCategoryChip('カフェ', sec)).toBe(true)
-    await expectCategorySelected(sec)
-    const cuisineSelect = await waitFor(() => {
-      const s = getSelectByLabel('料理（任意）')
-      expect(s).toBeTruthy()
-      return s
-    }, { timeout: 3000 })
-    fireEvent.change(cuisineSelect, { target: { value: 'sushi' } })
-    await waitFor(() => expect(cuisineSelect.value).toBe('sushi'))
-
-    fireEvent.click(sectionSearchBtn(sec))
-    await waitFor(() => expect(overpassCalls.length).toBe(1), { timeout: 5000 })
-    expect(overpassCalls[0]).toContain('amenity=cafe')
-    expect(overpassCalls[0]).toContain('cuisine=sushi')
-
-    // 検索完了を待ち、検索タブに戻ってフォームを開く
-    await waitFor(() => {
-      expect(sectionSearchBtn(sec).disabled).toBe(false)
-    }, { timeout: 5000 })
-    clickTab('検索')
-    openFormView()
-
-    // (#xx) フォームは常に地図モード。開いた時点でソースが自治体の場合は
-    // 地図モードへ自動切替され、セクションの条件がフォームへ引き継がれる
-    await expectCategoryLabel('カフェ', null, 5000)
-    const formCuisine = await waitFor(() => {
-      const s = getSelectByLabel('料理（任意）')
-      expect(s).toBeTruthy()
-      expect(s.value).toBe('sushi')
-      return s
-    }, { timeout: 5000 })
-    expect(formCuisine).toBeTruthy()
-
-    // フォーム（地図モード）で検索 → cafe+sushi クエリが発行される
-    fireEvent.click(screen.getByText('この表示範囲で検索'))
-    await waitFor(() => expect(overpassCalls.length).toBe(2), { timeout: 5000 })
-    expect(overpassCalls[1]).toContain('amenity=cafe')
-    expect(overpassCalls[1]).toContain('cuisine=sushi')
-  }, IT_TIMEOUT)
-
-  it('地図モードURL（src=map&c=cafe）からカテゴリが復元され検索に使える（dispatch順序）', async () => {
-    renderApp('?src=map&c=cafe&b=35.0,139.0,35.1,139.1')
-
-    // (#63) 初期表示はトップ。カテゴリチップは従来フォーム側に表示される
-    openFormView()
-
-    // 地図モードでカテゴリチップが「カフェ」に復元される（選択中ボックス表示）
-    // （SET_SEARCH_SOURCE が SET_SIMPLE_SEARCH より後にdispatchされると、
-    //   last-wins引き継ぎがURLのカテゴリを空で上書きする → 順序が重要）
-    await expectCategoryLabel('カフェ', null, 5000)
-
-    // 検索してクエリがcafeになる（地図モード: ラベルは「この表示範囲で検索」）
-    fireEvent.click(screen.getByText('この表示範囲で検索'))
-    await waitFor(() => expect(overpassCalls.length).toBe(1), { timeout: 5000 })
-    expect(overpassCalls[0]).toContain('amenity=cafe')
   }, IT_TIMEOUT)
 
   it('目的のみ選択（カテゴリ未選択）→検索: クエリがその目的の施設種類に限定される (#44)', async () => {
@@ -442,15 +363,14 @@ describe('自治体検索 E2E（トップ画面「都道府県から探す」セ
 })
 
 describe('#54 料理（cuisine）フィルタ E2E', () => {
-  it('地図モード: レストラン+ラーメン → クエリに [amenity=restaurant][cuisine=ramen] がAND連結される', async () => {
-    // BBOXをURLで設定（srcパラメータなし → 地図モードがデフォルトに復元される）
-    renderApp('b=34.800000,135.400000,34.900000,135.600000')
-
-    // (#63) カテゴリチップ・料理selectは従来フォーム側に表示される
-    openFormView()
+  it('セクション: レストラン+ラーメン → クエリに [amenity=restaurant][cuisine=ramen] がAND連結される', async () => {
+    renderApp()
+    openMuniSection()
+    const sec = muniSection()
+    await selectMunicipality('大阪府', '高槻市')
 
     // カテゴリを「レストラン」にすると料理selectが出現
-    expect(selectCategoryChip('レストラン')).toBe(true)
+    expect(selectCategoryChip('レストラン', sec)).toBe(true)
     const cuisineSelect = await waitFor(() => {
       const s = getSelectByLabel('料理（任意）')
       expect(s).toBeTruthy()
@@ -461,42 +381,21 @@ describe('#54 料理（cuisine）フィルタ E2E', () => {
     fireEvent.change(cuisineSelect, { target: { value: 'ramen' } })
     await waitFor(() => expect(cuisineSelect.value).toBe('ramen'))
 
-    // 検索 → クエリに両条件がAND連結される（地図モード: ラベルは「この表示範囲で検索」）
-    fireEvent.click(screen.getByText('この表示範囲で検索'))
+    // 検索 → クエリに両条件がAND連結される
+    fireEvent.click(sectionSearchBtn(sec))
     await waitFor(() => expect(overpassCalls.length).toBe(1), { timeout: 5000 })
     expect(overpassCalls[0]).toContain('[amenity=restaurant][cuisine=ramen]')
   }, IT_TIMEOUT)
 
-  it('旧共有URL c=ramen: 「レストラン+ラーメン」に自動マッピングされ検索に使える', async () => {
-    renderApp('c=ramen&b=34.800000,135.400000,34.900000,135.600000')
-
-    // (#63) 初期表示はトップ。カテゴリチップ・料理selectは従来フォーム側
-    openFormView()
-
-    // カテゴリチップが「レストラン」、料理selectが「ラーメン」に復元される
-    await expectCategoryLabel('レストラン', null, 3000)
-    const cuisineSelect = await waitFor(() => {
-      const s = getSelectByLabel('料理（任意）')
-      expect(s).toBeTruthy()
-      expect(s.value).toBe('ramen')
-      return s
-    }, { timeout: 3000 })
-
-    // 検索 → 旧ラーメンカテゴリと同等のクエリ（地図モード: ラベルは「この表示範囲で検索」）
-    fireEvent.click(screen.getByText('この表示範囲で検索'))
-    await waitFor(() => expect(overpassCalls.length).toBe(1), { timeout: 5000 })
-    expect(overpassCalls[0]).toContain('[amenity=restaurant][cuisine=ramen]')
-  }, IT_TIMEOUT)
-
-  it('非飲食カテゴリに切り替えると料理selectが消え、cuisineは自動クリアされる', async () => {
-    renderApp('b=34.800000,135.400000,34.900000,135.600000')
-
-    // (#63) 従来フォーム側でカテゴリ・料理selectが操作される
-    openFormView()
+  it('セクション: 非飲食カテゴリに切り替えると料理selectが消え、cuisineは自動クリアされる', async () => {
+    renderApp()
+    openMuniSection()
+    const sec = muniSection()
+    await selectMunicipality('大阪府', '高槻市')
 
     // レストラン+ラーメンを設定
-    expect(selectCategoryChip('レストラン')).toBe(true)
-    await expectCategorySelected()
+    expect(selectCategoryChip('レストラン', sec)).toBe(true)
+    await expectCategorySelected(sec)
     const cuisineSelect = await waitFor(() => {
       const s = getSelectByLabel('料理（任意）')
       expect(s).toBeTruthy()
@@ -506,13 +405,13 @@ describe('#54 料理（cuisine）フィルタ E2E', () => {
     await waitFor(() => expect(cuisineSelect.value).toBe('ramen'))
 
     // 薬局に切り替え → 料理selectが非表示に
-    selectCategoryChip('薬局・ドラッグストア')
+    selectCategoryChip('薬局・ドラッグストア', sec)
     await waitFor(() => {
       expect(screen.queryByText('料理（任意）')).toBeNull()
     }, { timeout: 3000 })
 
-    // 検索 → cuisineはクエリに含まれない（自動クリア+クエリ側ガード）（地図モード: ラベルは「この表示範囲で検索」）
-    fireEvent.click(screen.getByText('この表示範囲で検索'))
+    // 検索 → cuisineはクエリに含まれない（自動クリア+クエリ側ガード）
+    fireEvent.click(sectionSearchBtn(sec))
     await waitFor(() => expect(overpassCalls.length).toBe(1), { timeout: 5000 })
     expect(overpassCalls[0]).toContain('[amenity=pharmacy]')
     expect(overpassCalls[0]).not.toContain('cuisine')

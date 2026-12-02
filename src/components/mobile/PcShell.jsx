@@ -42,15 +42,10 @@ export default function PcShell() {
   const [rightTab, setRightTab] = useState('memo')
   // 施設詳細シートの状態 { result, origin }
   const [detail, setDetail] = useState(null)
-  // MobileShell と同じく、検索タブの表示（'top' | 'form'）をシェル側が持つ。
-  // 右ペイン切替で左ペインの状態は保持される
-  const [searchView, setSearchView] = useState('top')
-
   // (#80) 画面 ↔ state.screen 同期（ブックマーク・URL連動）
   //
   // PC は2ペインのため、画面値はローカル状態の射影（完全な双射ではない）:
   //   other                    → 'other'
-  //   searchView = form         → 'form'
   //   rightTab = memo           → 'top'   （PCの既定トップ表示）
   //   rightTab = list           → 'list'
   // 「メモ帳画面」は PC ではトップ画面と同一の外観（右ペイン=メモ帳）なので、
@@ -64,7 +59,6 @@ export default function PcShell() {
   const lastScreenRef = useRef(state.screen === 'memo' ? 'top' : state.screen)
   useEffect(() => {
     const s = rightTab === 'other' ? 'other'
-      : searchView === 'form' ? 'form'
       : rightTab === 'memo' ? 'top'
       : 'list'
     const current = state.screen === 'memo' ? 'top' : state.screen
@@ -74,17 +68,11 @@ export default function PcShell() {
     }
     if (current !== lastScreenRef.current) {
       // 外部の画面変更（URL復元・戻る／進む）→ ローカルへ反映。
-      // 'form' 復元時は右ペインを触らない（現状の内容を保持する）。
       lastScreenRef.current = current
       if (current === 'other') {
         if (rightTab !== 'other') setRightTab('other')
         return
       }
-      if (current === 'form') {
-        if (searchView !== 'form') setSearchView('form')
-        return
-      }
-      if (searchView !== 'top') setSearchView('top')
       const rt = current === 'list' ? 'list' : 'memo'
       if (rightTab !== rt) setRightTab(rt)
     } else {
@@ -92,7 +80,7 @@ export default function PcShell() {
       lastScreenRef.current = s
       dispatch({ type: 'SET_SCREEN', payload: s })
     }
-  }, [rightTab, searchView, state.screen, dispatch])
+  }, [rightTab, state.screen, dispatch])
 
   // 検索完了（loading → success）で右ペインを自動的に「一覧」へ切替。
   // エラー時は切替しない（左ペイン検索のまま、エラーはStatusBannerで表示）。
@@ -131,14 +119,10 @@ export default function PcShell() {
     else setRightTab(id)   // 'memo' | 'other'
   }
 
-  // ヘッダーのタイトルボタン: 左ペインを一般トップへ戻す。
-  // 右ペインの内容は保持する（pcLayout テストの仕様）。そのため
-  // SET_SCREEN 'top' の dispatch ではなくローカル状態を操作し、画面値は
-  // 同期エフェクトの射影に委ねる（右:メモ帳なら 'top'、右:一覧なら 'list'）。
-  // 詳細シートが開いていれば閉じる。
+  // ヘッダーのタイトルボタン: 詳細シートが開いていれば閉じる。
+  // 左ペイン（検索）は常にトップ表示なので他にリセットする必要はない。右ペインの内容は保持する（pcLayout テストの仕様）。
   const goTop = () => {
     if (detail) setDetail(null)
-    setSearchView('top')
   }
 
   // フッターの active 表示: 右ペインが 'other' → 「その他」、
@@ -160,8 +144,6 @@ export default function PcShell() {
         >
           <div className="flex-1 min-h-0">
             <MobileSearchTab
-              view={searchView}
-              onViewChange={setSearchView}
               onViewResults={() => setRightTab('list')}
               onMarkerClick={(r) => openDetail(r, 'map')}
             />

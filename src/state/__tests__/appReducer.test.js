@@ -20,7 +20,7 @@ function withResults(state, results = RESULTS) {
   return appReducer(state, { type: 'SET_RESULTS', payload: results })
 }
 
-// (#xx) 既定の searchSource は 'map'（くわしく探すフォームは常に地図モード）。
+// (#xx) 既定の searchSource は 'map'（地図表示範囲ベースの検索が既定）。
 // mapモードの状態が必要なテストでは初期状態のまま使える。
 function mapState() {
   return createInitialState()
@@ -245,7 +245,7 @@ describe('SET_RESULT_KIND (#62)', () => {
 
 describe('SET_SCREEN (#80)', () => {
   it('有効な画面名を設定できる', () => {
-    for (const s of ['top', 'form', 'list', 'memo', 'other']) {
+    for (const s of ['top', 'list', 'memo', 'other']) {
       const state = appReducer(createInitialState(), { type: 'SET_SCREEN', payload: s })
       expect(state.screen).toBe(s)
     }
@@ -253,7 +253,7 @@ describe('SET_SCREEN (#80)', () => {
 
   it('無効な値は無視される（状態は不変）', () => {
     const base = createInitialState()
-    for (const bad of [undefined, null, '', 'xyz', 'FORM', 1]) {
+    for (const bad of [undefined, null, '', 'xyz', 'form', 'FORM', 1]) {
       const state = appReducer(base, { type: 'SET_SCREEN', payload: bad })
       expect(state).toBe(base)
     }

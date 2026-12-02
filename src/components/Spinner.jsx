@@ -2,7 +2,7 @@ import React from 'react'
 
 /**
  * 処理中を示すスピナー（ぐるぐる）。
- * アプリ既存のCSSスピナー（SearchActionButton・StatusBanner）と同一スタイル。
+ * アプリ既存のCSSスピナー（StatusBannerなど）と同一スタイル。
  * 装飾要素なので aria-hidden。
  */
 export default function Spinner() {

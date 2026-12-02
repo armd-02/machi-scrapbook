@@ -1,22 +1,17 @@
 // @vitest-environment jsdom
 /**
- * PCレイアウト（>=1024px）: 検索ボタンの固定フッター配置（モバイル版との統一）
+ * PCレイアウト（>=1024px）: 検索ボタンの配置（モバイル版との統一）
  *
  * 旧PC専用レイアウト（SearchTabContent）は廃止され、PCはモバイルと同じシェル
- * （MobileShell）を中央寄せmax-widthコンテナ内で表示する。検索タブ（MobileSearchTab）の
- * フッター配置契約はモバイル・PC共通になり、本ファイルはPC幅（matches=false）でそれを検証する。
+ * （MobileShell）を中央寄せmax-widthコンテナ内で表示する。検索タブ（MobileSearchTab）は
+ * 常にトップ表示を表示し、検索ボタンは QuickTopTiles（スクロールエリアの外・常に視認可能）
+ * に配置される。本ファイルはPC幅（matches=false）でトップ表示の検索ボタンの
+ * 配置・ラベルを検証する。
  *
  * 固定する契約:
- * - ボタンはスロールーム（overflow-y-autoのコンテナ）の外・タブ下端の固定フッターにある
- *   （スクロールしても常に視認可能 — P0再発防止）
- * - 固定フッターは「上に境界線・白背景・shrink-0」のバー
- * - fullWidth版（横幅いっぱい・min 48px の大型タップターゲット）が使われている
- * - ラベルは検索ソースで切り替わる: 地図モード「この表示範囲で検索」/
- *   自治体モード「検索する」（モバイル版と同一規則）
- *
- * ボタンの動作（criteria/status/onSearch/onCancel）は SearchActionButton 側の
- * テスト（SearchActionButton.test.jsx）と pcMapSearchButton.test.jsx がカバーするため、
- * ここでは配置・ラベルの検証に専念する。
+ * - 検索ボタンはスクロールエリアの外（QuickTopTiles）に常に表示される
+ * - ラベルは「地図で検索」タブで「この範囲で検索」に、それ以外は
+ *   「指定した場所と種別で検索」に切り替わる（モバイル版と同一規則）
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -67,39 +62,22 @@ afterEach(() => {
 
 const IT_TIMEOUT = 15000
 
-/**
- * ボタンから上位をたどって固定フッター（shrink-0 + border-t + bg-white）を特定する。
- * （地図のドラッグハンドルやサイトフッターも shrink-0/border-t を持つため、
- *   ボタンの祖先関係で絞る）
- */
-// 従来フォーム表示（「くわしく探す」）へ切替する
-function openFormView() {
-  fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
-}
-
-describe('PC: 検索ボタンの固定フッター配置（モバイル版との統一）', () => {
-  it('地図モードで検索ボタンは地図ロード完了後に有効化される', async () => {
+describe('PC: 検索ボタンの配置（トップ表示）', () => {
+  it('トップ表示では「指定した場所と種別で検索」が常に表示される', async () => {
     render(<App />)
-    openFormView()
 
-    // 地図ロード完了後にボタンが有効化される（押下時点範囲で検索できる）
+    // トップ表示（既定の「地名・施設から探す」タブ）で、検索ボタンが常に視認可能
     await waitFor(() => {
-      const b = screen.getByRole('button', { name: 'この表示範囲で検索' })
-      expect(b.hasAttribute('disabled')).toBe(false)
+      expect(screen.getByRole('button', { name: '指定した場所と種別で検索' })).toBeTruthy()
     }, { timeout: 5000 })
   }, IT_TIMEOUT)
 
-  it('(#xx) フォームは常に地図モード: フッターラベルは「この表示範囲で検索」、ソース切替タブは撤去済み', async () => {
+  it('「地図で検索」タブではラベルが「この範囲で検索」に切り替わる', async () => {
     render(<App />)
 
-    // (#xx) フォームは常に地図モード（「自治体から探す」タブ・フォーム内蔵
-    // MunicipalitySearch を撤去）。フッターボタンは常に地図モードラベル
-    openFormView()
+    fireEvent.click(screen.getByRole('tab', { name: '地図で検索' }))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
     }, { timeout: 5000 })
-    expect(screen.queryByRole('tab', { name: '地図から探す' })).toBeNull()
-    expect(screen.queryByRole('tab', { name: '自治体から探す' })).toBeNull()
   }, IT_TIMEOUT)
-
 })

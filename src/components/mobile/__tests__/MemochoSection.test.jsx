@@ -1192,6 +1192,43 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     expect(screen.queryByRole('button', { name: /メモマップ/ })).toBeNull()
     expect(mockState.api._state.maps).toHaveLength(0)
   })
+
+  it('ローカル施設（手動追加）のピンも地図に表示され、タップで対応カードが選択される', async () => {
+    const LOCAL = {
+      type: 'local',
+      id: '9f8e7d6c5b4a3210',
+      name: '街角の喫茶店',
+      lat: 34.82,
+      lon: 135.52,
+      tags: { name: '街角の喫茶店', amenity: 'cafe' },
+      memo: '',
+      addedAt: '2026-01-03T00:00:00.000Z',
+    }
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem(), LOCAL]))
+    renderSection()
+    await openMemoMap()
+    const map = getMemoMap()
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
+
+    // ロカル施設のピンも表示される（OSM 施設と区別しない・同じ操作で扱える）
+    const feature = map._lastGeoJSON.data.features.find(
+      (f) => f.properties.key === 'default/local/9f8e7d6c5b4a3210'
+    )
+    expect(feature).toBeTruthy()
+
+    // ピンをタップ → 対応カードが選択される
+    act(() => {
+      map.fire('click', 'poi-icon', {
+        features: [feature],
+        lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
+      })
+    })
+    const card = document.getElementById('memocho-card-default/local/9f8e7d6c5b4a3210')
+    expect(card).toBeTruthy()
+    await waitFor(() => expect(card.className).toContain('ring-primary-500'))
+    // 詳細シートは開かない
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
 })
 
 // ===== レイアウト: 検索結果画面（MobileListTab）に揃える =====

@@ -36,19 +36,19 @@ const PARAM_KEYS = {
   typeFilter: 'tf',  // OSM要素種別 (node/way/relation)
   sortDir: 'sd',     // 施設名並び替え (asc/desc)
   catFilter: 'cf',   // (#xx) 種別ラベル（種別詳細）
-  view: 'view'       // (#80) 表示中の画面: top / form / list / memo / other
+  view: 'view'       // (#80) 表示中の画面: top / list / memo / other
 }
 
 // (A2) 復元時に許可する値
 const VALID_TYPES = ['node', 'way', 'relation']
 
 /**
- * (#80) ブックマーク可能な画面（トップ / くわしく探す / 一覧 / メモ帳 / その他）
+ * (#80) ブックマーク可能な画面（トップ / 一覧 / メモ帳 / その他）
  *
  * URLの view パラメータとしてエンコードする。'top'（一般トップ）が既定値
  * なので、'top' は URL に書き込まない（パラメータ省略＝トップ）。
  */
-export const SCREENS = ['top', 'form', 'list', 'memo', 'other']
+export const SCREENS = ['top', 'list', 'memo', 'other']
 
 /**
  * (#80) view パラメータ値の正規化。有効な画面名を返し、それ以外は null。

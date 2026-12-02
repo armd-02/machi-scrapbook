@@ -1232,3 +1232,105 @@ describe('syncMemos（マルチユーザー: 所有判定）', () => {
     },
   )
 })
+
+describe('syncMemos（Issue #77 第1段階-6: ローカル施設の同期）', () => {
+  function makeLocalFacility(overrides = {}) {
+    return {
+      type: 'local',
+      id: 'uuid-1234',
+      name: 'ローカルカフェ',
+      lat: 35.1,
+      lon: 139.1,
+      tags: { name: 'ローカルカフェ' },
+      memo: '',
+      rating: 0,
+      bookId: 'b-park',
+      addedAt: '2026-01-01T00:00:00.000Z',
+      ...overrides,
+    }
+  }
+
+  it('公開冊子のローカル施設は osmid local/<uuid> として created に送られる', async () => {
+    const created = makeActivity({ id: 'NEW-LOCAL-1', osmid: 'local/uuid-1234' })
+    const { calls } = mockCmm({ activities: [], batchBody: { status: 'ok', created: [created], updated: [], deleted: [] } })
+    const result = await syncMemos({ memos: [makeLocalFacility()], ...SYNC_DEFAULTS })
+    expect(result.errors).toEqual([])
+    expect(result.created).toHaveLength(1)
+    expect(result.updated).toEqual([])
+    expect(result.deleted).toEqual([])
+    expect(result.imported).toEqual([])
+    const body = JSON.parse(batchCall(calls).options.body)
+    expect(body.creates).toHaveLength(1)
+    expect(body.creates[0].osmid).toBe('local/uuid-1234')
+    expect(body.creates[0].name).toBe('ローカルカフェ')
+    expect(body.creates[0].latitude).toBe(35.1)
+    expect(body.creates[0].longitude).toBe(139.1)
+    expect(body.creates[0].tags).toEqual(JSON.stringify({ name: 'ローカルカフェ' }))
+  })
+
+  it('ローカル施設と OSM メモは同じバッチペイロードに送られる', async () => {
+    const createdLocal = makeActivity({ id: 'NEW-LOCAL-1', osmid: 'local/uuid-1234' })
+    const createdOsm = makeActivity({ id: 'NEW-OSM-1', osmid: 'node/100' })
+    const { calls } = mockCmm({ activities: [], batchBody: { status: 'ok', created: [createdLocal, createdOsm], updated: [], deleted: [] } })
+    const result = await syncMemos({ memos: [makeLocalFacility(), makeMemo()], ...SYNC_DEFAULTS })
+    expect(result.errors).toEqual([])
+    expect(result.created).toHaveLength(2)
+    const body = JSON.parse(batchCall(calls).options.body)
+    expect(body.creates).toHaveLength(2)
+    expect(body.creates.some((a) => a.osmid === 'local/uuid-1234')).toBe(true)
+    expect(body.creates.some((a) => a.osmid === 'node/100')).toBe(true)
+  })
+
+  it('ローカル施設に cmmId があり公開冊子から非公開冊子へ移った場合は削除候補（墓碑）になる', async () => {
+    const { calls } = mockCmm({ activities: [] })
+    const result = await syncMemos({
+      memos: [makeLocalFacility({ cmmId: 'CMM-LOCAL-1', bookId: 'b-shop' })],
+      ...SYNC_DEFAULTS,
+    })
+    expect(result.errors).toEqual([])
+    expect(result.deleted).toEqual(['CMM-LOCAL-1'])
+    const body = JSON.parse(batchCall(calls).options.body)
+    expect(body.deletes).toEqual(['CMM-LOCAL-1'])
+  })
+
+  it('ローカル施設に cmmId がありごみ箱へ移動した場合は削除候補（墓碑）になる', async () => {
+    const { calls } = mockCmm({ activities: [] })
+    const result = await syncMemos({
+      memos: [makeLocalFacility({ cmmId: 'CMM-LOCAL-1', deletedAt: '2026-01-01T00:00:00Z' })],
+      ...SYNC_DEFAULTS,
+    })
+    expect(result.errors).toEqual([])
+    expect(result.deleted).toEqual(['CMM-LOCAL-1'])
+  })
+
+  it('osmid が local/... の Activity は取り込み（new-memo）対象になる（ローカル施設）', async () => {
+    mockCmm({
+      activities: [makeActivity({ id: 'ACT-LOCAL-1', osmid: 'local/uuid-1234' })],
+    })
+    // ローカル施設は別冊子（非公開の b-shop）にあるため、
+    // 活動の冊子（公園 / b-park）とは異なり取り込み進む
+    const result = await syncMemos({ memos: [makeLocalFacility({ bookId: 'b-shop' })], ...SYNC_DEFAULTS })
+    expect(result.errors).toEqual([])
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0].type).toBe('new-memo')
+    expect(result.imported[0].key).toBe('local/uuid-1234')
+    expect(result.imported[0].bookId).toBe('b-park')
+    expect(result.imported[0].cmmId).toBe('ACT-LOCAL-1')
+  })
+
+  it('osmid が local/... の Activity と同じ冊子のローカル施設がある場合は新規作成されず既存メモに反映される', async () => {
+    const { calls } = mockCmm({
+      activities: [makeActivity({ id: 'ACT-LOCAL-1', osmid: 'local/uuid-1234' })],
+    })
+    // 同じ冊子（b-park）にローカル施設がある → osmid で対応付けされ、
+    // 既存メモへの反映（update-memo）になる。新規メモの取り込みはしない
+    const result = await syncMemos({ memos: [makeLocalFacility()], ...SYNC_DEFAULTS })
+    expect(result.errors).toEqual([])
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0].type).toBe('update-memo')
+    expect(result.imported[0].key).toBe('local/uuid-1234')
+    expect(result.imported[0].cmmId).toBe('ACT-LOCAL-1')
+    // 送信するものがないためバッチ書き込みは呼ばれない
+    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+  })
+})

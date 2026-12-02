@@ -21,6 +21,8 @@ import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { getFacilityIcon, facilityIconUrl, FALLBACK_ICON } from '../../utils/facilityIcon'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
+import LocalFacilityAddPanel from './LocalFacilityAddPanel'
+import { isValidBbox } from '../../utils/searchBbox'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
 import { useSearch } from '../../hooks/useSearch'
 import { buildSearchCriteria } from '../../utils/searchCriteria'
@@ -87,9 +89,22 @@ function PoiMobileList() {
   // (#76 V3) 登録先冊子はモジュールストア＋localStorage に持ち、一覧タブと詳細シートで共有する
   const { registrationBookId, setRegistrationBookId } = useRegistrationBook()
   const [dismissedSample, setDismissedSample] = useState(null)
+  const [summaryExpanded, setSummaryExpanded] = useState(false)
   const targetBookId = books.some((book) => book.id === registrationBookId)
     ? registrationBookId
     : DEFAULT_BOOK_ID
+
+  // (#77 第1段階-2) ローカル施設追加フローの開閉状態。
+  // 入口ボタン（一覧上部の固定領域）から開く。
+  const [addLocalOpen, setAddLocalOpen] = useState(false)
+  // (#77 第1段階-2) 位置選択マップの初期中心: 最後の検索範囲（state.bbox）の中心。
+  // 未検索・無効bboxなら null（マップ側の既定中心を使う）。
+  const initialCenter = useMemo(() => {
+    if (state.bbox && isValidBbox(state.bbox)) {
+      return [ (state.bbox.west + state.bbox.east) / 2, (state.bbox.south + state.bbox.north) / 2 ]
+    }
+    return null
+  }, [state.bbox])
 
   // (#73 U2) 保存フィードバックのトースト（約3秒で自動消滅）。
   // 取得バナーのトースト（StatusBanner）と同じ fixed＋自動消滅のパターンを倣う。
@@ -193,6 +208,17 @@ function PoiMobileList() {
           />
         </div>
       )}
+      {/* (#77 第1段階-2) ローカル施設追加の入口ボタン。
+          スクロールしない固定領域（shrink-0）に置くため、結果が0件でも常に表示される */}
+      <div className="shrink-0 px-3 pb-2">
+        <button
+          type="button"
+          onClick={() => setAddLocalOpen(true)}
+          className="w-full min-h-[44px] px-3 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
+        >
+          ＋ 施設を追加
+        </button>
+      </div>
       <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 py-3 space-y-3">
         {status === 'idle' && (
           <p className="text-sm text-slate-500 text-center pt-8">
@@ -206,15 +232,23 @@ function PoiMobileList() {
           <>
             {/* (ピースN) 検索条件の共有ボタン: 件数表示の右側に横並びで配置 */}
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">
-                {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
-                {narrowing ? '（フィルタ適用中）' : ''}
-              </p>
+              <button
+                type="button"
+                aria-expanded={summaryExpanded}
+                onClick={() => setSummaryExpanded((expanded) => !expanded)}
+                className="flex min-h-[44px] items-center gap-1 text-left text-xs text-slate-600 rounded focus-visible:outline-primary-500"
+              >
+                <span aria-hidden="true">{summaryExpanded ? '▾' : '▸'}</span>
+                <span>
+                  {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
+                  {narrowing ? '（フィルタ適用中）' : ''}
+                </span>
+              </button>
               <ShareButton />
             </div>
 
             {/* (B1) 属性の充足率: 表示中結果を追従 */}
-            <AttributeCompleteness results={filtered} className="my-1" />
+            {summaryExpanded && <AttributeCompleteness results={filtered} className="my-1" />}
 
             {/* (作業スペース系 電源・Wi-Fi) 表示中の一覧（フィルタ適用後）の対象施設を母数とする
                 電源・Wi-Fi 集計。対象施設が0件のときは表示されない */}
@@ -334,6 +368,18 @@ function PoiMobileList() {
             </span>
           </div>
         </div>
+      )}
+      {/* (#77 第1段階-2) ローカル施設追加パネル（入口ボタンで開く） */}
+      {addLocalOpen && (
+        <LocalFacilityAddPanel
+          initialCenter={initialCenter}
+          defaultBookId={targetBookId}
+          onClose={() => setAddLocalOpen(false)}
+          onSaved={(name, bookId) => {
+            const bookName = books.find((b) => b.id === bookId)?.name
+            handleMemoAdded(bookName)
+          }}
+        />
       )}
     </div>
   )

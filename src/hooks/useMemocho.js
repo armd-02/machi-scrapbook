@@ -19,6 +19,7 @@ import {
   updateRating,
   updateMemo,
   updateItemFields,
+  updateLocalFacility,
   addImportedMemo
 } from '../utils/memocho'
 import { addCmmTombstones, cmmIdsOf, isValidCmmId } from '../utils/cmmTombstones'
@@ -91,6 +92,11 @@ export function resetMemochoStore() {
  *   has(key, bookId?)       キー（'node/123' 形式）がアクティブに登録済みかを返す（ごみ箱は未登録扱い）。
  *                           bookId を渡すとその冊子にのみ登録されているか返す（未指定なら全冊子）
  *   add(result)    検索結果を追加。追加・復元したら true（アクティブ重複なら false）
+ *   addLocal(facility, bookId)   ローカル施設（type 'local'）を指定冊子へ追加。
+ *                                 addMemocho を复用（同一冊子のアクティブ重複なら false、
+ *                                 ごみ箱からの復元は true）。Issue #77 第1段階-2
+ *   updateLocal(key, patch)      ローカル施設の施設情報（name/lat/lon/tags）を更新する。
+ *                                 キーを持つ全アイテム（冊子・ごみ箱状態を問わない）に反映。Issue #77 第1段階-4
  *   remove(key, bookId?)    キーのアイテムを完全に削除。削除できたら true（存在しなければ false）。
  *                           bookId を渡すとその冊子にのみ削除する（未指定なら全冊子）
  *                  削除したアイテムに cmmId がある場合、墓碑リスト（cmmTombstones.js）に記録する
@@ -145,6 +151,27 @@ export function useMemocho() {
       const added = next !== current
       if (added) setStore(next)
       return added
+    },
+
+    // (#77 第1段階-2) ローカル施設（type 'local'）を指定冊子へ追加。
+    // addMemocho を复用する（同一冊子のアクティブ重複なら false、ごみ箱からの復元は true）
+    addLocal: (facility, bookId) => {
+      const current = getStore()
+      const next = addMemocho(current, facility, bookId)
+      const added = next !== current
+      if (added) setStore(next)
+      return added
+    },
+
+    // (#77 第1段階-4) ローカル施設（type 'local'）の施設情報（name/lat/lon/tags）を更新する。
+    // キーを持つ全アイテム（冊子・ごみ箱状態を問わない）に一貫して反映する。
+    // 変更した場合は true、変更なしなら false を返す
+    updateLocal: (key, patch) => {
+      const current = getStore()
+      const next = updateLocalFacility(current, key, patch)
+      const changed = next !== current
+      if (changed) setStore(next)
+      return changed
     },
 
     // 完全削除（ハード削除）。ごみ箱の完全削除・全消去の内部で使う。

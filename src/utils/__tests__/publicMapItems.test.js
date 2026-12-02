@@ -14,6 +14,12 @@ describe('osmidToTypeAndId', () => {
     expect(osmidToTypeAndId('relation/300')).toEqual({ type: 'relation', id: 300 })
   })
 
+  it('local/<uuid> の osmid は id を文字列として分解する（Issue #77 第1段階-6）', () => {
+    expect(osmidToTypeAndId('local/uuid-1234')).toEqual({ type: 'local', id: 'uuid-1234' })
+    // uuid の数値化・型変換は行わない
+    expect(osmidToTypeAndId('local/00000000-0000-0000-0000-000000000000').id).toBe('00000000-0000-0000-0000-000000000000')
+  })
+
   it('不正な形式は null を返す', () => {
     expect(osmidToTypeAndId(null)).toBeNull()
     expect(osmidToTypeAndId(undefined)).toBeNull()
@@ -21,6 +27,7 @@ describe('osmidToTypeAndId', () => {
     expect(osmidToTypeAndId('node')).toBeNull()
     expect(osmidToTypeAndId('/100')).toBeNull()
     expect(osmidToTypeAndId('node/')).toBeNull()
+    expect(osmidToTypeAndId('local/')).toBeNull()
     expect(osmidToTypeAndId('building/100')).toBeNull()
     expect(osmidToTypeAndId('node/0')).toBeNull()
     expect(osmidToTypeAndId('node/-5')).toBeNull()
@@ -57,8 +64,33 @@ describe('activityToMapItem', () => {
 
   it('osmid が不正だと null を返す', () => {
     expect(activityToMapItem({ ...base, osmid: 'building/1' })).toBeNull()
+    expect(activityToMapItem({ ...base, osmid: 'local/' })).toBeNull()
     expect(activityToMapItem({ name: 'osmid なし' })).toBeNull()
     expect(activityToMapItem(null)).toBeNull()
+  })
+
+  it('ローカル施設（local/...）の Activity は表示アイテムに変換される（id は文字列）', () => {
+    const item = activityToMapItem({
+      osmid: 'local/uuid-1234',
+      name: 'ローカルカフェ',
+      latitude: 35.1,
+      longitude: 139.1,
+      tags: JSON.stringify({ name: 'ローカルカフェ' }),
+      memo: '',
+      rating: '4',
+      book: '公開冊子',
+    })
+    expect(item).toEqual({
+      type: 'local',
+      id: 'uuid-1234',
+      name: 'ローカルカフェ',
+      lat: 35.1,
+      lon: 139.1,
+      tags: { name: 'ローカルカフェ' },
+      memo: '',
+      rating: 4,
+      book: '公開冊子',
+    })
   })
 
   it('座標が欠落している場合 lat/lon は null（カードは出る・ピンは出ない）', () => {

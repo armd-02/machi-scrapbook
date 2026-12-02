@@ -39,7 +39,7 @@
  */
 
 import { bookNameOf, DEFAULT_BOOK_ID, normalizeBookId } from './scrapbooks.js'
-import { memochoKeyOf } from './memocho.js'
+import { memochoKeyOf, isLocalFacility } from './memocho.js'
 import { isValidCmmId } from './cmmTombstones.js'
 
 export const CMM_BASE_URL = 'https://cmapmaker.openacrossbase.net'
@@ -347,6 +347,9 @@ function chunkBatch(creates, updates, deletes) {
  * ------------------------------------------------------------------------- */
 
 function isSyncableMemo(memo) {
+  // (Issue #77 第1段階-6) ローカル施設（type 'local'、文字列 UUID）も CMM への
+  // 送信対象（osmid = 'local/<uuid>'）。OSM 地物と同様に cmmId / osmid で対応付ける
+  if (isLocalFacility(memo)) return true
   return (
     memo != null &&
     typeof memo === 'object' &&

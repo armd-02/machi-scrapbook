@@ -465,3 +465,132 @@ describe('formatRestoreNotice', () => {
     expect(notice.text).toContain('非公開の冊子へはサーバーと紐付けずに取り込んだ3件')
   })
 })
+
+describe('restoreMemos（Issue #77 第1段階-6: ローカル施設の復元）', () => {
+  function makeLocalFacility(overrides = {}) {
+    return {
+      type: 'local',
+      id: 'uuid-1234',
+      name: 'ローカルカフェ',
+      lat: 35.1,
+      lon: 139.1,
+      tags: { name: 'ローカルカフェ' },
+      memo: 'ローカルのメモ',
+      rating: 0,
+      bookId: DEFAULT_BOOK_ID,
+      addedAt: '2026-01-01T00:00:00.000Z',
+      ...overrides,
+    }
+  }
+
+  const localActivity = (overrides = {}) => makeActivity({
+    id: 'ACT-LOCAL-1',
+    osmid: 'local/uuid-1234',
+    name: 'ローカルカフェ',
+    memo: 'リモートのメモ',
+    rating: '5',
+    latitude: 35.1,
+    longitude: 139.1,
+    tags: JSON.stringify({ name: 'ローカルカフェ' }),
+    ...overrides,
+  })
+
+  it('osmid が local/... の Activity はローカル施設（type "local"、id は文字列）として取り込まれる', async () => {
+    fetchActivities.mockResolvedValue([localActivity()])
+
+    const result = await restoreMemos({ memos: [], books, session })
+
+    expect(result.added).toBe(1)
+    expect(result.updated).toBe(0)
+    expect(result.skipped).toBe(0)
+    expect(result.errors).toEqual([])
+    expect(result.items).toHaveLength(1)
+    const item = result.items[0]
+    expect(item.type).toBe('local')
+    expect(item.id).toBe('uuid-1234')
+    expect(item.name).toBe('ローカルカフェ')
+    expect(item.lat).toBe(35.1)
+    expect(item.lon).toBe(139.1)
+    expect(item.tags).toEqual({ name: 'ローカルカフェ' })
+    expect(item.memo).toBe('リモートのメモ')
+    expect(item.rating).toBe(5)
+    expect(item.bookId).toBe('sb_cafe')
+    expect(item.cmmId).toBe('ACT-LOCAL-1')
+    expect(item.cmmUpdatedAt).toBe('2026-03-01T12:00:00Z')
+  })
+
+  it('復元先冊子に同じ osmid のローカル施設がある場合は cmmId を付けて更新する（重複しない）', async () => {
+    const local = makeLocalFacility({
+      bookId: 'sb_cafe',
+      name: 'ローカルカフェ',
+      memo: 'リモートのメモ',
+      rating: 5,
+    })
+    fetchActivities.mockResolvedValue([localActivity({ id: 'ACT-LOCAL-2' })])
+
+    const result = await restoreMemos({ memos: [local], books, session })
+
+    expect(result.added).toBe(0)
+    expect(result.updated).toBe(1)
+    expect(result.skipped).toBe(0)
+    expect(result.errors).toEqual([])
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].type).toBe('local')
+    expect(result.items[0].id).toBe('uuid-1234')
+    expect(result.items[0].cmmId).toBe('ACT-LOCAL-2')
+    expect(result.items[0].cmmUpdatedAt).toBe('2026-03-01T12:00:00Z')
+  })
+
+  it('同じ osmid のローカル施設が cmmId を持ち Activity と cmmId が一致する場合は更新される', async () => {
+    const local = makeLocalFacility({
+      bookId: 'sb_cafe',
+      name: 'ローカルカフェ',
+      memo: 'ローカルのメモ',
+      rating: 0,
+      cmmId: 'ACT-LOCAL-3',
+      cmmUpdatedAt: '2026-03-01T12:00:00Z',
+    })
+    fetchActivities.mockResolvedValue([localActivity({ id: 'ACT-LOCAL-3', memo: '更新されたリモートのメモ' })])
+
+    const result = await restoreMemos({ memos: [local], books, session })
+
+    expect(result.updated).toBe(1)
+    expect(result.added).toBe(0)
+    expect(result.skipped).toBe(0)
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].memo).toBe('更新されたリモートのメモ')
+    expect(result.items[0].cmmId).toBe('ACT-LOCAL-3')
+  })
+
+  it('ごみ箱にあるローカル施設（同じ osmid）は復活せずスキップされる', async () => {
+    const local = makeLocalFacility({
+      bookId: 'sb_cafe',
+      deletedAt: '2026-01-02T00:00:00.000Z',
+    })
+    fetchActivities.mockResolvedValue([localActivity({ id: 'ACT-LOCAL-4' })])
+
+    const result = await restoreMemos({ memos: [local], books, session })
+
+    expect(result.added).toBe(0)
+    expect(result.updated).toBe(0)
+    expect(result.skipped).toBe(1)
+    expect(result.errors).toEqual([])
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].deletedAt).toBe('2026-01-02T00:00:00.000Z')
+    expect(result.items[0].cmmId).toBeUndefined()
+  })
+
+  it('通常（node/...）の Activity は引き続き復元される', async () => {
+    const local = makeLocalFacility()
+    const activity = makeActivity()
+    fetchActivities.mockResolvedValue([activity])
+
+    const result = await restoreMemos({ memos: [local], books, session })
+
+    expect(result.added).toBe(1)
+    expect(result.updated).toBe(0)
+    expect(result.skipped).toBe(0)
+    expect(result.items).toHaveLength(2)
+    expect(result.items[0]).toEqual(local) // ローカル施設はそのまま
+  })
+})

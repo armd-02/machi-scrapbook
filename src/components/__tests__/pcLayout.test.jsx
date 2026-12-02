@@ -4,7 +4,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, within, waitFor, cleanup, act } from '@testing-library/react'
 import App from '../../App'
 import { useApp } from '../../context/AppContext'
-import { getCategoriesForPurpose, CATEGORY_GROUPS } from '../../data/categories'
 import { MEMOCHO_STORAGE_KEY } from '../../utils/memocho'
 import { resetMemochoStore } from '../../hooks/useMemocho'
 import { getMapInstance } from '../../hooks/useMapRef'
@@ -13,7 +12,7 @@ import { clearCache } from '../../utils/overpass'
 /**
  * (#72) PCレイアウト（幅 >= 1024px）: 2ペインレイアウトのテスト
  *
- * - 左ペイン（幅600px）: 縦 flex 列。上に「検索」（MobileSearchTab: 一般トップ／くわしく探す）、
+ * - 左ペイン（幅600px）: 縦 flex 列。上に「検索」（MobileSearchTab: 常にトップ表示）、
  *   下に下フッター（「検索」「メモ帳」「その他」の3タブ。「一覧」ボタンは出さない）
  * - 右ペイン（残り幅）: 「一覧」（MobileListTab）／「メモ帳」（MemochoSection）／
  *   「その他」（MobileOtherTab）の3種類。非表示は hidden で保持（アンマウントしない）
@@ -119,31 +118,11 @@ function tabIsCurrent(label) {
   return navButtons().getByRole('button', { name: label }).getAttribute('aria-current') === 'page'
 }
 
-// 一般トップ → くわしく探す（フォーム）表示へ
-function openFormView() {
-  fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
-}
-
-// (#xx) フォームは常に地図モード（ソース切替タブは撤去済み・初期ソースもmap）。
-// 旧「地図から探すタブ切替」の残骸として残すno-op（呼び出し箇所はそのまま動作）
-function switchToMapMode() {}
-
-// (#44) 目的チップ→カテゴリチップ でカテゴリを選択する
-function selectCategoryChip(catLabel) {
-  for (const g of CATEGORY_GROUPS) {
-    const cats = getCategoriesForPurpose(g.name) || []
-    const cat = cats.find((c) => c.label === catLabel)
-    if (!cat) continue
-    fireEvent.click(screen.getByRole('button', { name: g.name }))
-    fireEvent.click(screen.getByRole('button', { name: catLabel }))
-    return true
-  }
-  throw new Error(`カテゴリチップが見つからない: ${catLabel}`)
-}
-
-// 地図モードで「この表示範囲で検索」を実行し、検索完了（Overpass発火+成功）を待つ
+// 地図モードで「この範囲で検索」を実行し、検索完了（Overpass発火+成功）を待つ
+// （トップ表示: 「地図で検索」タブに切替後、地図表示範囲で検索）
 async function runMapSearch() {
-  fireEvent.click(screen.getByRole('button', { name: 'この表示範囲で検索' }))
+  fireEvent.click(screen.getByRole('tab', { name: '地図で検索' }))
+  fireEvent.click(screen.getByRole('button', { name: 'この範囲で検索' }))
   await waitFor(() => expect(overpassCalls.length).toBeGreaterThanOrEqual(1), { timeout: 5000 })
   await waitFor(() => expect(tabIsCurrent('検索')).toBe(true), { timeout: 5000 })
 }
@@ -203,17 +182,15 @@ function seedMemocho() {
 describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
   it('検索成功で右ペインが自動的に一覧へ切替され、左ペインは検索のまま', async () => {
     renderApp()
-    openFormView()
-    switchToMapMode()
     await runMapSearch()
     await expectRightListVisible()
 
     // 右ペイン: 一覧。モックはクエリ問わず3件返し、種別フィルタ（catFilter）は
     // 検索フォームのカテゴリをミラーしないため、全3件が表示される（3件中、3件）。
     expect(within(getRightPane()).getByText(/3件中、3件を表示/)).toBeTruthy()
-    // 左ペイン: 検索フォームがそのまま（地図モードの検索ボタンが在席）
+    // 左ペイン: 検索（トップ表示）がそのまま（地図モードの検索ボタンが在席）
     expect(getLeftPane().hasAttribute('hidden')).toBe(false)
-    expect(within(getLeftPane()).getByRole('button', { name: 'この表示範囲で検索' })).toBeTruthy()
+    expect(within(getLeftPane()).getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
 
     // フッターの active が「検索」へ（右ペインが一覧）
     expect(tabIsCurrent('検索')).toBe(true)
@@ -222,9 +199,6 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
 
   it('フッター「検索」「メモ帳」で右ペインの内容が切替され、一覧フィルタ状態は保持される', async () => {
     renderApp()
-    openFormView()
-    switchToMapMode()
-    expect(selectCategoryChip('カフェ')).toBe(true)
     await runMapSearch()
     await expectRightListVisible()
 
@@ -257,9 +231,6 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
 
   it('フッター「その他」: 右ペインに「その他」が表示され、左ペイン（検索＋フッター）は常時表示。フッター「検索」で右ペインの一覧へ', async () => {
     renderApp()
-    openFormView()
-    switchToMapMode()
-    expect(selectCategoryChip('カフェ')).toBe(true)
     await runMapSearch()
     await expectRightListVisible()
 
@@ -276,7 +247,7 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     expect(tabIsCurrent('その他')).toBe(true)
     // 左ペインは常時表示（検索状態・地図が維持される）。
     // ※byRole系クエリはhiddenサブツリーを除外するため、テキスト照合で確認する
-    expect(within(getLeftPane()).queryByText(/トップへ戻る/)).toBeTruthy()
+    expect(within(getLeftPane()).queryByText(/まちを探す。集める。共有する。/)).toBeTruthy()
 
     // フッター「検索」→ 右ペインが一覧へ（内容は直前のまま＝一覧）
     clickTab('検索')
@@ -298,20 +269,17 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
 
   it('ヘッダーのタイトルボタン: 左ペインが一般トップ表示に戻る（右ペインの内容はそのまま）', async () => {
     renderApp()
-    openFormView()
-    switchToMapMode()
-    expect(selectCategoryChip('カフェ')).toBe(true)
     await runMapSearch()
     await expectRightListVisible()
 
-    // フォーム表示・一覧表示の状態からタイトルボタンをクリック
+    // トップ表示・一覧表示の状態からタイトルボタンをクリック
     fireEvent.click(screen.getByRole('button', { name: 'トップ画面に戻る' }))
 
     // 左ペイン: 一般トップへ戻る
     await waitFor(() => {
       expect(within(getLeftPane()).getByText('まちを探す。集める。共有する。')).toBeTruthy()
     })
-    // 右ペイン: 一覧のまま（内容は保持）。右ペインが「一覧」のため
+    // 右ペイン: 一覧のまま（内容は保持）。右ペインが「一覧」ため
     // フッターの active は「検索」
     expect(within(getRightPane()).getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
     expect(tabIsCurrent('検索')).toBe(true)
@@ -319,9 +287,6 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
 
   it('施設詳細シートは左ペインの地図マーカーから開ける', async () => {
     renderApp()
-    openFormView()
-    switchToMapMode()
-    expect(selectCategoryChip('カフェ')).toBe(true)
     await runMapSearch()
     await expectRightListVisible()
 
@@ -359,16 +324,12 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
 
     // 検索結果の施設名を押すと、施設カードが選択される
-    openFormView()
-    switchToMapMode()
-    expect(selectCategoryChip('カフェ')).toBe(true)
     await runMapSearch()
     await expectRightListVisible()
     fireEvent.click(within(getRightPane()).getByRole('button', { name: 'テスト珈琲店を地図で選択' }))
     expect(document.getElementById('facility-card-node/1').className).toContain('ring-primary-500')
     expect(screen.queryByRole('dialog')).toBeNull()
   }, IT_TIMEOUT)
-
 })
 
 describe('matchMedia 変更でレイアウトが追従する', () => {
@@ -397,9 +358,6 @@ describe('PC「その他」タブ機能（2ペインレイアウト下）', () =
   // 一括照合は検索結果（state.results）と照合するため、先に検索が必要
   it('「店名→座標」CSV一括照合: 全幅で照合実行でき、結果とCSV出力ボタンが表示される', async () => {
     renderApp()
-    openFormView()
-    switchToMapMode()
-    expect(selectCategoryChip('カフェ')).toBe(true)
     await runMapSearch()
 
     clickTab('その他')
@@ -434,9 +392,6 @@ describe('PC「その他」タブ機能（2ペインレイアウト下）', () =
 
   it('「統計」サブタブ: 検索結果の集計が表示される（総件数・種別詳細別）', async () => {
     renderApp()
-    openFormView()
-    switchToMapMode()
-    expect(selectCategoryChip('カフェ')).toBe(true)
     await runMapSearch()
 
     clickTab('その他')
@@ -453,7 +408,6 @@ describe('PC「その他」タブ機能（2ペインレイアウト下）', () =
       expect(within(other).getByText('カフェ')).toBeTruthy()
     })
   }, IT_TIMEOUT)
-
 })
 
 describe('ヘッダーのハンバーガーメニュー (#75)', () => {

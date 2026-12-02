@@ -7,7 +7,7 @@ import { buildPoiDescription } from '../utils/poiDescription'
  * マップ上のマーカーをタップしたPOIの説明をタグから生成して表示する。
  * 説明文の組み立ては buildPoiDescription（utils/poiDescription.js）に委譲する。
  *
- * 使用場所: くわしく探すフォームの地図ブロックの下（MobileSearchTab）。
+ * 使用場所: 検索画面の地図ブロックの下（MobileSearchTab）。地図のPOIをタップしたときに表示する。
  */
 export default function PoiDescription({ tappedPoi }) {
   // POI未タップ時は何も表示しない（案内文は検索結果側の話なので検索画面には出さない）

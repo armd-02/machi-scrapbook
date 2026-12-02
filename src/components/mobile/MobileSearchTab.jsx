@@ -10,13 +10,8 @@ import { loadStationFile, stationFileToCandidates, matchStationCandidates, combi
 import { useNearbyPlaceCandidates } from '../../hooks/useNearbyPlaceCandidates'
 import { loadMunicipalities, matchMunicipalities, exactMatchMunicipalities, municipalityToCandidate } from '../../utils/municipalities'
 import { loadPlaceHistory, rememberPlace } from '../../utils/placeHistory'
-import SimpleSearch from '../SimpleSearch'
 import MunicipalitySearch from '../MunicipalitySearch'
-import AdvancedSearch from '../AdvancedSearch'
-import SearchActionButton from '../SearchActionButton'
 import MapView from '../MapView'
-import GeocodeCandidateList from '../GeocodeCandidateList'
-import PlaceNameInput from '../PlaceNameInput'
 import { QuickSearchTemplates, QuickTopIntro, QuickTopPlaceInput, QuickTopTiles } from './MobileQuickTop'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import PoiDescription from '../PoiDescription'
@@ -29,12 +24,10 @@ import { useDraggableHeight, MAP_HEIGHT_STORAGE_KEY_MOBILE } from '../../hooks/u
  * - (#60) 地図モードでは画面上部に地図を表示。地図を移動・拡大することで
  *   検索範囲を同一画面で指定できる（独立した「地図」タブは廃止）
  * - (#63) 初期表示は「一般向けトップ」（QuickTopIntro + 目的タイル）。
- *   「くわしく探す」で従来の検索フォーム（view='form'）へ切替、フォーム側から
- *   「トップへ戻る」でトップへ戻れる。地図は両ビューで同一の単一インスタンス
+ *   従来の「くわしく探す」検索フォーム（view='form'）は廃止済み。地図は単一インスタンス
  *   （ツリー内で安定した位置に描画するため再マウントせず、位置・範囲を引き継ぐ）。
- *   (#63) トップ表示（view='top'）では「地図の表示範囲で検索」タブが選択されている間だけ
- *   地図を描画する（mapBlock は hidden、マウントは維持）。フォーム表示（view='form'）では地図ブロックは
- *   常に表示される（フォームは常に地図モード＝「地図から探す」のみのため）。タイル検索は「地図の表示範囲」ではなく「設定済みの
+ *   (#63) 「地図で検索」タブが選択されている間だけ地図を描画する
+ *   （mapBlock は hidden、マウントは維持）。タイル検索は「地図の表示範囲」ではなく「設定済みの
  *   検索エリア」（state.bbox）で行う。検索エリアは次の2つの方法で設定される:
  *     ① 場所入力欄の「地名検索」ボタン（または Enter）での geocode（地名・駅名の
  *        結果の範囲を検索エリアに設定。駅など小さな範囲は約1.5km正方形に拡大）
@@ -56,20 +49,16 @@ import { useDraggableHeight, MAP_HEIGHT_STORAGE_KEY_MOBILE } from '../../hooks/u
  *   時に1回取得してキャッシュ）の名前部分一致で端末内照合する。
  *   場所と種別がそろえばその範囲・種別で施設検索を実行し、成功で一覧タブへ
  *   自動切替される（MobileShell 側の既存挙動）。
- *   詳細フォーム側（form 表示は常に地図モード）と結果画面の動作は変更しない。
+ *   結果画面の動作は変更しない。
  *   自治体モードの検索はトップ画面の「都道府県から探す」セクションで実行される。
- *   フォームに検索ソース切替タブ（「自治体から探す」／「地図から探す」）は無い。
- *   フォームを開いた時点でソースが自治体モードのままの場合（初期状態、またはセクション
- *   経由で検索した直後など）、地図モードへ自動切替し、#49 の引き継ぎで自治体モードの
- *   条件（カテゴリ・料理・目的）を地図モード側（simpleSearch）に引き継ぐ。
- * - (top) 場所入力（QuickTopIntro）のすぐ下・地図（mapBlock）の上に「都道府県から探す」
- *   折りたたみセクション（既定は閉じた状態）。
- *   見出しタップで MunicipalitySearch（variant="mobile"：都道府県→市区町村→任意でカテゴリ等）
- *   が展開され、「検索する」で自治体モードの検索を実行する（#47 パターンを自治体モードに
+ * - (top) 「場所の指定」セクションはタブメニュー（「地名・施設から探す」／「都道府県から探す」／「地図で検索」）。
+ *   既定は「地名・施設から探す」タブが選択済み。
+ *   「都道府県から探す」タブでは MunicipalitySearch（variant="mobile"：都道府県→市区町村→任意でカテゴリ等）
+ *   が表示され、「検索する」で自治体モードの検索を実行する（#47 パターンを自治体モードに
  *   応用: 更新後の状態スナップショット → buildSearchCriteria → search()）。検索成功時の
  *   一覧タブ自動切替は既存の挙動のまま。
- * - (#xx) フォーム表示の地図モードでは「どの街・エリアで探す？」セクションに場所入力欄を
- *   置く（トップの QuickTopIntro「どこで探すか？」と同様の挙動を共有する）。
+ * - (#xx) 「地名・施設から探す」タブには場所入力欄（QuickTopPlaceInput）を置く
+ *   （トップの QuickTopIntro「どこで探すか？」と同様の挙動を共有する）。
  *   地名・駅名の入力でサジェスト（自治体ローカル計算＋Overpass 周辺キャッシュ）が
  *   出る。候補タップまたは「地名検索」ボタン（または Enter）で geocode →
  *   確定場所を検索エリア（state.bbox）に設定し、入力欄が
@@ -78,7 +67,6 @@ import { useDraggableHeight, MAP_HEIGHT_STORAGE_KEY_MOBILE } from '../../hooks/u
  *   青（#2563eb）矩形を描画する（BBOXオーバーレイ）。検索は確定した範囲で実行される
  *   （地図を移動しても確定場所の範囲が優先）。入力をクリアすると矩形が消え、
  *   検索範囲は地図の現在表示範囲に戻る。
- * - 詳細条件は「条件を追加」で展開する段階的開示（AdvancedSearch）
  * - 「検索する」ボタンはスロールームの外（ヘッダー横並び方式のP0再発防止）
  * - 地図の移動でOverpass検索は実行されない（明示的な押下のみ）
  * - 検索中は「中止」でキャンセル可能
@@ -90,9 +78,9 @@ import { useDraggableHeight, MAP_HEIGHT_STORAGE_KEY_MOBILE } from '../../hooks/u
 const tooLargeSearchError = (name) =>
   `『${(name || '').trim()}』の範囲が広すぎるため検索できません。市区町村や駅・地名を指定してください。`
 
-export default function MobileSearchTab({ view = 'top', onViewChange = () => {}, onViewResults, onMarkerClick = null }) {
+export default function MobileSearchTab({ onViewResults, onMarkerClick = null }) {
   const { state, dispatch } = useApp()
-  const { search, cancel } = useSearch()
+  const { search } = useSearch()
   const { searchSource, searchMode, bbox, bboxSource, selectedMunicipality } = state
   const [boundsVersion, setBoundsVersion] = useState(0)
 
@@ -115,7 +103,7 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
   const hasTopArea = isValidBbox(bbox)
 
   // (top) 「場所の指定」セクションのタブ選択:
-  // 'place'（地名・施設から探す）/ 'municipality'（都道府県から探す）/ 'mapArea'（地図の表示範囲で検索）。既定は「地名・施設から探す」
+  // 'place'（地名・施設から探す）/ 'municipality'（都道府県から探す）/ 'mapArea'（地図で検索）。既定は「地名・施設から探す」
   const [topAreaTab, setTopAreaTab] = useState('place')
 
   // (top) 地名入力のサジェスト: 入力欄の下に表示する候補（自治体候補＋
@@ -176,7 +164,6 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
   // 反映は stationsLoadedRef で1回に抑え、自治体データはモジュールキャッシュが
   // 同じ配列参照を返すため React が更新をスキップして冪等になる
   useEffect(() => {
-    if (view !== 'top') return undefined
     loadMunicipalities().then((list) => setMunicipalities(list))
     loadStationFile()
       .then((rows) => {
@@ -185,7 +172,7 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
         setStations(stationFileToCandidates(rows))
       })
       .catch(() => setStationLoadFailed(true))
-  }, [view])
+  }, [])
 
   // 自治体データが後から読み込み完了した場合に、現在の入力値で自治体候補を
   // 再計算する（データより先にユーザーが入力したケースに対応。フォーム表示の
@@ -520,7 +507,7 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
     search(criteria)
   }
 
-  // (#xx) 「地図の表示範囲で検索」タブ: 地図の現在表示範囲（liveBounds）を
+  // (#xx) 「地図で検索」タブ: 地図の現在表示範囲（liveBounds）を
   // 検索範囲として検索を実行。地図の表示範囲は確定場所（geocode/自治体）より
   // 優先される（bboxOverride）。種別の条件はトップ画面で選択中の種別タイル／
   // 目的スコープをそのまま使い、何も選択されていなければ種別指定なしで検索する
@@ -539,14 +526,6 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
     }
     return buildSearchCriteria(next, bbox ? { bboxOverride: bbox } : {})
   }
-
-  // (top) 「地図の表示範囲で検索」タブ「検索する」ボタンの無効判定
-  // （地図の現在表示範囲＋選択中の種別タイルの条件スナップショット）
-  const mapAreaCriteria = useMemo(() => {
-    const map = getMapInstance()
-    const mapBounds = map && typeof map.getBounds === 'function' ? map.getBounds() : null
-    return buildMapAreaCriteria(mapBounds)
-  }, [state, selectedTemplate, selectedTile])
 
   const handleMapAreaSearch = () => {
     if (state.status === 'loading') return
@@ -632,18 +611,6 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
     })
   }
 
-  // (#xx) 場所入力欄のキー操作: Enter で「地名検索」実行（geocode→エリア設定）、
-  // Escape で入力と検索エリアをクリア（矩形も消える）。
-  // トップの QuickTopIntro とフォームの地図モードで共有する。
-  const handleMapPlaceKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      handleGeocodePlace()
-    } else if (e.key === 'Escape') {
-      handlePlaceQueryChange('')
-    }
-  }
-
   // 地図上のマーカータップで選択されたPOI（説明枠の表示用）
   const [tappedPoi, setTappedPoi] = useState(null)
   useEffect(() => {
@@ -658,21 +625,7 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
   }
   const mapHeight = useDraggableHeight({ defaultHeight: 240, minHeight: 160, maxHeight: 480, storageKey: MAP_HEIGHT_STORAGE_KEY_MOBILE, onResize: handleMapResize })
 
-  // (#xx) フォームは常に地図モード（「地図から探す」）。フォームを開いた時点で
-  // ソースが自治体モードのままの場合（初期状態、または「都道府県から探す」セクション
-  // 経由で検索した直後など）、地図モードへ自動切替する。#49 の引き継ぎで自治体
-  // モードの条件（カテゴリ・料理・目的）を地図モード側（simpleSearch）に引き継ぐ。
-  useEffect(() => {
-    if (view === 'form' && state.searchSource !== 'map') {
-      dispatch({ type: 'SET_SEARCH_SOURCE', payload: 'map' })
-    }
-  }, [view, state.searchSource, dispatch])
-
-  const setMode = (mode) => {
-    dispatch({ type: 'SET_SEARCH_MODE', payload: mode })
-  }
-
-  // (#63) 「都道府県から探す」セクション（またはフォームの自治体モード）で
+  // (#63) 「都道府県から探す」セクションで
   // 自治体が選択されたら、その範囲を検索エリア（state.bbox）として保持する。
   // これでトップ画面でタイルを選択して「検索する」を押すと、その自治体の範囲で
   // 検索できる（入力が空ならこのエリアがそのまま使われる）。
@@ -718,26 +671,11 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
     }
   }, [searchSource])
 
-  const isAdvanced = searchMode === 'advanced'
-
   // 地図の現在表示範囲を読む（生LatLngBounds。buildSearchCriteria側でBBOX変換する）
   const readMapBounds = () => {
     const map = getMapInstance()
     return map && typeof map.getBounds === 'function' ? map.getBounds() : null
   }
-
-  // 検索条件スナップショット（ボタンの無効判定・ヒント表示用）
-  // 地図インスタンスはマウント後のeffectで登録されるため、state変化の
-  // 再レンダリングで初めて取得できる（元の挙動を維持）
-  // (#xx) view を依存に追加: ソース切替タブの撤去で「タブ切替による再計算」が
-  // 失われたため、フォーム表示切替時に地図登録済みの範囲で再計算させる
-  // （トップ表示中はフッターボタンが描画されないため副作用はない）
-  const criteria = useMemo(() => {
-    const map = getMapInstance()
-    const mapBounds =
-      searchSource === 'map' && map && typeof map.getBounds === 'function' ? map.getBounds() : null
-    return buildSearchCriteria(state, mapBounds ? { mapBounds } : {})
-  }, [state, searchSource, boundsVersion, bbox, selectedMunicipality, view])
 
   // (top) 自治体セクション「検索する」ボタンの無効判定（自治体モードの条件スナップショット）。
   // 実行時の handleMuniSectionSearch と同じ入力（セクション内条件＋選択自治体BBOX）で判定する
@@ -771,30 +709,14 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
     : pendingCandidates ? '候補が複数あります。選んでください。' : null
   const onPlaceSelect = showHistory ? confirmPlace : handleCandidateSelect
 
-  // (#xx) 地図モードの場所入力用候補（トップの QuickTopIntro と同じ組み立て）
-  const mapCandidates = unifiedSuggest
-
-  // (#xx) 確定場所（geocode/municipality）が設定済みかどうか — 検索ボタンラベル用
-  const confirmedArea = !!(bbox && isValidBbox(bbox) &&
-    (bboxSource === 'geocode' || bboxSource === 'municipality'))
-
-  const handleSearch = () => {
-    // クリック時点で地図表示範囲を新鮮に読み取る
-    const mapBounds = searchSource === 'map' ? readMapBounds() : null
-    const c = buildSearchCriteria(state, mapBounds ? { mapBounds } : {})
-    if (c.ok !== true) return
-    search(c)
-  }
-
-  // 地図ブロック（両ビュー共通・ツリー内で安定した位置＝2番目の子要素）。
-  // 同一のJSX要素を同じ位置に描画し続けることで、トップ⇄フォーム切替時に
-  // MapViewが再マウントされず、地図の位置・表示範囲が引き継がれる (#63)。
-  // 表示条件: フォーム表示（view='form'）では常に表示。トップ表示では
-  // 「地図の表示範囲で検索」タブ（topAreaTab === 'mapArea'）が選択されている間だけ
-  // 表示し、都道府県タブ選択時は非表示。マウントは両ビュー・両タブで維持し、
-  // 表示復帰時のresizeは MapView側のResizeObserverが処理する #60）
+  // 地図ブロック（トップ表示でツリー内で安定した位置＝2番目の子要素）。
+  // 同一のJSX要素を同じ位置に描画し続けることで、地図の位置・表示範囲が
+  // タブ切替に渡って引き継がれる (#63)。
+  // 表示条件: 「地図で検索」タブ（topAreaTab === 'mapArea'）が選択されている間だけ
+  // 表示し、他タブ選択時は非表示。マウントは常に維持し、表示復帰時のresizeは
+  // MapView側のResizeObserverが処理する (#60)
   const mapBlock = (
-    <div hidden={view === 'top' && topAreaTab !== 'mapArea'} data-testid="map-block" className="rounded-xl overflow-hidden border border-slate-200">
+    <div hidden={topAreaTab !== 'mapArea'} data-testid="map-block" className="rounded-xl overflow-hidden border border-slate-200">
       <div className="relative h-[240px]" style={mapHeight.containerStyle}>
         <MapView
           onMarkerClick={onMarkerClick}
@@ -818,258 +740,164 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
     </div>
   )
 
-  // 従来フォームの冒頭: トップへ戻る導線。
-  // (#xx) フォームは常に地図モードのため、検索ソース切替タブ（「自治体から探す」／
-  // 「地図から探す」）とフォーム内蔵の MunicipalitySearch は撤去した。自治体検索は
-  // トップ画面の「都道府県から探す」セクションでのみ実行される。
-  const formHeader = (
-    <button
-      type="button"
-      onClick={() => onViewChange('top')}
-      className="min-h-[44px] w-full flex items-center justify-center gap-1 text-sm font-medium text-primary-600 bg-white border border-primary-200 rounded-xl hover:bg-primary-50"
-    >
-      ← トップへ戻る
-    </button>
-  )
-
-  // 従来フォームの地図以降の内容（凡例・エリア・カテゴリ/キーワード・切替）。
-  // フォームは常に地図モードのため、ソース条件付けなしで常時描画する。
-  const formBody = (
-    <>
-      {/* POI説明枠（凡例は地図ブロック側へ移動したため、ここではPOIのみ） */}
-      {tappedPoi && (
-        <PoiDescription tappedPoi={tappedPoi} />
-      )}
-
-      {/* エリア: 場所入力（確定場所で検索）＋ 検索範囲カード */}
-      <section className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2" aria-label="検索範囲">
-        <h2 className="text-[11px] font-medium text-slate-500">どの街・エリアで探す？</h2>
-
-        {/* (#xx) 場所入力: トップの QuickTopIntro と同じ挙動（サジェスト→「地名検索」
-            で確定→緑＋フィードバック）。確定場所は検索エリア（state.bbox）になり、
-            地図がその範囲にfitし青い矩形が描画される。入力をクリアすると矩形が消え、
-            地図の表示範囲で検索する（AreaCard が「地図の現在表示範囲」を表示） */}
-        <div className="space-y-2" onBlur={handlePlaceBlur}>
-          <PlaceNameInput
-            value={placeQuery}
-            onChange={handlePlaceQueryChange}
-            onKeyDown={handleMapPlaceKeyDown}
-            onFocus={handlePlaceFocus}
-            onGeocode={handleGeocodePlace}
-            placeholder="地名・駅名（例: 大阪駅）"
-            disabled={state.status === 'loading'}
-            geocoding={geocoding}
-            geocodeDisabled={geocoding}
-            areaSet={placeAreaSet}
-          />
-          {/* 候補リスト（サジェスト＋複数候補提示は共通の GeocodeCandidateList） */}
-          {mapCandidates.length > 0 && (
-            <GeocodeCandidateList
-              candidates={mapCandidates}
-              heading={candidatesHeading}
-              onSelect={onPlaceSelect}
-              disabled={state.status === 'loading'}
-            />
-          )}
-          {searchError && (
-            <p role="alert" className="text-sm text-red-600">{searchError}</p>
-          )}
-          {stationError && (
-            <p role="alert" className="text-sm text-red-600">{stationError}</p>
-          )}
-          {/* 成功フィードバック（「設定しました」文言）は廃止: 候補を選ぶと
-              入力欄に候補の表示名が入るため、何が設定されたか欄から分かる */}
-        </div>
-
-        <AreaCard state={state} liveBounds={mapBbox} areaName={areaName} />
-      </section>
-
-      {/* カテゴリ / キーワード */}
-      {isAdvanced ? <AdvancedSearch /> : <SimpleSearch variant="mobile" />}
-
-      {/* 詳細条件の段階的開示 */}
-      <button
-        type="button"
-        onClick={() => setMode(isAdvanced ? 'simple' : 'advanced')}
-        className="w-full min-h-[44px] text-sm font-medium text-primary-600 bg-white border border-primary-200 rounded-xl hover:bg-primary-50"
-      >
-        {isAdvanced ? '− 簡易検索に戻る' : '＋ 条件を追加（詳細検索）'}
-      </button>
-    </>
-  )
-
   return (
     <div className="h-full flex flex-col">
       <div className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3">
-        {/* (#63) 一般向けトップ ⇄ 従来検索フォーム */}
-        {view === 'top' ? (
-          /* 説明と「場所の指定」セクションを1つのラッパー要素にまとめる。
-             これにより mapBlock はトップ・フォーム両ビューで2番目の子という安定した
-             位置に描画され、トップ⇄フォーム切替時に MapView が再マウントされない (#63) */
-          <div className="space-y-3">
-            <QuickTopIntro />
+        {/* (#63) 一般向けトップ（従来フォームは廃止。常にこの表示を描画） */}
+        {/* 説明と「場所の指定」セクションを1つのラッパー要素にまとめる。
+           これにより mapBlock はツリー内で2番目の子という安定した位置に描画され、
+           MapView が再マウントされない (#63) */}
+        <div className="space-y-3">
+          <QuickTopIntro />
 
-            {/* (#161) 場所指定セクション: タブメニュー（「地名・施設から探す」/「都道府県から探す」/「地図の表示範囲で検索」）。
-                既定は「地名・施設から探す」タブが選択済み（中身は常に表示）。
-                overflow-hidden は付けない（市区町村サジェスト一覧が position:absolute で
-                セクション下端を越えて地図上に伸びるため、クリップされてしまう）。
-                角丸は内部要素がパディング内で収まるため外側のクリップが不要。
-                relative z-30: 地図（mapBlock）より上側の重なり順にし、サジェスト一覧が
-                地図に隠れないようにする */}
-            <section className="bg-white rounded-xl shadow-sm relative z-30" aria-label="場所の指定">
-              <div role="tablist" aria-label="検索エリアの指定" className="flex gap-1">
+          {/* (#161) 場所指定セクション: タブメニュー（「地名・施設から探す」/「都道府県から探す」/「地図で検索」）。
+              既定は「地名・施設から探す」タブが選択済み（中身は常に表示）。
+              overflow-hidden は付けない（市区町村サジェスト一覧が position:absolute で
+              セクション下端を越えて地図上に伸びるため、クリップされてしまう）。
+              角丸は内部要素がパディング内で収まるため外側のクリップが不要。
+              relative z-30: 地図（mapBlock）より上側の重なり順にし、サジェスト一覧が
+              地図に隠れないようにする */}
+          <section className="bg-white rounded-xl shadow-sm relative z-30" aria-label="場所の指定">
+            <div role="tablist" aria-label="検索エリアの指定" className="flex gap-1">
+              <button
+                type="button"
+                role="tab"
+                id="top-area-tab-place"
+                aria-selected={topAreaTab === 'place'}
+                aria-controls="top-area-panel-place"
+                onClick={() => setTopAreaTab('place')}
+                className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
+                  topAreaTab === 'place'
+                    ? 'bg-primary-50 text-primary-700 font-medium'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                地名・施設から探す
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="top-area-tab-municipality"
+                aria-selected={topAreaTab === 'municipality'}
+                aria-controls="top-area-panel-municipality"
+                onClick={() => setTopAreaTab('municipality')}
+                className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
+                  topAreaTab === 'municipality'
+                    ? 'bg-primary-50 text-primary-700 font-medium'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                都道府県から探す
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="top-area-tab-maparea"
+                aria-selected={topAreaTab === 'mapArea'}
+                aria-controls="top-area-panel-maparea"
+                onClick={() => setTopAreaTab('mapArea')}
+                className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
+                  topAreaTab === 'mapArea'
+                    ? 'bg-primary-50 text-primary-700 font-medium'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                地図で検索
+              </button>
+            </div>
+            {topAreaTab === 'place' && (
+              <div role="tabpanel" id="top-area-panel-place" aria-labelledby="top-area-tab-place" className="p-3 space-y-3 border-t border-slate-100">
+                {/* (#161) 場所指定（地名・駅名入力）。タブの外に出た説明・入力欄をここに配置 */}
+                <QuickTopPlaceInput
+                  placeQuery={placeQuery}
+                  onPlaceQueryChange={handlePlaceQueryChange}
+                  onGeocode={handleGeocodePlace}
+                  onFocus={handlePlaceFocus}
+                  onPlaceBlur={handlePlaceBlur}
+                  geocodeDisabled={geocoding}
+                  searchError={searchError}
+                  stationError={stationError}
+                  areaSet={placeAreaSet}
+                  geocoding={geocoding}
+                  disabled={state.status === 'loading'}
+                  candidates={unifiedSuggest}
+                  candidatesHeading={candidatesHeading}
+                  onCandidateSelect={onPlaceSelect}
+                  onUseCurrentLocation={handleUseCurrentLocation}
+                  locating={locating}
+                />
+              </div>
+            )}
+            {topAreaTab === 'municipality' && (
+              <div role="tabpanel" id="top-area-panel-municipality" aria-labelledby="top-area-tab-municipality" className="p-3 space-y-3 border-t border-slate-100">
+                {/* 従来フォームと同一の MunicipalitySearch（モバイル変種）を内嵌 */}
+                <MunicipalitySearch variant="mobile" locationOnly={Boolean(selectedTemplate)} />
+                {selectedTemplate && <p className="text-sm text-slate-700">適用中の条件 {selectedTemplate.label}</p>}
                 <button
                   type="button"
-                  role="tab"
-                  id="top-area-tab-place"
-                  aria-selected={topAreaTab === 'place'}
-                  aria-controls="top-area-panel-place"
-                  onClick={() => setTopAreaTab('place')}
-                  className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
-                    topAreaTab === 'place'
-                      ? 'bg-primary-50 text-primary-700 font-medium'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
+                  onClick={handleMuniSectionSearch}
+                  disabled={state.status === 'loading' || muniCriteria.ok !== true}
+                  className="w-full min-h-[44px] text-sm font-medium bg-primary-600 text-white rounded-lg disabled:opacity-50"
                 >
-                  地名・施設から探す
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  id="top-area-tab-municipality"
-                  aria-selected={topAreaTab === 'municipality'}
-                  aria-controls="top-area-panel-municipality"
-                  onClick={() => setTopAreaTab('municipality')}
-                  className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
-                    topAreaTab === 'municipality'
-                      ? 'bg-primary-50 text-primary-700 font-medium'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  都道府県から探す
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  id="top-area-tab-maparea"
-                  aria-selected={topAreaTab === 'mapArea'}
-                  aria-controls="top-area-panel-maparea"
-                  onClick={() => setTopAreaTab('mapArea')}
-                  className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
-                    topAreaTab === 'mapArea'
-                      ? 'bg-primary-50 text-primary-700 font-medium'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  地図の表示範囲で検索
+                  検索する
                 </button>
               </div>
-              {topAreaTab === 'place' && (
-                <div role="tabpanel" id="top-area-panel-place" aria-labelledby="top-area-tab-place" className="p-3 space-y-3 border-t border-slate-100">
-                  {/* (#161) 場所指定（地名・駅名入力）。タブの外に出た説明・入力欄をここに配置 */}
-                  <QuickTopPlaceInput
-                    placeQuery={placeQuery}
-                    onPlaceQueryChange={handlePlaceQueryChange}
-                    onGeocode={handleGeocodePlace}
-                    onFocus={handlePlaceFocus}
-                    onPlaceBlur={handlePlaceBlur}
-                    geocodeDisabled={geocoding}
-                    searchError={searchError}
-                    stationError={stationError}
-                    areaSet={placeAreaSet}
-                    geocoding={geocoding}
-                    disabled={state.status === 'loading'}
-                    candidates={unifiedSuggest}
-                    candidatesHeading={candidatesHeading}
-                    onCandidateSelect={onPlaceSelect}
-                    onUseCurrentLocation={handleUseCurrentLocation}
-                    locating={locating}
-                  />
-                </div>
-              )}
-              {topAreaTab === 'municipality' && (
-                <div role="tabpanel" id="top-area-panel-municipality" aria-labelledby="top-area-tab-municipality" className="p-3 space-y-3 border-t border-slate-100">
-                  {/* 従来フォームと同一の MunicipalitySearch（モバイル変種）を内嵌 */}
-                  <MunicipalitySearch variant="mobile" locationOnly={Boolean(selectedTemplate)} />
-                  {selectedTemplate && <p className="text-sm text-slate-700">適用中の条件 {selectedTemplate.label}</p>}
-                  <button
-                    type="button"
-                    onClick={handleMuniSectionSearch}
-                    disabled={state.status === 'loading' || muniCriteria.ok !== true}
-                    className="w-full min-h-[44px] text-sm font-medium bg-primary-600 text-white rounded-lg disabled:opacity-50"
-                  >
-                    検索する
-                  </button>
-                </div>
-              )}
-              {topAreaTab === 'mapArea' && (
-                <div role="tabpanel" id="top-area-panel-maparea" aria-labelledby="top-area-tab-maparea" className="p-3 space-y-3 border-t border-slate-100">
-                  {/* フォーム側と同一の AreaCard: 地図の現在表示範囲が検索範囲になることを表示 */}
-                  <AreaCard state={state} liveBounds={mapBbox} />
-                  <button
-                    type="button"
-                    onClick={handleMapAreaSearch}
-                    disabled={state.status === 'loading' || mapAreaCriteria.ok !== true}
-                    className="w-full min-h-[44px] text-sm font-medium bg-primary-600 text-white rounded-lg disabled:opacity-50"
-                  >
-                    検索する
-                  </button>
-                </div>
-              )}
-            </section>
-          </div>
-        ) : (
-          formHeader
-        )}
+            )}
+            {topAreaTab === 'mapArea' && areaCardHasContent(state, mapBbox) && (
+              <div role="tabpanel" id="top-area-panel-maparea" aria-labelledby="top-area-tab-maparea" className="p-3 space-y-3 border-t border-slate-100">
+                {/* フォーム側と同一の AreaCard: 確定場所・範囲警告の表示。
+                    ここでは検索ボタンを出さない（タイル下の「この範囲で検索」が検索実行入口） */}
+                <AreaCard state={state} liveBounds={mapBbox} />
+              </div>
+            )}
+          </section>
+        </div>
 
         {mapBlock}
 
-        {view === 'top' ? (
-          <>
-            <QuickTopTiles
-              onTileTap={handleTileSelect}
-              onSearch={handleTopSearch}
-              onOpenDetailed={() => onViewChange('form')}
-              selectedTileId={selectedTemplate ? null : selectedTile?.id}
-              searching={state.status === 'loading'}
-              disabled={state.status === 'loading'}
-            >
-              {selectedTemplate && (
-                <div className="rounded-lg bg-primary-50 px-3 py-2 text-sm text-slate-700">
-                  <p>適用中の条件 {selectedTemplate.label}</p>
-                  <p>{hasTopArea ? '設定済みの場所で検索します。' : '地名・駅名、現在地、市区町村から場所を指定してください。'}</p>
-                  <button type="button" disabled={state.status === 'loading'} onClick={() => setSelectedTemplate(null)} className="min-h-[44px] text-primary-700 underline">
-                    選択を解除
-                  </button>
-                </div>
-              )}
-            </QuickTopTiles>
-            <QuickSearchTemplates
-              selected={selectedTemplate}
-              onSearch={handleSampleSearch}
-              disabled={state.status === 'loading' || geocoding || locating}
-            />
-          </>
-        ) : (
-          formBody
-        )}
-      </div>
+        {/* POI説明枠（地図のPOIをタップしたときの詳細）。地図の下に表示する */}
+        {tappedPoi && <PoiDescription tappedPoi={tappedPoi} />}
 
-      {/* 検索実行（スロールームの外に固定 — P0 再発防止）。フォーム表示時のみ */}
-      {view === 'form' && (
-        <div className="shrink-0 border-t border-slate-200 bg-white px-3 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-          <SearchActionButton
-            fullWidth
-            criteria={criteria}
-            status={state.status}
-            onSearch={handleSearch}
-            onCancel={cancel}
-            label={confirmedArea ? 'この範囲で検索' : 'この表示範囲で検索'}
-          />
-        </div>
-      )}
+        <QuickTopTiles
+          onTileTap={handleTileSelect}
+          onSearch={topAreaTab === 'mapArea' ? handleMapAreaSearch : handleTopSearch}
+          selectedTileId={selectedTemplate ? null : selectedTile?.id}
+          searching={state.status === 'loading'}
+          disabled={state.status === 'loading'}
+          searchLabel={topAreaTab === 'mapArea' ? 'この範囲で検索' : '指定した場所と種別で検索'}
+        >
+          {selectedTemplate && (
+            <div className="rounded-lg bg-primary-50 px-3 py-2 text-sm text-slate-700">
+              <p>適用中の条件 {selectedTemplate.label}</p>
+              <p>{hasTopArea ? '設定済みの場所で検索します。' : '地名・駅名、現在地、市区町村から場所を指定してください。'}</p>
+              <button type="button" disabled={state.status === 'loading'} onClick={() => setSelectedTemplate(null)} className="min-h-[44px] text-primary-700 underline">
+                選択を解除
+              </button>
+            </div>
+          )}
+        </QuickTopTiles>
+        <QuickSearchTemplates
+          selected={selectedTemplate}
+          onSearch={handleSampleSearch}
+          disabled={state.status === 'loading' || geocoding || locating}
+        />
+      </div>
     </div>
   )
+}
+
+/**
+ * AreaCard が何かを描画するか（確定場所の表示、または範囲の警告）。
+ * 「地図で検索」タブのパネルはこれに基づいて描画し、空のパネル帯を残さない。
+ */
+function areaCardHasContent(state, liveBounds) {
+  const { bbox, bboxSource } = state
+  const confirmed = !!(bbox && isValidBbox(bbox) &&
+    (bboxSource === 'geocode' || bboxSource === 'municipality'))
+  const isLive = !!liveBounds
+  const shown = confirmed ? bbox : (isLive ? liveBounds : bbox)
+  const info = shown ? checkBboxSize(shown) : null
+  return confirmed || Boolean(info && info.message)
 }
 
 /**
@@ -1080,6 +908,7 @@ export default function MobileSearchTab({ view = 'top', onViewChange = () => {},
  *   （地図自体が表示範囲を示し、タブ名で意図が伝わるため）
  * - 地図が未準備（非表示など）の場合は前回検索範囲にフォールバック
  * - 範囲が大きすぎる場合は警告
+ * - 何も表示するものがない（未確定・警告なし）場合は null を返す（空のパネル帯を残さない）
  */
 function AreaCard({ state, liveBounds = null, areaName = null }) {
   const { bbox, bboxSource } = state
@@ -1088,6 +917,7 @@ function AreaCard({ state, liveBounds = null, areaName = null }) {
   const isLive = !!liveBounds
   const shown = confirmed ? bbox : (isLive ? liveBounds : bbox)
   const info = shown ? checkBboxSize(shown) : null
+  if (!areaCardHasContent(state, liveBounds)) return null
   return (
     <div className="space-y-0.5">
       {confirmed && (

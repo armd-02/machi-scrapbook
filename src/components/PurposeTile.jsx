@@ -1,7 +1,7 @@
 /**
  * 種別（目的）タイルの共通ボタン部品。
  *
- * トップページのクイックタイル（MobileQuickTop）と「くわしく探す」の目的チップ
+ * トップページのクイックタイル（MobileQuickTop）とカテゴリチップ（CategoryPicker）
  * （CategoryPicker / MobileChips）が共用する。DOM・CSS は MobileQuickTop の
  * タイルの実装と同一に保つ: アイコンの <span aria-hidden> の直後にラベルを
  * テキストノードとして直接置く（span でラップしない）。

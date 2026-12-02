@@ -150,6 +150,8 @@ function applySyncResult(result, { memocho, scrapbooks }) {
   for (const activity of [...result.created, ...result.updated]) {
     if (activity == null || typeof activity.osmid !== 'string' || activity.osmid === '') continue
     if (typeof activity.id !== 'string' || activity.id === '') continue
+    // (Issue #77 第1段階-6) 'local/...' の osmid（ローカル施設）も OSM 地物と同様に
+    // cmmId を書き戻す
     const ts = cmmToMs(activity.updated_at)
     const bookId = resolveWriteBackBook(activity, loadScrapbooks())
     if (bookId == null) {

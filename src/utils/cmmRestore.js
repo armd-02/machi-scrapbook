@@ -185,6 +185,8 @@ export async function restoreMemos({
       result.skipped += 1
       continue
     }
+    // (Issue #77 第1段階-6) 'local/...' の osmid はローカル施設（type 'local'、
+    // id = UUID 文字列）として取り込む（OSM 地物と同一の経路）
     const patch = activityToMemoPatch(activity)
     const cmmUpdatedAt = cmmToRfc3339Z(cmmToMs(activity.updated_at) ?? Date.now())
     const key = osmid

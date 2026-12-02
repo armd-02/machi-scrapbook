@@ -2,11 +2,12 @@
 /**
  * (#80) 画面 ↔ URL同期（ブックマーク・戻る／進む）の統合テスト
  *
- * - 各画面（トップ / くわしく探す / 一覧 / メモ帳 / その他）が view パラメータで
- *   区別され、画面切替でURLが追従する（pushState）
+ * - 各画面（トップ / 一覧 / メモ帳 / その他）が view パラメータで区別され、
+ *   画面切替でURLが追従する（pushState）。
+ *   ※「くわしく探す」フォームビューは廃止され、検索タブは常に一般トップを表示する。
+ *   view=form は無効値としてトップへフォールバックする（normalizeScreen）。
  * - view パラメータ付きURLを直接開くと対応する画面が表示される
  * - 戻る／進む（popstate）で画面を行き来できる
- * - 検索条件パラメータとの共存
  * - PC 2ペインレイアウトとの共存（'memo' は PC では 'top' のエイリアス）
  *
  * MapLibre GLはWebGLが必要でjsdomでは初期化できないためモジュール全体をモックする。
@@ -54,9 +55,10 @@ function viewParam() {
   return new URLSearchParams(window.location.search).get('view')
 }
 
-// 「くわしく探す」でフォームビューへ
-function openFormView() {
-  fireEvent.click(screen.getByRole('button', { name: /くわしく探す/ }))
+// 一般トップ表示の確認（「くわしく探す」フォームは廃止済みのため、
+// トップ冒頭の説明テキストで確認する）
+function expectTopView() {
+  expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
 }
 
 // 下部ナビ（モバイルナビゲーション）のタブをクリック
@@ -105,51 +107,38 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
     renderApp()
     expect(viewParam()).toBeNull()
     // トップ画面（一般向けトップ）が表示されている
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
+    expectTopView()
   })
 
-  it('「くわしく探す」でフォームを開くとURLは view=form になる', async () => {
+  it('下部ナビでの画面切替にURLが追従する（top→memo→other→top）', async () => {
     renderApp()
-    openFormView()
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
-    // フーム表示: 検索実行ボタンが在席
-    expect(screen.getByRole('button', { name: /この.*範囲で検索/ })).toBeTruthy()
-  })
-
-  it('下部ナビでの画面切替にURLが追従する（form→memo→list→search）', async () => {
-    renderApp()
-    openFormView()
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
+    expect(viewParam()).toBeNull()
 
     navClick('メモ帳')
     await waitFor(() => expect(viewParam()).toBe('memo'), { timeout: IT_TIMEOUT })
     expect(screen.getByRole('heading', { name: 'まちメモ帳' })).toBeTruthy()
 
-    // 未検索で「一覧」を押すと検索タブへ転送される（行き止まりの空画面を出さない）。
-    // searchView='form' が保持されるため view は 'form' になる
-    navClick('一覧')
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
-    expect(screen.getByRole('button', { name: /この.*範囲で検索/ })).toBeTruthy()
+    navClick('その他')
+    await waitFor(() => expect(viewParam()).toBe('other'), { timeout: IT_TIMEOUT })
 
-    // 検索タブへ戻ると、直前のフォーム表示（searchView='form'）が引き継がれる
+    // 検索タブへ戻るとトップ（view なし）へ
     navClick('検索')
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
-    expect(screen.getByRole('button', { name: /この.*範囲で検索/ })).toBeTruthy()
-  })
+    await waitFor(() => expect(viewParam()).toBeNull(), { timeout: IT_TIMEOUT })
+    expectTopView()
+  }, IT_TIMEOUT)
 
   it('ヘッダーの「トップ画面に戻る」でトップへ戻り、viewがURLから消える', async () => {
     renderApp()
-    openFormView()
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
+    navClick('メモ帳')
+    await waitFor(() => expect(viewParam()).toBe('memo'), { timeout: IT_TIMEOUT })
 
     fireEvent.click(screen.getByRole('button', { name: 'トップ画面に戻る' }))
     await waitFor(() => expect(viewParam()).toBeNull(), { timeout: IT_TIMEOUT })
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
-  })
+    expectTopView()
+  }, IT_TIMEOUT)
 
   it('viewパラメータ付きURLを直接開くと対応する画面が表示される', async () => {
     for (const [view, check] of [
-      ['form', () => screen.getByRole('button', { name: /この.*範囲で検索/ })],
       ['memo', () => screen.getByRole('heading', { name: 'まちメモ帳' })],
       ['other', () => screen.getByRole('tablist', { name: 'その他の機能' })],
     ]) {
@@ -163,27 +152,25 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
     // URLの view も消える（行き止まりの空画面を出さない）
     cleanup()
     renderApp('view=list')
-    await waitFor(() => expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy(), { timeout: IT_TIMEOUT })
+    await waitFor(() => expectTopView(), { timeout: IT_TIMEOUT })
     await waitFor(() => expect(viewParam()).toBeNull(), { timeout: IT_TIMEOUT })
   })
 
   it('戻る／進むで画面を行き来できる（popstate → 画面復元、URLは書き換えない）', async () => {
     renderApp()
-    openFormView()
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
     navClick('メモ帳')
     await waitFor(() => expect(viewParam()).toBe('memo'), { timeout: IT_TIMEOUT })
 
     // back → エントリ0（view なし＝トップ）
     popTo('/')
     await waitFor(() => expect(viewParam()).toBeNull(), { timeout: IT_TIMEOUT })
-    await waitFor(() => expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy(), { timeout: IT_TIMEOUT })
+    await waitFor(() => expectTopView(), { timeout: IT_TIMEOUT })
 
     // forward → ?view=memo（メモ帳）
     popTo('/?view=memo')
     await waitFor(() => expect(viewParam()).toBe('memo'), { timeout: IT_TIMEOUT })
     await waitFor(() => expect(screen.getByRole('heading', { name: 'まちメモ帳' })).toBeTruthy(), { timeout: IT_TIMEOUT })
-  })
+  }, IT_TIMEOUT)
 })
 
 // ======================================================================
@@ -204,22 +191,12 @@ describe('(#80) PC: 画面 ↔ URL同期（2ペイン）', () => {
   it('初期表示は2ペイン（左:トップ / 右:メモ帳）で、URLにviewパラメータはない', async () => {
     renderApp()
     expect(viewParam()).toBeNull()
-    // 左ペイン: 一般トップ（「くわしく探す」ボタン）
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
+    // 左ペイン: 一般トップ（「指定した場所と種別で検索」ボタン）
+    expect(screen.getByRole('button', { name: '指定した場所と種別で検索' })).toBeTruthy()
     // 右ペイン: メモ帳（PCの既定）
     await waitFor(() => expect(rightPaneVisible('pc-right-memo')).toBe(true), { timeout: IT_TIMEOUT })
     expect(rightPaneVisible('pc-right-list')).toBe(false)
-  })
-
-  it('左ペインでフォームを開くとURLは view=form（右ペインはそのまま）', async () => {
-    renderApp()
-    await waitFor(() => expect(rightPaneVisible('pc-right-memo')).toBe(true), { timeout: IT_TIMEOUT })
-    openFormView()
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
-    // 右ペインはメモ帳のまま（フォーム表示がプライマリ画面）
-    expect(rightPaneVisible('pc-right-memo')).toBe(true)
-    expect(rightPaneVisible('pc-right-list')).toBe(false)
-  })
+  }, IT_TIMEOUT)
 
   it('トップから右ペインを切替えるとURLが追従する（list→memo/top）', async () => {
     renderApp()
@@ -235,50 +212,24 @@ describe('(#80) PC: 画面 ↔ URL同期（2ペイン）', () => {
     // PC では「トップ+右:メモ帳」＝トップ画面なので view は消える
     await waitFor(() => expect(viewParam()).toBeNull(), { timeout: IT_TIMEOUT })
     expect(rightPaneVisible('pc-right-memo')).toBe(true)
-  })
+  }, IT_TIMEOUT)
 
-  it('ヘッダーの「トップ画面に戻る」はPCのトップ（左:top / 右:メモ帳）へ', async () => {
-    renderApp()
-    openFormView()
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
-    // トップへ戻ると、右ペインは既定のメモ帳に揃えられる
-    fireEvent.click(screen.getByRole('button', { name: 'トップ画面に戻る' }))
-    await waitFor(() => expect(viewParam()).toBeNull(), { timeout: IT_TIMEOUT })
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
-      expect(rightPaneVisible('pc-right-memo')).toBe(true)
-    }, { timeout: IT_TIMEOUT })
-  })
-
-  it('view=form のURLを開くとフォーム表示（右ペインはメモ帳のまま）', async () => {
+  it('view=form のURLを開くとトップにフォールバックする（右ペインはメモ帳のまま）', async () => {
     renderApp('view=form')
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
-    await waitFor(() => expect(screen.getByRole('button', { name: /この.*範囲で検索/ })).toBeTruthy(), { timeout: IT_TIMEOUT })
+    // view=form は無効値 → 一般トップへフォールバック
+    await waitFor(() => expectTopView(), { timeout: IT_TIMEOUT })
+    // 右ペインは既定のメモ帳のまま
     expect(rightPaneVisible('pc-right-memo')).toBe(true)
-  })
+  }, IT_TIMEOUT)
 
   it('view=memo のURLを開くと右ペインのメモ帳を表示し、URLは書き換えられない', async () => {
     renderApp('view=memo')
     // PC では 'memo' は 'top' のエイリアス（トップ+右:メモ帳）
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
+      expectTopView()
       expect(rightPaneVisible('pc-right-memo')).toBe(true)
     }, { timeout: IT_TIMEOUT })
     // 同期エフェクトがURLを書き換えない（エイリアスでループを回避）
     expect(viewParam()).toBe('memo')
-  })
-
-  it('検索条件パラメータとviewが共存するURLでも両方復元される', async () => {
-    renderApp('view=form&c=cafe')
-    await waitFor(() => expect(viewParam()).toBe('form'), { timeout: IT_TIMEOUT })
-    // フォーム内でカフェカテゴリが選択済みとして表示される
-    // （選択中カテゴリ名は「🍜 カフェ」のようにアイコン付きのラベルで表示され、
-    // 説明文「コーヒーショップ・カフェ」にも文字列が含まれるため、末尾が
-    // 「カフェ」の短いリーフ要素で特定する）
-    await waitFor(() => {
-      const isCafeLabel = (_content, el) =>
-        el.children.length === 0 && el.textContent.trim().endsWith('カフェ') && el.textContent.trim().length <= 6
-      expect(screen.getByText(isCafeLabel)).toBeTruthy()
-    }, { timeout: IT_TIMEOUT })
-  })
+  }, IT_TIMEOUT)
 })

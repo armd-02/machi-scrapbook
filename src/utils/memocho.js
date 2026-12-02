@@ -6,8 +6,8 @@
  *
  * アイテムの形:
  *   { type, id, name, lat, lon, tags, memo, addedAt, mapImage?, rating, deletedAt?, bookId?, cmmId?, cmmUpdatedAt? }
- *   - type: 'node' | 'way' | 'relation'
- *   - id:   数値
+ *   - type: 'node' | 'way' | 'relation' | 'local'
+ *   - id:   数値（'local' のみ UUID 文字列）
  *   - mapImage?: 地図サムネイル（dataURL）。未設定なら省略
  *   - rating: 0〜5 の評価（整数）。0 ＝ 未評価
  *   - deletedAt?: ごみ箱（論理削除）マーカー。削除した瞬間の ISO 文字列。
@@ -37,22 +37,103 @@ export const MEMOCHO_VERSION = 1
 // メモ帳画面（MemochoSection）と公開マップページ（複製時にメモ帳へ誘導）で共有する。
 export const MEMOCHO_BOOK_FILTER_KEY = 'machi-memocho-book-filter'
 
-const VALID_TYPES = new Set(['node', 'way', 'relation'])
+const VALID_TYPES = new Set(['node', 'way', 'relation', 'local'])
 
 /** type/id が最小限の形で妥当かを検査（検索結果・保存済みアイテム両方に対応） */
 function isValidSource(source) {
+  if (source == null || typeof source !== 'object') return false
+  // 'local'（ローカル施設）は OSM ID と衝突しない UUID 文字列を id に持つ。
+  // 他の type は従来どおり有限の数値を要求する（'local' 以外で文字列 id は不正）
+  if (source.type === 'local') {
+    return typeof source.id === 'string' && source.id !== ''
+  }
+  return VALID_TYPES.has(source.type) && typeof source.id === 'number' && Number.isFinite(source.id)
+}
+
+/** {type, id} から 'node/123' 形式の一意キーを返す（'local' は 'local/<uuid>'） */
+export function memochoKeyOf(source) {
+  return `${source.type}/${source.id}`
+}
+
+/** ローカル施設（type が 'local' で id が非空の文字列）かどうかを判定する */
+export function isLocalFacility(item) {
   return (
-    source != null &&
-    typeof source === 'object' &&
-    VALID_TYPES.has(source.type) &&
-    typeof source.id === 'number' &&
-    Number.isFinite(source.id)
+    item != null &&
+    typeof item === 'object' &&
+    !Array.isArray(item) &&
+    item.type === 'local' &&
+    typeof item.id === 'string' &&
+    item.id !== ''
   )
 }
 
-/** {type, id} から 'node/123' 形式の一意キーを返す */
-export function memochoKeyOf(source) {
-  return `${source.type}/${source.id}`
+/**
+ * ローカル施設のスナップショットを作る（Issue #77 第1段階）。
+ *
+ * OSM の地物でないため、OSM ID と衝突しない識別子として
+ * crypto.randomUUID() で発行した UUID を id に使う（架空の OSM ID は発行しない）。
+ *
+ * - name は tags.name にも入れる（既存の表示・検索が tags.name を見るため）
+ * - tags は浅いコピー（無い・不正は null）
+ * - lat / lon が有限の数値でなかった場合は null を返す（防御）
+ * @param {{name?: string, lat?: number, lon?: number, tags?: object}} input
+ * @returns {{type: 'local', id: string, lat: number, lon: number, tags: object|null}|null}
+ */
+export function createLocalFacility({ name, lat, lon, tags } = {}) {
+  if (typeof lat !== 'number' || !Number.isFinite(lat)) return null
+  if (typeof lon !== 'number' || !Number.isFinite(lon)) return null
+  const id =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 20)}`
+  let cleanTags =
+    tags != null && typeof tags === 'object' && !Array.isArray(tags)
+      ? { ...tags }
+      : null
+  if (typeof name === 'string' && name !== '') {
+    if (cleanTags == null) cleanTags = {}
+    cleanTags.name = name
+  }
+  return { type: 'local', id, lat, lon, tags: cleanTags }
+}
+
+/**
+ * ローカル施設（key が 'local/' で始まる）の施設情報（name / lat / lon / tags）を更新した
+ * 新しい配列を返す。
+ *
+ * 施設情報は施設そのものの情報なので、キー（local/<uuid>）を持つ全アイテム（冊子・ごみ箱
+ * 状態を問わない）に一貫して反映する。各アイテムの memo / rating / bookId / addedAt /
+ * deletedAt は変更しない。
+ *
+ * - 対象がローカル施設でない（キーが 'local/' で始まらない）場合は、配列をそのまま返す
+ * - name は tags.name にも反映する（追加時と同じ形にそろえる）
+ * - tags は浅いコピー（無い・不正は既存の tags を保持）
+ * - lat / lon は有限の数値以外（未指定等）は既存値を保持
+ * @param {Array} items
+ * @param {string} key 'local/<uuid>' 形式
+ * @param {{name?: string, lat?: number, lon?: number, tags?: object}} patch
+ * @returns {Array}
+ */
+export function updateLocalFacility(items, key, { name, lat, lon, tags } = {}) {
+  if (!key || !key.startsWith('local/')) return items
+  const list = Array.isArray(items) ? items : []
+  if (!list.some((item) => item != null && memochoKeyOf(item) === key)) return items
+  return list.map((item) => {
+    if (item == null || memochoKeyOf(item) !== key) return item
+    let nextTags = item.tags
+    if (tags != null && typeof tags === 'object' && !Array.isArray(tags)) {
+      nextTags = { ...tags }
+      // name は tags.name にも反映する（追加時と同じ形にそろえる）
+      if (typeof name === 'string' && name !== '') nextTags.name = name
+    }
+    return {
+      ...item,
+      name: typeof name === 'string' && name !== '' ? name : item.name,
+      lat: typeof lat === 'number' && Number.isFinite(lat) ? lat : item.lat,
+      lon: typeof lon === 'number' && Number.isFinite(lon) ? lon : item.lon,
+      tags: nextTags,
+    }
+  })
 }
 
 /**
@@ -424,9 +505,11 @@ export function updateItemFields(items, key, patch, bookId) {
 /**
  * CMM 同期の取り込みエントリ（new-memo）から新しいアイテムを追加する。
  *
- * entry: { key: 'node/123', name, memo, rating, bookId, cmmId, cmmUpdatedAt, lat, lon, [tags] }
+ * entry: { key: 'node/123'（または 'local/<uuid>'）, name, memo, rating, bookId, cmmId, cmmUpdatedAt, lat, lon, [tags] }
  *
- * - key を type/id に分解して検証（node/way/relation）。不正なら配列をそのまま返す
+ * - key を type/id に分解して検証（node/way/relation、または local/<uuid>）。不正なら配列をそのまま返す
+ *   - 'local' はローカル施設: id は非空の文字列（UUID）。数値化しない
+ *   - その他は従来どおり正の有限整数を要求
  * - entry.bookId（正規化後）とキーの両方が一致するアイテムが既にあれば
  *   （アクティブ・ごみ箱いずれも）配列をそのまま返す。別冊子への取り込みは許可する
  * - フィールドは normalizeItem と同じ正規化: name が空なら '名称なし'、
@@ -439,8 +522,13 @@ export function addImportedMemo(items, entry) {
   const slash = entry.key.indexOf('/')
   if (slash <= 0) return items
   const type = entry.key.slice(0, slash)
-  const id = Number(entry.key.slice(slash + 1))
-  if (!VALID_TYPES.has(type) || !Number.isFinite(id)) return items
+  const id = type === 'local' ? entry.key.slice(slash + 1) : Number(entry.key.slice(slash + 1))
+  if (type === 'local') {
+    // (Issue #77 第1段階-6) ローカル施設: id は非空の文字列（UUID）
+    if (typeof id !== 'string' || id === '') return items
+  } else if (!VALID_TYPES.has(type) || !Number.isFinite(id)) {
+    return items
+  }
   const entryBookId = normalizeBookId(entry.bookId)
   if (
     items.some(
@@ -536,17 +624,28 @@ export function mergeMemocho(current, imported) {
  * - items: 各アイテムの bookId を正規化（欠落・不正 → 'default'）して出力
  * - books: ブックリスト（ID・名前・公開設定 public）。省略（または []）なら空配列
  */
-export function serializeMemocho(items, books = []) {
+/**
+ * 書き出し。items＋books（ID・名前・公開）を JSON 文字列にする。
+ * (Issue #77 第1段階-5) 3番目の引数でギルド申請対応付け（施設 UUID → 申請リンク）を
+ * 任意セクション（guildSubmissions）として含められる。空・未指定ならセクションは含めない
+ * （旧形式のバックアップと同一の形になる）。
+ */
+export function serializeMemocho(items, books = [], guildSubmissions = null) {
   const normalizedItems = (items || []).map((item) => ({
     ...item,
     bookId: normalizeBookId(item.bookId),
   }))
-  return JSON.stringify({
+  const data = {
     app: MEMOCHO_APP_ID,
     version: MEMOCHO_VERSION,
     items: normalizedItems,
     books: normalizeBookEntries(books).map((book) => ({ id: book.id, name: book.name, public: book.public })),
-  })
+  }
+  if (guildSubmissions != null && typeof guildSubmissions === 'object' && !Array.isArray(guildSubmissions)
+    && Object.keys(guildSubmissions).length > 0) {
+    data.guildSubmissions = guildSubmissions
+  }
+  return JSON.stringify(data)
 }
 
 function normalizeCoordinate(value, label) {
@@ -565,7 +664,11 @@ function normalizeItem(item) {
   if (!VALID_TYPES.has(item.type)) {
     throw new Error(`まちメモ帳: type が不正です（${item.type}）`)
   }
-  if (typeof item.id !== 'number' || !Number.isFinite(item.id)) {
+  if (item.type === 'local') {
+    if (typeof item.id !== 'string' || item.id === '') {
+      throw new Error(`まちメモ帳: id が文字列ではありません（${item.type}）`)
+    }
+  } else if (typeof item.id !== 'number' || !Number.isFinite(item.id)) {
     throw new Error(`まちメモ帳: id が数値ではありません（${item.type}）`)
   }
 
@@ -629,11 +732,31 @@ function normalizeItem(item) {
 }
 
 /**
+ * バックアップ JSON のギルド申請対応付けセクション（施設 UUID → 申請リンク）を正規化する。
+ * 無い（旧形式のバックアップ）→ null。
+ * 存在する場合はプレーンオブジェクトを要求し、不正なキー・値の項目は除外する
+ * （読みに破綻させない）。空オブジェクトなら null。
+ */
+function normalizeGuildSubmissions(value) {
+  if (value == null) return null
+  if (typeof value !== 'object' || Array.isArray(value)) return null
+  const out = {}
+  for (const [key, link] of Object.entries(value)) {
+    if (typeof key !== 'string' || key === '') continue
+    if (link == null || typeof link !== 'object' || Array.isArray(link)) continue
+    out[key] = link
+  }
+  return Object.keys(out).length > 0 ? out : null
+}
+
+/**
  * 読み込み用。上の形式のオブジェクトと、素のアイテム配列の両方を受け付ける。
- * 各要素を検証・正規化した { items, books } を返す。
+ * 各要素を検証・正規化した { items, books, guildSubmissions } を返す。
  *   - items: 正規化されたアイテム配列（bookId 込み）
  *   - books: ブックリスト（{ id, name, createdAt: null }）。旧形式（books なし）
  *            や素の配列の場合は []（ブックは復元されない）
+ *   - guildSubmissions: ギルド申請対応付け（施設 UUID → 申請リンク）。
+ *            旧形式のバックアップ（セクションなし）は null
  * 全体が不正（JSONでない・形式に合わない・要素が不正）の場合は Error を投げる。
  */
 export function parseMemochoJSON(text) {
@@ -645,14 +768,18 @@ export function parseMemochoJSON(text) {
   }
 
   if (Array.isArray(data)) {
-    return { items: data.map(normalizeItem), books: [] }
+    return { items: data.map(normalizeItem), books: [], guildSubmissions: null }
   }
 
   if (data != null && typeof data === 'object' && Array.isArray(data.items)) {
     if (data.app !== MEMOCHO_APP_ID) {
       throw new Error('まちメモ帳: app が一致しません')
     }
-    return { items: data.items.map(normalizeItem), books: normalizeBookEntries(data.books) }
+    return {
+      items: data.items.map(normalizeItem),
+      books: normalizeBookEntries(data.books),
+      guildSubmissions: normalizeGuildSubmissions(data.guildSubmissions),
+    }
   }
 
   throw new Error('まちメモ帳: 形式が一致しません（オブジェクトの items が配列ではありません）')

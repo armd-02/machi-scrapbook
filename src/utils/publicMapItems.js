@@ -9,8 +9,9 @@
  *   { type, id, name, lat, lon, tags, memo, rating, book }
  *
  * - type/id: osmid（= メモキー `${type}/${id}`）から取得。osmid が不正
- *   （欠落・未知のタイプ・ID が正の整数でない）だとアイテム全体を
- *   スキップする（null を返す）。
+ *   （欠落・未知のタイプ・OSM 型で ID が正の整数でない・'local' で ID が空）
+ *   だとアイテム全体をスキップする（null を返す）。
+ *   'local/...' はローカル施設（手動追加）で、id は文字列（UUID）として保持する。
  * - name/memo/book: Activity フィールドから（book はブック名）。
  * - rating: parseCmmRating で正規化（範囲外・不正 → 0 = 未評価）。
  * - lat/lon: Activity の latitude/longitude。欠落・不正なら null
@@ -24,17 +25,23 @@ import { parseCmmTags, parseCmmRating } from './cmmSync'
 const OSM_TYPES = new Set(['node', 'way', 'relation'])
 
 /**
- * osmid（'node/100'）を { type, id } に分割する。
- * 形式が不正（文字列でない・'/'が無い・タイプ未知・ID が正の整数でない）
- * なら null を返す。
+ * osmid（'node/100'、またはローカル施設の 'local/<uuid>'）を { type, id } に分割する。
+ * 形式が不正（文字列でない・'/'が無い・タイプ未知・OSM 型で ID が正の整数でない・
+ * 'local' で ID が空文字）なら null を返す。
+ * 'local' の id は文字列（UUID）として保持する（Issue #77 第1段階-6）。
  */
 export function osmidToTypeAndId(osmid) {
   if (typeof osmid !== 'string') return null
   const slash = osmid.indexOf('/')
   if (slash <= 0 || slash === osmid.length - 1) return null
   const type = osmid.slice(0, slash)
+  const idPart = osmid.slice(slash + 1)
+  if (type === 'local') {
+    if (typeof idPart !== 'string' || idPart === '') return null
+    return { type, id: idPart }
+  }
   if (!OSM_TYPES.has(type)) return null
-  const id = Number(osmid.slice(slash + 1))
+  const id = Number(idPart)
   if (!Number.isInteger(id) || id <= 0) return null
   return { type, id }
 }

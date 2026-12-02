@@ -127,16 +127,27 @@ describe('MobileListTab: 公式サイトアイコン', () => {
 })
 
 describe('MobileListTab: 属性の充足率表示 (B1)', () => {
-  it('表示中結果の属性充足率が一覧上部に「あり X/Y件」で表示される', () => {
+  it('登録状況は初期状態では閉じ、件数行で開閉でき、検索を共有は常に表示される', () => {
     const cafePhone = { type: 'node', id: 3, name: 'カフェB', tags: { amenity: 'cafe', phone: '06-1111-0000', 'addr:street': '天神3-4-5', name: 'カフェB' } }
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: [cafeWithWeb, cafePhone, park] },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
+    const toggle = screen.getByRole('button', { name: '3件中、3件を表示' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByLabelText('主要属性の充足率')).toBeNull()
+    expect(screen.getByRole('button', { name: /検索を共有/ })).toBeTruthy()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText(/電話あり 1\/3件/)).toBeTruthy()
     expect(screen.getByText(/営業時間あり 0\/3件/)).toBeTruthy()
     expect(screen.getByText(/Webサイトあり 1\/3件/)).toBeTruthy()
     expect(screen.getByText(/住所あり 1\/3件/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /検索を共有/ })).toBeTruthy()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByLabelText('主要属性の充足率')).toBeNull()
+    expect(screen.getByRole('button', { name: /検索を共有/ })).toBeTruthy()
   })
 
   it('カテゴリ絞り込み後に充足率が再計算される', () => {
@@ -148,6 +159,8 @@ describe('MobileListTab: 属性の充足率表示 (B1)', () => {
 
     const select = screen.getByRole('combobox', { name: '種別で絞り込む' })
     fireEvent.change(select, { target: { value: 'カフェ' } })
+
+    fireEvent.click(screen.getByRole('button', { name: '3件中、2件を表示（フィルタ適用中）' }))
 
     // park が絞られて 2 件ベースに再計算される
     expect(screen.getByText(/電話あり 1\/2件/)).toBeTruthy()
@@ -1526,7 +1539,7 @@ describe('MobileListTab: 検索の共有ボタン（ピースN）', () => {
     expect(shareBtn).toBeTruthy()
 
     // 同じ行（flexコンテナ）内にあり、件数テキストの後に配置される
-    const row = countText.parentElement
+    const row = countText.closest('button').parentElement
     expect(row.classList.contains('flex')).toBe(true)
     expect(row.contains(shareBtn)).toBe(true)
     expect((countText.compareDocumentPosition(shareBtn) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)

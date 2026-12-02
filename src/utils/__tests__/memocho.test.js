@@ -37,11 +37,15 @@ import {
   hasMemochoInBook,
   serializeMemocho,
   parseMemochoJSON,
+  isLocalFacility,
+  createLocalFacility,
+  updateLocalFacility,
   isDeletedItem,
   activeItems,
   trashItems,
   trashMemocho,
   restoreMemocho,
+  addCopiedBookMemos,
 } from '../memocho'
 
 /** localStorage のインメモリスタブ */
@@ -493,6 +497,68 @@ describe('memocho', () => {
       // addMemocho のスナップショットには bookId が無い → 正規化で 'default'
       expect(roundTripped).toEqual(items.map((item) => ({ ...item, bookId: 'default' })))
     })
+
+    it('ローカル施設も往復で保持される（type/id はそのまま）', () => {
+      const local = createLocalFacility({ name: 'ローカルカフェ', lat: 35.1, lon: 139.1, tags: { amenity: 'cafe' } })
+      const items = [makeItem(), {
+        ...local,
+        name: 'ローカルカフェ',
+        addedAt: '2026-01-01T00:00:00.000Z',
+        bookId: 'default',
+        memo: 'メモ',
+        rating: 3,
+      }]
+      const { items: roundTripped } = parseMemochoJSON(serializeMemocho(items))
+      expect(roundTripped).toEqual(items.map((item) => ({ ...item, bookId: 'default' })))
+      expect(roundTripped[1].type).toBe('local')
+      expect(roundTripped[1].id).toBe(local.id)
+      expect(roundTripped[1].tags).toEqual({ amenity: 'cafe', name: 'ローカルカフェ' })
+    })
+
+    it('guildSubmissions（ギルド申請対応付け）を任意セクションとして含め、往復で保持する', () => {
+      const items = [makeItem()]
+      const guildSubmissions = {
+        'uuid-1234': { submissionId: 12, status: 'pending', version: 1, requestId: 'req-1', osmType: 'node', osmId: 123, reviewComment: '', updatedAt: '2026-12-01T00:00:00.000Z' },
+      }
+      const parsed = JSON.parse(serializeMemocho(items, [], guildSubmissions))
+      expect(parsed.guildSubmissions).toEqual(guildSubmissions)
+      const { guildSubmissions: roundTripped } = parseMemochoJSON(serializeMemocho(items, [], guildSubmissions))
+      expect(roundTripped).toEqual(guildSubmissions)
+    })
+
+    it('guildSubmissions が無い・空の場合はセクションを出さない（旧形式のまま）', () => {
+      const parsed = JSON.parse(serializeMemocho([makeItem()], [], null))
+      expect(parsed.guildSubmissions).toBeUndefined()
+      expect(JSON.parse(serializeMemocho([makeItem()], [], {}))).toEqual(
+        JSON.parse(serializeMemocho([makeItem()]))
+      )
+      // 旧形式（セクションなし）のバックアップは従来どおり読み込める
+      const oldText = JSON.stringify({ app: 'machi-memocho', version: 1, items: [makeItem()], books: [] })
+      const { items, books, guildSubmissions } = parseMemochoJSON(oldText)
+      expect(items).toHaveLength(1)
+      expect(books).toEqual([])
+      expect(guildSubmissions).toBeNull()
+    })
+
+    it('guildSubmissions の不正な項目は除外され、セクションが非オブジェクトなら null', () => {
+      const text = JSON.stringify({
+        app: 'machi-memocho',
+        version: 1,
+        items: [makeItem()],
+        guildSubmissions: {
+          'uuid-1': { status: 'pending' }, // 正常
+          '': { status: 'pending' }, // キーが空 → 除外
+          'uuid-2': null, // 値が null → 除外
+          'uuid-3': 'bad', // 値が文字列 → 除外
+        },
+      })
+      const { guildSubmissions } = parseMemochoJSON(text)
+      expect(guildSubmissions).toEqual({ 'uuid-1': { status: 'pending' } })
+      const { guildSubmissions: asString } = parseMemochoJSON(
+        JSON.stringify({ app: 'machi-memocho', version: 1, items: [], guildSubmissions: 'nope' }),
+      )
+      expect(asString).toBeNull()
+    })
   })
 
   describe('parseMemochoJSON', () => {
@@ -502,6 +568,7 @@ describe('memocho', () => {
       expect(parseMemochoJSON(text)).toEqual({
         items: [{ ...items[0], bookId: 'default' }],
         books: [],
+        guildSubmissions: null,
       })
     })
 
@@ -911,6 +978,42 @@ describe('memocho', () => {
       expect(merged2.skipped).toBe(1)
       expect(merged2.items[0].name).toBe('既存施設') // 既存優先
     })
+
+    it('addImportedMemo: local/<uuid> の key はローカル施設として追加される（id は文字列）', () => {
+      const entry = {
+        key: 'local/uuid-1234', name: 'ローカルカフェ', memo: 'メモ', rating: 3,
+        bookId: 'sb_A', cmmId: 'cmm_1', cmmUpdatedAt: '2026-03-01T00:00:00.000Z',
+        lat: 35.1, lon: 139.1, tags: { name: 'ローカルカフェ' },
+      }
+
+      // 初回: 追加。id は数値化されず文字列のまま
+      let items = addImportedMemo([], entry)
+      expect(items).toHaveLength(1)
+      expect(items[0].type).toBe('local')
+      expect(items[0].id).toBe('uuid-1234')
+      expect(items[0].bookId).toBe('sb_A')
+      expect(items[0].lat).toBe(35.1)
+      expect(items[0].lon).toBe(139.1)
+      expect(items[0].rating).toBe(3)
+      expect(items[0].tags).toEqual({ name: 'ローカルカフェ' })
+
+      // 同じ冊子の再取り込み → 重複しない（同じ配列）
+      expect(addImportedMemo(items, entry)).toBe(items)
+
+      // 別冊子への取り込み → 許可
+      const items2 = addImportedMemo(items, { ...entry, bookId: 'sb_B' })
+      expect(items2).toHaveLength(2)
+      expect(items2[1].bookId).toBe('sb_B')
+    })
+
+    it('addImportedMemo: local/ の不正 key（空 id）は追加されない', () => {
+      const entry = { key: 'local/', name: 'ローカルカフェ', memo: '', rating: 0, bookId: 'sb_A' }
+      expect(addImportedMemo([], entry)).toEqual([])
+      // id が数字でも local の id は文字列として保持される
+      const items = addImportedMemo([], { key: 'local/123', name: 'x', memo: '', rating: 0, bookId: 'sb_A' })
+      expect(items).toHaveLength(1)
+      expect(items[0].id).toBe('123')
+    })
   })
 })
 
@@ -940,6 +1043,325 @@ describe('mapImage（地図サムネイル）', () => {
   it('mapImage が無いアイテムにはフィールド自体が付かない', () => {
     const { items } = parseMemochoJSON(wrap([base]))
     expect('mapImage' in items[0]).toBe(false)
+  })
+})
+
+describe('ローカル施設（Issue #77 第1段階）', () => {
+  const makeLocal = (overrides = {}) =>
+    createLocalFacility({
+      name: 'ローカルカフェ',
+      lat: 35.68,
+      lon: 139.77,
+      tags: { name: 'ローカルカフェ', amenity: 'cafe' },
+      ...overrides,
+    })
+
+  it('createLocalFacility: UUID を発行し { type, id, lat, lon, tags } を返す。name は tags.name に反映する', () => {
+    const item = makeLocal()
+    expect(item.type).toBe('local')
+    expect(typeof item.id).toBe('string')
+    expect(item.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    expect(item.lat).toBe(35.68)
+    expect(item.lon).toBe(139.77)
+    expect(item.tags).not.toBe(null)
+    expect(item.tags.name).toBe('ローカルカフェ')
+    expect(item.tags.amenity).toBe('cafe')
+  })
+
+  it('createLocalFacility: 呼び出しごとに別の UUID を発行する', () => {
+    const a = makeLocal()
+    const b = makeLocal()
+    expect(a.id).not.toBe(b.id)
+  })
+
+  it('createLocalFacility: lat / lon が有限の数値でない場合は null を返す', () => {
+    for (const lat of [NaN, Infinity, -Infinity, '35.68', null, undefined]) {
+      expect(createLocalFacility({ name: 'X', lat, lon: 139.77, tags: {} })).toBeNull()
+    }
+    for (const lon of [NaN, Infinity, -Infinity, '139.77', null, undefined]) {
+      expect(createLocalFacility({ name: 'X', lat: 35.68, lon, tags: {} })).toBeNull()
+    }
+  })
+
+  it('createLocalFacility: tags は浅いコピー（元のオブジェクトと独立）', () => {
+    const tags = { name: 'A', amenity: 'cafe' }
+    const item = createLocalFacility({ name: 'A', lat: 35.68, lon: 139.77, tags })
+    expect(item.tags).not.toBe(tags)
+    tags.amenity = 'changed'
+    expect(item.tags.amenity).toBe('cafe') // 元を変えてもコピーは不変
+  })
+
+  it('createLocalFacility: tags が無い・name が空の場合は tags が null のまま', () => {
+    const item = createLocalFacility({ name: '', lat: 35.68, lon: 139.77, tags: null })
+    expect(item.tags).toBeNull()
+  })
+
+  it('isLocalFacility: type が local かつ id が非空の文字列のときのみ true', () => {
+    const item = makeLocal()
+    expect(isLocalFacility(item)).toBe(true)
+    expect(isLocalFacility({ ...item, id: 123 })).toBe(false) // 数値 id は不正
+    expect(isLocalFacility({ ...item, id: '' })).toBe(false)
+    expect(isLocalFacility({ type: 'node', id: 123 })).toBe(false)
+    expect(isLocalFacility({ type: 'way', id: 456 })).toBe(false)
+    expect(isLocalFacility(null)).toBe(false)
+    expect(isLocalFacility([])).toBe(false)
+  })
+
+  it('addMemocho: ローカル施設のスナップショットを追加できる', () => {
+    const result = makeLocal()
+    const items = addMemocho([], result)
+    expect(items).toHaveLength(1)
+    expect(items[0].type).toBe('local')
+    expect(items[0].id).toBe(result.id)
+    expect(items[0].name).toBe('ローカルカフェ')
+    expect(items[0].lat).toBe(35.68)
+    expect(items[0].lon).toBe(139.77)
+    expect(items[0].memo).toBe('')
+    expect(items[0].rating).toBe(0)
+    expect(items[0].bookId).toBe('default')
+  })
+
+  it('addMemocho: type "local" で数値 id、または "node" で文字列 id は追加しない', () => {
+    const items = []
+    expect(addMemocho(items, { type: 'local', id: 123, lat: 35.68, lon: 139.77, tags: null })).toBe(items)
+    expect(addMemocho(items, { type: 'node', id: '123', lat: 35.68, lon: 139.77, tags: null })).toBe(items)
+  })
+
+  it('同じローカル施設を別冊子に追加でき、メモ・評価・ごみ箱状態は冊子ごとに独立する', () => {
+    const result = makeLocal()
+    const key = memochoKeyOf(result)
+    let items = addMemocho([], result, 'sb_A')
+    items = addMemocho(items, result, 'sb_B')
+    expect(items).toHaveLength(2)
+    expect(items[0].bookId).toBe('sb_A')
+    expect(items[1].bookId).toBe('sb_B')
+
+    // 同一冊子への再追加は増えない
+    expect(addMemocho(items, result, 'sb_A')).toBe(items)
+
+    // メモ・評価は冊子ごとに独立
+    const memo = updateMemo(items, key, 'Aだけ', 'sb_A')
+    expect(memo[0].memo).toBe('Aだけ')
+    expect(memo[1].memo).toBe('')
+    const rating = updateRating(items, key, 4, 'sb_B')
+    expect(rating[1].rating).toBe(4)
+    expect(rating[0].rating).toBe(0)
+
+    // ごみ箱は冊子ごとに独立
+    const trashed = trashMemocho(memo, key, 'sb_A')
+    expect(trashed[0].deletedAt).toBeTypeOf('string')
+    expect(trashed[1].deletedAt).toBeUndefined()
+
+    // 冊子Aへ再追加 → 冊子Aのごみ箱が復元される（冊子Bには影響しない）
+    const next = addMemocho(trashed, result, 'sb_A')
+    expect(next[0].deletedAt).toBeUndefined()
+    expect(next[0].memo).toBe('Aだけ') // メモ保持
+    expect(next[1].deletedAt).toBeUndefined()
+  })
+
+  it('saveMemocho → loadMemocho でローカル施設が欠落・変形しない', () => {
+    const result = makeLocal()
+    const items = addMemocho([], result)
+    saveMemocho(items)
+    const loaded = loadMemocho()
+    expect(loaded).toHaveLength(1)
+    expect(loaded[0]).toEqual({ ...items[0], bookId: 'default' })
+    expect(loaded[0].id).toBe(result.id) // UUID 文字列が保持される
+  })
+
+  it('serialize → parse でローカル施設が往復する', () => {
+    const items = addMemocho([], makeLocal())
+    const { items: round } = parseMemochoJSON(serializeMemocho(items))
+    expect(round).toEqual(items.map((item) => ({ ...item, bookId: 'default' })))
+  })
+
+  it('mergeMemocho: ローカル施設もキー（local/<uuid>）で合流する', () => {
+    const result = makeLocal()
+    const current = [addMemocho([], result)[0]]
+    // 別 UUID のローカル施設 → 新規登録
+    const { items, added, skipped } = mergeMemocho(current, [makeLocal({ name: '別' })])
+    expect(items).toHaveLength(2)
+    expect(added).toHaveLength(1)
+    expect(skipped).toBe(0)
+    // 同じ UUID → 既存を優先してスキップ
+    const { skipped: skippedSame } = mergeMemocho(current, [result])
+    expect(skippedSame).toBe(1)
+  })
+
+  it('loadMemocho: type "local" で数値 id、または未知の type のアイテムは除外される', () => {
+    const valid = makeItem()
+    localStorage.setItem(
+      MEMOCHO_STORAGE_KEY,
+      JSON.stringify([
+        valid,
+        { ...makeLocal(), id: 123 }, // local で数値 id → 不正
+        { type: 'planet', id: 1 }, // 未知の type
+      ])
+    )
+    expect(loadMemocho()).toEqual([{ ...valid, bookId: 'default' }])
+  })
+
+  it('parseMemochoJSON: type "local" で数値 id のアイテムは throw する', () => {
+    expect(() =>
+      parseMemochoJSON(JSON.stringify({
+        app: 'machi-memocho', version: 1,
+        items: [{ ...makeLocal(), id: 123 }],
+      }))
+    ).toThrow(/id/)
+  })
+
+  it('ローカル施設を含まない旧データは従来どおり読み込める', () => {
+    const items = [makeItem(), makeItem({ type: 'node', id: 789 })]
+    const { items: parsed } = parseMemochoJSON(JSON.stringify({ app: 'machi-memocho', version: 1, items }))
+    expect(parsed).toHaveLength(2)
+    expect(parsed[0].type).toBe('way')
+    expect(parsed[0].id).toBe(456)
+    expect(parsed[1].type).toBe('node')
+    expect(parsed[1].id).toBe(789)
+  })
+
+  it('冊子の複製でローカル施設はローカル施設のまま複製される（OSM 地物に扱い替わらない）', () => {
+    const local = {
+      ...makeLocal(),
+      name: 'ローカルカフェ',
+      memo: 'メモ',
+      rating: 3,
+      bookId: 'b-park',
+    }
+    const result = addCopiedBookMemos([], [local], 'b-shop')
+    expect(result).toHaveLength(1)
+    expect(result[0].type).toBe('local')
+    expect(result[0].id).toBe(local.id)
+    expect(result[0].name).toBe('ローカルカフェ')
+    expect(result[0].bookId).toBe('b-shop')
+    expect(result[0].memo).toBe('メモ')
+    expect(result[0].rating).toBe(3)
+    expect(result[0].cmmId).toBeUndefined()
+  })
+})
+
+describe('updateLocalFacility（Issue #77 第1段階-4）', () => {
+  const makeLocal = (overrides = {}) =>
+    createLocalFacility({
+      name: 'ローカルカフェ',
+      lat: 35.68,
+      lon: 139.77,
+      tags: { name: 'ローカルカフェ', amenity: 'cafe' },
+      ...overrides,
+    })
+  // ストアに入っている形（addMemocho で正規化済み: 上位 name 付き）のアイテムを作る
+  const makeStoreItem = (result, bookId = 'default') => addMemocho([], result, bookId)[0]
+
+  it('キーに一致する全アイテム（冊子・ごみ箱状態を問わない）に name/lat/lon/tags を反映する', () => {
+    const result = makeLocal()
+    const key = memochoKeyOf(result)
+    const items = [makeStoreItem(result, 'sb_A'), makeStoreItem(result, 'sb_B')]
+    // 1つはごみ箱入り
+    const withTrash = items.map((item) => (item.bookId === 'sb_A' ? { ...item, deletedAt: '2026-01-01' } : item))
+    const next = updateLocalFacility(withTrash, key, {
+      name: '改名カフェ',
+      lat: 35.69,
+      lon: 139.78,
+      tags: { name: '改名カフェ', amenity: 'cafe' },
+    })
+    expect(next).toHaveLength(2)
+    for (const item of next) {
+      expect(item.name).toBe('改名カフェ')
+      expect(item.lat).toBe(35.69)
+      expect(item.lon).toBe(139.78)
+      expect(item.tags).toEqual({ name: '改名カフェ', amenity: 'cafe' })
+    }
+  })
+
+  it('memo / rating / bookId / addedAt / deletedAt は変更しない', () => {
+    const result = makeLocal()
+    const key = memochoKeyOf(result)
+    const items = [
+      { ...makeStoreItem(result), bookId: 'sb_A', memo: 'メモA', rating: 4, addedAt: '2026-01-01' },
+      { ...makeStoreItem(result), bookId: 'sb_B', memo: 'メモB', rating: 0, addedAt: '2026-01-02', deletedAt: '2026-01-03' },
+    ]
+    const next = updateLocalFacility(items, key, {
+      name: '改名カフェ',
+      lat: 35.69,
+      lon: 139.78,
+      tags: { name: '改名カフェ', amenity: 'cafe' },
+    })
+    expect(next[0].memo).toBe('メモA')
+    expect(next[0].rating).toBe(4)
+    expect(next[0].bookId).toBe('sb_A')
+    expect(next[0].addedAt).toBe('2026-01-01')
+    expect(next[0].deletedAt).toBeUndefined()
+    expect(next[1].memo).toBe('メモB')
+    expect(next[1].rating).toBe(0)
+    expect(next[1].bookId).toBe('sb_B')
+    expect(next[1].addedAt).toBe('2026-01-02')
+    expect(next[1].deletedAt).toBe('2026-01-03')
+  })
+
+  it('OSM 地物のキー（node/… など）は更新せず、同じ配列を返す', () => {
+    const items = [makeStoreItem(makeLocal()), { type: 'node', id: 123, name: 'OSM', lat: 35.0, lon: 139.0, tags: {} }]
+    const next = updateLocalFacility(items, 'node/123', {
+      name: '改名',
+      lat: 35.69,
+      lon: 139.78,
+      tags: { name: '改名' },
+    })
+    expect(next).toBe(items)
+  })
+
+  it('キーが local/ で始まらない（空・undefined・誤った形式）場合は同じ配列を返す', () => {
+    const items = [makeStoreItem(makeLocal())]
+    for (const key of ['', undefined, 'local', 'local/', 'node/1', 'local/123']) {
+      expect(updateLocalFacility(items, key, { name: 'x' })).toBe(items)
+    }
+  })
+
+  it('対応するアイテムが無い場合は同じ配列を返す', () => {
+    const items = [makeStoreItem(makeLocal())]
+    const other = makeLocal()
+    expect(updateLocalFacility(items, memochoKeyOf(other), { name: 'x' })).toBe(items)
+  })
+
+  it('name は tags.name にも反映する（追加時と同じ形）', () => {
+    const result = makeLocal()
+    const key = memochoKeyOf(result)
+    const items = [makeStoreItem(result)]
+    const next = updateLocalFacility(items, key, {
+      name: '改名カフェ',
+      lat: 35.69,
+      lon: 139.78,
+      tags: { amenity: 'cafe' }, // tags に name 未指定
+    })
+    expect(next[0].name).toBe('改名カフェ')
+    expect(next[0].tags.name).toBe('改名カフェ')
+    expect(next[0].tags.amenity).toBe('cafe')
+  })
+
+  it('tags は浅いコピー（元タグオブジェクトに汚染されない）', () => {
+    const result = makeLocal()
+    const key = memochoKeyOf(result)
+    const items = [makeStoreItem(result)]
+    const tags = { name: '改名カフェ', amenity: 'cafe' }
+    const next = updateLocalFacility(items, key, { name: '改名カフェ', lat: 35.69, lon: 139.78, tags })
+    expect(next[0].tags).not.toBe(tags)
+    tags.amenity = 'changed'
+    expect(next[0].tags.amenity).toBe('cafe')
+  })
+
+  it('非有限の lat/lon、空の name、不正の tags は既存値を保持する', () => {
+    const result = makeLocal()
+    const key = memochoKeyOf(result)
+    const items = [makeStoreItem(result)]
+    const next = updateLocalFacility(items, key, {
+      name: '',
+      lat: NaN,
+      lon: Infinity,
+      tags: 'bad',
+    })
+    expect(next[0].name).toBe('ローカルカフェ')
+    expect(next[0].lat).toBe(35.68)
+    expect(next[0].lon).toBe(139.77)
+    expect(next[0].tags).toBe(items[0].tags)
   })
 })
 

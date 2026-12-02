@@ -177,7 +177,6 @@ src/
 ├── config.js                # 設定（Overpass接続先などのエンドポイント・制限値）
 ├── components/              # 共通部品
 │   ├── AboutPanel.jsx           # 「まちのスクラップブックとは」（データ品質・出典・制約）
-│   ├── AdvancedSearch.jsx       # 詳細検索のタグ条件入力
 │   ├── AppHeader.jsx            # 共通ヘッダー（タイトル＋ハンバーガーメニュー）
 │   ├── AttributeCompleteness.jsx # 属性の充足率表示
 │   ├── BarrierFreeLegend.jsx    # バリアフリー検索の地図凡例
@@ -193,9 +192,7 @@ src/
 │   ├── PoiDescription.jsx       # 地図でタップしたPOIの説明枠
 │   ├── PrefectureTileMap.jsx    # 都道府県のブロック地図（タイルグリッド）
 │   ├── ResultFilterBar.jsx      # 一覧とメモ帳で共用のフィルタバー
-│   ├── SearchActionButton.jsx   # 検索／キャンセルボタン
 │   ├── ShareButton.jsx          # 検索条件の共有ボタン
-│   ├── SimpleSearch.jsx         # PC向け簡易検索フォーム
 │   ├── Spinner.jsx              # 処理中スピナー
 │   ├── StatisticsPanel.jsx      # 集計・分類・属性欠損の分析パネル
 │   ├── StatusBanner.jsx         # 状態メッセージの帯表示
@@ -205,7 +202,7 @@ src/
 │       ├── PcShell.jsx          # PC全体レイアウト（2ペイン）
 │       ├── MobileBottomNav.jsx  # スマホ下部ナビ（4タブ）
 │       ├── MobileQuickTop.jsx   # 一般向けトップ（タイル＋地名入力）
-│       ├── MobileSearchTab.jsx  # 検索タブ（トップ／くわしく探すフォーム）
+│       ├── MobileSearchTab.jsx  # 検索タブ（トップ）
 │       ├── MobileListTab.jsx    # 一覧タブ（結果カード＋結果マップ）
 │       ├── MobileResultsMap.jsx # 一覧タブ上部の結果マップ
 │       ├── MobileFacilityCard.jsx   # 施設カード

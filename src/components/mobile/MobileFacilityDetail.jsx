@@ -12,12 +12,13 @@ import { getFacilityIcon, facilityIconUrl, FALLBACK_ICON } from '../../utils/fac
 import { buildOsmElementUrl } from '../../utils/editLinks'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
-import { memochoKeyOf } from '../../utils/memocho'
+import { memochoKeyOf, isLocalFacility } from '../../utils/memocho'
 import { useMemocho, isLastSaveOk } from '../../hooks/useMemocho'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
 import { DEFAULT_BOOK_ID, normalizeBookId } from '../../utils/scrapbooks'
 import MiniLocationMap from './MiniLocationMap'
+import LocalFacilityAddPanel from './LocalFacilityAddPanel'
 
 /**
  * (#59 / #61 / #62) 施設詳細ボトムシート
@@ -100,6 +101,10 @@ export default function MobileFacilityDetail({ detail, onClose }) {
   const accessItems = parseAccessibility(tags)
   const hasCoords = result.lat != null && result.lon != null
 
+  // (#77 P1-3) ローカル施設（手動追加）: OSM ID・OSM地物ページリンクを出さない。代わりに
+  // 座標からの OSM 位置表示リンクと「OSM に未登録」という状態の注記を出す
+  const isLocal = isLocalFacility(result)
+
   // (#70) バリアフリー要素（bf を持つ）のアイコン: 対応表にあり（fallback 以外）のときは表示。
   const bfIconUrl = result.bf != null
     ? (getFacilityIcon(tags) === FALLBACK_ICON ? null : facilityIconUrl(getFacilityIcon(tags)))
@@ -166,6 +171,8 @@ export default function MobileFacilityDetail({ detail, onClose }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   // (#73 U2) 保存フィードバック（約3秒で自動消滅）
   const [memoFeedback, setMemoFeedback] = useState(null)
+  // (#77 第1段階-4) ローカル施設の編集フォームが開いているか
+  const [editOpen, setEditOpen] = useState(false)
   useEffect(() => {
     if (!memoFeedback) return
     const t = setTimeout(() => setMemoFeedback(null), 3000)
@@ -232,7 +239,9 @@ export default function MobileFacilityDetail({ detail, onClose }) {
               {typeLabel}
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 font-mono mt-0.5">{result.type}/{result.id}</p>
+          {!isLocal && (
+            <p className="text-[11px] text-slate-400 font-mono mt-0.5">{result.type}/{result.id}</p>
+          )}
         </div>
 
         {/* (#62) 位置マップ: 座標がある場合、ヘッダーと情報エリアの間（スクロール領域の外）
@@ -391,14 +400,45 @@ export default function MobileFacilityDetail({ detail, onClose }) {
             </p>
           )}
 
-          <a
-            href={buildOsmElementUrl(result)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-xs text-primary-600"
-          >
-            🔗 OSMで見る（{result.type}/{result.id}）
-          </a>
+          {/* (#77 第1段階-4) ローカル施設: 編集フォームの入口（OSM 地物には出さない） */}
+          {isLocal && (
+            <button
+              type="button"
+              onClick={() => setEditOpen(true)}
+              className="inline-flex items-center gap-1 text-xs text-primary-600 hover:text-primary-700"
+              title="名称・種別・位置を訂正する"
+            >
+              ✏️ 施設情報を編集
+            </button>
+          )}
+
+          {/* (#77 P1-3) ローカル施設: OSM で見るリンクの代わりに位置表示リンク＋OSM未登録の注記 */}
+          {isLocal ? (
+            <>
+              <p className="text-xs text-slate-500">
+                手動追加の施設です。OpenStreetMap にはまだ登録されていません。
+              </p>
+              {hasCoords && (
+                <a
+                  href={`https://www.openstreetmap.org/#map=17/${result.lat}/${result.lon}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs text-primary-600"
+                >
+                  🔗 OSM地図で位置を見る
+                </a>
+              )}
+            </>
+          ) : (
+            <a
+              href={buildOsmElementUrl(result)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-primary-600"
+            >
+              🔗 OSMで見る（{result.type}/{result.id}）
+            </a>
+          )}
         </div>
 
         {/* (#73 U2) 保存フィードバック（フッター付近・約3秒で消滅） */}
@@ -425,6 +465,15 @@ export default function MobileFacilityDetail({ detail, onClose }) {
               (#73 U1) 保存済みは「メモ帳から削除」ではなく「保存済み（所属冊子名）」を
               表示。(#73 U2) 保存済みボタンのタップで確認表示に切り替え（削除は
               「削除する」で実行）。 */}
+          {/* (#77 第1段階-4) ローカル施設の編集フォーム。OSM 地物には出さない */}
+          {isLocal && editOpen && (
+            <LocalFacilityAddPanel
+              facility={result}
+              onClose={() => setEditOpen(false)}
+              onSaved={() => setMemoFeedback({ kind: 'success', message: '変更を保存しました' })}
+            />
+          )}
+
           {confirmDelete ? (
             <div className="flex-1 min-h-[44px] px-3 flex items-center gap-2 bg-rose-50 border border-rose-200 rounded-lg">
               <span className="text-sm text-rose-800">メモ帳から削除しますか？</span>

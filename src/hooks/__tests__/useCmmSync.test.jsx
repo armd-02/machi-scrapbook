@@ -157,6 +157,33 @@ describe('同期結果の適用', () => {
     expect(item.cmmUpdatedAt).toBe('2026-01-19T00:00:00Z')
   })
 
+  it('(Issue #77 第1段階-6) osmid が local/... の created/updated はローカル施設に cmmId を付与する', async () => {
+    const local = {
+      type: 'local',
+      id: 'uuid-1234',
+      name: 'ローカルカフェ',
+      lat: 35.1,
+      lon: 139.1,
+      memo: '',
+      rating: 0,
+      bookId: 'default',
+    }
+    seedMemos([local])
+    const { result } = renderHook(() => useCmmSync())
+    syncMemos.mockResolvedValue(okResult({
+      created: [{ id: 'act/local-1', osmid: 'local/uuid-1234', localBookId: 'default', updated_at: '2026-01-18T14:32:00Z' }],
+      updated: [{ id: 'act/local-2', osmid: 'local/uuid-1234', localBookId: 'default', updated_at: '2026-01-18T14:32:00Z' }],
+    }))
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'u' })
+    })
+
+    const item = loadMemocho().find((it) => it.type === 'local')
+    expect(item.cmmId).toBe('act/local-2')
+    expect(item.cmmUpdatedAt).toBe('2026-01-18T14:32:00Z')
+  })
+
   it('(Issue #76 V4) 同一 osmid が 2 冊子にあるとき、created の書き戻しは各所属冊子に限定される', async () => {
     seedBooks([
       { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false },

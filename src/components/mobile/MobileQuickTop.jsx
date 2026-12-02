@@ -15,7 +15,6 @@
  *   （別のタイルを押すと選択が移る）。
  * - タイルの下に「検索する」ボタン: 押下（または場所入力欄で Enter）で初めて
  *   施設検索が実行される（成功でリストタブへ自動切替）。
- * - 「くわしく探す」: 従来の検索フォームへ（フォーム側には戻る導線がある）
  *
  * 「地名検索」押下時の流れ（親の handleGeocodePlace で実行）:
  * ① 入力した地名を Nominatim でジオコードする（1リクエスト/秒の制限）。
@@ -44,8 +43,8 @@
  * 検索範囲は「設定済みの検索エリア」（state.bbox）。「地名検索」での
  * geocode または「都道府県から探す」での自治体選択で設定される。
  * トップ画面には地図を描画しない（#63）。地図は親（MobileSearchTab）
- * が常時マウントした単一インスタンスとして保持し、フォーム表示の地図モードで
- * のみ表示される（位置・範囲はトップ⇄フォーム切替時に引き継がれる）。
+ * が常時マウントした単一インスタンスとして保持し、「地図で検索」タブが
+ * 選択されている間にのみ表示される（位置・範囲はタブ切替時に引き継がれる）。
  *
  * タイルはすべて目的グループ名として渡され、getPurposeUnionFilters で
  * グループ内カテゴリの union として解決される（CATEGORY_GROUPS）。
@@ -188,7 +187,7 @@ export function QuickTopPlaceInput({
 }
 
 /**
- * 目的タイルグリッド（選択）＋「検索する」ボタン ＋ 「くわしく探す」導線。
+ * 目的タイルグリッド（選択）＋「検索する」ボタン。
  *
  * タイルはタップで「選択」だけ行う（タップで検索しない）。同時に選べる
  * のは1つだけ（別のタイルを押すと選択が移る）。選択中のタイルは枠と背景色で
@@ -199,63 +198,53 @@ export function QuickTopPlaceInput({
  * @param {string | null} selectedTileId 選択中のタイルのid（ハイライト表示用）
  * @param {() => void} onSearch 「指定した場所と種別で検索」押下（親で
  *   設定済みエリア＋種別に絞った施設検索→一覧切替。ジオコードは行わない）
- * @param {() => void} onOpenDetailed 「くわしく探す」で従来フォームへ
  * @param {boolean} searching 施設検索実行中（「検索中…」表示・無効化）
  * @param {boolean} disabled 検索中などでの無効化
+ * @param {string} searchLabel 検索ボタンの文言（「地図で検索」タブでは「この範囲で検索」）
  */
 export function QuickTopTiles({
   onTileTap = () => {},
   onSearch = () => {},
-  onOpenDetailed = () => {},
   selectedTileId = null,
   children,
   searching = false,
-  disabled = false
+  disabled = false,
+  searchLabel = '指定した場所と種別で検索'
 }) {
   return (
-    <>
-      <section className="bg-white rounded-xl p-3 shadow-sm space-y-2" aria-label="目的から探す">
-        <div className="grid grid-cols-2 gap-2">
-          {QUICK_TILES.map((tile) => {
-            const selected = selectedTileId === tile.id
-            return (
-              <PurposeTile
-                key={tile.id}
-                icon={tile.icon}
-                label={tile.label}
-                state={selected ? 'selected' : 'default'}
-                onClick={() => onTileTap(tile)}
-                disabled={disabled}
-                ariaPressed={selected}
-              />
-            )
-          })}
-        </div>
+    <section className="bg-white rounded-xl p-3 shadow-sm space-y-2" aria-label="目的から探す">
+      <div className="grid grid-cols-2 gap-2">
+        {QUICK_TILES.map((tile) => {
+          const selected = selectedTileId === tile.id
+          return (
+            <PurposeTile
+              key={tile.id}
+              icon={tile.icon}
+              label={tile.label}
+              state={selected ? 'selected' : 'default'}
+              onClick={() => onTileTap(tile)}
+              disabled={disabled}
+              ariaPressed={selected}
+            />
+          )
+        })}
+      </div>
 
-        {children}
-        {/* 「指定した場所と種別で検索」: 施設検索を実行する唯一のエントリ
-            （設定済みエリア＋タイルで検索→一覧切替。ジオコードは行わない）。
-            エリア未設定・種別未選択のまま押下しても検索は実行されず、
-            親が案内表示を出す */}
-        <button
-          type="button"
-          onClick={onSearch}
-          disabled={disabled || searching}
-          className="w-full min-h-[44px] text-sm font-medium bg-primary-600 text-white rounded-lg disabled:opacity-50"
-        >
-          {searching ? '検索中…' : '指定した場所と種別で検索'}
-        </button>
-      </section>
-
-      {/* 従来の検索フォームへ (#63) */}
+      {children}
+      {/* 「指定した場所と種別で検索」: 施設検索を実行する唯一のエントリ
+          （設定済みエリア＋タイルで検索→一覧切替。ジオコードは行わない）。
+          「地図で検索」タブでは地図の現在表示範囲で検索し、文言も「この範囲で検索」になる。
+          エリア未設定・種別未選択のまま押下しても検索は実行されず、
+          親が案内表示を出す */}
       <button
         type="button"
-        onClick={onOpenDetailed}
-        className="w-full min-h-[44px] text-sm font-medium text-primary-600 bg-white border border-primary-200 rounded-xl hover:bg-primary-50"
+        onClick={onSearch}
+        disabled={disabled || searching}
+        className="w-full min-h-[44px] text-sm font-medium bg-primary-600 text-white rounded-lg disabled:opacity-50"
       >
-        くわしく探す →
+        {searching ? '検索中…' : searchLabel}
       </button>
-    </>
+    </section>
   )
 }
 

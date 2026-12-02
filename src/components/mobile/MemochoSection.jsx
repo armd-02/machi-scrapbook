@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import MobileFacilityCard from './MobileFacilityCard'
 import MemochoTrash from './MemochoTrash'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
+import LocalFacilityAddPanel from './LocalFacilityAddPanel'
 import { useMemocho } from '../../hooks/useMemocho'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { memochoKeyOf, activeItems, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
@@ -169,6 +170,16 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // (まちメモ帳絞り込み) フィルタ状態はメモ帳ローカル。
   // アプリ全体の resultFilters（App reducer）とは混ぜない（検索一覧・書き出しに影響しない）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
+
+  // (#77 第1段階-2) ローカル施設追加フローの開閉状態
+  const [addLocalOpen, setAddLocalOpen] = useState(false)
+  // (#77 第1段階-2) 「追加しました」通知（約3秒で自動消滅。一覧タブのトーストと同パターン）
+  const [addToast, setAddToast] = useState(null)
+  useEffect(() => {
+    if (!addToast) return
+    const t = setTimeout(() => setAddToast(null), 3000)
+    return () => clearTimeout(t)
+  }, [addToast])
 
   // (スクラップブック) ブック管理（モジュールレベルストア・他コンポーネントと共有）
   const { books, create: createBook, rename: renameBook, remove: removeBook, setPublic: setBookPublic } = useScrapbooks()
@@ -701,7 +712,19 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               ? `全${active.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
               : `${active.length}件`}
           </span>
+          {/* (#77 第1段階-2) ローカル施設追加の入口ボタン */}
+          <button
+            type="button"
+            onClick={() => setAddLocalOpen(true)}
+            className="ml-auto min-h-[44px] px-3 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
+          >
+            ＋ 施設を追加
+          </button>
         </div>
+        {/* (#77 第1段階-2) 「追加しました」通知 */}
+        {addToast && (
+          <p role="status" className="text-xs text-green-700">{addToast}</p>
+        )}
 
         {/* (共通フィルタバー) コントロール・選択肢・CSSクラス構成は ResultFilterBar に集約
             （検索一覧と共用）。状態はメモ帳ローカルで、検索結果の resultFilters とは
@@ -1010,6 +1033,17 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
             </div>
           </div>
         </div>
+      )}
+      {/* (#77 第1段階-2) ローカル施設追加パネル（入口ボタンで開く） */}
+      {addLocalOpen && (
+        <LocalFacilityAddPanel
+          defaultBookId={effectiveBookFilter}
+          onClose={() => setAddLocalOpen(false)}
+          onSaved={(name, bookId) => {
+            const bookName = books.find((b) => b.id === bookId)?.name
+            setAddToast(bookName ? `『${bookName}』に追加しました` : '追加しました')
+          }}
+        />
       )}
     </section>
   )

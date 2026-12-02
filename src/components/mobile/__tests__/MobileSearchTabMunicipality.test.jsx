@@ -3,12 +3,12 @@
  * (top) モバイル「検索」タブ 一般向けトップ表示: 「場所の指定」セクション（タブ化）テスト
  *
  * 説明（QuickTopIntro）のすぐ下・地図（mapBlock）の上に配置されたセクションの検証:
- * - 見出し行の位置に「地名・施設から探す」/「都道府県から探す」/「地図の表示範囲で検索」の3タブを横並びで配置。
+ * - 見出し行の位置に「地名・施設から探す」/「都道府県から探す」/「地図で検索」の3タブを横並びで配置。
  *   既定は「地名・施設から探す」タブが選択済みで、その中身（場所入力: QuickTopPlaceInput）は
  *   従来どおり描画される
  * - 「都道府県から探す」タブに切替すると、MunicipalitySearch と「検索する」が表示される
- * - 「地図の表示範囲で検索」タブに切替すると、AreaCard（確定場所のみ表示）と
- *   「検索する」ボタンが表示される。押すと地図の表示範囲（liveBounds）で検索が実行される
+ * - 「地図で検索」タブに切替すると、AreaCard（確定場所のみ表示）が表示される。検索は
+ *   タイル下の「この範囲で検索」ボタンで実行され、地図の表示範囲（liveBounds）で検索される
  * - 「都道府県から探す」タブの市区町村選択→「検索する」で、自治体モードの検索が実行される
  *   （#47 パターン: 状態スナップショット → buildSearchCriteria → search()）。
  *   クエリに市区町村のBBOXが含まれ、成功時に一覧タブへ自動切替（既存の挙動）
@@ -130,12 +130,12 @@ function renderApp() {
 }
 
 // 「場所の指定」セクション（<section aria-label="場所の指定">）。(#161) 「都道府県から探す」から
-// 3タブ（地名・施設から探す / 都道府県から探す / 地図の表示範囲で検索）に拡張
+// 3タブ（地名・施設から探す / 都道府県から探す / 地図で検索）に拡張
 function getSection() {
   return screen.getByRole('region', { name: '場所の指定' })
 }
 
-// タブボタン（「地名・施設から探す」/「都道府県から探す」/「地図の表示範囲で検索」）
+// タブボタン（「地名・施設から探す」/「都道府県から探す」/「地図で検索」）
 function getTab(section, name) {
   return within(section).getByRole('tab', { name })
 }
@@ -199,7 +199,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     const section = getSection()
     const placeTab = getTab(section, '地名・施設から探す')
     const muniTab = getTab(section, '都道府県から探す')
-    const mapAreaTab = getTab(section, '地図の表示範囲で検索')
+    const mapAreaTab = getTab(section, '地図で検索')
     expect(placeTab.getAttribute('aria-selected')).toBe('true')
     expect(muniTab.getAttribute('aria-selected')).toBe('false')
     expect(mapAreaTab.getAttribute('aria-selected')).toBe('false')
@@ -210,34 +210,37 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     // 「都道府県から探す」タブの中身（MunicipalitySearch）は表示されない
     expect(within(section).queryByText('どの県で探す？')).toBeNull()
 
-    // 「地図の表示範囲で検索」タブの中身（「検索する」ボタン）は表示されない
+    // 「地図で検索」タブの中身（検索ボタンは出さない）も表示されない
     expect(within(section).queryByRole('button', { name: '検索する' })).toBeNull()
 
     // 既存のトップ表示の要素は影響を受けていない
     expect(screen.getByRole('button', { name: '食べる' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /くわしく探す/ })).toBeTruthy()
 
     // (#xx) 検索ソース切替タブ（「地図から探す」/「自治体から探す」）は撤去済み。
-    // トップ画面にもフォームにも描画されない
+    // トップ画面にも描画されない
     expect(screen.queryByRole('tab', { name: '自治体から探す' })).toBeNull()
     expect(screen.queryByRole('tab', { name: '地図から探す' })).toBeNull()
   })
 
-  it('タブ切替: 「地図の表示範囲で検索」タブに切替すると「検索する」が出て、戻すと「都道府県から探す」の中身に戻る', async () => {
+  it('タブ切替: 「地図で検索」タブに切替するとタイル下のボタンが「この範囲で検索」になり、戻すと「都道府県から探す」の中身に戻る', async () => {
     renderApp()
 
     const section = getSection()
 
-    // 「地図の表示範囲で検索」タブに切替
-    fireEvent.click(getTab(section, '地図の表示範囲で検索'))
-    expect(getTab(section, '地図の表示範囲で検索').getAttribute('aria-selected')).toBe('true')
+    // 既定: タイル下のボタンの文言は「指定した場所と種別で検索」
+    expect(within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: '指定した場所と種別で検索' })).toBeTruthy()
+
+    // 「地図で検索」タブに切替
+    fireEvent.click(getTab(section, '地図で検索'))
+    expect(getTab(section, '地図で検索').getAttribute('aria-selected')).toBe('true')
     expect(getTab(section, '都道府県から探す').getAttribute('aria-selected')).toBe('false')
 
-    // 中身が切り替わる: 「検索する」ボタンが出て、MunicipalitySearch は表示されない
-    // （未確定時は AreaCard は座標・説明文を非表示）
-    const mapAreaSearchBtn = within(section).getByRole('button', { name: '検索する' })
-    expect(mapAreaSearchBtn).toBeTruthy()
+    // 中身が切り替わる: 「地図で検索」パネルには「検索する」ボタンが無い、MunicipalitySearch も非表示
+    // （未確定時は AreaCard は何も描画しないためパネル自体も出ない）
+    expect(within(section).queryByRole('button', { name: '検索する' })).toBeNull()
     expect(within(section).queryByText('どの県で探す？')).toBeNull()
+    // タイル下のボタンの文言が「この範囲で検索」に変わる
+    expect(within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
 
     // 「都道府県から探す」タブに戻す
     fireEvent.click(getTab(section, '都道府県から探す'))
@@ -256,10 +259,10 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     expect(getTab(section, '地名・施設から探す').getAttribute('aria-selected')).toBe('true')
     expect(within(section).getByRole('region', { name: 'どこで探すか' })).toBeTruthy()
 
-    // 「地図の表示範囲で検索」タブに切替すると場所入力が非表示になり、「検索する」ボタンが出る
-    fireEvent.click(getTab(section, '地図の表示範囲で検索'))
+    // 「地図で検索」タブに切替すると場所入力が非表示になり、タイル下のボタンが「この範囲で検索」になる
+    fireEvent.click(getTab(section, '地図で検索'))
     expect(within(section).queryByRole('region', { name: 'どこで探すか' })).toBeNull()
-    expect(within(section).getByRole('button', { name: '検索する' })).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
 
     // 「地名・施設から探す」タブに戻すと場所入力が再表示される
     fireEvent.click(getTab(section, '地名・施設から探す'))
@@ -267,7 +270,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     expect(within(section).getByRole('region', { name: 'どこで探すか' })).toBeTruthy()
   })
 
-  it('地図ブロックの表示: トップ表示では「地図の表示範囲で検索」タブ選択時だけ地図が表示される', async () => {
+  it('地図ブロックの表示: トップ表示では「地図で検索」タブ選択時だけ地図が表示される', async () => {
     renderApp()
 
     const section = getSection()
@@ -276,9 +279,9 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     // 既定（「地名・施設から探す」タブ）では地図ブロックは非表示（#63 の挙動維持）
     expect(mapBlock.hasAttribute('hidden')).toBe(true)
 
-    // 「地図の表示範囲で検索」タブに切替すると地図ブロックが表示される
+    // 「地図で検索」タブに切替すると地図ブロックが表示される
     // （ユーザーは範囲を決めるために地図を見て動かす必要がある）
-    fireEvent.click(getTab(section, '地図の表示範囲で検索'))
+    fireEvent.click(getTab(section, '地図で検索'))
     expect(mapBlock.hasAttribute('hidden')).toBe(false)
 
     // 「都道府県から探す」タブに戻すと再び非表示になる
@@ -342,7 +345,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     }, { timeout: 8000 })
   }, IT_TIMEOUT)
 
-  it('「地図の表示範囲で検索」: 確定した場所があっても地図の表示範囲（liveBounds）で検索される', async () => {
+  it('「地図で検索」: 確定した場所があっても地図の表示範囲（liveBounds）で検索される', async () => {
     renderApp()
 
     // 地名を入力して「地名検索」を押す（Nominatim結果を返す → 検索エリアが確定する: geocode）
@@ -354,12 +357,12 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
       expect(screen.getByPlaceholderText('地名・駅名（例: 大阪駅）').className).toContain('border-green-500')
     }, { timeout: 8000 })
 
-    // 「地図の表示範囲で検索」タブに切替
+    // 「地図で検索」タブに切替
     const section = getSection()
-    fireEvent.click(getTab(section, '地図の表示範囲で検索'))
+    fireEvent.click(getTab(section, '地図で検索'))
 
-    // 「検索する」を押す
-    fireEvent.click(within(section).getByRole('button', { name: '検索する' }))
+    // タイル下のボタン（「この範囲で検索」）を押す（地図の表示範囲で検索。確定場所を無視）
+    fireEvent.click(within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: 'この範囲で検索' }))
 
     // Overpassクエリに地図の表示範囲（mockのbbox）が含まれ、確定場所（梅田）は含まない
     await waitFor(() => {
@@ -378,5 +381,26 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     await waitFor(() => {
       expect(screen.getByText(/検索結果が見つかりませんでした。この地域ではまだOSMにデータが登録されていない可能性があります/)).toBeTruthy()
     }, { timeout: 8000 })
+  }, IT_TIMEOUT)
+
+  it('「地図で検索」: 種別未選択でもタイル下のボタンで検索でき、クエリに liveBounds が含まれ種別フィルタは入らない', async () => {
+    renderApp()
+
+    // 「地図で検索」タブに切替（種別タイルは未選択）
+    const section = getSection()
+    fireEvent.click(getTab(section, '地図で検索'))
+
+    // タイル下の「この範囲で検索」を押す（種別未選択のまま）
+    fireEvent.click(within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: 'この範囲で検索' }))
+
+    // Overpassクエリが発行される
+    await waitFor(() => {
+      expect(overpassCalls).toHaveLength(1)
+    }, { timeout: 8000 })
+    const q = overpassCalls[0]
+    // liveBounds（mockのbbox）が含まれ、
+    expect(q).toContain('34.800000,135.400000,34.900000,135.600000')
+    // 種別が指定されていない: 要素フィルタ（[tag=value]）がクエリに存在しない
+    expect(q).not.toMatch(/\[[a-zA-Z_]+=/)
   }, IT_TIMEOUT)
 })

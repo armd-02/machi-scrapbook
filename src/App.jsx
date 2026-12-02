@@ -6,6 +6,7 @@ import MobileShell from './components/mobile/MobileShell'
 import PcShell from './components/mobile/PcShell'
 import { BatchMatchProvider } from './context/BatchMatchContext.jsx'
 import { appReducer, createInitialState } from './state/appReducer'
+import { sweepUnsentLocalFacilities } from './utils/guildIntake'
 
 /**
  * (#72) レイアウト切替: ビューポート幅ベース（useIsMobile = matchMedia）
@@ -24,8 +25,7 @@ import { appReducer, createInitialState } from './state/appReducer'
  * MobileListTab・MemochoSection・MobileOtherTab 等）を再利用するため:
  * - 初期表示は左ペインが一般トップ（QuickTop）、右ペインがメモ帳。
  *   検索が成功すると右ペインが自動的に「一覧」へ切替される。
- * - 詳細検索フォーム・バリアフリー・CSV一括照合・CSVダウンロードは
- *   「くわしく探す」（左ペイン）と「その他」からアクセスできる。
+ * - バリアフリー検索・CSV一括照合・CSVダウンロードは「その他」からアクセスできる。
  *
  * 幅が1024pxをまたぐと matchMedia のイベントで再レンダされ、
  * レイアウトが追従する。
@@ -59,6 +59,15 @@ function App() {
       if (urlState.resultFilters) dispatch({ type: 'SET_RESULT_FILTERS', payload: urlState.resultFilters })
     }
   }, [dispatch])
+
+  // (Issue #77) ローカル施設のギルド送信（匿名受付・無言）: 起動時（メモ帳データ読み込み後）に
+  // 送信記録のないローカル施設をまとめて送信を試みる。失敗は未送信のまま次回の起動で再試行する
+  const intakeSweptRef = useRef(false)
+  useEffect(() => {
+    if (intakeSweptRef.current) return
+    intakeSweptRef.current = true
+    void sweepUnsentLocalFacilities()
+  }, [])
 
   // (#80) 画面 ↔ URL同期（ブックマーク・戻る／進む対応）
   //

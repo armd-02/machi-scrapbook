@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react'
 import MobileFacilityDetail from '../MobileFacilityDetail'
 import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
 import * as memocho from '../../../utils/memocho'
@@ -750,5 +750,132 @@ describe('MobileFacilityDetail: 「本体地図で見る」導線は廃止（onS
     const mapEl = within(dialog).getByRole('img', { name: /位置マップ/ })
     expect(mapEl.className).not.toContain('pointer-events-none')
     expect(mapEl.parentElement.getAttribute('role')).toBeNull()
+  })
+})
+
+describe('MobileFacilityDetail: ローカル施設（#77 P1-3）', () => {
+  const LOCAL = {
+    type: 'local',
+    id: '9f8e7d6c5b4a3210',
+    name: '街角の喫茶店',
+    lat: 34.85,
+    lon: 135.5,
+    tags: { name: '街角の喫茶店', amenity: 'cafe' },
+  }
+
+  it('ローカル施設では OSM ID・「OSMで見る」リンクが出ず、位置リンクと未登録注記が出る', () => {
+    renderDetail(LOCAL)
+    const dialog = screen.getByRole('dialog')
+    // ヘッダーの OSM ID 行は出ない
+    expect(screen.queryByText('local/9f8e7d6c5b4a3210')).toBeNull()
+    // OSM 地物ページへのリンクは出ない
+    expect(within(dialog).queryByRole('link', { name: /OSMで見る/ })).toBeNull()
+    // 位置表示リンク（緯度経度から openstreetmap.org の位置表示へ）
+    const locLink = within(dialog).getByRole('link', { name: /OSM地図で位置を見る/ })
+    expect(locLink.getAttribute('href')).toBe('https://www.openstreetmap.org/#map=17/34.85/135.5')
+    // OSM 未登録であることを伝える注記
+    expect(screen.getByText('手動追加の施設です。OpenStreetMap にはまだ登録されていません。')).toBeTruthy()
+  })
+
+  it('ローカル施設でも種別ラベルは従来どおり tags から表示される', () => {
+    renderDetail(LOCAL)
+    expect(screen.getByText('カフェ')).toBeTruthy()
+  })
+})
+
+describe('MobileFacilityDetail: ローカル施設の編集（#77 P1-4）', () => {
+  const LOCAL = {
+    type: 'local',
+    id: '9f8e7d6c5b4a3210',
+    name: '街角の喫茶店',
+    lat: 34.85,
+    lon: 135.5,
+    tags: { name: '街角の喫茶店', amenity: 'cafe' },
+  }
+
+  it('ローカル施設に「施設情報を編集」ボタンが出、OSM 地物には出ない', () => {
+    renderDetail(LOCAL)
+    expect(screen.getByRole('button', { name: /施設情報を編集/ })).toBeTruthy()
+    cleanup()
+    renderDetail(FULL)
+    expect(screen.queryByRole('button', { name: /施設情報を編集/ })).toBeNull()
+  })
+
+  it('編集フォームは現在の名称・種別・位置を初期値にし、登録先冊子を選ばない', () => {
+    renderDetail(LOCAL)
+    fireEvent.click(screen.getByRole('button', { name: /施設情報を編集/ }))
+    // フォームから表示（位置選択ステップではない）
+    const nameInput = screen.getByLabelText(/名称/)
+    expect(nameInput.value).toBe('街角の喫茶店')
+    // 種別は代表タグから逆引きで事前選択（amenity=cafe → cafe）
+    const category = screen.getByRole('combobox', { name: '種別' })
+    expect(category.value).toBe('cafe')
+    // 位置表示（現在位置）
+    expect(screen.getByTestId('local-facility-location').textContent).toBe('緯度 34.85000, 経度 135.50000')
+    // 編集は全アイテムに反映されるため、登録先冊子セレクトは出ない
+    expect(screen.queryByRole('combobox', { name: '登録先冊子' })).toBeNull()
+  })
+
+  it('名称を変更して保存 → localStorage に反映され「変更を保存しました」が表示され、パネルが閉じる', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([{ ...LOCAL, bookId: 'default' }]))
+    renderDetail(LOCAL)
+    fireEvent.click(screen.getByRole('button', { name: /施設情報を編集/ }))
+    fireEvent.change(screen.getByLabelText(/名称/), { target: { value: '改名カフェ' } })
+    fireEvent.click(screen.getByRole('button', { name: '変更を保存' }))
+    // フィードバック表示
+    expect(screen.getByText('変更を保存しました')).toBeTruthy()
+    // パネルは閉じる（詳細へ戻る）
+    expect(screen.queryByRole('dialog', { name: '施設情報を編集' })).toBeNull()
+    // ストアに反映される
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(stored).toHaveLength(1)
+    expect(stored[0].name).toBe('改名カフェ')
+    expect(stored[0].tags.name).toBe('改名カフェ')
+  })
+
+  it('種別を変更すると代表タグが tags に書き換わる', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([{ ...LOCAL, bookId: 'default' }]))
+    renderDetail(LOCAL)
+    fireEvent.click(screen.getByRole('button', { name: /施設情報を編集/ }))
+    fireEvent.change(screen.getByRole('combobox', { name: '種別' }), { target: { value: 'restaurant' } })
+    fireEvent.click(screen.getByRole('button', { name: '変更を保存' }))
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(stored[0].tags).toEqual({ name: '街角の喫茶店', amenity: 'restaurant' })
+  })
+
+  it('「位置を直す」で位置を変更して保存すると lat/lon が反映される', async () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([{ ...LOCAL, bookId: 'default' }]))
+    renderDetail(LOCAL)
+    fireEvent.click(screen.getByRole('button', { name: /施設情報を編集/ }))
+    // 位置選択ステップへ
+    fireEvent.click(screen.getByRole('button', { name: '位置を直す' }))
+    // 詳細の位置マップ（maps[0]）＋位置選択マップ（maps[1]）
+    const activeMaps = mockState.api._state.maps.filter((m) => !m._removed)
+    const map = activeMaps[activeMaps.length - 1]
+    expect(map).toBeTruthy()
+    expect(map._options.center).toEqual([135.5, 34.85]) // 現在位置が中心
+    // モックで中心を動かし move を発火
+    map._options.center = [135.51, 34.86]
+    map.fire('move')
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'この位置を使う' }).disabled).toBe(false)
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'この位置を使う' }))
+    fireEvent.click(screen.getByRole('button', { name: '変更を保存' }))
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(stored[0].lat).toBe(34.86)
+    expect(stored[0].lon).toBe(135.51)
+  })
+
+  it('名称が空のときは保存せずエラー表示する', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([{ ...LOCAL, bookId: 'default' }]))
+    renderDetail(LOCAL)
+    fireEvent.click(screen.getByRole('button', { name: /施設情報を編集/ }))
+    fireEvent.change(screen.getByLabelText(/名称/), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '変更を保存' }))
+    expect(screen.getByRole('alert').textContent).toBe('名称を入力してください。')
+    // ストアは変更されない
+    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(stored[0].name).toBe('街角の喫茶店')
   })
 })

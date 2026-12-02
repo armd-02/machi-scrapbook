@@ -226,8 +226,8 @@ describe('encodeStateToURL / decodeURLToState: 画面 view (#80)', () => {
     expect(plain).not.toContain('view=')
   })
 
-  it('form / list / memo / other は view パラメータとして書き込まれる', () => {
-    for (const s of ['form', 'list', 'memo', 'other']) {
+  it('list / memo / other は view パラメータとして書き込まれる', () => {
+    for (const s of ['list', 'memo', 'other']) {
       const qs = encodeStateToURL({ ...baseState, screen: s })
       expect(new URLSearchParams(qs).get('view')).toBe(s)
     }
@@ -241,8 +241,8 @@ describe('encodeStateToURL / decodeURLToState: 画面 view (#80)', () => {
   })
 
   it('view と検索条件が共存するURLでも両方正しく復元される', () => {
-    const decoded = decodeURLToState('?view=form&c=cafe&k=コーヒー')
-    expect(decoded.screen).toBe('form')
+    const decoded = decodeURLToState('?view=list&c=cafe&k=コーヒー')
+    expect(decoded.screen).toBe('list')
     expect(decoded.simpleSearch).toEqual({ category: 'cafe', keyword: 'コーヒー', cuisine: '', purpose: '' })
   })
 
@@ -261,8 +261,8 @@ describe('encodeStateToURL / decodeURLToState: 画面 view (#80)', () => {
   })
 
   it('generateShareURL に画面が含まれる', () => {
-    const url = generateShareURL({ ...baseState, screen: 'form' })
-    expect(new URLSearchParams(url.split('?')[1]).get('view')).toBe('form')
+    const url = generateShareURL({ ...baseState, screen: 'list' })
+    expect(new URLSearchParams(url.split('?')[1]).get('view')).toBe('list')
     const urlTop = generateShareURL({ ...baseState, screen: 'top' })
     expect(urlTop).not.toContain('view=')
   })

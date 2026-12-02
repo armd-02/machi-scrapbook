@@ -15,7 +15,7 @@ import {
 import { wheelchairBadge } from '../../utils/accessibility'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
-import { memochoKeyOf } from '../../utils/memocho'
+import { memochoKeyOf, isLocalFacility } from '../../utils/memocho'
 import { useMemocho, isLastSaveOk } from '../../hooks/useMemocho'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
@@ -101,6 +101,9 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
     (it) => !BASE_KEYS.has(it.key) && it.key !== 'wheelchair'
   )
   const wcBadge = wheelchairBadge(tags)
+
+  // (#77 P1-3) ローカル施設（手動追加）の区別表示。OSM 地物には出さない
+  const isLocal = isLocalFacility(result)
 
   // 施設アイコン（コミュニティマップメーカー由来の対応表で判定。詳細は facilityIcon.js）
   // タグが無い・対応表に無い場合は fallback アイコン（表示は常に保証）
@@ -278,6 +281,11 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
           loading="lazy"
         />
         <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{name}</h3>
+        {isLocal && (
+          <span className="shrink-0 text-[11px] text-slate-600 bg-slate-100 border border-slate-300 rounded-md px-1.5 py-0.5">
+            手動追加
+          </span>
+        )}
       </div>
       {compact && !hasThumbnail && memoToggle}
     </div>

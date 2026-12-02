@@ -21,7 +21,7 @@ import { SCREENS } from '../utils/urlState'
 
 export function createInitialState() {
   return {
-    // (#80) 表示中の画面（トップ / くわしく探す / 一覧 / メモ帳 / その他）。
+    // (#80) 表示中の画面（トップ / 一覧 / メモ帳 / その他）。
     // URLの view パラメータと同期され、ブックマーク・戻る／進むに対応する。
     // シェルは state.screen とローカルなタブ／ビュー状態を双方向で同期する。
     screen: 'top',
@@ -43,7 +43,7 @@ export function createInitialState() {
     errorSuggestion: null,
     fetchMeta: null,
     activeResultId: null,
-    // (#xx) 初期値は 'map'（くわしく探すフォームは常に地図モード）。
+    // (#xx) 初期値は 'map'（地図表示範囲ベースの検索が既定）。
     // 自治体検索はトップ画面の「都道府県から探す」セクションで実行される。
     searchSource: 'map',
     selectedMunicipality: null,
