@@ -565,13 +565,12 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
     expect(title.className).toContain('font-bold')
     expect(title.className).toContain('text-slate-800')
 
-    // アイコンは装飾的なSVG（aria-hidden）でボタン内に描画される
-    const svg = btn.querySelector('svg')
-    expect(svg).toBeTruthy()
-    expect(svg.getAttribute('aria-hidden')).toBe('true')
-    // 既定サイズ w-9 h-9（36px）が指定されている
-    expect(svg.classList.contains('w-9')).toBe(true)
-    expect(svg.classList.contains('h-9')).toBe(true)
+    const icon = btn.querySelector('img')
+    expect(icon.getAttribute('src')).toBe(import.meta.env.BASE_URL + 'app-icon.png')
+    expect(icon.getAttribute('alt')).toBe('')
+    expect(icon.getAttribute('aria-hidden')).toBe('true')
+    expect(icon.classList.contains('w-9')).toBe(true)
+    expect(icon.classList.contains('h-9')).toBe(true)
   })
 
   it('一覧タブ（検索成功後）からボタンを押すとトップ画面（一般向けトップ）に戻る', async () => {
