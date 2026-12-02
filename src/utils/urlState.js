@@ -28,12 +28,14 @@ const PARAM_KEYS = {
   purpose: 'p',      // (#44) purpose scope (食べる・遊ぶなど、カテゴリ未選択時の絞り込み)
   // (A2) 一覧フィルタ（結果表示の絞り込み・並び替え）
   // 注: purposeFilter は検索フォームの目的選択のミラーであり（reducerが
-  // syncCategoryFilters で再導出する）、ユーザーが直接設定できない。
-  // catFilter は種別ラベルの表示フィルタ（ユーザーがドロップダウンで設定）だが、
-  // 検索フォームのカテゴリ（c）とは別物であり、ここでは URL にエンコードしない。
+  // syncCategoryFilters で再導出する）、ユーザーが直接設定できないため
+  // URL にエンコードしない。
+  // catFilter は種別ラベルの表示フィルタ（ユーザーがドロップダウンで設定）で、
+  // 検索フォームのカテゴリ（c）とは別物。共有URLには含める。
   nameFilter: 'nf',  // 施設名の部分一致
   typeFilter: 'tf',  // OSM要素種別 (node/way/relation)
   sortDir: 'sd',     // 施設名並び替え (asc/desc)
+  catFilter: 'cf',   // (#xx) 種別ラベル（種別詳細）
   view: 'view'       // (#80) 表示中の画面: top / form / list / memo / other
 }
 
@@ -64,6 +66,7 @@ function appendResultFilters(params, rf) {
   if ((rf.nameFilter || '').trim()) params.set(PARAM_KEYS.nameFilter, rf.nameFilter.trim())
   if (rf.typeFilter && rf.typeFilter !== 'all') params.set(PARAM_KEYS.typeFilter, rf.typeFilter)
   if (rf.sortDir && rf.sortDir !== 'none') params.set(PARAM_KEYS.sortDir, rf.sortDir)
+  if ((rf.catFilter || '').trim()) params.set(PARAM_KEYS.catFilter, rf.catFilter.trim())
 }
 
 /**
@@ -78,6 +81,11 @@ function readResultFilters(params) {
   if (tf && tf !== 'all' && VALID_TYPES.includes(tf)) rf.typeFilter = tf
   const sd = params.get(PARAM_KEYS.sortDir)
   if (sd === 'asc' || sd === 'desc') rf.sortDir = sd
+  // catFilter は種別ラベル文字列をそのまま復元する。復元した値に対応するラベルが
+  // 結果に存在しない場合は applyResultFilters の仕様で「フィルタなし」と扱われるため、
+  // ここでは追加の検証をしない。
+  const cf = (params.get(PARAM_KEYS.catFilter) || '').trim()
+  if (cf) rf.catFilter = cf
   return rf
 }
 
