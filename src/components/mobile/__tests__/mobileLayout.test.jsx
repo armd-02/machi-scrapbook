@@ -117,6 +117,9 @@ const STATION_ROWS = [
   ['大阪駅', 34.706, 135.496, 0],
   // (#xx) 検索サンプル「高槻駅周辺のカフェ」で解決するJR高槻駅の候補（stations.json の「高槻」）
   ['高槻', 34.85162, 135.61767, 0],
+  // (#xx) 地名検索のローカル駅解決（完全一致）: 「上野公園」のような駅名を含まない
+  // 地名が部分一致で「上野」に引っ掛からないことを検証するための候補（駅サフィックスなし）
+  ['上野', 35.7140191, 139.7739291, 0],
 ]
 
 // Nominatim応答行（geocode / geocodeCandidates 検証用）。
@@ -1963,6 +1966,26 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     expect(within(lb).getByRole('option', { name: '上本町（鹿児島県鹿児島市）' })).toBeTruthy()
     expect(within(lb).getByRole('option', { name: '上本町（大阪府大阪市）' })).toBeTruthy()
     expect(nominatimCalls).toBe(1)
+  }, IT_TIMEOUT)
+
+  it('「上野公園」のような駅名と完全一致しない地名では Nominatim 経路が進む（駅候補は出ない）', async () => {
+    nominatimRows = [UENO_ROW]
+    renderApp()
+    await loadLocalData()
+    // 「上野公園」は駅（「上野」）と完全一致しないため Nominatim 経路に進む。
+    // 部分一致（旧挙動）では「上野」に引っ掛かり、公園の候補に到達できなかった
+    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '上野公園' } })
+    fireEvent.click(getGeocodeButton())
+
+    // 公園候補（単一）が自動確定される（入力欄に候補の表示名が入る）
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+    }, { timeout: 8000 })
+    // Nominatim への問い合わせが行われた（駅候補で終わらない）
+    expect(nominatimCalls).toBe(1)
+    // 候補リストに駅（「上野（駅）」）が出ていない
+    expect(screen.queryByRole('option', { name: '上野（駅）' })).toBeNull()
+    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('上野公園, 文田, 東京都')
   }, IT_TIMEOUT)
 
   it('自治体名で「地名検索」すると完全一致の範囲が確定される（Nominatim は行かない）', async () => {

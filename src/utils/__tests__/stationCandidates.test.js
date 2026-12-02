@@ -190,6 +190,60 @@ describe('matchStationCandidates', () => {
   })
 })
 
+describe('matchStationCandidatesExact', () => {
+  // 完全一致用フィクスチャ（高槻・上野・大阪）
+  const EXACT_ROWS = [
+    ['高槻駅', 34.85162, 135.61767, 0],
+    ['上野駅', 35.7140191, 139.7739291, 0],
+    ['大阪駅', 34.70001, 135.49501, 0],
+  ]
+
+  async function candidates() {
+    const { stationFileToCandidates } = await import('../stationCandidates')
+    return stationFileToCandidates(EXACT_ROWS)
+  }
+
+  it('「高槻駅」で高槻に当たる', async () => {
+    const { matchStationCandidatesExact } = await import('../stationCandidates')
+    const matched = matchStationCandidatesExact(await candidates(), '高槻駅')
+    expect(matched.map((c) => c.name)).toEqual(['高槻駅'])
+  })
+
+  it('「JR高槻駅周辺」で高槻に当たる', async () => {
+    const { matchStationCandidatesExact } = await import('../stationCandidates')
+    const matched = matchStationCandidatesExact(await candidates(), 'JR高槻駅周辺')
+    expect(matched.map((c) => c.name)).toEqual(['高槻駅'])
+  })
+
+  it('「上野」で上野駅に当たる', async () => {
+    const { matchStationCandidatesExact } = await import('../stationCandidates')
+    const matched = matchStationCandidatesExact(await candidates(), '上野')
+    expect(matched.map((c) => c.name)).toEqual(['上野駅'])
+  })
+
+  it('「上野公園」は上野駅と完全一致しないため当たらない', async () => {
+    const { matchStationCandidatesExact } = await import('../stationCandidates')
+    const matched = matchStationCandidatesExact(await candidates(), '上野公園')
+    expect(matched).toEqual([])
+  })
+
+  it('同名の駅が複数あれば全部返す', async () => {
+    const { stationFileToCandidates, matchStationCandidatesExact } = await import('../stationCandidates')
+    const cands = stationFileToCandidates([
+      ['高槻駅', 34.85162, 135.61767, 0],
+      ['高槻', 34.85163, 135.61768, 0],
+    ])
+    const matched = matchStationCandidatesExact(cands, '高槻')
+    expect(matched.map((c) => c.name)).toEqual(['高槻駅', '高槻'])
+  })
+
+  it('空・欠落の入力は空配列を返す', async () => {
+    const { matchStationCandidatesExact } = await import('../stationCandidates')
+    expect(matchStationCandidatesExact(await candidates(), '')).toEqual([])
+    expect(matchStationCandidatesExact(await candidates(), null)).toEqual([])
+  })
+})
+
 describe('combineSuggestCandidates', () => {
   const station = (name, lat, lon, kind = '駅') => ({
     name, lat, lon, kind, displayName: name, prefecture: '', city: ''

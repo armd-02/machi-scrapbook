@@ -115,6 +115,37 @@ export function matchStationCandidates(candidates, query) {
 }
 
 /**
+ * 入力テキストを駅ファイルの候補と端末内で完全一致で照合する（地名検索の
+ * ローカル駅解決用）。部分一致（matchStationCandidates）では「上野公園」のような
+ * 駅名を含まない地名も「上野」に引っ掛かるため、完全一致限定にする。
+ * - 入力を正規化する: 前後の空白除去 → 先頭の「JR」「ＪＲ」除去 → 末尾の「周辺」
+ *   除去 → 末尾の「駅」除去
+ *   例: 「JR高槻駅周辺」→「高槻」、"高槻駅"→"高槻"、"上野"→"上野"、"上野公園"→"上野公園"（変更なし）
+ * - 正規化した入力と、駅ファイルの駅名（「駅」サフィックスなし）が完全一致する候補のみ返す
+ * - 同名の駅が複数あれば全部返す（候補リストに提示するため）
+ * @param {Array} candidates stationFileToCandidates の戻り値
+ * @param {string} query 入力テキスト
+ * @returns {Array} 完全一致した候補（ファイルの並び順のまま）
+ */
+export function matchStationCandidatesExact(candidates, query) {
+  let q = (query || '').trim()
+  // 先頭の「JR」「ＪＲ」を除去（「JR高槻駅周辺」→「高槻駅周辺」）
+  q = q.replace(/^(?:JR|ＪＲ)/i, '')
+  // 末尾の「周辺」を除去（「高槻駅周辺」→「高槻駅」）
+  q = q.replace(/周辺$/, '')
+  // 末尾の「駅」を除去（「高槻駅」→「高槻」）
+  q = q.replace(/駅$/, '')
+  q = q.trim()
+  if (!q) return []
+  const qLower = q.toLowerCase()
+  return (candidates || []).filter((c) => {
+    // 駅名の「駅」を外して比較（「高槻駅」→「高槻」）
+    const name = (c.name || '').replace(/駅$/, '').toLowerCase()
+    return name === qLower
+  })
+}
+
+/**
  * 駅候補（ファイル）と周辺候補（地区・公園）の照合結果をサジェスト候補に
  * 結合する。
  *

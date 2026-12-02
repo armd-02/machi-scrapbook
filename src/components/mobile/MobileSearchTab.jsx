@@ -6,7 +6,7 @@ import { buildSearchCriteria } from '../../utils/searchCriteria'
 import { boundsToBbox, isValidBbox } from '../../utils/searchBbox'
 import { GEOCODE_CANDIDATE_LIMIT, checkBboxSize, geocodeCandidates, isBboxTooLarge, isMunicipalityCandidate, searchAreaFromGeocode, sortCandidatesByDistance, viewboxAround, overpassNameSearch } from '../../utils/geo'
 import { matchNearbyCandidates } from '../../utils/nearbyCandidates'
-import { loadStationFile, stationFileToCandidates, matchStationCandidates, combineSuggestCandidates, unifySuggestCandidates } from '../../utils/stationCandidates'
+import { loadStationFile, stationFileToCandidates, matchStationCandidates, matchStationCandidatesExact, combineSuggestCandidates, unifySuggestCandidates } from '../../utils/stationCandidates'
 import { useNearbyPlaceCandidates } from '../../hooks/useNearbyPlaceCandidates'
 import { loadMunicipalities, matchMunicipalities, exactMatchMunicipalities, municipalityToCandidate } from '../../utils/municipalities'
 import { getPurposeOfCategory } from '../../data/categories'
@@ -449,11 +449,13 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
         setPendingCandidates(exact.map(municipalityToCandidate))
         return
       }
-      // 駅名（入力中サジェストと同じ matchStationCandidates）で、Nominatim より先にローカル解決を試みる。
+      // 駅名（完全一致: matchStationCandidatesExact）で、Nominatim より先にローカル解決を試みる。
       // 「JR高槻駅周辺」のように Nominatim で名前一致が出ない入力でも、駅候補（高槻（駅））を
-      // 候補リストとして提示する（この場合は Nominatim へは行かない）。利用者が候補を選ぶと、
-      // サジェストを選んだときと全く同じ処理（handleCandidateSelect）で場所が確定する
-      const stationCands = matchStationCandidates(stations, q)
+      // 候補リストとして提示する（この場合は Nominatim へは行かない）。完全一致のため、
+      // 駅名と一致しない地名（例: 上野公園）は Nominatim 経路に進む。
+      // 利用者が候補を選ぶと、サジェストを選んだときと全く同じ処理（handleCandidateSelect）で
+      // 場所が確定する
+      const stationCands = matchStationCandidatesExact(stations, q)
       if (stationCands.length >= 1) {
         setPendingCandidates(stationCands)
         return

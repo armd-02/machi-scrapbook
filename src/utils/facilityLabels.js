@@ -249,7 +249,7 @@ const AMENITY_LABELS = {
   veterinary: '動物病院', doctors: '診療所',
   bank: '銀行', post_office: '郵便局', post_box: '郵便ポスト', police: '警察', fire_station: '消防署',
   townhall: '役場・庁舎', library: '図書館', community_centre: '公民館',
-  place_of_worship: '寺院・教会', fountain: '飲水機', drinking_water: '飲料水',
+  place_of_worship: '寺院・神社', fountain: '飲水機', drinking_water: '飲料水',
   toilets: '公共トイレ', shower: 'シャワー',
   school: '学校', university: '大学', college: '大学・短大', kindergarten: '幼稚園',
   daycare: '保育園', driving_school: '自動車教習所',
