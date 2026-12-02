@@ -3,8 +3,7 @@ import React from 'react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { QuickTopTiles, QUICK_TILES, SEARCH_TEMPLATES, QuickSearchTemplates } from '../MobileQuickTop'
-import { CATEGORY_GROUPS } from '../../../data/categories'
-import { searchAreaFromGeocode, squareBboxAround } from '../../../utils/geo'
+import { CATEGORY_GROUPS, getPurposeOfCategory } from '../../../data/categories'
 
 // CATEGORY_GROUPS からタイルを組み立てたとき预期される形（実装と同一のマッピング）
 const expectedTile = (group) => ({ id: group.name, label: group.name, icon: group.icon, purpose: group.name })
@@ -104,11 +103,11 @@ describe('QuickTopTiles: 描画', () => {
 })
 
 describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
-  it('3件表示され、各サンプルの id・category・label・icon・place・bbox が指定通り', () => {
+  it('3件表示され、各サンプルの id・category・label・icon・place・location が指定通り', () => {
     expect(SEARCH_TEMPLATES).toHaveLength(3)
     const byId = (id) => SEARCH_TEMPLATES.find((t) => t.id === id)
 
-    // 1件目: 高槻駅周辺のカフェ（確定済みの点＋boundingbox）
+    // 1件目: 高槻駅周辺のカフェ（駅サジェストの候補名「高槻」で解決）
     expect(byId('station-cafe')).toEqual({
       id: 'station-cafe',
       category: 'cafe',
@@ -116,14 +115,10 @@ describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
       description: 'JR高槻駅のすぐ近くで探す',
       icon: '☕',
       place: 'JR高槻駅周辺',
-      point: {
-        lat: 34.8516198,
-        lon: 135.6176729,
-        boundingbox: { south: 34.8466198, north: 34.8566198, west: 135.6126729, east: 135.6226729 },
-      },
+      location: { kind: 'station', name: '高槻' },
     })
 
-    // 2件目: 上野公園周辺の車いす対応トイレ（確定済みの点＋結果フィルタ初期値）
+    // 2件目: 上野公園周辺の車いす対応トイレ（地名検索の候補名「上野公園」で解決＋結果フィルタ初期値）
     expect(byId('wheelchair-toilets')).toEqual({
       id: 'wheelchair-toilets',
       category: 'toilets',
@@ -131,15 +126,11 @@ describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
       description: '上野公園周辺で対応の登録があるトイレを探す',
       icon: '♿',
       place: '上野公園周辺',
-      point: {
-        lat: 35.7140191,
-        lon: 139.7739291,
-        boundingbox: { south: 35.7094463, north: 35.7211723, west: 139.7678948, east: 139.7786394 },
-      },
+      location: { kind: 'geocode', name: '上野公園' },
       initialWheelchairFilter: 'gte_partial',
     })
 
-    // 3件目: 京都・東山の寺院・神社（確定済みの点＋boundingbox）
+    // 3件目: 京都・東山の寺院・神社（自治体候補の名前「東山区」で解決）
     expect(byId('kyoto-worship')).toEqual({
       id: 'kyoto-worship',
       category: 'worship',
@@ -147,11 +138,7 @@ describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
       description: '東山の寺院・神社を探す',
       icon: '⛩️',
       place: '京都・東山',
-      point: {
-        lat: 34.9970931,
-        lon: 135.7764641,
-        boundingbox: { south: 34.9699550, north: 35.0108540, west: 135.7646440, east: 135.7911370 },
-      },
+      location: { kind: 'municipality', name: '東山区' },
     })
   })
 
@@ -160,66 +147,39 @@ describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
     expect(t.place).toBe('上野公園周辺')
     expect(t.label).not.toContain('高槻市中心部')
     expect(t.description).not.toContain('高槻市中心部')
-    // 固定 bbox は使わない（確定済みの点を持つ）
+    // 固定範囲は持たない（point / boundingbox / bbox は無い）
     expect(t.bbox).toBeUndefined()
-    expect(t.point).toEqual({
-      lat: 35.7140191,
-      lon: 139.7739291,
-      boundingbox: { south: 35.7094463, north: 35.7211723, west: 139.7678948, east: 139.7786394 },
-    })
+    expect(t.point).toBeUndefined()
+    // 地名検索の候補名で解決する
+    expect(t.location).toEqual({ kind: 'geocode', name: '上野公園' })
     // クエリには wheelchair 条件を含まない（wheelchairOnly は無い）
     expect(t.wheelchairOnly).toBeUndefined()
     // 結果フィルタの初期値は車椅子「一部対応以上」
     expect(t.initialWheelchairFilter).toBe('gte_partial')
   })
 
-  it('車いす対応トイレのサンプルの検索範囲は boundingbox と一致する（±0.75km の正方形にならない）', () => {
-    const t = SEARCH_TEMPLATES.find((x) => x.id === 'wheelchair-toilets')
-    const area = searchAreaFromGeocode(t.point)
-    // 公園候補の boundingbox（面積 1km² 以上）がそのまま検索範囲になる
-    expect(area).toEqual({
-      south: 35.7094463,
-      north: 35.7211723,
-      west: 139.7678948,
-      east: 139.7786394,
-    })
-    // 点中心の ±0.75km の正方形とは異なる（手動の地名検索と一致）
-    expect(area).not.toEqual(squareBboxAround({ lat: t.point.lat, lon: t.point.lon }, 1.5))
-  })
-
-  it('高槻駅周辺のカフェの検索範囲は boundingbox と一致する（±0.75km の正方形にならない）', () => {
-    const t = SEARCH_TEMPLATES.find((x) => x.id === 'station-cafe')
-    const area = searchAreaFromGeocode(t.point)
-    // JR高槻駅候補の boundingbox（面積 1km² 以上）がそのまま検索範囲になる
-    expect(area).toEqual({
-      south: 34.8466198,
-      north: 34.8566198,
-      west: 135.6126729,
-      east: 135.6226729,
-    })
-    // 点中心の ±0.75km の正方形とは異なる（手動の地名検索と一致）
-    expect(area).not.toEqual(squareBboxAround({ lat: t.point.lat, lon: t.point.lon }, 1.5))
-  })
-
-  it('京都・東山の寺院・神社の検索範囲は boundingbox と一致する（±0.75km の正方形にならない）', () => {
-    const t = SEARCH_TEMPLATES.find((x) => x.id === 'kyoto-worship')
-    const area = searchAreaFromGeocode(t.point)
-    // 東山区候補の boundingbox（面積 1km² 以上）がそのまま検索範囲になる
-    expect(area).toEqual({
-      south: 34.9699550,
-      north: 35.0108540,
-      west: 135.7646440,
-      east: 135.7911370,
-    })
-    // 点中心の ±0.75km の正方形とは異なる（手動の地名検索と一致）
-    expect(area).not.toEqual(squareBboxAround({ lat: t.point.lat, lon: t.point.lon }, 1.5))
-  })
-
-  it('全サンプルは固定 bbox を持たない（point 形式のみ。再現できないサンプルの再発防止）', () => {
+  it('全サンプルは point / boundingbox を持たない（固定範囲の再発防止）', () => {
     for (const t of SEARCH_TEMPLATES) {
       expect(t.bbox).toBeUndefined()
-      expect(t.point).toBeTruthy()
+      expect(t.point).toBeUndefined()
+      // 場所は location（kind + name）で指定する
+      expect(t.location).toBeTruthy()
     }
+  })
+
+  it('各サンプルの location の種別は station / geocode / municipality のいずれか', () => {
+    for (const t of SEARCH_TEMPLATES) {
+      expect(['station', 'geocode', 'municipality']).toContain(t.location.kind)
+      expect(typeof t.location.name).toBe('string')
+      expect(t.location.name.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('サンプルの種別は所属する目的グループに一意に対応する（タイル選択状態の根拠）', () => {
+    const byId = (id) => SEARCH_TEMPLATES.find((t) => t.id === id)
+    expect(getPurposeOfCategory(byId('station-cafe').category)).toBe('食べる')
+    expect(getPurposeOfCategory(byId('wheelchair-toilets').category)).toBe('公共施設')
+    expect(getPurposeOfCategory(byId('kyoto-worship').category)).toBe('遊ぶ・巡る')
   })
 
   it('3件のサンプルをボタンとして描画する', () => {

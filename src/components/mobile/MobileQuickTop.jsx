@@ -256,15 +256,10 @@ export const SEARCH_TEMPLATES = [
     description: 'JR高槻駅のすぐ近くで探す',
     icon: '☕',
     place: 'JR高槻駅周辺',
-    // (#xx) 確定済みの場所の点（アプリの地名検索で得られるJR高槻駅の候補と同じ点）。
-    // point に候補の boundingbox を持たせる。searchAreaFromGeocode は boundingbox の面積
-    // が 1km² 以上ならそのまま検索範囲にするため、手動で地名検索してJR高槻駅の候補を
-    // 選んだ場合と検索範囲が完全に一致する（点中心の ±0.75km 正方形にならない）。
-    point: {
-      lat: 34.8516198,
-      lon: 135.6176729,
-      boundingbox: { south: 34.8466198, north: 34.8566198, west: 135.6126729, east: 135.6226729 },
-    },
+    // (#xx) 場所は「駅サジェスト」の候補名で指定する（point・boundingbox の保持を廃止）。
+    // 検索実行時に stations.json の「高槻」駅候補を解決し、地名検索と同じ経路
+    // （searchAreaFromGeocode）で検索範囲を導出する。
+    location: { kind: 'station', name: '高槻' },
   },
   {
     id: 'wheelchair-toilets',
@@ -273,17 +268,10 @@ export const SEARCH_TEMPLATES = [
     description: '上野公園周辺で対応の登録があるトイレを探す',
     icon: '♿',
     place: '上野公園周辺',
-    // (#xx) 確定済みの場所の点（アプリの地名検索で得られる上野公園の候補と同じ点）。
-    // point に上野公園（公園候補）の boundingbox を持たせる。searchAreaFromGeocode は
-    // boundingbox の面積が 1km² 以上ならそのまま検索範囲にするため、手動で地名検索
-    // して上野公園の公園候補を選んだ場合と検索範囲が完全に一致する（点中心の ±0.75km
-    // 正方形にならない）。Overpass クエリには wheelchair 条件を含めず、結果フィルタの
-    // 車椅子を初期値としてチェックする。
-    point: {
-      lat: 35.7140191,
-      lon: 139.7739291,
-      boundingbox: { south: 35.7094463, north: 35.7211723, west: 139.7678948, east: 139.7786394 },
-    },
+    // (#xx) 場所は「地名検索」の候補名で指定する（point・boundingbox の保持を廃止）。
+    // 検索実行時に Nominatim（geocodeCandidates）で「上野公園」の候補を解決し、
+    // 地名検索と同じ経路（searchAreaFromGeocode）で検索範囲を導出する。
+    location: { kind: 'geocode', name: '上野公園' },
     // 検索後の結果フィルタの初期値: 車椅子「一部対応以上」（チェック済み）
     initialWheelchairFilter: 'gte_partial',
   },
@@ -294,15 +282,10 @@ export const SEARCH_TEMPLATES = [
     description: '東山の寺院・神社を探す',
     icon: '⛩️',
     place: '京都・東山',
-    // (#xx) 確定済みの場所の点（アプリの地名検索で得られる東山区の候補と同じ点）。
-    // point に候補の boundingbox を持たせる。searchAreaFromGeocode は boundingbox の面積
-    // が 1km² 以上ならそのまま検索範囲にするため、手動で地名検索して東山区の候補を
-    // 選んだ場合と検索範囲が完全に一致する（点中心の ±0.75km 正方形にならない）。
-    point: {
-      lat: 34.9970931,
-      lon: 135.7764641,
-      boundingbox: { south: 34.9699550, north: 35.0108540, west: 135.7646440, east: 135.7911370 },
-    },
+    // (#xx) 場所は「自治体候補」の名前（「東山区」）で指定する（point・boundingbox の保持を廃止）。
+    // 検索実行時に municipalities.json の「東山区」候補を解決し、地名検索と同じ経路
+    // （searchAreaFromGeocode）で検索範囲を導出する。
+    location: { kind: 'municipality', name: '東山区' },
   },
 ]
 

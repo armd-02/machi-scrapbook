@@ -6,6 +6,9 @@ import App from '../../../App'
 import { getMapInstance } from '../../../hooks/useMapRef'
 import { clearCache } from '../../../utils/overpass'
 import { PLACE_HISTORY_KEY } from '../../../utils/placeHistory'
+import { loadStationFile } from '../../../utils/stationCandidates'
+import { loadMunicipalities, municipalityToCandidate } from '../../../utils/municipalities'
+import { searchAreaFromGeocode } from '../../../utils/geo'
 
 // (#59) モバイルレイアウト E2E テスト
 //
@@ -41,6 +44,8 @@ const MUNI_DATA = {
     { code: '27109', prefCode: '27', prefecture: '大阪府', name: '大阪市', adminLevel: 7, bbox: { south: 34.56, west: 135.34, north: 34.72, east: 135.52 }, displayName: '大阪市（都府県）' },
     { code: '27102', prefCode: '27', prefecture: '大阪府', name: '大阪市北区', adminLevel: 8, bbox: { south: 34.78051, west: 135.47011, north: 34.79045, east: 135.50012 } },
     { code: '27103', prefCode: '27', prefecture: '大阪府', name: '大阪市中央区', adminLevel: 8, bbox: { south: 34.66000, west: 135.47000, north: 34.69000, east: 135.50000 } },
+    // (#xx) 検索サンプル「京都・東山の寺院・神社」で解決する東山区の候補（municipalities.json の「東山区」）
+    { code: '261050', prefCode: '26', prefecture: '京都府', name: '東山区', adminLevel: 8, bbox: { south: 34.97128, west: 135.76464, north: 35.01085, east: 135.79086 } },
   ]
 }
 
@@ -110,6 +115,8 @@ const NEARBY_ELEMENTS = [
 const STATION_ROWS = [
   ['梅田駅', 34.7, 135.5, 0],
   ['大阪駅', 34.706, 135.496, 0],
+  // (#xx) 検索サンプル「高槻駅周辺のカフェ」で解決するJR高槻駅の候補（stations.json の「高槻」）
+  ['高槻', 34.85162, 135.61767, 0],
 ]
 
 // Nominatim応答行（geocode / geocodeCandidates 検証用）。
@@ -141,6 +148,17 @@ const OSAKA_UEMACHI_ROW = {
   type: 'suburb',
   boundingbox: ['34.69', '34.71', '135.49', '135.51'],
   address: { state: '大阪府', county: '北区', city: '大阪市' },
+}
+// (#xx) 検索サンプル「上野公園周辺の車いす対応トイレ」で解決する上野公園の候補（Nominatim）。
+// 公園候補の boundingbox（面積 1km² 以上）がそのまま検索範囲になる（点中心の ±0.75km ではない）
+const UENO_ROW = {
+  lat: '35.7140191',
+  lon: '139.7739291',
+  display_name: '上野公園, 文田, 東京都',
+  name: '上野公園',
+  type: 'park',
+  boundingbox: ['35.7094463', '35.7211723', '139.7678948', '139.7786394'],
+  address: { state: '東京都', city: '文田' },
 }
 let nominatimRows = [UEDA_ROW]
 // (place) Nominatim の fetch を「未解決」に保てる deferred（スピナー表示検証用）。
@@ -1272,26 +1290,66 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
   }, IT_TIMEOUT)
 
   it.each([
-    [true, /車いす対応トイレ/, 'amenity=toilets', false, '35.709446,139.767895,35.721172,139.778639', '上野公園周辺', 'gte_partial'],
-    [false, /高槻駅周辺のカフェ/, 'amenity=cafe', false, '34.846620,135.612673,34.856620,135.622673', 'JR高槻駅周辺', null],
-    [false, /京都・東山の寺院・神社/, 'amenity=place_of_worship', false, '34.969955,135.764644,35.010854,135.791137', '京都・東山', null],
-  ])('検索サンプルの場所を設定し、結果に案内を表示する（スマホ=%s）', async (mobile, title, categoryTag, wheelchairOnly, bbox, place, initialWheelchair) => {
+    [true, {
+      title: /車いす対応トイレ/,
+      categoryTag: 'amenity=toilets',
+      wheelchairOnly: false,
+      place: '上野公園周辺',
+      initialWheelchair: 'gte_partial',
+      purposeTile: '公共施設',
+      // 地名検索（Nominatim）で解決する上野公園の候補（公園の boundingbox を持つ）
+      candidate: { name: '上野公園', lat: 35.7140191, lon: 139.7739291, boundingbox: { south: 35.7094463, north: 35.7211723, west: 139.7678948, east: 139.7786394 } },
+      setup: () => { nominatimRows = [UENO_ROW] },
+    }],
+    [false, {
+      title: /高槻駅周辺のカフェ/,
+      categoryTag: 'amenity=cafe',
+      wheelchairOnly: false,
+      place: 'JR高槻駅周辺',
+      initialWheelchair: null,
+      purposeTile: '食べる',
+      // 駅サジェスト（stations.json）で解決する高槻駅の候補（点のみ、boundingbox なし）
+      candidate: { name: '高槻', lat: 34.85162, lon: 135.61767 },
+      setup: () => {},
+    }],
+    [false, {
+      title: /京都・東山の寺院・神社/,
+      categoryTag: 'amenity=place_of_worship',
+      wheelchairOnly: false,
+      place: '京都・東山',
+      initialWheelchair: null,
+      purposeTile: '遊ぶ・巡る',
+      // 自治体候補（municipalities.json）で解決する東山区の候補（自治体の boundingbox を持つ）
+      candidate: municipalityToCandidate({ code: '261050', prefCode: '26', prefecture: '京都府', name: '東山区', adminLevel: 8, bbox: { south: 34.97128, west: 135.76464, north: 35.01085, east: 135.79086 } }),
+      setup: () => {},
+    }],
+  ])('検索サンプルの場所を設定し、結果に案内を表示する（スマホ=%s）', async (mobile, { title, categoryTag, wheelchairOnly, place, initialWheelchair, purposeTile, candidate, setup }) => {
     mediaMatches = mobile
     const [tagKey, tagValue] = categoryTag.split('=')
+    // (#xx) 検索範囲は確定した候補から導出する（テンプレート由来の範囲は使わない）。
+    // searchAreaFromGeocode は boundingbox（面積 1km² 以上）があればそれを、
+    // なければ点中心の ±0.75km 正方形にする（手動の地名検索と同一の経路）。
+    const area = searchAreaFromGeocode(candidate)
+    const bboxStr = [area.south, area.west, area.north, area.east].map(n => n.toFixed(6)).join(',')
     // モックの要素を bbox の中心に置く（結果は bbox でクライアント側フィルタされる）
-    const [south, west, north, east] = bbox.split(',').map(Number)
     overpassElements = [{
-      type: 'node', id: 5001, lat: (south + north) / 2, lon: (west + east) / 2,
+      type: 'node', id: 5001, lat: (area.south + area.north) / 2, lon: (area.west + area.east) / 2,
       tags: { name: 'テスト施設', [tagKey]: tagValue, wheelchair: 'yes' },
     }]
+    setup()
     renderApp()
-    if (!mobile) await setAreaByGeocode()
+    // (#xx) サンプルの解決は候補データ（駅・自治体）に依存するため読み込み完了を待つ
+    // （モジュールキャッシュをテスト側でも await してコンポーネントの状態更新を確定）
+    await act(async () => {
+      await loadStationFile()
+      await loadMunicipalities()
+    })
     const templates = screen.getByRole('region', { name: '検索サンプル' })
     expect(overpassCalls).toHaveLength(0)
     fireEvent.click(within(templates).getByRole('button', { name: title }))
 
     await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
-    expect(overpassCalls[0]).toContain(bbox)
+    expect(overpassCalls[0]).toContain(bboxStr)
     expect(overpassCalls[0]).toContain(categoryTag)
     expect(overpassCalls[0].includes('[wheelchair=yes]')).toBe(wheelchairOnly)
     expect(overpassCalls[0]).not.toContain('amenity=restaurant')
@@ -1311,6 +1369,14 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(screen.queryByRole('complementary', { name: '検索サンプルの案内' })).toBeNull()
 
     if (mobile) fireEvent.click(navButtons().getByRole('button', { name: '検索' }))
+    // (#xx) サンプルの種別が属する目的タイルが選択状態で表示される（手動選択と同一の見た目）。
+    // モバイルは上記で「検索」タブへ戻り、PC は検索タブが常に可視のため、ここでの確認で両方に対応
+    const tilesRegion = screen.getByRole('region', { name: '目的から探す' })
+    const purposeTileButton = within(tilesRegion).getByRole('button', { name: purposeTile })
+    expect(purposeTileButton.getAttribute('aria-pressed')).toBe('true')
+    // (#xx) 「適用中の条件」・「選択を解除」は表示されない
+    expect(screen.queryByText(/適用中の条件/)).toBeNull()
+    expect(screen.queryByText('選択を解除')).toBeNull()
     expect(screen.getByRole('textbox', { name: 'どこあたりの場所？' }).value).toBe(place)
     expect(overpassCalls).toHaveLength(1)
   }, IT_TIMEOUT)

@@ -9,6 +9,7 @@ import { matchNearbyCandidates } from '../../utils/nearbyCandidates'
 import { loadStationFile, stationFileToCandidates, matchStationCandidates, combineSuggestCandidates, unifySuggestCandidates } from '../../utils/stationCandidates'
 import { useNearbyPlaceCandidates } from '../../hooks/useNearbyPlaceCandidates'
 import { loadMunicipalities, matchMunicipalities, exactMatchMunicipalities, municipalityToCandidate } from '../../utils/municipalities'
+import { getPurposeOfCategory } from '../../data/categories'
 import { loadPlaceHistory, rememberPlace } from '../../utils/placeHistory'
 import MunicipalitySearch from '../MunicipalitySearch'
 import MapView from '../MapView'
@@ -78,6 +79,40 @@ import { useDraggableHeight, MAP_HEIGHT_STORAGE_KEY_MOBILE } from '../../hooks/u
 const tooLargeSearchError = (name) =>
   `『${(name || '').trim()}』の範囲が広すぎるため検索できません。市区町村や駅・地名を指定してください。`
 
+/**
+ * (#xx) 検索サンプルの場所候補をアプリ自身の候補データから解決する。
+ *
+ * テンプレートは point/boundingbox を持たず、location（{ kind, name }）で「場所の
+ * 指定方法」を表現する。利用者が候補を選んだときと同じ候補を確定するために:
+ * - station: stations.json の候補（name で完全一致）
+ * - municipality: municipalities.json の候補（name で完全一致 → municipalityToCandidate）
+ * - geocode: Nominatim（geocodeCandidates）の候補（name で完全一致）。候補が複数あっても
+ *   テンプレートが指す候補（名称が一致するもの）を選ぶ
+ *
+ * 解決できない場合は null を返す（呼び出し側は検索を実行しない）。
+ * @param {{ kind: string, name: string }|null} location テンプレートの場所指定
+ * @param {{ stations: Array, municipalities: Array }} data コンポーネント側の候補データ
+ * @returns {Promise<object|null>} 候補 { name, lat, lon, boundingbox, displayName }（失敗時は null）
+ */
+async function resolveTemplateLocation(location, { stations, municipalities }) {
+  if (!location || !location.name) return null
+  switch (location.kind) {
+    case 'station': {
+      return (stations || []).find((c) => c.name === location.name) || null
+    }
+    case 'municipality': {
+      const m = (municipalities || []).find((m) => m.name === location.name)
+      return m ? municipalityToCandidate(m) : null
+    }
+    case 'geocode': {
+      const cands = await geocodeCandidates(location.name, { limit: GEOCODE_CANDIDATE_LIMIT })
+      return cands.find((c) => (c.name || '').trim() === location.name) || null
+    }
+    default:
+      return null
+  }
+}
+
 export default function MobileSearchTab({ onViewResults, onMarkerClick = null }) {
   const { state, dispatch } = useApp()
   const { search } = useSearch()
@@ -100,7 +135,6 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
   // 施設検索はタイル下の「検索する」ボタンで実行される
   const [selectedTile, setSelectedTile] = useState(null)
   const [selectedTemplate, setSelectedTemplate] = useState(null)
-  const hasTopArea = isValidBbox(bbox)
 
   // (top) 「場所の指定」セクションのタブ選択:
   // 'place'（地名・施設から探す）/ 'municipality'（都道府県から探す）/ 'mapArea'（地図で検索）。既定は「地名・施設から探す」
@@ -341,12 +375,16 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
 
   const handleTopSearch = () => runTopSearch(selectedTemplate ?? selectedTile, bbox)
 
-  const handleSampleSearch = (template) => {
+  const handleSampleSearch = async (template) => {
     if (state.status === 'loading' || geocoding || locating) return
-    // (#xx) 検索範囲: サンプルテンプレートは確定済みの点（point）を持つ。地名検索と同じ
-    // 経路（searchAreaFromGeocode）で計算する。point に boundingbox があればそれを
-    // 使う（面積 1km² 以上）、なければ点中心の ±0.75km 正方形（既定側長 1.5km）。
-    const areaBbox = { ...searchAreaFromGeocode(template.point), source: 'geocode' }
+    // (#xx) 検索範囲: サンプルテンプレートは確定済みの点を持たず、location（kind+name）で
+    // 場所の指定方法を表す。アプリ自身の候補データから候補を解決し、利用者が候補を選んだ
+    // ときと同じ処理（confirmPlace 等）で場所を確定する。駅候補・自治体候補は端末内データ、
+    // 地名候補は通常の地名検索と同じ Nominatim 取得。検索範囲は確定した候補から通常の規則
+    // （searchAreaFromGeocode）で導出する（テンプレート由来の範囲は一切使わない）。
+    const candidate = await resolveTemplateLocation(template.location, { stations, municipalities })
+    if (!candidate) return
+    const areaBbox = { ...searchAreaFromGeocode(candidate), source: 'geocode' }
     setSelectedTile(null)
     setSelectedTemplate(template)
     confirmPlace({ query: template.place, displayName: template.place, bbox: areaBbox, remember: false })
@@ -832,7 +870,6 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
               <div role="tabpanel" id="top-area-panel-municipality" aria-labelledby="top-area-tab-municipality" className="p-3 space-y-3 border-t border-slate-100">
                 {/* 従来フォームと同一の MunicipalitySearch（モバイル変種）を内嵌 */}
                 <MunicipalitySearch variant="mobile" locationOnly={Boolean(selectedTemplate)} />
-                {selectedTemplate && <p className="text-sm text-slate-700">適用中の条件 {selectedTemplate.label}</p>}
                 <button
                   type="button"
                   onClick={handleMuniSectionSearch}
@@ -861,20 +898,11 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
         <QuickTopTiles
           onTileTap={handleTileSelect}
           onSearch={topAreaTab === 'mapArea' ? handleMapAreaSearch : handleTopSearch}
-          selectedTileId={selectedTemplate ? null : selectedTile?.id}
+          selectedTileId={selectedTemplate ? getPurposeOfCategory(selectedTemplate.category) : selectedTile?.id}
           searching={state.status === 'loading'}
           disabled={state.status === 'loading'}
           searchLabel={topAreaTab === 'mapArea' ? 'この範囲で検索' : '指定した場所と種別で検索'}
         >
-          {selectedTemplate && (
-            <div className="rounded-lg bg-primary-50 px-3 py-2 text-sm text-slate-700">
-              <p>適用中の条件 {selectedTemplate.label}</p>
-              <p>{hasTopArea ? '設定済みの場所で検索します。' : '地名・駅名、現在地、市区町村から場所を指定してください。'}</p>
-              <button type="button" disabled={state.status === 'loading'} onClick={() => setSelectedTemplate(null)} className="min-h-[44px] text-primary-700 underline">
-                選択を解除
-              </button>
-            </div>
-          )}
         </QuickTopTiles>
         <QuickSearchTemplates
           selected={selectedTemplate}
