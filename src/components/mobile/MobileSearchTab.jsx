@@ -449,6 +449,15 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
         setPendingCandidates(exact.map(municipalityToCandidate))
         return
       }
+      // 駅名（入力中サジェストと同じ matchStationCandidates）で、Nominatim より先にローカル解決を試みる。
+      // 「JR高槻駅周辺」のように Nominatim で名前一致が出ない入力でも、駅候補（高槻（駅））を
+      // 候補リストとして提示する（この場合は Nominatim へは行かない）。利用者が候補を選ぶと、
+      // サジェストを選んだときと全く同じ処理（handleCandidateSelect）で場所が確定する
+      const stationCands = matchStationCandidates(stations, q)
+      if (stationCands.length >= 1) {
+        setPendingCandidates(stationCands)
+        return
+      }
       // 完全一致なし: Nominatim の流れ。Nominatim を問い合わせる前に現在位置
       // の取得が確定するのを待つ（既に取れていれば即決。進行中なら確定を待ち、
       // 未開始ならその場で取得を開始して待つ。拒否・失敗・タイムアウトなら

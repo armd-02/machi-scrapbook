@@ -148,6 +148,9 @@ export default function LocalFacilityAddPanel({
               <p className="text-sm text-slate-700">
                 地図をドラッグ・ピンチで位置を移動し、マーカーが対象の場所に来るようにしてください。
               </p>
+              {!isEdit && (
+                <p className="mt-2 text-xs text-slate-500">検索しても見つからない場合は手動登録します</p>
+              )}
               <LocalLocationPicker
                 // 位置を直すで再マウントした場合、最後の選択位置を継承する
                 // （picker はマウント時の値のみ使うため、中心変化で再マウントされない）

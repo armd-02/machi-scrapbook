@@ -1707,3 +1707,29 @@ describe('MobileListTab: まちメモ帳の保存フィードバック (#73 U2)'
     }
   })
 })
+
+
+describe('MobileListTab: 施設追加の初期中心', () => {
+  const bbox = { west: 135, east: 136, south: 34, north: 35 }
+
+  it('結果マップが未表示なら検索範囲の中心を使う', () => {
+    render(<Harness preActions={[{ type: 'SET_BBOX', payload: bbox }]} />)
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    expect(mockState.api._state.maps.at(-1)._options.center).toEqual([135.5, 34.5])
+  })
+
+  it('移動後の結果マップの中心を検索範囲より優先する', async () => {
+    render(<Harness preActions={[
+      { type: 'SET_BBOX', payload: bbox },
+      { type: 'SET_RESULTS', payload: [{ ...cafeWithWeb, lon: 135.5, lat: 34.5 }] },
+      { type: 'SET_STATUS', payload: 'success' }
+    ]} />)
+    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    await waitFor(() => expect(mockState.api._state.maps[0]?._sources.get('results')).toBeTruthy())
+    const map = mockState.api._state.maps[0]
+    map._options.center = [139.75, 35.68]
+    act(() => map.fire('moveend'))
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    expect(mockState.api._state.maps.at(-1)._options.center).toEqual([139.75, 35.68])
+  })
+})

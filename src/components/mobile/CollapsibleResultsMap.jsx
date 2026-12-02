@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import MobileResultsMap from './MobileResultsMap'
 import { boundsToBbox } from '../../utils/searchBbox'
@@ -58,12 +58,30 @@ export default function CollapsibleResultsMap({
   keyOf = DEFAULT_KEY_OF,
   // (このエリアで再検索) 地図の表示範囲の bbox を受け取るコールバック
   onResearchArea = null,
+  // 地図の初期表示時と moveend 時に [経度, 緯度] を通知する。
+  onViewportChange = null,
 }) {
   const [visible, setVisible] = useState(initiallyOpen)
   const [maximized, setMaximized] = useState(false)
   // (このエリアで再検索) 地図インスタンス（onMapReady 経由で保持。地図が作り
   // 直されたら ref も更新される: 生成時に map、破棄時に null）
   const mapRef = useRef(null)
+  const viewportCallbackRef = useRef(onViewportChange)
+  viewportCallbackRef.current = onViewportChange
+  const viewportCleanupRef = useRef(null)
+  const handleMapReady = useCallback((map) => {
+    viewportCleanupRef.current?.()
+    viewportCleanupRef.current = null
+    mapRef.current = map
+    if (!map) return
+    const notifyCenter = () => {
+      const center = map.getCenter()
+      viewportCallbackRef.current?.([center.lng, center.lat])
+    }
+    map.on('moveend', notifyCenter)
+    viewportCleanupRef.current = () => map.off('moveend', notifyCenter)
+    notifyCenter()
+  }, [])
   const handleResearchArea = () => {
     const map = mapRef.current
     if (!map || !onResearchArea) return
@@ -156,7 +174,7 @@ export default function CollapsibleResultsMap({
             fillHeight={maximized}
             keyOf={keyOf}
             // (このエリアで再検索) ボタン用の地図インスタンスを保持
-            onMapReady={(map) => { mapRef.current = map }}
+            onMapReady={handleMapReady}
           />
           {onResearchArea && (
             <button

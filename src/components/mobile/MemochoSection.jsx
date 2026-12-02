@@ -578,7 +578,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     // レイアウトは検索結果画面（MobileListTab）に合わせる: フル高さ flex（h-full flex flex-col）で
     // メモマップを画面一番上に固定（shrink-0）、その下の flex-1 overflow-y-auto エリアで
     // 見出し・件数・フィルタ・カードリストが独立スクロールする（地図はスクロールしない）
-    <section aria-label="まちメモ帳" className="h-full flex flex-col bg-slate-100 [container-type:size]">
+    <section aria-label="まちメモ帳" className="relative h-full flex flex-col bg-slate-100 [container-type:size]">
       {/* (スクラップブックバー) メモマップの上（スクロールしない固定領域）に置く。
           ブックの切り替え＋新規作成・名前変更・削除。
           ごみ箱ビューにはバーを出さない（view='trash' は上の早期 return） */}
@@ -702,8 +702,19 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         </div>
       )}
 
+      {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
+      <button
+        type="button"
+        onClick={() => setAddLocalOpen(true)}
+        aria-label="施設を追加"
+        title="施設を追加"
+        className="absolute right-4 bottom-4 z-20 grid size-12 place-items-center rounded-full border border-slate-300 bg-slate-200 text-2xl text-slate-600 shadow-sm hover:bg-slate-300 focus-visible:outline-primary-500"
+      >
+        <span aria-hidden="true">＋</span>
+      </button>
+
       {/* 見出し・件数・フィルタ・カードリスト: 独立スクロール（地図は上部に固定される） */}
-      <div className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 py-3 space-y-3">
+      <div className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
         {/* 見出し＋件数（#79: ☰メニューはヘッダーの HeaderMenu に統一） */}
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-bold text-slate-800">まちメモ帳</h2>
@@ -712,14 +723,6 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               ? `全${active.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
               : `${active.length}件`}
           </span>
-          {/* (#77 第1段階-2) ローカル施設追加の入口ボタン */}
-          <button
-            type="button"
-            onClick={() => setAddLocalOpen(true)}
-            className="ml-auto min-h-[44px] px-3 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
-          >
-            ＋ 施設を追加
-          </button>
         </div>
         {/* (#77 第1段階-2) 「追加しました」通知 */}
         {addToast && (

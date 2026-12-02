@@ -97,14 +97,16 @@ function PoiMobileList() {
   // (#77 第1段階-2) ローカル施設追加フローの開閉状態。
   // 入口ボタン（一覧上部の固定領域）から開く。
   const [addLocalOpen, setAddLocalOpen] = useState(false)
-  // (#77 第1段階-2) 位置選択マップの初期中心: 最後の検索範囲（state.bbox）の中心。
+  const [resultsMapCenter, setResultsMapCenter] = useState(null)
+  // 結果マップの現在の中心を優先し、未取得なら検索範囲の中心を使う。
   // 未検索・無効bboxなら null（マップ側の既定中心を使う）。
   const initialCenter = useMemo(() => {
+    if (resultsMapCenter) return resultsMapCenter
     if (state.bbox && isValidBbox(state.bbox)) {
       return [ (state.bbox.west + state.bbox.east) / 2, (state.bbox.south + state.bbox.north) / 2 ]
     }
     return null
-  }, [state.bbox])
+  }, [resultsMapCenter, state.bbox])
 
   // (#73 U2) 保存フィードバックのトースト（約3秒で自動消滅）。
   // 取得バナーのトースト（StatusBanner）と同じ fixed＋自動消滅のパターンを倣う。
@@ -169,7 +171,7 @@ function PoiMobileList() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-slate-100 [container-type:size]">
+    <div className="relative h-full flex flex-col bg-slate-100 [container-type:size]">
       {status === 'success' && resultSample && resultSample !== dismissedSample && (
         <aside aria-label="検索サンプルの案内" className="mx-3 mt-3 shrink-0 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-slate-700">
           <div className="flex items-start justify-between gap-2">
@@ -196,6 +198,7 @@ function PoiMobileList() {
       {hasResults && (
         <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
           <CollapsibleResultsMap
+            onViewportChange={setResultsMapCenter}
             results={filtered}
             fitPoiDensity
             showWindowControls
@@ -208,18 +211,17 @@ function PoiMobileList() {
           />
         </div>
       )}
-      {/* (#77 第1段階-2) ローカル施設追加の入口ボタン。
-          スクロールしない固定領域（shrink-0）に置くため、結果が0件でも常に表示される */}
-      <div className="shrink-0 px-3 pb-2">
-        <button
-          type="button"
-          onClick={() => setAddLocalOpen(true)}
-          className="w-full min-h-[44px] px-3 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
-        >
-          ＋ 施設を追加
-        </button>
-      </div>
-      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 py-3 space-y-3">
+      {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
+      <button
+        type="button"
+        onClick={() => setAddLocalOpen(true)}
+        aria-label="施設を追加"
+        title="施設を追加"
+        className="absolute right-4 bottom-4 z-20 grid size-12 place-items-center rounded-full border border-slate-300 bg-slate-200 text-2xl text-slate-600 shadow-sm hover:bg-slate-300 focus-visible:outline-primary-500"
+      >
+        <span aria-hidden="true">＋</span>
+      </button>
+      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
         {status === 'idle' && (
           <p className="text-sm text-slate-500 text-center pt-8">
             検索を実行すると、結果がこの一覧に表示されます。
@@ -461,7 +463,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
           <BarrierFreeLegend twoColumns />
         </div>
       )}
-      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 py-3 space-y-3">
+      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
         {status === 'idle' && (
           <p className="text-sm text-slate-500 text-center pt-8">
             検索を実行すると、結果がこの一覧に表示されます。

@@ -12,7 +12,7 @@
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
 import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 import CollapsibleResultsMap from '../CollapsibleResultsMap'
@@ -103,5 +103,27 @@ describe('CollapsibleResultsMap: このエリアで再検索 (onResearchArea)', 
     )
     fireEvent.click(screen.getByRole('button', { name: '地図を最大化' }))
     expect(screen.getByRole('button', { name: 'このエリアで再検索' })).toBeTruthy()
+  })
+})
+
+
+describe('CollapsibleResultsMap: 中心の通知', () => {
+  beforeEach(() => mockState.api?.resetState())
+  afterEach(() => cleanup())
+
+  it('初期表示と moveend で中心を通知し、閉じるとリスナーを解除する', async () => {
+    const onViewportChange = vi.fn()
+    render(<Provider><CollapsibleResultsMap results={[poiA]} initiallyOpen onViewportChange={onViewportChange} /></Provider>)
+    await waitFor(() => expect(onViewportChange).toHaveBeenCalled())
+    const map = mockState.api._state.maps[0]
+    const center = map.getCenter()
+    expect(onViewportChange.mock.calls[0][0]).toEqual([center.lng, center.lat])
+    map._options.center = [139.75, 35.68]
+    act(() => map.fire('moveend'))
+    expect(onViewportChange).toHaveBeenLastCalledWith([139.75, 35.68])
+    fireEvent.click(screen.getByRole('button', { name: /地図を隠す/ }))
+    onViewportChange.mockClear()
+    act(() => map.fire('moveend'))
+    expect(onViewportChange).not.toHaveBeenCalled()
   })
 })

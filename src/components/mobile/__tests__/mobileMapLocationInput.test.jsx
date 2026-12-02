@@ -343,6 +343,14 @@ async function typeAndAwaitSuggest(query, { optionCount = 1 } = {}) {
   }, { timeout: 8000 })
 }
 
+// 地名を入力してサジェストの等待はしない。Nominatim 経路を検証するため、ローカル
+// 候補（駅・自治体）が出ない地名「中野」を使う（駅ファイルに「中野」は無いため）。
+// この場合候補リストは出ず、「地名検索」で Nominatim を問い合わせる
+async function typeQuery(query) {
+  fireEvent.focus(getLocationInput())
+  fireEvent.change(getLocationInput(), { target: { value: query } })
+}
+
 // 候補タップ → 検索エリア設定成功（緑＋入力欄に候補名が入る）を待つ
 // （成功フィードバックの「設定しました」文言は廃止されたため、緑の枠線で判定する）
 async function selectAndAwaitArea(option) {
@@ -546,7 +554,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     renderApp()
     await openMapMode()
 
-    await typeAndAwaitSuggest('梅田')
+    await typeQuery('中野')
     await confirmAndAwaitArea()
 
     // Enter は Nominatim ジオコード（「地名検索」と同じ）。
@@ -565,7 +573,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
 
     const spy = mockVisibleContainer()
     try {
-      await typeAndAwaitSuggest('梅田')
+      await typeQuery('中野')
       await confirmAndAwaitArea()
 
       const fits = fitCalls()
@@ -683,7 +691,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     await openMapMode()
 
     // 確定場所を設定（Enter→「地名検索」: 梅田 34.69–34.71 / 135.49–135.51）
-    await typeAndAwaitSuggest('梅田')
+    await typeQuery('中野')
     await confirmAndAwaitArea()
 
     // 目的グループ「食べる」（カフェ含む）を選択（mock地図の既定表示範囲は 34.8–34.9 / 135.4–135.6）
@@ -692,9 +700,12 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     fireEvent.click(screen.getByRole('button', { name: '指定した場所と種別で検索' }))
 
     // Overpass クエリに確定範囲（梅田）が含まれ、地図表示範囲は含まれない。
-    // overpassCalls には周辺候補取得クエリ（around:5000）も混入するため、
-    // 施設検索クエリ（around 無し）だけを見る
-    const facilityCalls = overpassCalls.filter((q) => !q.includes('around:5000'))
+    // overpassCalls には周辺候補取得クエリ（around:5000）と、地名検索の補完
+    // （Overpass 全国名前検索 nwr["name"~)も混入するため、施設検索クエリ
+    // （around 無し・名前検索なし）だけを見る
+    const facilityCalls = overpassCalls.filter(
+      (q) => !q.includes('around:5000') && !q.includes('nwr["name"~')
+    )
     await waitFor(() => {
       expect(facilityCalls.length).toBeGreaterThanOrEqual(1)
     }, { timeout: 8000 })
@@ -712,7 +723,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     await openMapMode()
 
     // 確定場所を設定（Enter→「地名検索」）
-    await typeAndAwaitSuggest('梅田')
+    await typeQuery('中野')
     await confirmAndAwaitArea()
     expect(getMapInstance().getSource('bbox-overlay')).toBeTruthy()
 
@@ -750,7 +761,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     nominatimDeferred = createDeferred()
 
     const input = getLocationInput()
-    fireEvent.change(input, { target: { value: '梅田' } })
+    fireEvent.change(input, { target: { value: '中野' } })
 
     // 「地名検索」ボタンを押下 → geocodeCandidates が走り、
     // リクエスト開始でスピナーが表示される
@@ -821,7 +832,7 @@ describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
     fireEvent.focus(getLocationInput())
     await awaitNearbyQuerySent()
 
-    fireEvent.change(getLocationInput(), { target: { value: '梅田' } })
+    fireEvent.change(getLocationInput(), { target: { value: '中野' } })
     clickGeocode()
 
     // Nominatim リクエストに viewbox・limit=40 が付いている
@@ -846,7 +857,7 @@ describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
     // 周辺取得クエリが発行された = 位置取得が成功した（Overpass は失敗する）
     await awaitNearbyQuerySent()
 
-    fireEvent.change(getLocationInput(), { target: { value: '梅田' } })
+    fireEvent.change(getLocationInput(), { target: { value: '中野' } })
     clickGeocode()
 
     await waitFor(() => {
@@ -869,7 +880,7 @@ describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
       expect(geoOkCb).toBeTruthy()
     }, { timeout: 8000 })
 
-    fireEvent.change(input, { target: { value: '梅田' } })
+    fireEvent.change(input, { target: { value: '中野' } })
     clickGeocode()
 
     // 位置取得が確定するまで Nominatim への問い合わせは送られない

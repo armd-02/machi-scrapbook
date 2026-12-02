@@ -1899,6 +1899,88 @@ describe('(place) 場所入力欄の緑色表示（検索エリア設定成功�
 
 })
 
+// (place) 地名検索のローカル候補優先（駅名・自治体名を Nominatim より先に解決）
+//  - 入力テキストがローカル候補（駅名 matchStationCandidates ／ 自治体名 exactMatchMunicipalities）に
+//    一致する場合は、それらを候補リストとして提示し、Nominatim は問い合わせない
+//  - 候補を選ぶとサジェスト選択と同一の handleCandidateSelect で場所が確定する
+//  - ローカル候補が無い地名では従来どおり Nominatim のジオコード候補が提示される
+describe('(place) 地名検索のローカル候補優先（駅名・自治体名を Nominatim より先に解決）', () => {
+  // 駅ファイル・自治体データがコンポーネントの状態に反映されるのを待つ
+  async function loadLocalData() {
+    await act(async () => {
+      await loadStationFile()
+      await loadMunicipalities()
+    })
+  }
+
+  it('駅名を含む入力で「地名検索」すると駅候補（高槻（駅））をリストで提示し、Nominatim は問い合わせない', async () => {
+    renderApp()
+    await loadLocalData()
+    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: 'JR高槻駅周辺' } })
+    fireEvent.click(getGeocodeButton())
+
+    // 駅候補が「名称（駅）」のラベルで提示される（サジェスト表示に合わせた形式）
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: '高槻（駅）' })).toBeTruthy()
+    }, { timeout: 8000 })
+    // Nominatim への問い合わせは一切ない（ローカル候補があれば Nominatim をスキップ）
+    expect(nominatimCalls).toBe(0)
+    // エリアは未設定（候補を選んでから確定する）
+    expect(screen.getByPlaceholderText(PLACE_INPUT).className).not.toContain('border-green-500')
+  }, IT_TIMEOUT)
+
+  it('駅候補を選ぶと検索エリアが設定される（サジェスト選択と同じ処理: 入力欄が緑＋表示名が入る）', async () => {
+    renderApp()
+    await loadLocalData()
+    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: 'JR高槻駅周辺' } })
+    fireEvent.click(getGeocodeButton())
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: '高槻（駅）' })).toBeTruthy()
+    }, { timeout: 8000 })
+    fireEvent.click(screen.getByRole('option', { name: '高槻（駅）' }))
+
+    // エリア設定: 入力欄が緑＋候補の表示名（高槻）が入る。駅（点）は1.5km四方
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+    }, { timeout: 8000 })
+    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('高槻')
+    // リストは閉じる
+    expect(screen.queryByRole('listbox')).toBeNull()
+  }, IT_TIMEOUT)
+
+  it('ローカル候補が無い地名では従来どおり Nominatim のジオコード候補を提示する', async () => {
+    nominatimRows = [KAGOSHI_UEMACHI_ROW, OSAKA_UEMACHI_ROW]
+    renderApp()
+    await loadLocalData()
+    // 「上本町」は駅・自治体のどちらにも一致しない
+    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '上本町' } })
+    fireEvent.click(getGeocodeButton())
+
+    await waitFor(() => {
+      expect(screen.getByText(/候補が複数あります/)).toBeTruthy()
+    }, { timeout: 8000 })
+    const lb = screen.getByRole('listbox')
+    expect(within(lb).getByRole('option', { name: '上本町（鹿児島県鹿児島市）' })).toBeTruthy()
+    expect(within(lb).getByRole('option', { name: '上本町（大阪府大阪市）' })).toBeTruthy()
+    expect(nominatimCalls).toBe(1)
+  }, IT_TIMEOUT)
+
+  it('自治体名で「地名検索」すると完全一致の範囲が確定される（Nominatim は行かない）', async () => {
+    renderApp()
+    await loadLocalData()
+    // 「東山区」は自治体の完全一致（fixture に東山区あり）
+    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '東山区' } })
+    fireEvent.click(getGeocodeButton())
+
+    // 完全一致が1つだけ → 自動確定（候補リストは出ない）。Nominatim は行かない
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+    }, { timeout: 8000 })
+    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('東山区')
+    expect(nominatimCalls).toBe(0)
+  }, IT_TIMEOUT)
+})
+
 // (place) 地名入力のサジェストと複数候補の提示
 //  - 2文字以上の入力で約400msのデバウンス後に geocodeCandidates が走り、
 //    入力欄の下に候補リスト（ラベルは「名称（都道府県市区町村）」）が表示される

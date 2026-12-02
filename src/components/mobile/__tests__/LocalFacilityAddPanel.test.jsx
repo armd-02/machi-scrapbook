@@ -75,6 +75,22 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('LocalFacilityAddPanel: 位置選択ステップ', () => {
+  it('追加モードでは地図の上に注意事項を表示する', () => {
+    renderPanel()
+    const notice = screen.getByText('検索しても見つからない場合は手動登録します')
+    const map = screen.getByRole('img', { name: '位置選択マップ' })
+    expect(map).toBeTruthy()
+    expect(notice.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('編集モードでは位置選択に戻っても注意事項を表示しない', () => {
+    renderPanel({ facility: { type: 'local', id: 'test-local', name: '手動登録施設', lat: 34.8, lon: 135.5, tags: {} } })
+    expect(screen.getByRole('dialog', { name: '施設情報を編集' })).toBeTruthy()
+    expect(screen.queryByText('検索しても見つからない場合は手動登録します')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '位置を直す' }))
+    expect(screen.queryByText('検索しても見つからない場合は手動登録します')).toBeNull()
+  })
+
   it('マップは initialCenter を中心に生成され、load後に「この位置で登録」が有効になる', async () => {
     renderPanel()
     const map = mockState.api._state.maps[0]
@@ -299,8 +315,13 @@ describe('入口ボタン', () => {
         { type: 'SET_RESULTS', payload: [] },
       ]} />,
     )
-    const btn = screen.getByRole('button', { name: '＋ 施設を追加' })
-    expect(btn).toBeTruthy()
+    const btn = screen.getByRole('button', { name: '施設を追加' })
+    expect(btn.title).toBe('施設を追加')
+    expect(btn.textContent).toBe('＋')
+    expect(btn.className).toContain('rounded-full')
+    expect(btn.className).toContain('absolute')
+    expect(btn.className).toContain('bg-slate-200')
+    expect(screen.queryByText('＋ 施設を追加')).toBeNull()
     fireEvent.click(btn)
     expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
   })
@@ -312,20 +333,30 @@ describe('入口ボタン', () => {
         { type: 'SET_RESULTS', payload: [{ type: 'node', id: 1, name: 'カフェA', lat: 34.8, lon: 135.5, tags: { name: 'カフェA', amenity: 'cafe' } }] },
       ]} />,
     )
-    const btn = screen.getByRole('button', { name: '＋ 施設を追加' })
-    expect(btn).toBeTruthy()
+    const btn = screen.getByRole('button', { name: '施設を追加' })
+    expect(btn.title).toBe('施設を追加')
+    expect(btn.textContent).toBe('＋')
+    expect(btn.className).toContain('rounded-full')
+    expect(btn.className).toContain('absolute')
+    expect(btn.className).toContain('bg-slate-200')
+    expect(screen.queryByText('＋ 施設を追加')).toBeNull()
     fireEvent.click(btn)
     expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
   })
 
-  it('MemochoSection: 見出し横に入口ボタンがあり、押下でパネルが開く', () => {
+  it('MemochoSection: 丸い入口ボタンがあり、押下でパネルが開く', () => {
     render(
       <AppContext.Provider value={{ state: createInitialState(), dispatch: () => {} }}>
         <MemochoSection />
       </AppContext.Provider>,
     )
-    const btn = screen.getByRole('button', { name: '＋ 施設を追加' })
-    expect(btn).toBeTruthy()
+    const btn = screen.getByRole('button', { name: '施設を追加' })
+    expect(btn.title).toBe('施設を追加')
+    expect(btn.textContent).toBe('＋')
+    expect(btn.className).toContain('rounded-full')
+    expect(btn.className).toContain('absolute')
+    expect(btn.className).toContain('bg-slate-200')
+    expect(screen.queryByText('＋ 施設を追加')).toBeNull()
     fireEvent.click(btn)
     expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
   })
