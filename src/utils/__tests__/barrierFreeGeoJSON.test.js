@@ -13,7 +13,11 @@ import {
   newElementType,
   TACTILE_LINE_COLORS,
   NODE_ROLE_COLORS,
-  BF_NEW_ELEMENT_COLORS
+  BF_NEW_ELEMENT_COLORS,
+  PASSABILITY_COLORS,
+  PASSABILITY_GRADIENTS,
+  passabilityOf,
+  rampGradientDirection
 } from '../barrierFreeGeoJSON'
 
 // toStandardResults（barrierFreeResults.js）の出力形状を模した標準結果
@@ -59,7 +63,7 @@ describe('barrierFreeToMapGeoJSON', () => {
     expect(fc.features).toHaveLength(1)
     const f = fc.features[0]
     expect(f.geometry).toEqual({ type: 'LineString', coordinates: geom })
-    expect(f.properties).toEqual({ key: 'way/1', kind: 'way', name: null, tactile: 'yes' })
+    expect(f.properties).toEqual({ key: 'way/1', kind: 'way', name: null, tactile: 'yes', pass: 'good' })
   })
 
   it('way の tactile が未記録（null）でも properties.tactile は null になる', () => {
@@ -86,7 +90,7 @@ describe('barrierFreeToMapGeoJSON', () => {
     expect(fc.features).toHaveLength(1)
     const f = fc.features[0]
     expect(f.geometry).toEqual({ type: 'Point', coordinates: [135.5, 34.7] })
-    expect(f.properties).toEqual({ key: 'node/1', kind: 'node', name: null, role: 'signal' })
+    expect(f.properties).toEqual({ key: 'node/1', kind: 'node', name: null, role: 'signal', pass: null })
   })
 
   it('座標が無い node は除外される', () => {
@@ -99,7 +103,7 @@ describe('barrierFreeToMapGeoJSON', () => {
     expect(fc.features).toHaveLength(1)
     const f = fc.features[0]
     expect(f.geometry).toEqual({ type: 'Point', coordinates: [135.5, 34.7] })
-    expect(f.properties).toEqual({ key: 'relation/1', kind: 'node', name: '駅前ビル', role: 'other' })
+    expect(f.properties).toEqual({ key: 'relation/1', kind: 'node', name: '駅前ビル', role: 'other', pass: 'unknown' })
   })
 
   it('(#70) 座標が無い relation は除外される', () => {
@@ -252,11 +256,161 @@ describe('roleOf（ノードの役割）', () => {
   })
 })
 
+describe('passabilityOf（通りやすさ判定）', () => {
+  const geom = [[135.48, 34.67], [135.481, 34.67]]
+
+  it('歩道: wheelchair=no → hard', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'footway', wheelchair: 'no' }, null, geom))).toBe('hard')
+  })
+
+  it('歩道: wheelchair=limited → caution', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'footway', wheelchair: 'limited' }, null, geom))).toBe('caution')
+  })
+
+  it('歩道: tactile_paving=no → caution', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'footway', tactile_paving: 'no' }, 'no', geom))).toBe('caution')
+  })
+
+  it('歩道: 勾配が8%以上 → caution', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'footway', incline: '10' }, null, geom))).toBe('caution')
+    expect(passabilityOf(wayResult(1, { highway: 'footway', incline: '-10' }, null, geom))).toBe('caution')
+  })
+
+  it('歩道: 勾配が8%未満（7%）なら caution にならない', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'footway', incline: '7' }, null, geom))).toBe('unknown')
+  })
+
+  it('歩道: wheelchair=yes → good', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'footway', wheelchair: 'yes' }, null, geom))).toBe('good')
+  })
+
+  it('歩道: wheelchair=designated → good', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'footway', wheelchair: 'designated' }, null, geom))).toBe('good')
+  })
+
+  it('歩道: tactile_paving=yes → good', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'footway', tactile_paving: 'yes' }, 'yes', geom))).toBe('good')
+  })
+
+  it('歩道: 情報なし → unknown', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'footway' }, null, geom))).toBe('unknown')
+  })
+
+  it('縁石/横断歩道: kerb=flush → good', () => {
+    expect(passabilityOf(nodeResult(1, { barrier: 'kerb', kerb: 'flush' }, { kerb: 'flush' }))).toBe('good')
+  })
+
+  it('縁石/横断歩道: kerb=lowered → good', () => {
+    expect(passabilityOf(nodeResult(1, { barrier: 'kerb', kerb: 'lowered' }, { kerb: 'lowered' }))).toBe('good')
+  })
+
+  it('縁石/横断歩道: kerb=raised → hard', () => {
+    expect(passabilityOf(nodeResult(1, { barrier: 'kerb', kerb: 'raised' }, { kerb: 'raised' }))).toBe('hard')
+  })
+
+  it('縁石/横断歩道: kerb=rolled → caution', () => {
+    expect(passabilityOf(nodeResult(1, { barrier: 'kerb', kerb: 'rolled' }, { kerb: 'rolled' }))).toBe('caution')
+  })
+
+  it('縁石/横断歩道: kerb=その他（cut）→ unknown', () => {
+    expect(passabilityOf(nodeResult(1, { barrier: 'kerb', kerb: 'cut' }, { kerb: 'cut' }))).toBe('unknown')
+  })
+
+  it('縁石/横断歩道: 縁石の情報なし → unknown', () => {
+    expect(passabilityOf(nodeResult(1, { highway: 'crossing' }, {}))).toBe('unknown')
+  })
+
+  it('階段: hard（一律）', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'steps' }, null, geom))).toBe('hard')
+  })
+
+  it('スロープ: wheelchair=no → hard', () => {
+    expect(passabilityOf(wayResult(1, { 'ramp:wheelchair': 'yes', wheelchair: 'no' }, null, geom))).toBe('hard')
+  })
+
+  it('スロープ: wheelchair=limited → caution', () => {
+    expect(passabilityOf(wayResult(1, { 'ramp:wheelchair': 'yes', wheelchair: 'limited' }, null, geom))).toBe('caution')
+  })
+
+  it('スロープ: 勾配が8%以上 → caution', () => {
+    expect(passabilityOf(wayResult(1, { 'ramp:wheelchair': 'yes', incline: '10' }, null, geom))).toBe('caution')
+  })
+
+  it('スロープ: それ以外 → good', () => {
+    expect(passabilityOf(wayResult(1, { 'ramp:wheelchair': 'yes' }, null, geom))).toBe('good')
+  })
+
+  it('対応施設（elevator/toilets/parking）は null', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'elevator' }, null, geom))).toBe(null)
+    expect(passabilityOf(nodeResult(1, { amenity: 'toilets' }, {}))).toBe(null)
+    expect(passabilityOf(nodeResult(1, { parking_space: 'disabled' }, {}))).toBe(null)
+  })
+
+  it('案内信号（role: signal）は null', () => {
+    expect(passabilityOf(nodeResult(1, { 'traffic_signals:sound': 'yes' }, { hasSound: true }))).toBe(null)
+  })
+})
+
+describe('rampGradientDirection（スロープの向き）', () => {
+  it('incline=up → up', () => {
+    expect(rampGradientDirection({ incline: 'up' })).toBe('up')
+  })
+  it('incline=down → down', () => {
+    expect(rampGradientDirection({ incline: 'down' })).toBe('down')
+  })
+  it('正の数値 → up', () => {
+    expect(rampGradientDirection({ incline: '5' })).toBe('up')
+    expect(rampGradientDirection({ incline: '10' })).toBe('up')
+  })
+  it('負の数値 → down', () => {
+    expect(rampGradientDirection({ incline: '-5' })).toBe('down')
+    expect(rampGradientDirection({ incline: '-10' })).toBe('down')
+  })
+  it('0 → null', () => {
+    expect(rampGradientDirection({ incline: '0' })).toBe(null)
+  })
+  it('未登録・空・非数値 → null', () => {
+    expect(rampGradientDirection({})).toBe(null)
+    expect(rampGradientDirection({ incline: '' })).toBe(null)
+    expect(rampGradientDirection({ incline: 'steep' })).toBe(null)
+  })
+})
+
+describe('GeoJSON の pass / gradient プロパティ', () => {
+  const geom = [[135.48, 34.67], [135.481, 34.67]]
+
+  it('way に pass を付与する（点字ブロックあり → good）', () => {
+    const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'footway', tactile_paving: 'yes' }, 'yes', geom)])
+    expect(fc.features[0].properties.pass).toBe('good')
+  })
+
+  it('スロープに gradient（up/down）を付与する', () => {
+    const up = barrierFreeToMapGeoJSON([wayResult(1, { 'ramp:wheelchair': 'yes', incline: 'up' }, null, geom)])
+    expect(up.features[0].properties.gradient).toBe('up')
+    const down = barrierFreeToMapGeoJSON([wayResult(1, { 'ramp:wheelchair': 'yes', incline: 'down' }, null, geom)])
+    expect(down.features[0].properties.gradient).toBe('down')
+    const pos = barrierFreeToMapGeoJSON([wayResult(1, { 'ramp:wheelchair': 'yes', incline: '5' }, null, geom)])
+    expect(pos.features[0].properties.gradient).toBe('up')
+    const neg = barrierFreeToMapGeoJSON([wayResult(1, { 'ramp:wheelchair': 'yes', incline: '-5' }, null, geom)])
+    expect(neg.features[0].properties.gradient).toBe('down')
+  })
+
+  it('向きの分からないスロープには gradient を付与しない', () => {
+    const fc = barrierFreeToMapGeoJSON([wayResult(1, { 'ramp:wheelchair': 'yes' }, null, geom)])
+    expect(fc.features[0].properties.gradient).toBeUndefined()
+  })
+
+  it('非スロープ（歩道）には gradient を付与しない', () => {
+    const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'footway', incline: 'up' }, null, geom)])
+    expect(fc.features[0].properties.gradient).toBeUndefined()
+  })
+})
+
 describe('色定数（凡例・レイヤ定義の共有）', () => {
-  it('BF_NEW_ELEMENT_COLORS は 5つの16進カラーを持ち、互いに異なる', () => {
-    expect(Object.keys(BF_NEW_ELEMENT_COLORS).sort()).toEqual(['elevator', 'parking', 'ramp', 'steps', 'toilets'])
+  it('BF_NEW_ELEMENT_COLORS は 3つの16進カラーを持ち、互いに異なる', () => {
+    expect(Object.keys(BF_NEW_ELEMENT_COLORS).sort()).toEqual(['elevator', 'parking', 'toilets'])
     for (const v of Object.values(BF_NEW_ELEMENT_COLORS)) expect(v).toMatch(/^#[0-9a-f]{6}$/i)
-    expect(new Set(Object.values(BF_NEW_ELEMENT_COLORS)).size).toBe(5)
+    expect(new Set(Object.values(BF_NEW_ELEMENT_COLORS)).size).toBe(3)
   })
 
   it('BF_NEW_ELEMENT_COLORS は既存の色（点字ブロック・役割）と重複しない', () => {
@@ -264,5 +418,22 @@ describe('色定数（凡例・レイヤ定義の共有）', () => {
     for (const v of Object.values(BF_NEW_ELEMENT_COLORS)) {
       expect(existing.has(v)).toBe(false)
     }
+  })
+
+  it('PASSABILITY_COLORS の値が仕様通り', () => {
+    expect(PASSABILITY_COLORS).toEqual({
+      good: '#16a34a',
+      caution: '#f59e0b',
+      hard: '#dc2626',
+      unknown: '#64748b'
+    })
+  })
+
+  it('PASSABILITY_GRADIENTS の値が仕様通り（薄い/濃いペア）', () => {
+    expect(PASSABILITY_GRADIENTS).toEqual({
+      good: ['#86efac', '#15803d'],
+      caution: ['#fde68a', '#b45309'],
+      hard: ['#fca5a5', '#b91c1c']
+    })
   })
 })

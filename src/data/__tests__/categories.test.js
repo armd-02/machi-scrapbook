@@ -48,7 +48,7 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
   it('各グループの所属カテゴリが新しい構成と一致する', () => {
     const expected = {
       '食べる': ['food_drink', 'cafe', 'restaurant', 'fast_food', 'bar_izakaya'],
-      '買う': ['retail', 'convenience', 'funeral'],
+      '買う': ['retail', 'convenience', 'funeral', 'vending_machine'],
       '遊ぶ・巡る': ['park', 'sports', 'museum', 'worship', 'accommodation', 'entertainment', 'bath'],
       '学ぶ・仕事': ['kindergarten', 'primary_school', 'university', 'prep_school', 'school', 'library', 'coworking', 'community_centre', 'lessons'],
       '病院・薬局': ['hospital', 'pharmacy', 'veterinary', 'welfare'],
@@ -155,6 +155,7 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
     expect(getPurposeOfCategory('company_office')).toBe('会社・事務所')
     // (#再編) 新カテゴリの所属
     expect(getPurposeOfCategory('funeral')).toBe('買う')
+    expect(getPurposeOfCategory('vending_machine')).toBe('買う')
     expect(getPurposeOfCategory('entertainment')).toBe('遊ぶ・巡る')
     expect(getPurposeOfCategory('bath')).toBe('遊ぶ・巡る')
     expect(getPurposeOfCategory('coworking')).toBe('学ぶ・仕事')
@@ -184,6 +185,21 @@ describe('新規の種別詳細（公衆電話・水飲み場・AED・郵便ポ�
       expect(categoryToQueryFilter(cat).unionFilters).toEqual([e.filter])
       expect(getPurposeOfCategory(e.id)).toBe('公共施設')
     }
+  })
+})
+
+describe('自動販売機（#xx）', () => {
+  it('「買う」に所属し、amenity=vending_machine のタグ・ラベルを持つ', () => {
+    const cat = getCategoryById('vending_machine')
+    expect(cat).toBeTruthy()
+    expect(cat.label).toBe('自動販売機')
+    expect(getPurposeOfCategory('vending_machine')).toBe('買う')
+    expect(categoryToQueryFilter(cat).unionFilters).toEqual(['amenity=vending_machine'])
+  })
+
+  it('「買う」の目的スコープ検索クエリに amenity=vending_machine が含まれる', () => {
+    const filters = getPurposeUnionFilters('買う')
+    expect(filters).toContain('amenity=vending_machine')
   })
 })
 

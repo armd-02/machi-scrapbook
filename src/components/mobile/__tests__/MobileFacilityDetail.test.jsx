@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react'
 import MobileFacilityDetail from '../MobileFacilityDetail'
 import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
 import * as memocho from '../../../utils/memocho'
@@ -43,15 +43,30 @@ import { REGISTRATION_BOOK_STORAGE_KEY, resetRegistrationBookStore } from '../..
  */
 
 // vi.mockファクトリはファイル先頭にホイスされるため、共通モックは動的importで参照。
-const mockState = vi.hoisted(() => ({ api: null }))
+const mockState = vi.hoisted(() => ({ api: null, wiki: null }))
 vi.mock('maplibre-gl', async () => {
   const mod = await import('../../../test/maplibreMock')
   mockState.api = mod.createMapLibreMock()
   return mockState.api
 })
 
+// (#81) Wikipedia 概要取得のモック（タグ解釈・URL組み立ては実装のまま使う）
+mockState.wiki = { summary: null, calls: [] }
+vi.mock('../../../utils/wikipedia', async (importOriginal) => {
+  const mod = await importOriginal()
+  return {
+    ...mod,
+    fetchWikipediaSummary: (lang, title) => {
+      mockState.wiki.calls.push({ lang, title })
+      return Promise.resolve(mockState.wiki.summary)
+    }
+  }
+})
+
 beforeEach(() => {
   if (mockState.api) mockState.api.resetState()
+  mockState.wiki.summary = null
+  mockState.wiki.calls = []
   localStorage.clear()
   resetMemochoStore()
   resetScrapbooksStore()
@@ -877,5 +892,145 @@ describe('MobileFacilityDetail: ローカル施設の編集（#77 P1-4）', () =
     // ストアは変更されない
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored[0].name).toBe('街角の喫茶店')
+  })
+})
+
+describe('MobileFacilityDetail: Wikipedia / Wikidata（#81）', () => {
+  const WIKI_FACILITY = {
+    type: 'node', id: 40, lat: 34.85, lon: 135.5, name: '清水寺',
+    tags: { name: '清水寺', tourism: 'attraction', wikipedia: 'ja:清水寺', wikidata: 'Q42' }
+  }
+
+  const wikiSummary = {
+    extract: '清水寺（きよみずじ）は、京都府京都市東山区に所在する日蓮宗の寺院。',
+    thumbnail: 'https://upload.wikimedia.org/thumb/kiyomizu.jpg',
+    pageUrl: 'https://ja.wikipedia.org/wiki/%E6%B8%85%E6%B0%B4%E5%AF%BA'
+  }
+
+  it('概要が取れた場合は、画像・概要文・「Wikipediaで読む」リンク・出典注記が表示される', async () => {
+    mockState.wiki.summary = wikiSummary
+    renderDetail(WIKI_FACILITY)
+    const dialog = screen.getByRole('dialog')
+
+    // 概要セクションが非同期取得の後に表示される
+    await waitFor(() => expect(within(dialog).getByText('Wikipedia')).toBeTruthy())
+    // サムネイル画像（aria-hidden のため role 指定ではなく src で検証）
+    const img = dialog.querySelector('img[src="https://upload.wikimedia.org/thumb/kiyomizu.jpg"]')
+    expect(img).toBeTruthy()
+    // 概要文（冒頭）
+    expect(within(dialog).getByText(/清水寺（きよみずじ）は/)).toBeTruthy()
+    // 「Wikipediaで読む」リンク（記事ページを新しいタブで開く）
+    const link = within(dialog).getByRole('link', { name: /Wikipediaで読む/ })
+    expect(link.getAttribute('href')).toBe(wikiSummary.pageUrl)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toContain('noopener')
+    // 出典の注記
+    expect(within(dialog).getByText(/出典: Wikipedia（CC BY-SA）/)).toBeTruthy()
+    // 取得は詳細シート開いたときに行われた
+    expect(mockState.wiki.calls).toEqual([{ lang: 'ja', title: '清水寺' }])
+  })
+
+  it('画像が無い記事は概要文だけ表示する', async () => {
+    mockState.wiki.summary = { ...wikiSummary, thumbnail: null }
+    renderDetail(WIKI_FACILITY)
+    await screen.findByText(wikiSummary.extract)
+    expect(screen.getByText(/出典: Wikipedia/)).toBeTruthy()
+    expect(screen.getByRole('dialog').querySelector('img[src*="wikimedia"]')).toBeNull()
+  })
+
+  it('brand:wikidata だけではリンクや取得を追加しない', () => {
+    renderDetail({ ...FULL, tags: { ...FULL.tags, 'brand:wikidata': 'Q42' } })
+    expect(screen.queryByRole('link', { name: /Wikidataで見る/ })).toBeNull()
+    expect(mockState.wiki.calls).toHaveLength(0)
+  })
+
+  it('施設切替後は前の記事の概要を表示せず、遅い応答も無視する', async () => {
+    mockState.wiki.summary = wikiSummary
+    const { rerender } = renderDetail(WIKI_FACILITY)
+    await screen.findByText(wikiSummary.extract)
+
+    let resolvePending
+    mockState.wiki.summary = new Promise(resolve => { resolvePending = resolve })
+    const next = { ...WIKI_FACILITY, id: 99, tags: { wikipedia: 'en:Other' } }
+    rerender(<MobileFacilityDetail detail={{ result: next }} onClose={() => {}} />)
+    expect(screen.queryByText(wikiSummary.extract)).toBeNull()
+    expect(screen.getByRole('link', { name: /Wikipediaで読む/ }).getAttribute('href'))
+      .toBe('https://en.wikipedia.org/wiki/Other')
+
+    rerender(<MobileFacilityDetail detail={{ result: FULL }} onClose={() => {}} />)
+    await act(async () => { resolvePending(wikiSummary) })
+    expect(screen.queryByText(wikiSummary.extract)).toBeNull()
+    expect(screen.queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
+  })
+
+  it('概要が取れなかった場合（記事なし・取得失敗）はリンクのみになる', async () => {
+    mockState.wiki.summary = null
+    renderDetail(WIKI_FACILITY)
+    const dialog = screen.getByRole('dialog')
+    // リンクは表示される（記事ページへの URL）
+    const link = within(dialog).getByRole('link', { name: /Wikipediaで読む/ })
+    expect(link.getAttribute('href')).toBe('https://ja.wikipedia.org/wiki/%E6%B8%85%E6%B0%B4%E5%AF%BA')
+    // 概要セクション（見出し・出典注記・画像）は出ない
+    expect(within(dialog).queryByText('Wikipedia')).toBeNull()
+    expect(within(dialog).queryByText(/出典: Wikipedia/)).toBeNull()
+    expect(mockState.wiki.calls).toEqual([{ lang: 'ja', title: '清水寺' }])
+  })
+
+  it('言語コード付きタグ（en:）は英語版に取得し、英語版の URL でリンクする', async () => {
+    mockState.wiki.summary = null
+    renderDetail({
+      type: 'node', id: 41, lat: 34.85, lon: 135.5, name: 'Kiyomizu-dera',
+      tags: { name: 'Kiyomizu-dera', tourism: 'attraction', wikipedia: 'en:Kiyomizu-dera' }
+    })
+    const dialog = screen.getByRole('dialog')
+    const link = within(dialog).getByRole('link', { name: /Wikipediaで読む/ })
+    expect(link.getAttribute('href')).toBe('https://en.wikipedia.org/wiki/Kiyomizu-dera')
+    expect(mockState.wiki.calls).toEqual([{ lang: 'en', title: 'Kiyomizu-dera' }])
+  })
+
+  it('wikipedia タグが無い施設では概要もリンクも出ず、取得もしない', () => {
+    renderDetail() // FULL: wikipedia タグなし
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
+    expect(within(dialog).queryByText('Wikipedia')).toBeNull()
+    expect(mockState.wiki.calls).toHaveLength(0)
+  })
+
+  it('wikidata タグがある場合、最下部に「Wikidataで見る」リンクが表示される', () => {
+    renderDetail(WIKI_FACILITY)
+    const dialog = screen.getByRole('dialog')
+    const link = within(dialog).getByRole('link', { name: /Wikidataで見る/ })
+    expect(link.getAttribute('href')).toBe('https://www.wikidata.org/wiki/Q42')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toContain('noopener')
+    // OSMで見るリンクもそのまま残る
+    expect(within(dialog).getByRole('link', { name: /OSMで見る/ })).toBeTruthy()
+  })
+
+  it('wikidata タグに複数の値（; 区切り）がある場合は先頭の有効な QID を使う', () => {
+    renderDetail({
+      type: 'node', id: 42, lat: 34.85, lon: 135.5, name: 'テスト施設',
+      tags: { name: 'テスト施設', tourism: 'attraction', wikidata: 'invalid;Q123' }
+    })
+    const link = screen.getByRole('link', { name: /Wikidataで見る/ })
+    expect(link.getAttribute('href')).toBe('https://www.wikidata.org/wiki/Q123')
+  })
+
+  it('wikidata タグが無い場合は「Wikidataで見る」リンクは出ない', () => {
+    renderDetail() // FULL: wikidata タグなし
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByRole('link', { name: /Wikidataで見る/ })).toBeNull()
+  })
+
+  it('ローカル施設でも wikidata タグがあれば「Wikidataで見る」リンクが出る（OSMリンクは出ない）', () => {
+    renderDetail({
+      type: 'local', id: '1234567890abcdef', name: '手動追加施設',
+      lat: 34.85, lon: 135.5,
+      tags: { name: '手動追加施設', amenity: 'cafe', wikidata: 'Q42' }
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByRole('link', { name: /OSMで見る/ })).toBeNull()
+    const link = within(dialog).getByRole('link', { name: /Wikidataで見る/ })
+    expect(link.getAttribute('href')).toBe('https://www.wikidata.org/wiki/Q42')
   })
 })

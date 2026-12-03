@@ -60,13 +60,14 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
     render(<Harness preActions={[{ type: 'SET_SEARCH_SOURCE', payload: 'map' }, { type: 'SET_RESULTS', payload: [cafeWithWeb, park] }, { type: 'SET_STATUS', payload: 'success' }]} log={log} />)
 
     expect(screen.getByText('中央公園')).toBeTruthy()
-    const select = screen.getByRole('combobox', { name: '種別で絞り込む' })
-    fireEvent.change(select, { target: { value: 'カフェ' } })
+    const select = screen.getByRole('button', { name: '種別で絞り込む' })
+    fireEvent.click(select)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'カフェ（1件）' }))
 
-    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.catFilter === 'カフェ')).toBe(true)
+    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.catFilter?.join(',') === 'カフェ')).toBe(true)
     expect(log.some(a => a.type === 'SET_SIMPLE_SEARCH')).toBe(false)
     expect(screen.queryByText('中央公園')).toBeNull()
-    expect(screen.getByRole('combobox', { name: '種別で絞り込む' }).value).toBe('カフェ')
+    expect(screen.getByRole('button', { name: '種別で絞り込む' }).textContent).toContain('カフェ')
   })
 
   it('自治体モードでも同じくSET_RESULT_FILTERS（検索フォームは変わらない）', () => {
@@ -79,13 +80,14 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
       ]}
       log={log}
     />)
-    const select = screen.getByRole('combobox', { name: '種別で絞り込む' })
-    fireEvent.change(select, { target: { value: '公園' } })
+    const select = screen.getByRole('button', { name: '種別で絞り込む' })
+    fireEvent.click(select)
+    fireEvent.click(screen.getByRole('checkbox', { name: '公園（1件）' }))
 
-    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.catFilter === '公園')).toBe(true)
+    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.catFilter?.join(',') === '公園')).toBe(true)
     expect(log.some(a => a.type === 'SET_SIMPLE_SEARCH')).toBe(false)
     expect(log.some(a => a.type === 'SET_MUNICIPALITY_SEARCH')).toBe(false)
-    expect(screen.getByRole('combobox', { name: '種別で絞り込む' }).value).toBe('公園')
+    expect(screen.getByRole('button', { name: '種別で絞り込む' }).textContent).toContain('公園')
   })
 
   it('「フィルタをリセット」で検索フォームのカテゴリ・目的も解除される', async () => {
@@ -106,7 +108,7 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'フィルタをリセット' }))
 
     expect(log.some(a => a.type === 'SET_SIMPLE_SEARCH' && a.payload.category === '' && a.payload.purpose === '')).toBe(true)
-    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.nameFilter === '' && a.payload.catFilter === '' && a.payload.purposeFilter === '')).toBe(true)
+    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.nameFilter === '' && Array.isArray(a.payload.catFilter) && a.payload.catFilter.length === 0 && a.payload.purposeFilter === '')).toBe(true)
 
     // 両方（cafe+park）が再び表示される
     await waitFor(() => {
@@ -157,8 +159,9 @@ describe('MobileListTab: 属性の充足率表示 (B1)', () => {
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
 
-    const select = screen.getByRole('combobox', { name: '種別で絞り込む' })
-    fireEvent.change(select, { target: { value: 'カフェ' } })
+    const select = screen.getByRole('button', { name: '種別で絞り込む' })
+    fireEvent.click(select)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'カフェ（2件）' }))
 
     fireEvent.click(screen.getByRole('button', { name: '3件中、2件を表示（フィルタ適用中）' }))
 
@@ -182,9 +185,10 @@ describe('MobileListTab: 種別選択肢は取得データに基づいて絞り�
       { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
-    const select = screen.getByRole('combobox', { name: '種別で絞り込む' })
-    const optTexts = [...select.options].map((o) => o.textContent)
-    expect(optTexts).toContain('種別: すべて（2件）')
+    const select = screen.getByRole('button', { name: '種別で絞り込む' })
+    fireEvent.click(select)
+    const optTexts = screen.getAllByRole('checkbox').map((o) => o.parentElement.textContent)
+    expect(select.textContent).toContain('種別: すべて')
     expect(optTexts).toContain('カフェ（1件）')
     expect(optTexts).toContain('公園（1件）')
     expect(optTexts.some((t) => t.startsWith('レストラン'))).toBe(false)
@@ -192,7 +196,7 @@ describe('MobileListTab: 種別選択肢は取得データに基づいて絞り�
 
   it('結果なしときはカテゴリセレクト自体が表示されない（フィルタバー非表示）', () => {
     render(<Harness />)
-    expect(screen.queryByRole('combobox', { name: '種別で絞り込む' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '種別で絞り込む' })).toBeNull()
   })
 })
 
@@ -323,7 +327,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
 
   it('施設向けのコントロール（カテゴリ選択・Webサイトチェック）は表示しない', () => {
     render(<Harness preActions={bfMobileActions()} />)
-    expect(screen.queryByRole('combobox', { name: '種別で絞り込む' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '種別で絞り込む' })).toBeNull()
     expect(screen.queryByText('Webサイトがあるものだけ')).toBeNull()
     expect(screen.queryByRole('combobox', { name: '属性の欠落で絞る' })).toBeNull()
   })
@@ -1447,7 +1451,7 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
 
     // カテゴリ・並び順セレクト: 見出しはアイコンのみ（文言はセレクト自体の
     // 表示と重複するため除去。ユーザー決定 2026-12-01）
-    const cat = screen.getByRole('combobox', { name: '種別で絞り込む' })
+    const cat = screen.getByRole('button', { name: '種別で絞り込む' })
     expect(cat.parentElement.className).toContain('flex')
     expect(cat.previousElementSibling.textContent).toContain('📁')
     expect(cat.previousElementSibling.textContent).not.toContain('種別詳細')
@@ -1461,7 +1465,7 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
     render(<Harness preActions={bfMobileActions()} />)
 
     // バリアフリー一覧には施設向けのカテゴリ・未登録セレクトは出ない
-    expect(screen.queryByRole('combobox', { name: '種別で絞り込む' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '種別で絞り込む' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: '属性の欠落で絞る' })).toBeNull()
 
     const type = screen.getByRole('combobox', { name: '要素種別で絞り込む' })

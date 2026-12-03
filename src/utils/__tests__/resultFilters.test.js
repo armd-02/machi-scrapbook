@@ -6,13 +6,14 @@ import { describe, it, expect } from 'vitest'
 import {
   applyResultFilters, hasActiveFilters, cuisineFacetValues,
   matchesKeyword, matchesWifi, matchesPower, matchesWheelchair, matchesRating,
-  normalizeWheelchair,
+  normalizeWheelchair, initialCategoryFilterForPurpose, categoryTypeLabel,
 } from '../resultFilters'
 
 const cafe = { type: 'node', id: 1, tags: { amenity: 'cafe' } }
 const park = { type: 'node', id: 2, tags: { leisure: 'park' } }
 const hotel = { type: 'way', id: 3, tags: { tourism: 'hotel' } }
 const conv = { type: 'node', id: 4, tags: { shop: 'convenience' } }
+const vending = { type: 'node', id: 5, tags: { amenity: 'vending_machine' } }
 const RESULTS = [cafe, park, hotel, conv]
 
 const BASE = { nameFilter: '', typeFilter: 'all', catFilter: '', purposeFilter: '', sortDir: 'none' }
@@ -92,6 +93,55 @@ describe('applyResultFilters: catFilter（施設タイプラベル）', () => {
     ]
     const out = applyResultFilters(named, { ...BASE, catFilter: 'カフェ', nameFilter: '存在しない' })
     expect(out).toHaveLength(0)
+  })
+})
+
+describe('initialCategoryFilterForPurpose / categoryTypeLabel (#xx)', () => {
+  it('categoryTypeLabel: 代表タグから施設タイプラベルを返す', () => {
+    expect(categoryTypeLabel('vending_machine')).toBe('自販機')
+    expect(categoryTypeLabel('convenience')).toBe('コンビニエンスストア')
+    expect(categoryTypeLabel('cafe')).toBe('カフェ')
+    expect(categoryTypeLabel('unknown_id')).toBeNull()
+  })
+
+  it('「買う」: 自販機が結果にあれば全ラベルから自販機だけ除く', () => {
+    const out = initialCategoryFilterForPurpose('買う', [conv, vending])
+    expect(out).toEqual(['コンビニエンスストア'])
+  })
+
+  it('「買う」: 自販機以外も複数ある場合、それだけ残す', () => {
+    const out = initialCategoryFilterForPurpose('買う', [cafe, conv, vending])
+    expect(out).toEqual(['カフェ', 'コンビニエンスストア'])
+  })
+
+  it('「買う」: 自販機が結果に無い場合は null（フィルタ設定不要）', () => {
+    expect(initialCategoryFilterForPurpose('買う', [conv, cafe])).toBeNull()
+  })
+
+  it('「買う」: 結果が空の場合は null', () => {
+    expect(initialCategoryFilterForPurpose('買う', [])).toBeNull()
+  })
+
+  it('他目的（食べる・遊ぶ・巡る）は null（除外なし）', () => {
+    expect(initialCategoryFilterForPurpose('食べる', [cafe, vending])).toBeNull()
+    expect(initialCategoryFilterForPurpose('遊ぶ・巡る', [park, vending])).toBeNull()
+  })
+
+  it('目的名が空・無効の場合は null', () => {
+    expect(initialCategoryFilterForPurpose('', [conv, vending])).toBeNull()
+    expect(initialCategoryFilterForPurpose('存在しない', [conv, vending])).toBeNull()
+  })
+
+  it('初期フィルタのcatFilterをapplyResultFiltersに渡すと自販機だけが非表示になる', () => {
+    const results = [cafe, conv, vending]
+    const initialCatFilter = initialCategoryFilterForPurpose('買う', results)
+    expect(initialCatFilter).toEqual(['カフェ', 'コンビニエンスストア'])
+    const out = applyResultFilters(results, { ...BASE, catFilter: initialCatFilter })
+    // vending（id 5、自販機）は除外。cafe（1）/conv（4）は残る
+    expect(out.map(r => r.id)).toEqual([1, 4])
+    // ユーザーが自販機にチェックを入れる（catFilterに追加）と表示される
+    const withVending = applyResultFilters(results, { ...BASE, catFilter: [...initialCatFilter, '自販機'] })
+    expect(withVending.map(r => r.id)).toEqual([1, 4, 5])
   })
 })
 
@@ -582,5 +632,17 @@ describe('normalizeWheelchair（後方互換: 旧形式を新しいしきい値�
     expect(normalizeWheelchair('invalid')).toBe('all')
     expect(normalizeWheelchair(undefined)).toBe('all')
     expect(normalizeWheelchair(null)).toBe('all')
+  })
+})
+
+describe('種別の複数選択', () => {
+  it('OR条件、空配列、旧文字列、未知ラベルの互換規則', () => {
+    expect(applyResultFilters(RESULTS, { catFilter: ['カフェ', '公園'] })).toEqual([cafe, park])
+    expect(applyResultFilters(RESULTS, { catFilter: [] })).toEqual(RESULTS)
+    expect(hasActiveFilters({ catFilter: [] })).toBe(false)
+    expect(hasActiveFilters({ catFilter: ['カフェ'] })).toBe(true)
+    expect(applyResultFilters(RESULTS, { catFilter: 'カフェ' })).toEqual([cafe])
+    expect(applyResultFilters(RESULTS, { catFilter: ['未知', 'カフェ'] })).toEqual([cafe])
+    expect(applyResultFilters(RESULTS, { catFilter: ['未知', '不存在'] })).toEqual(RESULTS)
   })
 })

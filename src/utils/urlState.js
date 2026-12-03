@@ -9,6 +9,7 @@
  * (#54) 料理フィルタは cu パラメータ。旧 c=ramen URL は「レストラン + cuisine=ramen」にマッピング。
  */
 import { getCategoryById } from '../data/categories'
+import { normalizeCategoryFilter } from './resultFilters'
 
 const PARAM_KEYS = {
   mode: 'm',         // search mode: s(imple) / a(dvanced)
@@ -66,7 +67,8 @@ function appendResultFilters(params, rf) {
   if ((rf.nameFilter || '').trim()) params.set(PARAM_KEYS.nameFilter, rf.nameFilter.trim())
   if (rf.typeFilter && rf.typeFilter !== 'all') params.set(PARAM_KEYS.typeFilter, rf.typeFilter)
   if (rf.sortDir && rf.sortDir !== 'none') params.set(PARAM_KEYS.sortDir, rf.sortDir)
-  if ((rf.catFilter || '').trim()) params.set(PARAM_KEYS.catFilter, rf.catFilter.trim())
+  const labels = normalizeCategoryFilter(rf.catFilter)
+  if (labels.length) params.set(PARAM_KEYS.catFilter, labels.map(encodeURIComponent).join(','))
 }
 
 /**
@@ -81,11 +83,13 @@ function readResultFilters(params) {
   if (tf && tf !== 'all' && VALID_TYPES.includes(tf)) rf.typeFilter = tf
   const sd = params.get(PARAM_KEYS.sortDir)
   if (sd === 'asc' || sd === 'desc') rf.sortDir = sd
-  // catFilter は種別ラベル文字列をそのまま復元する。復元した値に対応するラベルが
+  // catFilter はラベルごとにデコードして配列へ復元する。復元したラベルが
   // 結果に存在しない場合は applyResultFilters の仕様で「フィルタなし」と扱われるため、
   // ここでは追加の検証をしない。
   const cf = (params.get(PARAM_KEYS.catFilter) || '').trim()
-  if (cf) rf.catFilter = cf
+  if (cf) rf.catFilter = normalizeCategoryFilter(cf.split(',').map((label) => {
+    try { return decodeURIComponent(label) } catch { return label }
+  }))
   return rf
 }
 

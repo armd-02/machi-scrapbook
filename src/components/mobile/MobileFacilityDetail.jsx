@@ -10,6 +10,13 @@ import { parseAccessibility, parseBarrierFreeMeasurements, wheelchairState, WHEE
 import { kerbDetailLabel } from '../../utils/barrierFree'
 import { getFacilityIcon, facilityIconUrl, FALLBACK_ICON } from '../../utils/facilityIcon'
 import { buildOsmElementUrl } from '../../utils/editLinks'
+import {
+  parseWikipediaTag,
+  parseWikidataTag,
+  wikipediaArticleUrl,
+  wikidataUrl,
+  fetchWikipediaSummary
+} from '../../utils/wikipedia'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
 import { memochoKeyOf, isLocalFacility } from '../../utils/memocho'
@@ -131,6 +138,27 @@ export default function MobileFacilityDetail({ detail, onClose }) {
 
   // SNSリンク（タグが登録されている場合のみ）
   const snsLinks = snsLinksFromTags(tags)
+
+  // (#81) Wikipedia / Wikidata: タグが登録されている場合のみ表示
+  const wikiRef = parseWikipediaTag(tags.wikipedia)
+  const wikiLang = wikiRef ? wikiRef.lang : null
+  const wikiTitle = wikiRef ? wikiRef.title : null
+  const wikidataQid = parseWikidataTag(tags.wikidata)
+
+  // (#81) Wikipedia 概要（詳細シートを開いたときだけ取得。同一記事はキャッシュ）
+  const [wikiResponse, setWikiResponse] = useState(null)
+  const wikiSummary = wikiResponse?.lang === wikiLang && wikiResponse?.title === wikiTitle
+    ? wikiResponse.data
+    : null
+  useEffect(() => {
+    setWikiResponse(null)
+    if (!wikiLang || !wikiTitle) return
+    let cancelled = false
+    fetchWikipediaSummary(wikiLang, wikiTitle)
+      .then((data) => { if (!cancelled) setWikiResponse({ lang: wikiLang, title: wikiTitle, data }) })
+      .catch(() => { if (!cancelled) setWikiResponse(null) })
+    return () => { cancelled = true }
+  }, [wikiLang, wikiTitle])
 
   // まちメモ帳（第2ピース）: この施設が登録済みかどうか（フッターボタンで切替）
   const { has, toggle, items } = useMemocho()
@@ -300,6 +328,53 @@ export default function MobileFacilityDetail({ detail, onClose }) {
             </p>
           )}
 
+          {/* (#81) Wikipedia 概要・リンク（wikipedia タグがある場合のみ）。
+              概要が取れた場合はセクション（画像・概要文・リンク・出典注記）、
+              取れなかった場合（記事なし・取得失敗）はリンクのみ。 */}
+          {wikiRef && (
+            wikiSummary ? (
+              <div className="border border-slate-200 rounded-lg overflow-hidden">
+                <p className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 text-xs font-medium text-slate-600">
+                  Wikipedia
+                </p>
+                <div className="px-3 py-2 flex gap-2">
+                  {wikiSummary.thumbnail && (
+                    <img
+                      src={wikiSummary.thumbnail}
+                      alt=""
+                      aria-hidden="true"
+                      className="w-16 h-16 object-cover rounded-md shrink-0"
+                      loading="lazy"
+                    />
+                  )}
+                  {wikiSummary.extract && (
+                    <p className="text-xs text-slate-700 line-clamp-4 break-words">{wikiSummary.extract}</p>
+                  )}
+                </div>
+                <div className="px-3 pb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <a
+                    href={wikiSummary.pageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-primary-600"
+                  >
+                    Wikipediaで読む
+                  </a>
+                  <span className="text-[10px] text-slate-400">出典: Wikipedia（CC BY-SA）</span>
+                </div>
+              </div>
+            ) : (
+              <a
+                href={wikipediaArticleUrl(wikiRef)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-primary-600"
+              >
+                📖 Wikipediaで読む
+              </a>
+            )
+          )}
+
           {/* (A3) カテゴリ別の追加項目（基本4項目・wheelchair と重ならないもの） */}
           {extraItems.length > 0 && (
             <ul className="space-y-1">
@@ -437,6 +512,19 @@ export default function MobileFacilityDetail({ detail, onClose }) {
               className="inline-flex items-center gap-1 text-xs text-primary-600"
             >
               🔗 OSMで見る（{result.type}/{result.id}）
+            </a>
+          )}
+
+          {/* (#81) Wikidata 項目へのリンク（wikidata タグがある場合のみ）。
+              ローカル施設でもタグがあれば出す（OSM ID リンクとは独立） */}
+          {wikidataQid && (
+            <a
+              href={wikidataUrl(wikidataQid)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs text-primary-600"
+            >
+              📄 Wikidataで見る
             </a>
           )}
         </div>

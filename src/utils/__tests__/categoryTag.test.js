@@ -34,7 +34,8 @@ describe('primaryTagForCategory', () => {
     ['cafe', 'amenity', 'cafe'],
     ['library', 'amenity', 'library'],
     ['toilets', 'amenity', 'toilets'],
-    ['primary_school', 'amenity', 'primary_school']
+    ['primary_school', 'amenity', 'primary_school'],
+    ['vending_machine', 'amenity', 'vending_machine']
   ])('%s は %s=%s を返す', (id, key, value) => {
     expect(primaryTagForCategory(id)).toEqual({ key, value })
   })
@@ -50,6 +51,7 @@ describe('categoryIdForPrimaryTag', () => {
     expect(categoryIdForPrimaryTag({ amenity: 'restaurant' })).toBe('restaurant')
     expect(categoryIdForPrimaryTag({ shop: 'convenience' })).toBe('convenience')
     expect(categoryIdForPrimaryTag({ amenity: 'library' })).toBe('library')
+    expect(categoryIdForPrimaryTag({ amenity: 'vending_machine' })).toBe('vending_machine')
   })
 
   it('同じ代表タグを持つ複数の種別では CATEGORIES の先頭を返す（restaurant は food_drink より先）', () => {

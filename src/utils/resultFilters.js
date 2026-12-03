@@ -35,11 +35,11 @@
  *
  * (#44) purposeFilter は検索フォームの目的選択のミラーとして reducer（appReducer.js）が
  * 同期する。カテゴリが設定されている間は purposeFilter は空になる（カテゴリ > 目的 の優先度）。
- * catFilter は表示フィルタとしてカードに現れる施設タイプラベル（日本語）を直接保持する。
+ * catFilter は表示フィルタとしてカードに現れる施設タイプラベル（日本語）の配列を保持する。
  */
 import { categoryMatchesElement } from './categoryMatch'
 import { facilityName, facilityTypeLabel } from './facilityLabels'
-import { getCategoriesForPurpose } from '../data/categories'
+import { getCategoriesForPurpose, getCategoryById } from '../data/categories'
 import { kerbHeightClass, barrierFreeGroup } from './barrierFreeResults'
 import { wheelchairState } from './accessibility'
 import { powerStatus, wifiStatus } from './powerWifi'
@@ -341,12 +341,62 @@ export function matchesRating(item, mode) {
   return false
 }
 
+/** 旧保存形式の単一ラベルも複数選択として扱う。 */
+export function normalizeCategoryFilter(value) {
+  const labels = Array.isArray(value) ? value : [value]
+  return [...new Set(labels.filter((label) => typeof label === 'string' && label.length > 0))]
+}
+
+/**
+ * (#xx) 種別詳細IDから、カード・フィルタに現れる施設タイプラベルを返す。
+ *
+ * カテゴリの1番目のタグ（代表タグ）で合成結果を作りに facilityTypeLabel を呼ぶため、
+ * 実際の検索結果と同じ解決経路（辞書→カテゴリ照合→生値）でラベルが得られる。
+ * 例: 'vending_machine' → '自販機'、'convenience' → 'コンビニエンスストア'。
+ * @param {string} categoryId
+ * @returns {string|null}
+ */
+export function categoryTypeLabel(categoryId) {
+  const cat = getCategoryById(categoryId)
+  if (!cat || !Array.isArray(cat.tags) || cat.tags.length === 0) return null
+  const tag = cat.tags[0]
+  if (!tag?.key || !tag.values?.length) return null
+  return facilityTypeLabel({ tags: { [tag.key]: tag.values[0] } })
+}
+
+// (#xx) 目的ごとの初期種別フィルタの除外対象（種別詳細ID）。検索結果画面で「買う」だけ
+// 自販機を初期除外する（件数が多く初期表示では他の店に埋もれるため）。他目的は除外なし。
+const INITIAL_CATEGORY_EXCLUSIONS = {
+  '買う': ['vending_machine']
+}
+
+/**
+ * (#xx) 目的ごとの初期種別フィルタ（検索結果画面で用いる初期選択）を返す。
+ *
+ * 除外対象のラベルが結果に存在する場合、結果の全ラベルから除外対象を取り除いた
+ * 配列を返す。除外対象が結果に無い（何も除外しない）場合は null を返す（フィルタは
+ * 設定しない）。目的が除外対象にない場合は null。
+ * @param {string} purposeName - 目的グループ名（'買う'など）
+ * @param {Array} results - 検索結果
+ * @returns {Array<string>|null} 初期の catFilter、適用不要なら null
+ */
+export function initialCategoryFilterForPurpose(purposeName, results) {
+  const excludedIds = INITIAL_CATEGORY_EXCLUSIONS[purposeName]
+  if (!excludedIds || excludedIds.length === 0) return null
+  const excludedLabels = new Set(excludedIds.map((id) => categoryTypeLabel(id)).filter(Boolean))
+  if (excludedLabels.size === 0) return null
+  const labels = new Set((results || []).map((r) => facilityTypeLabel(r)))
+  // 除外対象のラベルが結果に無い場合は除外不要（フィルタをセットしない）
+  if (![...excludedLabels].some((label) => labels.has(label))) return null
+  return [...labels].filter((label) => !excludedLabels.has(label))
+}
+
 export function hasActiveFilters(filters) {
   const f = filters || {}
   return !!(
     (f.nameFilter || '').trim() ||
     (f.typeFilter && f.typeFilter !== 'all') ||
-    (f.catFilter || '') ||
+    normalizeCategoryFilter(f.catFilter).length > 0 ||
     (f.purposeFilter || '') ||
     ((f.cuisine || '').trim() !== '') ||
     (f.wifi && f.wifi !== 'all') ||
@@ -375,14 +425,12 @@ export function applyResultFilters(results, filters) {
     out = out.filter((r) => r.type === f.typeFilter)
   }
 
-  if (f.catFilter) {
-    // (#44) カードに現れる施設タイプラベル（facilityTypeLabel）で一致させる。
-    // 旧形式（カテゴリIDなど、現在のラベル集合にない値）はフィルタなし（全件）として扱い、
-    // 結果が空にならないようにする。ラベル集合は他のフィルタ適用前の全体結果から導出する。
+  const selectedLabels = normalizeCategoryFilter(f.catFilter)
+  if (selectedLabels.length) {
+    // 他の条件を適用する前の結果に存在するラベルのみ有効。全て未知なら無条件。
     const labels = new Set((results || []).map((r) => facilityTypeLabel(r)))
-    if (labels.has(f.catFilter)) {
-      out = out.filter((r) => facilityTypeLabel(r) === f.catFilter)
-    }
+    const validLabels = new Set(selectedLabels.filter((label) => labels.has(label)))
+    if (validLabels.size) out = out.filter((r) => validLabels.has(facilityTypeLabel(r)))
   }
 
   if (f.purposeFilter) {

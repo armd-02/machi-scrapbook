@@ -8,7 +8,7 @@ import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { memochoKeyOf, activeItems, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { captureMapImage } from '../../utils/mapCapture'
 import { linkifySegments } from '../../utils/linkify'
-import { cuisineFacetValues, cuisineLabelOf } from '../../utils/resultFilters'
+import { cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import {
   FilterInput, WifiPowerRow, CategorySelect, CuisineChips,
@@ -171,13 +171,14 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // アプリ全体の resultFilters（App reducer）とは混ぜない（検索一覧・書き出しに影響しない）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const selectedCategoryLabels = normalizeCategoryFilter(memoFilters.catFilter)
   const filterSummary = [
     memoFilters.nameFilter && `キーワード「${memoFilters.nameFilter}」`,
     memoFilters.wifi !== 'all' && 'Wi-Fi',
     memoFilters.power !== 'all' && '電源',
     memoFilters.wheelchair !== 'all' && '車椅子',
     /^(gte[1-4]|eq5)$/.test(memoFilters.rating) && `★${memoFilters.rating.slice(-1)}以上`,
-    memoFilters.catFilter && `種別: ${memoFilters.catFilter}`,
+    selectedCategoryLabels.length > 0 && `種別: ${selectedCategoryLabels.join('、')}`,
     memoFilters.cuisine && `料理: ${cuisineLabelOf(memoFilters.cuisine)}`,
   ].filter(Boolean).join('・')
 
@@ -797,8 +798,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                 />
                 <CategorySelect
                   items={activeItems(items)}
-                  value={memoFilters.catFilter || ''}
-                  onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
+                  value={memoFilters.catFilter || []}
+                  onChange={(labels) => setMemoFilters((f) => ({ ...f, catFilter: labels }))}
                   className="flex-[1_1_12rem] min-w-0"
                   heading={null}
                 />

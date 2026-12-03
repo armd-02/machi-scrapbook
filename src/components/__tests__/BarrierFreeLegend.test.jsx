@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import { AppContext } from '../../context/AppContext'
-import { TACTILE_LINE_COLORS, NODE_ROLE_COLORS, CROSSING_COLOR, BF_NEW_ELEMENT_COLORS } from '../../utils/barrierFreeGeoJSON'
+import { PASSABILITY_COLORS, PASSABILITY_GRADIENTS, NODE_ROLE_COLORS, BF_NEW_ELEMENT_COLORS } from '../../utils/barrierFreeGeoJSON'
 
 // 表示条件テスト用のバリアフリー結果（barrierFreeMapView.test.jsx と同一形状）
 const BF_RESULT = {
@@ -56,40 +56,55 @@ afterEach(() => {
 describe('内容（ラベルと色）', () => {
   const renderBf = () => renderLegend({ results: [BF_RESULT], resultKind: 'barrier_free' })
 
-  it('線項目のスウォッチ色が TACTILE_LINE_COLORS と一致する', () => {
+  // グループ見出しの div を見つけて、その親（グループ容器）を返す
+  const groupByHeading = (view, text) => {
+    const heading = [...view.container.querySelectorAll('div')].find((d) => d.textContent.trim() === text)
+    expect(heading).toBeTruthy()
+    return heading.parentElement
+  }
+
+  it('通りやすさグループの4つのスウォッチ色が PASSABILITY_COLORS と一致する', () => {
     const { view } = renderBf()
-    const items = [...view.container.querySelectorAll('li')].slice(0, 4)
-    const expected = [TACTILE_LINE_COLORS.yes, TACTILE_LINE_COLORS.no, TACTILE_LINE_COLORS.unknown, CROSSING_COLOR]
+    const group = groupByHeading(view, '通りやすさ（車椅子）')
+    const items = [...group.querySelectorAll('li')].slice(0, 4)
+    const expected = [PASSABILITY_COLORS.good, PASSABILITY_COLORS.caution, PASSABILITY_COLORS.hard, PASSABILITY_COLORS.unknown]
     items.forEach((li, i) => {
       const swatch = li.querySelector('span[aria-hidden="true"]')
       expect(swatch.style.backgroundColor).toBe(hexToRgb(expected[i]))
     })
   })
 
-  it('点項目のスウォッチ色が NODE_ROLE_COLORS と一致する', () => {
+  it('通りやすさグループにスロープのグラデーション例（薄い→濃い）がある', () => {
     const { view } = renderBf()
-    const items = [...view.container.querySelectorAll('li')].slice(4, 7)
-    const expected = [NODE_ROLE_COLORS.signal, NODE_ROLE_COLORS.kerb, NODE_ROLE_COLORS['kerb+signal']]
+    const group = groupByHeading(view, '通りやすさ（車椅子）')
+    const li = [...group.querySelectorAll('li')].find((l) => l.textContent.includes('スロープ'))
+    expect(li).toBeTruthy()
+    expect(li.textContent).toContain('濃い方が高い位置')
+    const swatch = li.querySelector('span[aria-hidden="true"]')
+    expect(swatch.style.background).toContain('linear-gradient')
+  })
+
+  it('施設・案内グループのスウォッチ色が BF_NEW_ELEMENT_COLORS / NODE_ROLE_COLORS と一致する', () => {
+    const { view } = renderBf()
+    const group = groupByHeading(view, '施設・案内')
+    const items = [...group.querySelectorAll('li')]
+    const expected = [BF_NEW_ELEMENT_COLORS.elevator, BF_NEW_ELEMENT_COLORS.toilets, BF_NEW_ELEMENT_COLORS.parking, NODE_ROLE_COLORS.signal]
     items.forEach((li, i) => {
       const swatch = li.querySelector('span[aria-hidden="true"]')
       expect(swatch.style.backgroundColor).toBe(hexToRgb(expected[i]))
     })
   })
 
-  it('追加対象（T1）のスウォッチ色が BF_NEW_ELEMENT_COLORS と一致する', () => {
+  it('凡例には旧横断歩道ピンクと旧トイレ・駐車場の種別色が含まれない', () => {
     const { view } = renderBf()
-    const items = [...view.container.querySelectorAll('li')].slice(7)
-    const expected = [
-      BF_NEW_ELEMENT_COLORS.elevator,
-      BF_NEW_ELEMENT_COLORS.toilets,
-      BF_NEW_ELEMENT_COLORS.parking,
-      BF_NEW_ELEMENT_COLORS.steps,
-      BF_NEW_ELEMENT_COLORS.ramp
-    ]
-    items.forEach((li, i) => {
-      const swatch = li.querySelector('span[aria-hidden="true"]')
-      expect(swatch.style.backgroundColor).toBe(hexToRgb(expected[i]))
-    })
+    const all = [...view.container.querySelectorAll('span[aria-hidden="true"]')]
+    const bgColors = all.map((s) => s.style.backgroundColor)
+    // 横断歩道のピンク（#db2777 = rgb(219, 39, 119)）は廃止
+    expect(bgColors).not.toContain('rgb(219, 39, 119)')
+    // 旧トイレのフuchsia（#a21caf = rgb(162, 28, 175)）は廃止
+    expect(bgColors).not.toContain('rgb(162, 28, 175)')
+    // 旧駐車場の緑（#059669 = rgb(5, 150, 105)）は廃止
+    expect(bgColors).not.toContain('rgb(5, 150, 105)')
   })
 })
 

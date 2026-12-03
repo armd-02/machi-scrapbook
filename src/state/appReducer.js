@@ -18,6 +18,7 @@
  *     SET_RESULTS、SET_SEARCH_SOURCE、SET_SEARCH_MODE で再導出する。
  */
 import { SCREENS } from '../utils/urlState'
+import { normalizeCategoryFilter, initialCategoryFilterForPurpose } from '../utils/resultFilters'
 
 export function createInitialState() {
   return {
@@ -48,7 +49,7 @@ export function createInitialState() {
     searchSource: 'map',
     selectedMunicipality: null,
     municipalitySearch: { category: '', cuisine: '', purpose: '' },
-    resultFilters: { nameFilter: '', typeFilter: 'all', catFilter: '', purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any' },
+    resultFilters: { nameFilter: '', typeFilter: 'all', catFilter: [], purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any' },
 
     // まちメモ帳タブのサブビュー: 'list'（通常の一覧）| 'trash'（ごみ箱）。
     // ヘッダーメニューの「ごみ箱」で 'trash' に設定すると、シェルがメモ帳タブに
@@ -96,7 +97,7 @@ export function appReducer(state, action) {
         // 高度モードはカテゴリ選択UIがないため、カテゴリ系フィルタを解除
         return {
           ...next,
-          resultFilters: { ...next.resultFilters, catFilter: '', purposeFilter: '' }
+          resultFilters: { ...next.resultFilters, catFilter: [], purposeFilter: '' }
         }
       }
       return syncCategoryFilters(next)
@@ -130,9 +131,17 @@ export function appReducer(state, action) {
       const s = action.payload
       return SCREENS.includes(s) ? { ...state, screen: s } : state
     }
-    case 'SET_RESULTS':
+    case 'SET_RESULTS': {
       // 新規検索時はアクティブ結果のハイライトをリセット（旧結果へのパンを防ぐ）
-      return syncCategoryFilters({ ...state, results: action.payload, resultSample: action.sample ?? null, activeResultId: null })
+      const next = syncCategoryFilters({ ...state, results: action.payload, resultSample: action.sample ?? null, activeResultId: null })
+      // (#xx) 目的ごとの初期種別フィルタ（例: 「買う」は自販機を除く）。目的が除外
+      // 対象にない・除外対象が結果に無い場合は null で、catFilter は変更しない。
+      const initCatFilter = initialCategoryFilterForPurpose(next.resultFilters.purposeFilter, next.results)
+      if (initCatFilter !== null) {
+        return { ...next, resultFilters: { ...next.resultFilters, catFilter: initCatFilter } }
+      }
+      return next
+    }
     case 'SET_RESULT_KIND':
       // (#62) 結果種別（'poi' | 'barrier_free'）を設定（useSearch が SET_RESULTS の後に送出）
       return { ...state, resultKind: action.payload }
@@ -188,8 +197,11 @@ export function appReducer(state, action) {
       // アクティブモードが municipality のときのみミラーする
       return state.searchSource === 'municipality' ? syncCategoryFilters(next) : next
     }
-    case 'SET_RESULT_FILTERS':
-      return { ...state, resultFilters: { ...state.resultFilters, ...action.payload } }
+    case 'SET_RESULT_FILTERS': {
+      const resultFilters = { ...state.resultFilters, ...action.payload }
+      resultFilters.catFilter = normalizeCategoryFilter(resultFilters.catFilter)
+      return { ...state, resultFilters }
+    }
 
     // まちメモ帳タブのサブビュー切替（'list' | 'trash'）
     case 'SET_MEMOCHO_VIEW':

@@ -45,7 +45,7 @@ describe('DEFAULT_MEMO_FILTERS', () => {
   it('全条件未適用の初期値であり、キー名は resultFilters（検索一覧）と統一されている', () => {
     expect(DEFAULT_MEMO_FILTERS).toEqual({
       nameFilter: '',
-      catFilter: '',
+      catFilter: [],
       cuisine: '',
       wifi: 'all',
       power: 'all',

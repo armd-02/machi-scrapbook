@@ -1,12 +1,21 @@
 import React from 'react'
 import { useApp } from '../context/AppContext'
-import { TACTILE_LINE_COLORS, NODE_ROLE_COLORS, CROSSING_COLOR, BF_NEW_ELEMENT_COLORS } from '../utils/barrierFreeGeoJSON'
+import {
+  PASSABILITY_COLORS,
+  PASSABILITY_GRADIENTS,
+  BF_NEW_ELEMENT_COLORS,
+  NODE_ROLE_COLORS
+} from '../utils/barrierFreeGeoJSON'
 
 /**
  * (#62) バリアフリー検索の地図凡例（第4ピース）
  *
  * バリアフリー検索（resultKind === 'barrier_free'）の結果を地図上で
  * 線（歩道way）と点（縁石・案内信号node）として表示するときの色を説明する。
+ *
+ * (#xx) 通りやすさ軸化: 移動可能な要素（歩道・横断歩道・縁石・階段・スロープ）は
+ * 「通りやすさ」軸（good/caution/hard/unknown）で色分けし、対応施設は種別色、
+ * 案内信号は紫にする。凡例も 2 グループ（通りやすさ / 施設・案内）に再編成。
  *
  * - 表示条件はコンポーネント内で context（AppContext）から判定する。
  *   resultKind === 'barrier_free' かつ結果が1件以上ある場合のみ表示、
@@ -17,26 +26,21 @@ import { TACTILE_LINE_COLORS, NODE_ROLE_COLORS, CROSSING_COLOR, BF_NEW_ELEMENT_C
  * - 色は bf-line / bf-node レイヤのpaintと同一の定数（barrierFreeGeoJSON.js）
  *   を使うため、凡例と地図表示がずれることはない。
  */
-const LINE_ITEMS = [
-  { color: TACTILE_LINE_COLORS.yes, label: '歩道・点字ブロックあり' },
-  { color: TACTILE_LINE_COLORS.no, label: '歩道・点字ブロックなし' },
-  { color: TACTILE_LINE_COLORS.unknown, label: '歩道・点字ブロック未記録' },
-  { color: CROSSING_COLOR, label: '横断歩道' }
+
+// (#xx) 通りやすさ（車椅子）軸の項目（線スウォッチ）。
+const PASSABILITY_ITEMS = [
+  { color: PASSABILITY_COLORS.good, label: '通りやすい' },
+  { color: PASSABILITY_COLORS.caution, label: '注意' },
+  { color: PASSABILITY_COLORS.hard, label: '通りにくい' },
+  { color: PASSABILITY_COLORS.unknown, label: '情報なし' }
 ]
 
-const POINT_ITEMS = [
-  { color: NODE_ROLE_COLORS.signal, label: '音声・振動案内信号' },
-  { color: NODE_ROLE_COLORS.kerb, label: '縁石' },
-  { color: NODE_ROLE_COLORS['kerb+signal'], label: '縁石＋案内信号' }
-]
-
-// (#70) バリアフリー検索の追加対象（T1）。線（way）として表示するため線スウォッチ。
-const NEW_ELEMENT_ITEMS = [
+// (#xx) 施設・案内の項目（点スウォッチ）。
+const FACILITY_ITEMS = [
   { color: BF_NEW_ELEMENT_COLORS.elevator, label: 'エレベーター' },
   { color: BF_NEW_ELEMENT_COLORS.toilets, label: 'トイレ' },
   { color: BF_NEW_ELEMENT_COLORS.parking, label: '車椅子用駐車場' },
-  { color: BF_NEW_ELEMENT_COLORS.steps, label: '階段' },
-  { color: BF_NEW_ELEMENT_COLORS.ramp, label: 'スロープ' }
+  { color: NODE_ROLE_COLORS.signal, label: '音声・振動案内信号' }
 ]
 
 export default function BarrierFreeLegend({ twoColumns = false }) {
@@ -47,40 +51,54 @@ export default function BarrierFreeLegend({ twoColumns = false }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-md">
       <div className="mb-1 text-xs font-semibold text-slate-700">凡例</div>
-      <ul className={`text-[11px] text-slate-600 ${
-        twoColumns ? 'grid grid-flow-col grid-cols-2 grid-rows-6 gap-x-3 gap-y-1' : 'space-y-1'
-      }`}>
-        {LINE_ITEMS.map((item) => (
-          <li key={item.label} className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="inline-block h-[3px] w-5 shrink-0 rounded-full"
-              style={{ backgroundColor: item.color }}
-            />
-            {item.label}
-          </li>
-        ))}
-        {POINT_ITEMS.map((item) => (
-          <li key={item.label} className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-white"
-              style={{ backgroundColor: item.color }}
-            />
-            {item.label}
-          </li>
-        ))}
-        {NEW_ELEMENT_ITEMS.map((item) => (
-          <li key={item.label} className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="inline-block h-[3px] w-5 shrink-0 rounded-full"
-              style={{ backgroundColor: item.color }}
-            />
-            {item.label}
-          </li>
-        ))}
-      </ul>
+      <div className={`space-y-2 ${twoColumns ? 'grid grid-flow-col grid-cols-2 gap-x-3' : ''}`}>
+        {/* (#xx) グループ1: 通りやすさ（車椅子） */}
+        <div>
+          <div className="mb-0.5 text-[11px] font-medium text-slate-500">通りやすさ（車椅子）</div>
+          <ul className="space-y-1">
+            {PASSABILITY_ITEMS.map((item) => (
+              <li key={item.label} className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-[3px] w-5 shrink-0 rounded-full"
+                  style={{ backgroundColor: item.color }}
+                />
+                {item.label}
+              </li>
+            ))}
+            {/* (#xx) スロープのグラデーションの例（薄い→濃い） */}
+            <li className="flex items-start gap-1.5 text-[11px] text-slate-600">
+              <span
+                aria-hidden="true"
+                className="inline-block h-[3px] w-5 shrink-0 rounded-full"
+                style={{
+                  background: `linear-gradient(to right, ${PASSABILITY_GRADIENTS.good[0]}, ${PASSABILITY_GRADIENTS.good[1]})`
+                }}
+              />
+              <div>
+                スロープ
+                <div className="text-slate-400">濃い方が高い位置</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+        {/* (#xx) グループ2: 施設・案内 */}
+        <div>
+          <div className="mb-0.5 text-[11px] font-medium text-slate-500">施設・案内</div>
+          <ul className="space-y-1">
+            {FACILITY_ITEMS.map((item) => (
+              <li key={item.label} className="flex items-center gap-1.5 text-[11px] text-slate-600">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-white"
+                  style={{ backgroundColor: item.color }}
+                />
+                {item.label}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </div>
   )
 }

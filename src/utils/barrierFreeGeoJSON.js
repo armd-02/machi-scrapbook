@@ -10,7 +10,7 @@
  * - relation: (#70) 対応施設。中心点（bf.geometry の1点）を Point として使う
  *   （node と同じ扱い: 地図上で点として扱える形にする）
  *
- * 色定数（TACTILE_LINE_COLORS / NODE_ROLE_COLORS）は MapView の
+ * 色定数（PASSABILITY_COLORS / NODE_ROLE_COLORS / BF_NEW_ELEMENT_COLORS）は MapView の
  * レイヤ定義と凡例（BarrierFreeLegend）で共有する。
  * 第5ピース（GeoJSONダウンロード）でも bf.geometry をそのまま使える。
  */
@@ -18,33 +18,47 @@
 // 線（way）の色: 点字ブロックの登録状態による。
 // 明るいベクタベースマップ（OSMFJ）上で目立つよう高彩度の色を使う。
 // あり（緑）／なし（赤）／未記録（濃いグレー）。
+// (#xx) バリアフリー地図の描画は「通りやすさ」軸（PASSABILITY_COLORS）に移行したため、
+// この定数はデータ充実度の集計表示（BarrierFreeSummary）で引き続き使う。
 export const TACTILE_LINE_COLORS = {
   yes: '#16a34a',      // 点字ブロックあり（緑）
   no: '#dc2626',       // 点字ブロックなし（濃い赤）
   unknown: '#475569'   // 未記録
 }
 
-export const CROSSING_COLOR = '#db2777'
-
-// 点（node）の色: 役割（role）による（仕様: 縁石=オレンジ、音声案内=紫、両方=別の色）
+// 点（node）の色: 役割（role）による。
+// (#xx) 通りやすさ軸化で、縁石・横断歩道・その他は PASSABILITY_COLORS を使う。
+// 残るのは案内信号の紫のみ。
 export const NODE_ROLE_COLORS = {
-  kerb: '#f59e0b',          // 縁石（オレンジ）
-  signal: '#7c3aed',        // 音声/振動案内信号（紫）
-  'kerb+signal': '#0d9488', // 縁石+案内信号（ティール: 上記どちらとも異なる色）
-  crossing: CROSSING_COLOR,
-  other: '#64748b'          // それ以外のバリアフリー要素（スレート）
+  signal: '#7c3aed'    // 音声/振動案内信号（紫）
+}
+
+// (#xx) 通りやすさ（車椅子）軸の色。移動可能な要素（歩道・横断歩道・縁石・
+// 階段・スロープ）は種別の代わりにこの軸で色分けする。
+export const PASSABILITY_COLORS = {
+  good: '#16a34a',     // 通りやすい（緑）
+  caution: '#f59e0b',  // 注意（オレンジ）
+  hard: '#dc2626',     // 通りにくい（赤）
+  unknown: '#64748b'   // 情報なし（スレート）
+}
+
+// (#xx) スロープの「上がり/下り」グラデーションの薄・濃ペア。
+// [薄い側（低い位置）, 濃い側（高い位置）] の順。
+export const PASSABILITY_GRADIENTS = {
+  good: ['#86efac', '#15803d'],
+  caution: ['#fde68a', '#b45309'],
+  hard: ['#fca5a5', '#b91c1c']
 }
 
 // (#70) 追加対象（バリアフリー検索の広げ）の要素色。
-// T1で追加されたエレベーター/トイレ/車椅子用駐車場/階段/スロープは、
+// T1で追加されたエレベーター/トイレ/車椅子用駐車場は、
 // 点字ブロック・役割の分類とは別に、種別ごとに色を付ける。
+// 階段・スロープは (#xx) 通りやすさ軸（PASSABILITY_COLORS）で色分けする。
 // MapView のレイヤ定義と凡例（BarrierFreeLegend）で共有する。
 export const BF_NEW_ELEMENT_COLORS = {
   elevator: '#2563eb',   // エレベーター（青）
-  toilets: '#a21caf',    // トイレ（フuchsia）
-  parking: '#059669',    // 車椅子用駐車場（緑）
-  steps: '#d97706',      // 階段（アンバー）
-  ramp: '#0f766e'        // スロープ（ティール）
+  toilets: '#0f766e',    // トイレ（青緑。赤紫は警告に見えるため）
+  parking: '#4f46e5'     // 車椅子用駐車場（藍。「通りやすい」の緑と紛らわしいため）
 }
 
 /**
@@ -91,6 +105,99 @@ export function roleOf(result) {
   return 'other'
 }
 
+// (#xx) 通りやすさ（車椅子）の判定。移動可能な要素（歩道・横断歩道・縁石・
+// 階段・スロープ）を good / caution / hard / unknown の4値で返す。
+// 対応施設（elevator/toilets/parking）と案内信号（role: 'signal'）は
+// 種別色・案内色のままなので null を返す（passability は使わない）。
+// 優先順位: hard → caution → good → unknown。
+// @param {object} result - 標準結果形状（tags / bf を持つ）
+// @returns {'good'|'caution'|'hard'|'unknown'|null}
+export function passabilityOf(result) {
+  const r = result || {}
+  const tags = r.tags || {}
+  const bf = r.bf || {}
+  const newType = newElementType(r)
+  const role = roleOf(r)
+
+  // 施設・案内（種別色を使う）と案内信号は passability を計算しない
+  if (newType === 'elevator' || newType === 'toilets' || newType === 'parking') return null
+  if (role === 'signal') return null
+
+  // 階段: hard（一律）
+  if (newType === 'steps') return 'hard'
+
+  // スロープ: wheelchair / 勾配で判定
+  if (newType === 'ramp') return rampPassability(tags)
+
+  // 横断歩道・縁石（node）: 縁石の状態で判定
+  if (bf.kind === 'node') return kerbPassability(tags, bf)
+
+  // 歩道（way）: wheelchair / 点字ブロック / 勾配で判定
+  if (bf.kind === 'way') return footwayPassability(tags)
+
+  return 'unknown'
+}
+
+// 勾配（incline）の絶対値が threshold% 以上か
+function isSteepIncline(incline, threshold = 8) {
+  const num = Number(incline)
+  return Number.isFinite(num) && Math.abs(num) >= threshold
+}
+
+// 歩道（way）の通りやすさ。
+// wheelchair=no → hard / wheelchair=limited → caution / tactile_paving=no → caution /
+// |incline| >= 8% → caution / wheelchair=yes,designated か tactile_paving=yes → good /
+// それ以外 → unknown
+function footwayPassability(tags) {
+  const wheelchair = tags.wheelchair
+  const tactile = tags.tactile_paving
+  if (wheelchair === 'no') return 'hard'
+  if (wheelchair === 'limited') return 'caution'
+  if (tactile === 'no') return 'caution'
+  if (isSteepIncline(tags.incline)) return 'caution'
+  if (wheelchair === 'yes' || wheelchair === 'designated' || tactile === 'yes') return 'good'
+  return 'unknown'
+}
+
+// 横断歩道・縁石（node）の通りやすさ。縁石の値で判定。
+// kerb=flush/lowered → good / kerb=raised → hard / kerb=rolled → caution /
+// それ以外（または縁石の情報なし）→ unknown
+function kerbPassability(tags, bf) {
+  const kerb = (bf && bf.kerb != null) ? bf.kerb : tags.kerb
+  if (kerb === 'flush' || kerb === 'lowered') return 'good'
+  if (kerb === 'raised') return 'hard'
+  if (kerb === 'rolled') return 'caution'
+  return 'unknown'
+}
+
+// スロープの通りやすさ。
+// wheelchair=no → hard / wheelchair=limited → caution / |incline| >= 8% → caution /
+// それ以外 → good
+function rampPassability(tags) {
+  const wheelchair = tags.wheelchair
+  if (wheelchair === 'no') return 'hard'
+  if (wheelchair === 'limited') return 'caution'
+  if (isSteepIncline(tags.incline)) return 'caution'
+  return 'good'
+}
+
+// (#xx) スロープのグラデーション向きを返す（incline タグから）。
+// 'up' / 正の数値% → 'up'、'down' / 負の数値% → 'down'。
+// 向きが分からない（未登録・空・非数値・0）場合は null。
+// @param {object} tags - タグ
+// @returns {'up'|'down'|null}
+export function rampGradientDirection(tags) {
+  const incline = (tags && tags.incline) ?? null
+  if (incline == null || incline === '') return null
+  if (incline === 'up') return 'up'
+  if (incline === 'down') return 'down'
+  const num = Number(incline)
+  if (Number.isFinite(num)) {
+    if (num > 0) return 'up'
+    if (num < 0) return 'down'
+  }
+  return null
+}
 /**
  * バリアフリー検索結果（標準結果形状、bf フィールド付き）を
  * 地図描画用GeoJSON（FeatureCollection）に変換する。
@@ -103,6 +210,10 @@ export function roleOf(result) {
  * - node のみ: role（'signal' | 'kerb' | 'kerb+signal' | 'other'）
  * - T1追加対象（#70）: newType（'elevator' | 'steps' | 'toilets' | 'parking' | 'ramp'）。
  *   追加対象でなければ付与されない（既存の歩道等には存在しない）。
+ * - (#xx) pass: 通りやすさ（'good' | 'caution' | 'hard' | 'unknown'）。
+ *   対応施設・案内信号は null（種別色・案内色で描画）。
+ * - (#xx) gradient: スロープのみで「上がり/下り」（'up' | 'down'）。
+ *   向きが分からないときは付与しない。
  *
  * 線・点の仕分けは bf.kind（'way' / 'node' / 'relation'）で行う（仕様2）。
  * relation は中心点の Point として描画（node と同一の扱い）。
@@ -122,6 +233,9 @@ export function barrierFreeToMapGeoJSON(results) {
     if (r.bf && r.bf.kind === 'way' && geom.length >= 2) {
       // tactile は yes / no / null の3値に正規化（その他は未記録扱い）
       const tactile = (r.bf.tactile === 'yes' || r.bf.tactile === 'no') ? r.bf.tactile : null
+      // (#xx) 通りやすさ（pass）と、スロープのグラデーション向き（gradient）
+      const pass = passabilityOf(r)
+      const gradient = newType === 'ramp' ? rampGradientDirection(r.tags) : null
       features.push({
         type: 'Feature',
         geometry: { type: 'LineString', coordinates: geom },
@@ -132,7 +246,9 @@ export function barrierFreeToMapGeoJSON(results) {
           ...(r.tags?.footway === 'crossing' ? { crossing: true } : {}),
           // (#70) T1追加対象の種別（既存の歩道等には付与しない）
           ...(newType ? { newType } : {}),
-          tactile
+          tactile,
+          pass,
+          ...(gradient ? { gradient } : {})
         }
       })
     } else if (r.bf && r.bf.kind === 'node' && geom.length === 2) {
@@ -145,7 +261,9 @@ export function barrierFreeToMapGeoJSON(results) {
           name: r.name || null,
           role: roleOf(r),
           // (#70) T1追加対象の種別（既存の縁石等には付与しない）
-          ...(newType ? { newType } : {})
+          ...(newType ? { newType } : {}),
+          // (#xx) 通りやすさ（pass）
+          pass: passabilityOf(r)
         }
       })
     } else if (r.bf && r.bf.kind === 'relation' && geom.length === 2) {
@@ -159,7 +277,9 @@ export function barrierFreeToMapGeoJSON(results) {
           name: r.name || null,
           role: roleOf(r),
           // (#70) T1追加対象の種別（既存の縁石等には付与しない）
-          ...(newType ? { newType } : {})
+          ...(newType ? { newType } : {}),
+          // (#xx) 通りやすさ（pass）
+          pass: passabilityOf(r)
         }
       })
     }

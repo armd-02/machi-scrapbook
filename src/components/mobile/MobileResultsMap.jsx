@@ -154,6 +154,8 @@ const SELECTED_POI_ICON = { ...POI_ICON_LAYER_DEF, id: 'poi-selected-icon' }
 const SELECTED_BF_LINE = {
   ...BF_LINE_LAYER_DEF,
   id: 'bf-selected-line',
+  // (#xx) 選択ハイライトはスロープの gradient 排除とは独立し、選んだ線（どんな種別でも）を強調する
+  filter: ['==', ['get', 'kind'], 'way'],
   layout: { 'line-cap': 'round', 'line-join': 'round' },
   paint: { 'line-color': '#2563eb', 'line-width': 8 },
 }

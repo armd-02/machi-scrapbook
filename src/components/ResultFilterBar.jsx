@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useState, useEffect, useRef, useId } from 'react'
 import { facilityTypeLabel } from '../utils/facilityLabels'
-import { cuisineLabelOf, normalizeWheelchair } from '../utils/resultFilters'
+import { cuisineLabelOf, normalizeWheelchair, normalizeCategoryFilter } from '../utils/resultFilters'
 
 /**
  * (共通フィルタバー部品) 検索一覧（MobileListTab: POI / バリアフリー）と
@@ -481,44 +481,64 @@ export function CuisineChips({ facets, value, onChange }) {
   )
 }
 
-/**
- * 種別選択（件数付きの動的選択肢）。一覧・まちメモ帳で共用。
- *
- * 選択肢は items に実際に出現した施設タイプラベル（facilityTypeLabel、カードに現れる
- * 種別名）のみを件数付きで表示し、件数の降順に並べる。現在選択中のラベルは0件でも
- * 選択肢に残す。フラットなリストで表示する（optgroup によるグループ分けはしない）。
- *
- * @param {Array} items - 集計対象（検索結果 or メモ帳アイテム。type/tags 形状）
- * @param {string} value - 現在選択中の施設タイプラベル（'' = すべて）
- * @param {(value: string) => void} onChange - 選択値のコールバック
- * @param {string} [className='w-full'] - 幅指定
- */
+/** 結果に存在する種別を件数降順で複数選択する共通フィルタ。 */
 export function CategorySelect({ items, value, onChange, className = 'w-full', filter = 'category', heading = undefined }) {
-  const data = items || []
-  const hasData = data.length > 0
-  const counts = useMemo(() => {
-    const c = {}
-    for (const r of data) {
-      const label = facilityTypeLabel(r)
-      c[label] = (c[label] || 0) + 1
-    }
-    return c
-  }, [data])
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef(null)
+  const buttonRef = useRef(null)
+  const panelId = useId()
+  const selected = normalizeCategoryFilter(value)
   const options = useMemo(() => {
-    const entries = Object.entries(counts).sort((a, b) => (b[1] || 0) - (a[1] || 0))
-    // 現在選択中のラベルは件数0でも選択肢に残す
-    if (value && counts[value] === undefined) entries.push([value, 0])
-    return entries
-  }, [counts, value])
-  const fmt = (n) => (n || 0).toLocaleString('ja-JP')
+    const counts = new Map()
+    for (const item of items || []) {
+      const label = facilityTypeLabel(item)
+      counts.set(label, (counts.get(label) || 0) + 1)
+    }
+    return [...counts].sort((a, b) => b[1] - a[1])
+  }, [items])
+  const active = selected.filter((label) => options.some(([option]) => option === label))
+  const excluded = options.filter(([label]) => !selected.includes(label))
+  const summary = active.length === 0 || active.length === options.length
+    ? '種別: すべて'
+    : excluded.length < active.length
+      // (#xx) 除外している方が少ない場合は除外側を表示（例: 「自販機を除く」）。
+      // 初期フィルタで「自販機だけ外している」状態でも誤解を招かないようにする。
+      ? excluded.map(([label]) => label).join('・') + 'を除く'
+      : active[0] + (active.length > 1 ? ` ほか${active.length - 1}件` : '')
+  useEffect(() => {
+    if (!open) return
+    const outside = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
+  const meta = metaOf(filter)
   return (
-    <FilterSelect label="種別で絞り込む" value={value || ''} onChange={onChange} className={className} filter={filter} heading={heading}>
-      <option value="">{hasData ? `種別: すべて（${fmt(data.length)}件）` : '種別: すべて'}</option>
-      {options.map(([label, count]) => (
-        <option key={label} value={label}>
-          {hasData ? `${label}（${fmt(count)}件）` : label}
-        </option>
-      ))}
-    </FilterSelect>
+    <div ref={rootRef} className={`${className} ${ROW_CLASS} relative`} onKeyDown={(event) => {
+      if (event.key === 'Escape') { setOpen(false); buttonRef.current?.focus() }
+    }}>
+      <FilterHeading icon={meta.icon} heading={heading === undefined ? meta.heading : heading} />
+      <button ref={buttonRef} type="button" aria-label="種別で絞り込む" aria-expanded={open} aria-controls={panelId}
+        className={`flex-1 min-w-0 text-left ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
+        {summary}<span aria-hidden="true"> ▾</span>
+      </button>
+      {open && (
+        <div id={panelId} role="group" aria-label="種別の選択肢" className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">
+          <div className="flex gap-2 p-2 border-b border-slate-200">
+            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(options.map(([label]) => label))}>全て選択</button>
+            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange([])}>全て解除</button>
+          </div>
+          <div className="max-h-64 overflow-y-auto">
+            {options.map(([label, count]) => (
+              <label key={label} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
+                <input type="checkbox" checked={selected.includes(label)} onChange={(event) => onChange(event.target.checked ? [...selected, label] : selected.filter((v) => v !== label))} />
+                <span>{label}（{count.toLocaleString('ja-JP')}件）</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }

@@ -8,7 +8,7 @@ import { facilityName } from '../utils/facilityLabels'
 import { BASEMAP_STYLE } from '../utils/mapStyle'
 import { wheelchairBadge } from '../utils/accessibility'
 import { buildOsmElementUrl } from '../utils/editLinks'
-import { barrierFreeToMapGeoJSON, TACTILE_LINE_COLORS, NODE_ROLE_COLORS, CROSSING_COLOR, BF_NEW_ELEMENT_COLORS } from '../utils/barrierFreeGeoJSON'
+import { barrierFreeToMapGeoJSON, NODE_ROLE_COLORS, BF_NEW_ELEMENT_COLORS, PASSABILITY_COLORS, PASSABILITY_GRADIENTS } from '../utils/barrierFreeGeoJSON'
 import { barrierFreeLabel } from '../utils/barrierFree'
 
 // Default center: Osaka, Japan（MapLibreは[経度, 緯度]順）
@@ -91,27 +91,35 @@ export const CLUSTER_COUNT_LAYER_DEF = {
 
 // (#62) バリアフリー結果のレイヤ定義（第4ピース）。
 // 色は barrierFreeGeoJSON.js の定数を使う（凡例 BarrierFreeLegend と同一）。
-// - bf-line: way を線描画。色は点字ブロックの登録状態（tactile）で分ける。
+// (#xx) 通りやすさ軸化: 移動可能な要素（歩道・横断歩道・縁石・階段・スロープ）は
+// pass（通りやすさ）で色分け、対応施設（elevator/toilets/parking）は種別色、
+// 案内信号は紫。
+// - bf-line: way を線描画。色は pass（通りやすさ）で分ける。
 //   way の近似中心点（頂点平均）はマーカーとしては描画しない。
-// - bf-node: node を点描画。色は役割（role: signal / kerb / kerb+signal）で分ける。
+// - bf-node: node を点描画。色は pass（通りやすさ）と案内信号（紫）で分ける。
 export const BF_LINE_LAYER_DEF = {
   id: BF_LINE_LAYER,
   type: 'line',
   source: BF_SOURCE,
-  filter: ['==', ['get', 'kind'], 'way'],
+  // (#xx) スロープで向きの gradient が付与されたものは gradient レイヤが描画するため除外する。
+  // 向きの分からないスロープ（gradient なし）はここで pass で一色描画する。
+  filter: [
+    'all',
+    ['==', ['get', 'kind'], 'way'],
+    ['!', ['all', ['==', ['get', 'newType'], 'ramp'], ['has', 'gradient']]]
+  ],
   paint: {
-    // (#70) T1追加対象は種別（newType）ごとに色分けし、
-    // それ以外は横断歩道 → 点字ブロックの順で色分けする。
-    'line-color': ['case', ['==', ['get', 'crossing'], true], CROSSING_COLOR,
+    // (#xx) 対応施設は種別（newType）ごとに色分けし、
+    // それ以外は pass（通りやすさ）で色分けする。
+    'line-color': ['case',
       ['==', ['get', 'newType'], 'elevator'], BF_NEW_ELEMENT_COLORS.elevator,
       ['==', ['get', 'newType'], 'toilets'], BF_NEW_ELEMENT_COLORS.toilets,
       ['==', ['get', 'newType'], 'parking'], BF_NEW_ELEMENT_COLORS.parking,
-      ['==', ['get', 'newType'], 'steps'], BF_NEW_ELEMENT_COLORS.steps,
-      ['==', ['get', 'newType'], 'ramp'], BF_NEW_ELEMENT_COLORS.ramp,
-      ['match', ['get', 'tactile'],
-        'yes', TACTILE_LINE_COLORS.yes,
-        'no', TACTILE_LINE_COLORS.no,
-        TACTILE_LINE_COLORS.unknown]],
+      ['match', ['get', 'pass'],
+        'good', PASSABILITY_COLORS.good,
+        'caution', PASSABILITY_COLORS.caution,
+        'hard', PASSABILITY_COLORS.hard,
+        PASSABILITY_COLORS.unknown]],
     'line-width': 4,
     'line-opacity': 0.9
   }
@@ -124,24 +132,60 @@ export const BF_NODE_LAYER_DEF = {
   filter: ['==', ['get', 'kind'], 'node'],
   paint: {
     'circle-radius': 6,
-    // (#70) T1追加対象は種別（newType）ごとに色分けし、
-    // それ以外は役割（role）で色分けする。
+    // (#xx) 対応施設は種別（newType）ごとに色分けし、案内信号は紫、
+    // それ以外は pass（通りやすさ）で色分けする。
     'circle-color': ['case',
       ['==', ['get', 'newType'], 'elevator'], BF_NEW_ELEMENT_COLORS.elevator,
       ['==', ['get', 'newType'], 'toilets'], BF_NEW_ELEMENT_COLORS.toilets,
       ['==', ['get', 'newType'], 'parking'], BF_NEW_ELEMENT_COLORS.parking,
-      ['==', ['get', 'newType'], 'steps'], BF_NEW_ELEMENT_COLORS.steps,
-      ['==', ['get', 'newType'], 'ramp'], BF_NEW_ELEMENT_COLORS.ramp,
-      ['match', ['get', 'role'],
-        'signal', NODE_ROLE_COLORS.signal,
-        'kerb', NODE_ROLE_COLORS.kerb,
-        'kerb+signal', NODE_ROLE_COLORS['kerb+signal'],
-        'crossing', NODE_ROLE_COLORS.crossing,
-        NODE_ROLE_COLORS.other]],
+      ['==', ['get', 'role'], 'signal'], NODE_ROLE_COLORS.signal,
+      ['match', ['get', 'pass'],
+        'good', PASSABILITY_COLORS.good,
+        'caution', PASSABILITY_COLORS.caution,
+        'hard', PASSABILITY_COLORS.hard,
+        PASSABILITY_COLORS.unknown]],
     'circle-stroke-width': 2,
     'circle-stroke-color': '#ffffff'
   }
 }
+
+// (#xx) スロープの「上がり/下り」グラデーションレイヤー。
+// line-gradient はデータ式（get）をサポートしないため、通りやすさ × 向き（up/down）
+// で静的なグラデーションを持つレイヤーを分ける（6件）。
+// 始点(progress 0) → 終点(progress 1)。up: 薄い側が低(始点)で濃い側が高い(終点)。
+// down は逆に、濃い側が低(始点)で薄い側が高い(終点)。
+export const BF_LINE_GRADIENT_LAYER_DEFS = Object.entries(PASSABILITY_GRADIENTS).flatMap(([pass, [light, dark]]) => [
+  {
+    id: `bf-line-gradient-${pass}-up`,
+    type: 'line',
+    source: BF_SOURCE,
+    filter: ['all',
+      ['==', ['get', 'kind'], 'way'],
+      ['==', ['get', 'newType'], 'ramp'],
+      ['==', ['get', 'pass'], pass],
+      ['==', ['get', 'gradient'], 'up']],
+    paint: {
+      'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, light, 1, dark],
+      'line-width': 4,
+      'line-opacity': 0.9
+    }
+  },
+  {
+    id: `bf-line-gradient-${pass}-down`,
+    type: 'line',
+    source: BF_SOURCE,
+    filter: ['all',
+      ['==', ['get', 'kind'], 'way'],
+      ['==', ['get', 'newType'], 'ramp'],
+      ['==', ['get', 'pass'], pass],
+      ['==', ['get', 'gradient'], 'down']],
+    paint: {
+      'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, dark, 1, light],
+      'line-width': 4,
+      'line-opacity': 0.9
+    }
+  }
+])
 
 // (修正) バリアフリー結果マップの当たり判定専用レイヤ（透明: opacity 0、visibility は visible のまま）。
 // 見た目は一切変えないが、タップ範囲を広げる。既存レイヤと同じ source・フィルタを使い、
@@ -533,10 +577,16 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
     if (map.getSource(BF_SOURCE)) return
     map.addSource(BF_SOURCE, {
       type: 'geojson',
-      data: EMPTY_FC
+      data: EMPTY_FC,
+      // (#xx) スロープのグラデーション（line-gradient）に必要
+      lineMetrics: true
     })
     map.addLayer(BF_LINE_LAYER_DEF)
     map.addLayer(BF_NODE_LAYER_DEF)
+    // (#xx) スロープの「上がり/下り」グラデーションレイヤー
+    for (const def of BF_LINE_GRADIENT_LAYER_DEFS) {
+      map.addLayer(def)
+    }
     // (#62 第4ピース) 線（way）・点（node）のクリックでポップアップを表示。
     // ポイントレイヤ（POINT_LAYER）と同一のハンドラを共有する。
     for (const layerId of [BF_LINE_LAYER, BF_NODE_LAYER]) {
@@ -557,6 +607,9 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
     if (!map.getSource(BF_SOURCE)) return
     map.removeLayer(BF_LINE_LAYER)
     map.removeLayer(BF_NODE_LAYER)
+    for (const def of BF_LINE_GRADIENT_LAYER_DEFS) {
+      map.removeLayer(def.id)
+    }
     map.removeSource(BF_SOURCE)
   }
 

@@ -7,6 +7,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { encodeStateToURL, decodeURLToState, generateShareURL } from '../urlState'
+import { applyResultFilters } from '../resultFilters'
 
 describe('encodeStateToURL / decodeURLToState', () => {
   it('コロンを含むタグキー（addr:street）が正しく復元される', () => {
@@ -146,7 +147,7 @@ describe('encodeStateToURL / decodeURLToState', () => {
 })
 
 describe('encodeStateToURL / decodeURLToState: 一覧フィルタ (A2)', () => {
-  const baseFilters = { nameFilter: '', typeFilter: 'all', catFilter: '', purposeFilter: '', sortDir: 'none' }
+  const baseFilters = { nameFilter: '', typeFilter: 'all', catFilter: [], purposeFilter: '', sortDir: 'none' }
   const baseState = {
     searchMode: 'simple',
     simpleSearch: { category: '', keyword: '', location: '', cuisine: '', purpose: '' },
@@ -179,7 +180,7 @@ describe('encodeStateToURL / decodeURLToState: 一覧フィルタ (A2)', () => {
     expect(qs).not.toContain('pf=')
     // catFilter はデコードでそのまま復元される（ラウンドトリップ）
     const decoded = decodeURLToState('?' + qs)
-    expect(decoded.resultFilters).toEqual({ catFilter: 'カフェ' })
+    expect(decoded.resultFilters).toEqual({ catFilter: ['カフェ'] })
   })
 
   it('無効な値はデコード時に無視される', () => {
@@ -266,4 +267,25 @@ describe('encodeStateToURL / decodeURLToState: 画面 view (#80)', () => {
     const urlTop = generateShareURL({ ...baseState, screen: 'top' })
     expect(urlTop).not.toContain('view=')
   })
+})
+
+describe('複数種別の共有URL', () => {
+  it('各ラベルをエンコードしてカンマで連結し、カンマ・%を含むラベルも復元', () => {
+    const labels = ['カフェ', 'A,B', '100%']
+    const qs = encodeStateToURL({ resultFilters: { catFilter: labels } })
+    expect(new URLSearchParams(qs).get('cf')).toBe(labels.map(encodeURIComponent).join(','))
+    expect(decodeURLToState('?' + qs).resultFilters.catFilter).toEqual(labels)
+  })
+  it('旧形式の単一ラベルURLを配列として復元', () => {
+    expect(decodeURLToState('?cf=' + encodeURIComponent('カフェ')).resultFilters.catFilter).toEqual(['カフェ'])
+  })
+})
+
+it('共有URLで復元した種別のうち結果に存在するものだけが効き、全て未知なら無条件', () => {
+  const cafe = { tags: { amenity: 'cafe' } }
+  const park = { tags: { leisure: 'park' } }
+  const results = [cafe, park]
+  const restore = (labels) => decodeURLToState('?' + encodeStateToURL({ resultFilters: { catFilter: labels } })).resultFilters
+  expect(applyResultFilters(results, restore(['カフェ', '未知']))).toEqual([cafe])
+  expect(applyResultFilters(results, restore(['未知', '不存在']))).toEqual(results)
 })

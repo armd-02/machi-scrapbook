@@ -123,8 +123,13 @@ describe('バリアフリー結果の線・点描画', () => {
     expect(src.type).toBe('geojson')
     expect(src.cluster).toBeUndefined()
 
-    // レイヤは既存3件+bf2件
-    expect(layerIds(map)).toEqual(['point-circle', 'clusters', 'cluster-count', 'bf-line', 'bf-node'])
+    // レイヤは既存3件+bf2件+スロープ gradient 6件
+    expect(layerIds(map)).toEqual([
+      'point-circle', 'clusters', 'cluster-count', 'bf-line', 'bf-node',
+      'bf-line-gradient-good-up', 'bf-line-gradient-good-down',
+      'bf-line-gradient-caution-up', 'bf-line-gradient-caution-down',
+      'bf-line-gradient-hard-up', 'bf-line-gradient-hard-down'
+    ])
 
     // 最終 setData は bf ソース（先にresultsクリア→後にbf設定の順序）
     const { id, data } = map._lastGeoJSON
@@ -139,7 +144,7 @@ describe('バリアフリー結果の線・点描画', () => {
 
     // way は bf.geometry の正確な形状（頂点平均の中心点ではない）
     expect(lines[0].geometry.coordinates).toEqual([[135.48, 34.67], [135.481, 34.6705], [135.482, 34.671]])
-    expect(lines[0].properties).toEqual({ key: 'way/1', kind: 'way', name: null, tactile: 'yes' })
+    expect(lines[0].properties).toEqual({ key: 'way/1', kind: 'way', name: null, tactile: 'yes', pass: 'good' })
     expect(lines[1].properties.tactile).toBe('no')
 
     // node は Point + 役割（role）

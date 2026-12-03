@@ -1546,9 +1546,11 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: '電源' }))
     fireEvent.click(wcCheck())
     fireEvent.click(ratingStar(5))
-    const category = screen.getByRole('combobox', { name: '種別で絞り込む' })
-    const label = category.options[1].value
-    fireEvent.change(category, { target: { value: label } })
+    const category = screen.getByRole('button', { name: '種別で絞り込む' })
+    fireEvent.click(category)
+    const option = within(screen.getByRole('group', { name: '種別の選択肢' })).getAllByRole('checkbox')[0]
+    const label = option.parentElement.textContent.replace(/（.*$/, '')
+    fireEvent.click(option)
     fireEvent.click(toggle)
     expect(toggle.textContent).toContain(`電源・車椅子・★5以上・種別: ${label}・料理: ラーメン`)
   })

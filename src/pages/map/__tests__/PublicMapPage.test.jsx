@@ -1062,3 +1062,22 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     expect(memoViewUrl()).toBe(`${import.meta.env.BASE_URL}?view=memo`)
   })
 })
+
+it('公開冊子の種別チェックは複数選択でカードと地図ピンに即時反映される', async () => {
+  mockFetch([
+    makeBookActivity(),
+    makeBookActivity({ id: 2, osmid: 'node/2002', name: '選択用公園', tags: JSON.stringify({ leisure: 'park' }) }),
+    makeBookActivity({ id: 3, osmid: 'node/3003', name: '選択用ホテル', tags: JSON.stringify({ tourism: 'hotel' }) }),
+  ])
+  setUrl('/map/?userid=testuser&book=' + encodeURIComponent(BOOK))
+  render(<PublicMapPage />)
+  await screen.findByText('テスト珈琲店')
+  fireEvent.click(screen.getByRole('button', { name: '種別で絞り込む' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'カフェ（1件）' }))
+  expect(screen.queryByText('選択用公園')).toBeNull()
+  fireEvent.click(screen.getByRole('checkbox', { name: '公園（1件）' }))
+  expect(screen.getByText('選択用公園')).toBeTruthy()
+  expect(screen.queryByText('選択用ホテル')).toBeNull()
+  const map = await getMap()
+  await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
+})

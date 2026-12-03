@@ -324,6 +324,15 @@ export const CATEGORIES = [
     description: '葬儀場・葬儀社'
   },
   {
+    // (#xx) 「買う」へ: 自販機。件数が多く初期表示では他の店に埋もれるため、
+    // 検索はするが初期フィルタでは除外する（種別詳細の初期選択でチェックを外す）。
+    id: 'vending_machine',
+    label: '自動販売機',
+    tags: [{ key: 'amenity', values: ['vending_machine'] }],
+    logic: 'or',
+    description: '自販機'
+  },
+  {
     // (#再編) 「学ぶ・仕事」へ: コワーキング（company_office から移動）
     id: 'coworking',
     label: 'コワーキング',
@@ -424,7 +433,7 @@ export function getCategoryById(id) {
  */
 export const CATEGORY_GROUPS = [
   { name: '食べる', icon: '🍜', ids: ['food_drink', 'cafe', 'restaurant', 'fast_food', 'bar_izakaya'] },
-  { name: '買う', icon: '🛍️', ids: ['retail', 'convenience', 'funeral'] },
+  { name: '買う', icon: '🛍️', ids: ['retail', 'convenience', 'funeral', 'vending_machine'] },
   // (#再編) 「遊ぶ・公園」を「遊ぶ・巡る」に改名（表示名のみ）。entertainment・bath を追加。
   { name: '遊ぶ・巡る', icon: '🎠', ids: ['park', 'sports', 'museum', 'worship', 'accommodation', 'entertainment', 'bath'] },
   // (#再編) 「学ぶ」を「学ぶ・仕事」に改名（表示名のみ）。coworking・community_centre・lessons を追加。

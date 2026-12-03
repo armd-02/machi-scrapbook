@@ -453,8 +453,8 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             />
             <CategorySelect
               items={listItems}
-              value={memoFilters.catFilter || ''}
-              onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
+              value={memoFilters.catFilter || []}
+              onChange={(labels) => setMemoFilters((f) => ({ ...f, catFilter: labels }))}
               className="flex-[1_1_12rem] min-w-0"
               heading={null}
             />
