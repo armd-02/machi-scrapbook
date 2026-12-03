@@ -23,6 +23,7 @@ import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
 import { isValidBbox } from '../../utils/searchBbox'
+import { haversineKm } from '../../utils/nearbyCandidates'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
 import { useSearch } from '../../hooks/useSearch'
 import { buildSearchCriteria } from '../../utils/searchCriteria'
@@ -107,6 +108,11 @@ function PoiMobileList() {
     }
     return null
   }, [resultsMapCenter, state.bbox])
+
+  // カードの距離表示の基準点: 並び順（距離の近い順）と同じ検索範囲の中心。
+  const searchCenter = state.bbox && isValidBbox(state.bbox)
+    ? { lat: (state.bbox.south + state.bbox.north) / 2, lon: (state.bbox.west + state.bbox.east) / 2 }
+    : null
 
   // (#73 U2) 保存フィードバックのトースト（約3秒で自動消滅）。
   // 取得バナーのトースト（StatusBanner）と同じ fixed＋自動消滅のパターンを倣う。
@@ -290,7 +296,7 @@ function PoiMobileList() {
                   filter="sort"
                   heading={null}
                 >
-                  <option value="none">並び順</option>
+                  <option value="none">距離の近い順</option>
                   <option value="asc">名前あ行順</option>
                   <option value="desc">名前逆順</option>
                 </FilterSelect>
@@ -343,6 +349,7 @@ function PoiMobileList() {
             <MobileFacilityCard
               key={`${r.type}/${r.id}`}
               result={r}
+              distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
               cardId={`facility-card-${r.type}/${r.id}`}
               registrationBookId={targetBookId}
               selected={selectedKey === `${r.type}/${r.id}`}

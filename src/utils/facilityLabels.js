@@ -31,8 +31,8 @@ const NAME_SENTINELS = new Set(['名称なし'])
 /**
  * 施設に実名（name または name:ja）があるかを返す。
  * データ側のセンチネル（名称なし）は「名前がない」として扱う。
- * 並び順の「名前あり優先」判定（resultSort.js）で使う。種別名で表示される
- * 施設は実名を持たないので「名前なし側」のまま（表示名の変化に追随させない）。
+ * 種別名で表示される施設は実名を持たないので「名前なし」として扱う
+ * （表示名の変化に追随させない）。
  */
 export function hasFacilityName(result) {
   if (!result) return false

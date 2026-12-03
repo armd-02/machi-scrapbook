@@ -226,7 +226,7 @@ describe('useSearch: バリアフリー検索 (#62)', () => {
     expect(resultsPayload()[0].osmId).toBe('node/401')
   })
 
-  it('デフォルト並び: 名前あり優先＋bbox中心から近い順で格納する（sortDir未選択）', async () => {
+  it('デフォルト並び: bbox中心から近い順で格納する（sortDir未選択）', async () => {
     h.app.state = makeState({
       simpleSearch: { category: 'cafe', keyword: '', cuisine: '', purpose: '' }
     })
@@ -240,8 +240,8 @@ describe('useSearch: バリアフリー検索 (#62)', () => {
 
     await runSearch({ ...SMALL_BBOX })
 
-    // 名前あり（2, 3）→ 名なし（4, 1）。グループ内で中心に近い順
-    expect(resultsPayload().map((r) => r.id)).toEqual([2, 3, 4, 1])
+    // 中心からの距離順: 2（中心）→ 4 → 3 → 1。名前の有無は無関係
+    expect(resultsPayload().map((r) => r.id)).toEqual([2, 4, 3, 1])
   })
 
   it('キーワード未入力のバリアフリー検索 → 全結果が残る', async () => {

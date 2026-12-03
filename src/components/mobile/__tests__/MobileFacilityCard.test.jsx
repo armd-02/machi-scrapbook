@@ -905,3 +905,14 @@ describe('MobileFacilityCard: ローカル施設（#77 P1-3）', () => {
     expect(screen.getByText('node/1001')).toBeTruthy()
   })
 })
+
+describe("距離表示（distanceKm）", () => {
+  it("distanceKm を渡すと小数第1位までの km 表示が出る", () => {
+    render(<MobileFacilityCard result={COFFEE} distanceKm={0.54} />)
+    expect(screen.getByText("0.5 km")).toBeTruthy()
+  })
+  it("distanceKm が無ければ距離は表示しない", () => {
+    render(<MobileFacilityCard result={COFFEE} />)
+    expect(screen.queryByText(/ km$/)).toBeNull()
+  })
+})

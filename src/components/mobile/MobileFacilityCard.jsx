@@ -76,8 +76,10 @@ function PowerWifiValue({ state, icon }) {
  *
  * showMapThumb: 固定サイズの地図サムネイルを右上に表示。
  *   mapImage が渡された場合は保存済み画像を使い、それ以外は遅延生成する。
+ * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
+ *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed }) {
+export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const typeLabel = facilityTypeLabel(result)
@@ -287,7 +289,12 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
           </span>
         )}
       </div>
-      {compact && !hasThumbnail && memoToggle}
+      <div className="flex shrink-0 items-start gap-1.5">
+        {typeof distanceKm === 'number' && Number.isFinite(distanceKm) && (
+          <span className="text-[11px] leading-6 text-slate-500">{distanceKm.toFixed(1)} km</span>
+        )}
+        {compact && !hasThumbnail && memoToggle}
+      </div>
     </div>
   )
   const locationRows = (
