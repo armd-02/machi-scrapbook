@@ -19,7 +19,7 @@
  * 書き出し（JSON/CSV）・読み込み・全消去（2段階確認）のテストは、#79 で
  * ヘッダーメニューに集約されたため HeaderMenu.test.jsx へ移した。
  *
- * - フィルタバー（まちメモ帳絞り込み）: 見出しの下にキーワード入力とチップ行を
+ * - フィルタバー（まちメモ帳絞り込み）: スクロール領域に初期閉のキーワード入力とチップ行を
  *   置き、5条件（すべて AND 結合）で絞り込む。キーワード＝名前＋メモ本文の
  *   部分一致（大小文字無視）、WiFi有無＝internet_access（あり＝設定されていて
  *   'no' でない／なし＝それ以外・未設定を含む）、車椅子対応＝wheelchair 値の
@@ -602,6 +602,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('アイテムがあるときフィルタバーが出て、最初はすべて「すべて」が選択', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     // キーワード入力＋3つのチップ行＋料理ジャンル行（cuisine タグを持つアイテムがあるため出る）
     expect(keywordInput()).toBeTruthy()
@@ -640,6 +641,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('WiFiあり: internet_access が設定されていて "no" でないものだけ残る', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
 
@@ -656,6 +658,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('車椅子: チェックで「一部対応以上」（gte_partial）、外すと「すべて」（all）', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     // 一部対応以上 → yes + limited が残る（2件: カフェA + ラーメンC）
     fireEvent.click(wcCheck())
@@ -673,6 +676,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('料理の種別: チップをタップでそのジャンルを含むアイテムだけ残り、同じチップをもう一度タップすると解除される', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     fireEvent.click(cuisineHeader())
     fireEvent.click(within(cuisineGroup()).getByRole('button', { name: 'ラーメン（2件）' }))
@@ -693,6 +697,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('料理ジャンル行は初期状態が折りたたみ（見出し行は表示・チップ群は非表示・aria-expanded=false）', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     const header = cuisineHeader()
     expect(header).toBeTruthy()
@@ -705,6 +710,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('折りたたみ状態で料理ジャンルを選択済みの場合、見出し行に選択中ジャンルのラベルが表示される', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     // 展開 → ラーメンチップ選択 → 再度折りたたむ
     fireEvent.click(cuisineHeader())
@@ -727,6 +733,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('★評価: 星4を押すと rating が 4 以上だけ残り、星5を押すと 5 星だけ残る', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     fireEvent.click(ratingStar(4))
     for (const name of ['カフェA', '寿司D']) {
@@ -748,6 +755,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('★評価: 星3を押すと星1〜3が灯り「★3以上」で絞り込み、同じ星3をもう一度押すと解除される', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     // ★3 を押す → 星1〜3が★（amber）・星4〜5が☆、aria-pressed は星3だけ
     fireEvent.click(ratingStar(3))
@@ -783,6 +791,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('★評価: 星5を押すと実質「★5のみ」で絞り込み、別の星を押すとその条件に切り替わる', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     // ★5 を押す → 5星が全て灯り（カードと同じ見た目）、寿司D（rating 5）だけ残る
     fireEvent.click(ratingStar(5))
@@ -815,6 +824,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('キーワード: 名前を対象に部分一致する（大小文字無視）', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     fireEvent.change(keywordInput(), { target: { value: 'ラーメン' } })
     for (const name of ['ラーメンC', 'ラーメンE']) {
@@ -829,6 +839,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('キーワード: メモ本文を対象に部分一致する（大小文字無視）', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     // 「静か」はカフェAのメモ本文にしか出ない
     fireEvent.change(keywordInput(), { target: { value: '静か' } })
@@ -847,6 +858,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('複数条件は AND で適用される（WiFiあり ＋ ラーメン ＝ internet_access 登録のラーメンだけ）', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
     fireEvent.click(cuisineHeader())
@@ -864,6 +876,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('複数条件は AND で適用される（キーワード ＋ ★評価 ＝ 両方一致のものだけ）', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     fireEvent.change(keywordInput(), { target: { value: 'ラーメン' } })
     fireEvent.click(ratingStar(1))
@@ -880,6 +893,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('絞り込み結果が0件のときは案内文と「フィルタをリセット」が出る、リセットで全件に戻る', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     // 車椅子一部対応以上 {カフェA, ラーメンC} × ★5のみ {寿司D} ＝ 0件（両方を満たすアイテムが無い）
     fireEvent.click(wcCheck())
@@ -903,6 +917,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('絞り込み中はキーワード行の右側に「フィルタをクリア」シンボル（✕）が出て、クリックで全5条件が一括解除される', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     // 絞り込みしていないときはクリアシンボルが出ない（スロット幅は確保済み）
     expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
@@ -951,6 +966,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('キーワード行にフィルタを適用するとクリアボタンが出る（未使用時は出ない）', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     const kw = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
     // フィルタ未使用: クリアボタンは出ない
@@ -964,6 +980,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('cuisine タグを持つアイテムが皆無なら料理ジャンル行は出ない（見出し行も含めて行ごと非表示・他は出る）', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([PARK]))
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     expect(keywordInput()).toBeTruthy()
     expect(wifiGroup()).toBeTruthy()
@@ -984,6 +1001,7 @@ describe('MemochoSection: フィルタバー', () => {
   it('フィルタ状態はメモ帳ローカル: 再レンダで初期化される・保存データは変わらない', () => {
     seedFilterItems()
     const { view } = renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
     expect(screen.getByText('全6件中、3件を表示')).toBeTruthy()
@@ -991,6 +1009,7 @@ describe('MemochoSection: フィルタバー', () => {
     // コンポーネントをアンマウントして再レンダ（状態はローカルなので初期化される）
     view.unmount()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     expect(screen.getByText('6件')).toBeTruthy()
     expect(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }).checked).toBe(false)
@@ -1003,6 +1022,7 @@ describe('MemochoSection: 横長コンパクトフィルタバー（id 28。1行
   it('チップ行は1行で横スクロールし、縦に改行しない（設備）、評価行は星5つの1行', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     for (const name of ['設備で絞る']) {
       const group = screen.getByRole('group', { name })
@@ -1044,6 +1064,7 @@ describe('MemochoSection: 横長コンパクトフィルタバー（id 28。1行
   it('料理ジャンルのトグルをクリックすると展開されてチップ群が表示される', () => {
     seedFilterItems()
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     const header = cuisineHeader()
     expect(header.getAttribute('aria-expanded')).toBe('false')
@@ -1085,6 +1106,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
       makeItem({ id: 2002, name: 'ラーメン屋', tags: { name: 'ラーメン屋', cuisine: 'ramen' } }),
     ]))
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
     await openMemoMap()
     const map = getMemoMap()
     await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
@@ -1152,6 +1174,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
       makeItem({ id: 2002, name: 'ラーメン屋', tags: { name: 'ラーメン屋', cuisine: 'ramen' } }),
     ]))
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
     await openMemoMap()
     const map = getMemoMap()
     await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
@@ -1232,8 +1255,8 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
 })
 
 // ===== レイアウト: 検索結果画面（MobileListTab）に揃える =====
-describe('MemochoSection: レイアウト（メモマップを画面一番上に固定・リストは独立スクロール）', () => {
-  it('メモマップは画面一番上（見出しより上）に固定され、見出し・フィルタ・カードリストは下の独立スクロールエリアにある', () => {
+describe('MemochoSection: レイアウト（見出しとメモマップを固定・リストは独立スクロール）', () => {
+  it('見出しと並び順が最上部に固定され、地図の下でフィルタとカードリストがスクロールする', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()
 
@@ -1243,22 +1266,24 @@ describe('MemochoSection: レイアウト（メモマップを画面一番上に
     expect(section.className).toContain('flex')
     expect(section.className).toContain('flex-col')
 
-    // メモマップブロックは画面一番上（見出しより前・shrink-0でスクロールしない）
+    // メモマップは見出しより後の固定領域
     const mapBlock = screen.getByRole('button', { name: /メモマップ/ }).closest('.shrink-0')
     const heading = screen.getByRole('heading', { name: 'まちメモ帳' })
     expect(mapBlock).toBeTruthy()
     expect(mapBlock.className).toContain('shrink-0')
-    expect(mapBlock.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(heading.compareDocumentPosition(mapBlock) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    // 見出し・フィルタ・カードリストは flex-1 の独立スクロールエリア内
-    const scrollArea = heading.closest('.flex-1')
+    // フィルタ・カードリストは独立スクロールエリア内
+    const scrollArea = section.querySelector('.overflow-y-auto')
+    expect(section.firstElementChild.contains(heading)).toBe(true)
+    expect(section.firstElementChild.contains(screen.getByRole('combobox', { name: '並び順' }))).toBe(true)
     expect(scrollArea.className).toContain('overflow-y-auto')
     expect(scrollArea.className).toContain('min-h-0')
     const card = document.getElementById('memocho-card-default/node/1001')
     expect(scrollArea.contains(card)).toBe(true)
   })
 
-  it('座標を持つアイテムが0件のときは地図ブロックが無く、見出しがスクロールエリアの先頭に来る', () => {
+  it('座標を持つアイテムが0件のときは地図ブロックが無く、見出しは最上部に固定される', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       makeItem({ lat: null, lon: null }),
     ]))
@@ -1269,9 +1294,10 @@ describe('MemochoSection: レイアウト（メモマップを画面一番上に
     const scrollArea = [...section.children].find((el) => el.className.includes('flex-1'))
     expect(scrollArea.className).toContain('overflow-y-auto')
     expect(scrollArea.className).toContain('min-h-0')
-    // 見出しはスクロールエリアの先頭（地図ブロックが無い）
+    // 地図が無くても見出しは固定領域
     const heading = screen.getByRole('heading', { name: 'まちメモ帳' })
-    expect(scrollArea.contains(heading)).toBe(true)
+    expect(scrollArea.contains(heading)).toBe(false)
+    expect(section.firstElementChild.contains(heading)).toBe(true)
     expect(screen.queryByRole('button', { name: /メモマップ/ })).toBeNull()
   })
 })
@@ -1364,7 +1390,7 @@ describe('MemochoSection: コンテキストメニューと最大化（ピース
     // オーバーレイに「閉じる」ボタンが出る
     expect(screen.getByRole('button', { name: '閉じる' })).toBeTruthy()
     // 一覧からは除外される（単一アイテムなのでリストにはカードが無い）
-    const scrollArea = screen.getByRole('heading', { name: 'まちメモ帳' }).closest('.flex-1')
+    const scrollArea = screen.getByRole('region', { name: 'まちメモ帳' }).querySelector('.overflow-y-auto')
     expect(scrollArea.contains(document.getElementById(cardId))).toBe(false)
     // オーバーレイ内にカードが表示される
     const overlay = screen.getByRole('button', { name: '閉じる' }).closest('.fixed')
@@ -1395,7 +1421,7 @@ describe('MemochoSection: コンテキストメニューと最大化（ピース
     fireEvent.click(screen.getByRole('menuitem', { name: '最大化' }))
     fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
     expect(screen.queryByRole('button', { name: '閉じる' })).toBeNull()
-    const scrollArea = screen.getByRole('heading', { name: 'まちメモ帳' }).closest('.flex-1')
+    const scrollArea = screen.getByRole('region', { name: 'まちメモ帳' }).querySelector('.overflow-y-auto')
     expect(scrollArea.contains(document.getElementById(cardId))).toBe(true)
   })
 
@@ -1505,5 +1531,49 @@ describe('MemochoSection: カード列数の仕様を3画面で統一しCSSを�
     expect(list).toBeTruthy()
     expect(list.className).not.toContain('grid-cols-2')
     expect(list.className).not.toContain('@min-[620px]')
+  })
+})
+
+// 折りたたみ中も条件を保持し、固定行から並び順を操作できる。
+describe('MemochoSection: フィルタの開閉と要約', () => {
+  it('設備・種別・料理と星5の条件を指定順の要約で表示する', () => {
+    seedFilterItems()
+    renderSection()
+    const toggle = screen.getByRole('button', { name: /^絞り込み/ })
+    fireEvent.click(toggle)
+    fireEvent.click(cuisineHeader())
+    fireEvent.click(within(cuisineGroup()).getByRole('button', { name: 'ラーメン（2件）' }))
+    fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: '電源' }))
+    fireEvent.click(wcCheck())
+    fireEvent.click(ratingStar(5))
+    const category = screen.getByRole('combobox', { name: '種別で絞り込む' })
+    const label = category.options[1].value
+    fireEvent.change(category, { target: { value: label } })
+    fireEvent.click(toggle)
+    expect(toggle.textContent).toContain(`電源・車椅子・★5以上・種別: ${label}・料理: ラーメン`)
+  })
+
+  it('初期状態は閉じており、開閉後も適用条件の要約と絞り込み結果を保持する', () => {
+    seedFilterItems()
+    renderSection()
+    const toggle = screen.getByRole('button', { name: /^絞り込み/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.change(keywordInput(), { target: { value: 'カフェ' } })
+    fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
+    fireEvent.click(ratingStar(3))
+    expect(toggle.textContent).toContain('キーワード「カフェ」・Wi-Fi・★3以上')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
+    expect(toggle.textContent).toContain('キーワード「カフェ」・Wi-Fi・★3以上')
+    fireEvent.change(screen.getByRole('combobox', { name: '並び順' }), { target: { value: 'asc' } })
+    expect(toggle.textContent).not.toContain('名前あ行順')
+    fireEvent.click(toggle)
+    expect(keywordInput().value).toBe('カフェ')
+    fireEvent.click(screen.getByRole('button', { name: 'フィルタをクリア' }))
+    expect(toggle.textContent.trim()).toBe('絞り込み ▾')
   })
 })

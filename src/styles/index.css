@@ -61,47 +61,22 @@ body {
 /*
  * (ピースP) カード一覧の共通グリッド: 公開マップ / 検索結果 / メモ帳の3画面で
  * 同じ列数仕様を共用する。列数は最近のコンテナの幅（コンテナクエリ）で決める:
- *   620px未満: 1列 / 620px以上: 2列 / 980px以上: 3列 / 1340px以上: 4列 /
- *   1700px以上: 5列 / 2060px以上: 6列
+ *   カードの最小幅 440px を保ち、コンテナ幅に入るだけ並べる（auto-fill）。
+ * (2026-12-03 ユーザー判断) 列数を固定で縛るのではなく最小幅で決める。
+ * 一般的な PC 幅では結果的に2列になり、横長ディスプレイでは3〜4列も可能。
  * gap は 0.75rem（gap-3 相当）。
  * 使用箇所は、このクラスの親要素に container-type: inline-size（または size）を
  * 付けている必要がある。
  */
 .card-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr));
   gap: 0.75rem;
 }
 
-@container (min-width: 620px) {
-  .card-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
 
-@container (min-width: 980px) {
-  .card-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
 
-@container (min-width: 1340px) {
-  .card-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
 
-@container (min-width: 1700px) {
-  .card-grid {
-    grid-template-columns: repeat(5, 1fr);
-  }
-}
-
-@container (min-width: 2060px) {
-  .card-grid {
-    grid-template-columns: repeat(6, 1fr);
-  }
-}
 
 /*
  * (ピースS) 施設カードの円形アクションボタンの共通クラス:

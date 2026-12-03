@@ -152,23 +152,21 @@ describe('バーの表示', () => {
     expect(screen.queryByRole('button', { name: '冊子管理' })).toBeNull()
   })
 
-  // (ピースI) 2行構成: 1行目はセレクト＋「冊子管理」ボタン、2行目は同期ボタン＋
-  // 最終同期表示。セレクトと同期ボタンが別の行（別のコンテナ）にあることを確認
-  it('セレクトと同期ボタンは別の行（別のコンテナ）にある（2行構成）', () => {
+  it('セレクトと反映ボタンは同じ操作行、同期時刻は注記行にある', () => {
     seedMemos([makeItem()])
     renderSection()
 
     const select = bookSelect()
     const syncBtn = screen.getByRole('button', { name: '公開地図へ反映' })
 
-    // 1行目: セレクト＋冊子管理（ドロップダウン）
+    // 操作行: セレクト＋反映・コピー＋冊子管理
     const row1 = select.closest('div.flex')
     expect(row1).toBeTruthy()
     expect(row1.contains(screen.getByRole('button', { name: '冊子管理' }))).toBe(true)
-    expect(row1.contains(syncBtn)).toBe(false)
+    expect(row1.contains(syncBtn)).toBe(true)
 
-    // 2行目: 同期ボタン＋未同期表示。セレクトは入らない
-    const row2 = syncBtn.closest('div.flex')
+    // 注記行: 未同期表示。操作は入らない
+    const row2 = screen.getByText('未同期').parentElement
     expect(row2).toBeTruthy()
     expect(row2).not.toBe(row1)
     expect(row2.contains(screen.getByText('未同期'))).toBe(true)
@@ -253,6 +251,7 @@ describe('ブック絞り込み', () => {
     selectBook('sb_park')
     expect(screen.getByText('全2件中、2件を表示')).toBeTruthy()
 
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
     // キーワードで「みらい」に絞り込む → 1件のみ
     fireEvent.change(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }), {
       target: { value: 'みらい' },
@@ -271,6 +270,7 @@ describe('ブック絞り込み', () => {
     renderSection()
 
     selectBook('sb_cafe')
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
     // ブック選択だけでも「絞り込み中」なのでクリアシンボルが出る
     fireEvent.click(screen.getByRole('button', { name: 'フィルタをクリア' }))
 
@@ -817,6 +817,33 @@ describe('冊子編集モード（ピース3・カード側のブック変更）
   })
 })
 
+describe('冊子バーの操作行と注記行', () => {
+  it('反映・コピーを44pxのアイコンボタンにまとめ、公開状態は注記行に表示する', () => {
+    seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: true }])
+    seedMemos([makeItem({ bookId: 'sb_cafe' })])
+    renderSection()
+    selectBook('sb_cafe')
+
+    const select = screen.getByRole('combobox', { name: 'スクラップブック' })
+    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
+    const copy = screen.getByRole('button', { name: '公開マップのURLをコピー' })
+    const manage = screen.getByRole('button', { name: '冊子管理' })
+    expect(Array.from(select.parentElement.children)).toEqual([select, sync, copy, manage])
+    for (const button of [sync, copy]) {
+      expect(button.textContent).toBe('')
+      expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'))
+      expect(button.querySelector('svg')).toBeTruthy()
+      expect(button.classList.contains('min-w-[44px]')).toBe(true)
+      expect(button.classList.contains('min-h-[44px]')).toBe(true)
+    }
+    expect(sync.querySelector('path').getAttribute('d')).toBe('M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4')
+    const notes = screen.getByText('公開設定済み').parentElement
+    expect(select.parentElement.nextElementSibling).toBe(notes)
+    expect(notes.contains(screen.getByText('未同期'))).toBe(true)
+    expect(notes.classList.contains('text-[11px]')).toBe(true)
+  })
+})
+
 describe('非公開冊子選択時の公開系ボタン（ピースM）', () => {
   it('非公開冊子を選択中なら「公開地図へ反映」と「公開マップのURLをコピー」が無効化され、注記が出る', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
@@ -826,7 +853,7 @@ describe('非公開冊子選択時の公開系ボタン（ピースM）', () => 
     selectBook('sb_cafe')
 
     const syncBtn = screen.getByRole('button', { name: '公開地図へ反映' })
-    const copyBtn = screen.getByRole('button', { name: 'URLをコピー' })
+    const copyBtn = screen.getByRole('button', { name: '公開マップのURLをコピー' })
     expect(syncBtn.disabled).toBe(true)
     expect(copyBtn.disabled).toBe(true)
     expect(screen.getByText('選択中の冊子は非公開です')).toBeTruthy()
@@ -838,7 +865,7 @@ describe('非公開冊子選択時の公開系ボタン（ピースM）', () => 
     renderSection()
 
     const syncBtn = screen.getByRole('button', { name: '公開地図へ反映' })
-    const copyBtn = screen.getByRole('button', { name: 'URLをコピー' })
+    const copyBtn = screen.getByRole('button', { name: '公開マップのURLをコピー' })
     expect(syncBtn.disabled).toBe(true)
     expect(copyBtn.disabled).toBe(true)
     expect(screen.getByText('反映するには公開冊子を選んでください')).toBeTruthy()
@@ -853,7 +880,7 @@ describe('非公開冊子選択時の公開系ボタン（ピースM）', () => 
     selectBook('sb_cafe')
 
     expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(false)
-    expect(screen.getByRole('button', { name: 'URLをコピー' }).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: '公開マップのURLをコピー' }).disabled).toBe(false)
     expect(screen.queryByText('選択中の冊子は非公開です')).toBeNull()
   })
 

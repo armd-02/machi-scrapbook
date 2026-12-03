@@ -386,6 +386,56 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
     expect(screen.getByText(/♿ 車椅子対応/)).toBeTruthy()
   })
 
+  describe('#78 extraBadges（バリアフリーカードのバッジ群の置き場）', () => {
+    const extraBadges = (
+      <div className="flex flex-wrap gap-1.5">
+        <span className="text-[11px] border rounded-md px-2 py-0.5 inline-block">点字ブロック 有</span>
+        <span className="text-[11px] border rounded-md px-2 py-0.5 inline-block">80 m</span>
+      </div>
+    )
+
+    it('extraBadges が渡された場合は施設名行の直下に常時表示される（compact / 非compact 両方）', () => {
+      render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} extraBadges={extraBadges} />)
+      expect(screen.getByText('点字ブロック 有')).toBeTruthy()
+      expect(screen.getByText('80 m')).toBeTruthy()
+      cleanup()
+      render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} onSelect={vi.fn()} extraBadges={extraBadges} />)
+      expect(screen.getByText('点字ブロック 有')).toBeTruthy()
+      expect(screen.getByText('80 m')).toBeTruthy()
+    })
+
+    it('extraBadges が渡された場合は内蔵の車椅子バッジ（wcBadge）は出ない', () => {
+      const r = { type: 'node', id: 40, lat: 34.8, lon: 135.5, tags: { name: 'テスト店舗', amenity: 'cafe', wheelchair: 'yes' } }
+      render(<MobileFacilityCard result={r} onOpen={vi.fn()} extraBadges={extraBadges} />)
+      expect(screen.queryByText('♿ 車椅子対応')).toBeNull()
+      expect(screen.getByText('点字ブロック 有')).toBeTruthy()
+    })
+
+    it('extraBadges なければ内蔵の車椅子バッジは従来どおり出る', () => {
+      const r = { type: 'node', id: 41, lat: 34.8, lon: 135.5, tags: { name: 'テスト店舗', amenity: 'cafe', wheelchair: 'yes' } }
+      render(<MobileFacilityCard result={r} onOpen={vi.fn()} />)
+      expect(screen.getByText('♿ 車椅子対応')).toBeTruthy()
+    })
+
+    it('compact（onSelect）＋onOpen で「🔎 詳細」ボタンが出て、タップで onOpen(result) が呼ばれる', () => {
+      const onOpen = vi.fn()
+      render(<MobileFacilityCard result={COFFEE} onOpen={onOpen} onSelect={vi.fn()} extraBadges={extraBadges} />)
+      const btn = screen.getByText('🔎 詳細')
+      expect(btn.tagName).toBe('BUTTON')
+      fireEvent.click(btn)
+      expect(onOpen).toHaveBeenCalledTimes(1)
+      expect(onOpen).toHaveBeenCalledWith(COFFEE)
+    })
+
+    it('compact（onSelect）＋onOpen なければ「🔎 詳細」ボタンは出ない', () => {
+      render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} extraBadges={extraBadges} />)
+      expect(screen.queryByText('🔎 詳細')).toBeNull()
+      cleanup()
+      render(<MobileFacilityCard result={COFFEE} onSelect={vi.fn()} extraBadges={extraBadges} />)
+      expect(screen.queryByText('🔎 詳細')).toBeNull()
+    })
+  })
+
   it('駅でも登録済みの営業時間は基本項目として表示される', () => {
     const r = { type: 'node', id: 32, name: 'テスト駅', tags: { railway: 'station', name: 'テスト駅', opening_hours: '05:00-24:00', 'addr:city': '吹田市' } }
     render(<MobileFacilityCard result={r} onOpen={vi.fn()} />)

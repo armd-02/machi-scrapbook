@@ -11,7 +11,7 @@ import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testi
 import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 import MobileListTab from '../MobileListTab'
-import { facilityIconUrl, getFacilityIcon, FALLBACK_ICON } from '../../../utils/facilityIcon'
+import { facilityIconUrl, getFacilityIcon } from '../../../utils/facilityIcon'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 import { MEMOCHO_STORAGE_KEY, loadMemocho } from '../../../utils/memocho'
@@ -304,17 +304,16 @@ function bfMobileActions(results = BF_MOBILE_RESULTS) {
 }
 
 describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
-  it('専用カードにタイプ・点字ブロック・長さを表示する', () => {
+  it('専用カードに名称・点字ブロック・長さを表示する', () => {
     render(<Harness preActions={bfMobileActions()} />)
 
     expect(screen.getByText('2件中、2件を表示')).toBeTruthy()
-    expect(screen.getByText('歩道')).toBeTruthy()
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
     expect(screen.getByText('点字ブロック 有')).toBeTruthy()
     expect(screen.getByText('152 m')).toBeTruthy()
-    // 名称が無い縁石はタイトルが種別ラベル「縁石」、バッジも「縁石」（カード内で計2件）
+    // 名称が無い縁石はタイトルが「名称無し」、バッジが「縁石」（カード内で1件）
     const kerbCard = cardOf('node/200')
-    expect(within(kerbCard).getAllByText('縁石')).toHaveLength(2)
+    expect(within(kerbCard).getAllByText('縁石')).toHaveLength(1)
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
     expect(cardOf('way/100')).toBeTruthy()
     expect(screen.queryByText('way/100')).toBeNull()
@@ -336,7 +335,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'node' } })
 
     expect(screen.queryByText('中央通り歩道')).toBeNull()
-    expect(within(cardOf('node/200')).getAllByText('縁石')).toHaveLength(2)
+    expect(within(cardOf('node/200')).getAllByText('縁石')).toHaveLength(1)
   })
 
   it('名称が無い歩道はタイトルが種別ラベル「歩道」のみで、点字ブロック状態はバッジで出る', () => {
@@ -366,8 +365,8 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
 
     const card = cardOf('way/102')
     expect(card).toBeTruthy()
-    // 種別ラベルは出る（トイレ）
-    expect(within(card).getByText('トイレ')).toBeTruthy()
+    // 名称が無いトイレはタイトルが「公共トイレ」（MobileFacilityCard 側の種別解決）
+    expect(within(card).getByText('公共トイレ')).toBeTruthy()
     // 点字ブロックバッジは出ない
     expect(within(card).queryByText('点字ブロック 有')).toBeNull()
     expect(within(card).queryByText(/点字ブロック/)).toBeNull()
@@ -390,7 +389,8 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
 
     const card = cardOf('way/103')
     expect(card).toBeTruthy()
-    expect(within(card).getByText('歩行者用通路')).toBeTruthy()
+    // path は HIGHWAY_LABELS に未登録のためタイトルは「名称無し」（種別はバッジにのみ）
+    expect(within(card).getByText('（名称無し）')).toBeTruthy()
     expect(within(card).getByText('点字ブロック 有')).toBeTruthy()
     expect(within(card).getByText('200 m')).toBeTruthy()
   })
@@ -398,8 +398,8 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
   it('案内信号バッジは名称が無名でも表示される', () => {
     render(<Harness preActions={bfMobileActions([bfSoundNode])} />)
 
-    // タイトルは種別ラベルのみ
-    expect(screen.getByText('音声案内信号')).toBeTruthy()
+    // タイトルは「名称無し」（名称・種別は MobileFacilityCard 側の解決）
+    expect(screen.getByText('（名称無し）')).toBeTruthy()
     // 名称が無い場合でもバッジが出る
     expect(screen.getByText('音声案内')).toBeTruthy()
   })
@@ -486,7 +486,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(screen.getByText(/バリアフリー関連の登録がありません/)).toBeTruthy()
   })
 
-  it('追加対象でアイコンが対応表にある場合はアイコンを表示する（fallback は出さない）', () => {
+  it('アイコンは MobileFacilityCard 側の解決で表示する（fallback を含めて常に表示）', () => {
     const cases = [
       { id: 330, tags: { highway: 'elevator' } },
       { id: 331, tags: { amenity: 'toilets' } },
@@ -499,17 +499,14 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     for (const c of cases) {
       const card = cardOf(`way/${c.id}`)
       const img = card.querySelector('img')
-      const hasIcon = getFacilityIcon(c.tags) !== FALLBACK_ICON
-      if (hasIcon) {
-        expect(img).toBeTruthy()
-        expect(img.getAttribute('src')).toContain('icons/')
-      } else {
-        expect(img).toBeNull()
-      }
+      // MobileFacilityCard は fallback を含めてアイコンを常に表示する（src は getFacilityIcon で決まる）
+      expect(img).toBeTruthy()
+      expect(img.getAttribute('src')).toContain('icons/')
+      expect(img.getAttribute('src')).toContain(getFacilityIcon(c.tags))
     }
-    // 既知: エレベーターは対応表にあり（アイコン表示）、歩道は fallback（アイコンなし）
+    // 既知: エレベーターは対応表にあり、歩道は fallback（いずれもアイコン表示）
     expect(cardOf('way/330').querySelector('img')).toBeTruthy()
-    expect(cardOf('way/333').querySelector('img')).toBeNull()
+    expect(cardOf('way/333').querySelector('img')).toBeTruthy()
   })
 
   // ===== (#70) バリアフリーの視点: 3グループ + 4状態ラベル + フィルタ =====
@@ -978,7 +975,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
   it('バリアフリーのカードを選ぶと地図が開き、対応する線や点を強調する', async () => {
     render(<Harness preActions={bfMobileActions()} />)
     fireEvent.click(screen.getByRole('button', { name: '地図を閉じる' }))
-    fireEvent.keyDown(screen.getByRole('button', { name: '中央通り歩道を地図で選択' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: '中央通り歩道を地図で選択' }))
     expect(screen.getByRole('application', { name: 'バリアフリー要素マップ' })).toBeTruthy()
 
     const map = mockState.api._state.maps.at(-1)
@@ -989,16 +986,16 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(cardOf('way/100').className).toContain('ring-primary-500')
     expect(map._calls.filter((c) => c.name === 'fitBounds').at(-1).args[0]).toEqual([[135.0, 34.0], [135.02, 34.01]])
 
-    fireEvent.click(screen.getByRole('button', { name: '縁石を地図で選択' }))
+    fireEvent.click(screen.getByRole('button', { name: '（名称無し）を地図で選択' }))
     expect(highlight('bf-selected-node')).toEqual(['all', ['==', ['get', 'kind'], 'node'], keyFilter('node/200')])
     expect(cardOf('way/100').className).not.toContain('ring-primary-500')
     expect(cardOf('node/200').className).toContain('ring-primary-500')
     expect(map._calls.filter((c) => c.name === 'easeTo').at(-1).args[0]).toMatchObject({ center: [135.1, 34.1], zoom: 17 })
 
-    fireEvent.click(screen.getByRole('button', { name: '縁石を地図で選択' }))
-    expect(cardOf('node/200').getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(screen.getByRole('button', { name: '（名称無し）を地図で選択' }))
+    expect(cardOf('node/200').className).not.toContain('ring-primary-500')
     expect(highlight('bf-selected-node')).toEqual(['all', ['==', ['get', 'kind'], 'node'], keyFilter('')])
-    fireEvent.click(screen.getByRole('button', { name: '縁石を地図で選択' }))
+    fireEvent.click(screen.getByRole('button', { name: '（名称無し）を地図で選択' }))
 
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'way' } })
     expect(highlight('bf-selected-node')).toEqual(['all', ['==', ['get', 'kind'], 'node'], keyFilter('')])
@@ -1018,7 +1015,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     const point = map._lastGeoJSON.data.features.find((feature) => feature.properties.key === 'node/200')
     act(() => { map.fire('click', 'bf-node', { features: [point] }) })
 
-    expect(card.getAttribute('aria-pressed')).toBe('true')
+    expect(card.className).toContain('ring-primary-500')
     expect(list.scrollTo).toHaveBeenCalledWith({ top: 400, behavior: 'smooth' })
     expect(map._layers.find((layer) => layer.id === 'bf-selected-node').filter)
       .toEqual(['all', ['==', ['get', 'kind'], 'node'], ['==', ['get', 'key'], 'node/200']])

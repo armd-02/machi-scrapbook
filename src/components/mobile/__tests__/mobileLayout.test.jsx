@@ -1158,9 +1158,9 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
 
     // 一覧タブにBFカード（名称・表示名）・件数表示が表示される
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
-    // 名称が無い縁石: タイトルは種別ラベル「縁石」、バッジも「縁石」（カード内で計2件）
+    // 名称が無い縁石: タイトルは「名称無し」、バッジが「縁石」（カード内で1件）
     const kerbCard = document.getElementById('barrier-free-card-node/3002')
-    expect(within(kerbCard).getAllByText('縁石')).toHaveLength(2)
+    expect(within(kerbCard).getAllByText('縁石')).toHaveLength(1)
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
     expect(screen.getByText('2件中、2件を表示')).toBeTruthy()
 
@@ -1220,9 +1220,9 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
 
     // 一覧タブにBFカード（名称・表示名）・件数表示が表示される
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
-    // 名称が無い縁石: タイトルは種別ラベル「縁石」、バッジも「縁石」（カード内で計2件）
+    // 名称が無い縁石: タイトルは「名称無し」、バッジが「縁石」（カード内で1件）
     const kerbCard = document.getElementById('barrier-free-card-node/3004')
-    expect(within(kerbCard).getAllByText('縁石')).toHaveLength(2)
+    expect(within(kerbCard).getAllByText('縁石')).toHaveLength(1)
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
     expect(screen.getByText('2件中、2件を表示')).toBeTruthy()
 
@@ -1547,9 +1547,9 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     }, { timeout: 8000 })
     expect(tabIsCurrent('一覧')).toBe(true)
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
-    // 名称が無い縁石: タイトルは種別ラベル「縁石」、バッジも「縁石」（カード内で計2件）
+    // 名称が無い縁石: タイトルは「名称無し」、バッジが「縁石」（カード内で1件）
     const kerbCard = document.getElementById('barrier-free-card-node/3006')
-    expect(within(kerbCard).getAllByText('縁石')).toHaveLength(2)
+    expect(within(kerbCard).getAllByText('縁石')).toHaveLength(1)
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
   }, IT_TIMEOUT)
 

@@ -8,7 +8,7 @@ import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { memochoKeyOf, activeItems, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { captureMapImage } from '../../utils/mapCapture'
 import { linkifySegments } from '../../utils/linkify'
-import { cuisineFacetValues } from '../../utils/resultFilters'
+import { cuisineFacetValues, cuisineLabelOf } from '../../utils/resultFilters'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import {
   FilterInput, WifiPowerRow, CategorySelect, CuisineChips,
@@ -44,7 +44,7 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *   ハンバーガーメニュー（HeaderMenu）に統一されたため、本コンポーネントには
  *   メニューボタン・ファイル入力は持たない
  *
- * - フィルタバー（まちメモ帳絞り込み）: 見出しの下にフィルタUIを置く。状態は
+ * - フィルタバー（まちメモ帳絞り込み）: スクロール領域の先頭に初期閉のフィルタUIを置く。状態は
  *   メモ帳ローカル（本コンポーネントの useState）で、アプリ全体の
  *   resultFilters（App reducer）とは混ぜないため、検索一覧や書き出しには
  *   影響しない。絞り込みロジックは検索一覧と完全に統一されており
@@ -170,6 +170,16 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // (まちメモ帳絞り込み) フィルタ状態はメモ帳ローカル。
   // アプリ全体の resultFilters（App reducer）とは混ぜない（検索一覧・書き出しに影響しない）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const filterSummary = [
+    memoFilters.nameFilter && `キーワード「${memoFilters.nameFilter}」`,
+    memoFilters.wifi !== 'all' && 'Wi-Fi',
+    memoFilters.power !== 'all' && '電源',
+    memoFilters.wheelchair !== 'all' && '車椅子',
+    /^(gte[1-4]|eq5)$/.test(memoFilters.rating) && `★${memoFilters.rating.slice(-1)}以上`,
+    memoFilters.catFilter && `種別: ${memoFilters.catFilter}`,
+    memoFilters.cuisine && `料理: ${cuisineLabelOf(memoFilters.cuisine)}`,
+  ].filter(Boolean).join('・')
 
   // (#77 第1段階-2) ローカル施設追加フローの開閉状態
   const [addLocalOpen, setAddLocalOpen] = useState(false)
@@ -576,9 +586,32 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
 
   return (
     // レイアウトは検索結果画面（MobileListTab）に合わせる: フル高さ flex（h-full flex flex-col）で
-    // メモマップを画面一番上に固定（shrink-0）、その下の flex-1 overflow-y-auto エリアで
-    // 見出し・件数・フィルタ・カードリストが独立スクロールする（地図はスクロールしない）
+    // 見出し・件数・並び順、冊子バー、メモマップを固定し、
+    // その下の flex-1 overflow-y-auto エリアでフィルタ・カードリストがスクロールする
     <section aria-label="まちメモ帳" className="relative h-full flex flex-col bg-slate-100 [container-type:size]">
+      {/* 見出し・件数・並び順を最上部に固定 */}
+      <div className="shrink-0 px-3 pt-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
+          <h2 className="text-sm font-bold text-slate-800">まちメモ帳</h2>
+          <span className="text-xs text-slate-500">
+            {filtersActive
+              ? `全${active.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
+              : `${active.length}件`}
+          </span>
+        </div>
+        <FilterSelect
+          label="並び順"
+          value={memoFilters.sortDir}
+          onChange={(e) => setMemoFilters((f) => ({ ...f, sortDir: e.target.value }))}
+          className="flex-none"
+          filter="sort"
+          heading={null}
+        >
+          <option value="none">並び順</option>
+          <option value="asc">名前あ行順</option>
+          <option value="desc">名前逆順</option>
+        </FilterSelect>
+      </div>
       {/* (スクラップブックバー) メモマップの上（スクロールしない固定領域）に置く。
           ブックの切り替え＋新規作成・名前変更・削除。
           ごみ箱ビューにはバーを出さない（view='trash' は上の早期 return） */}
@@ -682,7 +715,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         </div>
       )}
 
-      {/* (メモマップ) スクラップブックバーの下（見出し・フィルタより上）に固定。
+      {/* (メモマップ) スクラップブックバーの下（フィルタより上）に固定。
           検索結果マップと同じ折りたたみ式。ピンタップで対応カードへスクロール＋選択。
           座標を持つアイテムが1件以上あるときだけ表示される（ごみ箱ビューには地図を出さない）。
           (スクラップブックバー) バーが地図の上部に固定領域として入るため、地図の
@@ -713,17 +746,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         <span aria-hidden="true">＋</span>
       </button>
 
-      {/* 見出し・件数・フィルタ・カードリスト: 独立スクロール（地図は上部に固定される） */}
+      {/* フィルタ・カードリスト: 独立スクロール（地図は上部に固定される） */}
       <div className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
-        {/* 見出し＋件数（#79: ☰メニューはヘッダーの HeaderMenu に統一） */}
-        <div className="flex items-center gap-2">
-          <h2 className="text-sm font-bold text-slate-800">まちメモ帳</h2>
-          <span className="text-xs text-slate-500">
-            {filtersActive
-              ? `全${active.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
-              : `${active.length}件`}
-          </span>
-        </div>
         {/* (#77 第1段階-2) 「追加しました」通知 */}
         {addToast && (
           <p role="status" className="text-xs text-green-700">{addToast}</p>
@@ -734,61 +758,59 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
             独立している（キー名は resultFilters と統一） */}
         {active.length > 0 && (
           <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
-            {/* キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
-                伝わるため）。右側はフィルタ全クリアシンボル（✕）の固定スロットを
-                常時確保し、絞り込み中はシンボルが出てクリックで全条件を一括解除
-                （表示・非表示でレイアウトがずれない） */}
-            <FilterInput
-              label={KEYWORD_LABEL}
-              value={memoFilters.nameFilter}
-              onChange={(e) => setMemoFilters((f) => ({ ...f, nameFilter: e.target.value }))}
-              filter="keyword"
-              heading={null}
-              showClearAll={filtersActive}
-              onClearAll={resetMemoFilters}
-            />
-            <WifiPowerRow
-              wifiValue={memoFilters.wifi}
-              onWifiChange={(v) => setMemoFilters((f) => ({ ...f, wifi: v }))}
-              powerValue={memoFilters.power}
-              onPowerChange={(v) => setMemoFilters((f) => ({ ...f, power: v }))}
-              wheelchairValue={memoFilters.wheelchair}
-              onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
-            />
-            {/* 評価・並び順・種別詳細は1行にまとめる（並び順だけで1行使わない。
-                幅が足りない画面では PairedFilterRow の flex-wrap で折り返す） */}
-            <PairedFilterRow>
-              <RatingStarsRow
-                value={memoFilters.rating}
-                onChange={(v) => setMemoFilters((f) => ({ ...f, rating: v }))}
-              />
-              <FilterSelect
-                label="並び順"
-                value={memoFilters.sortDir}
-                onChange={(e) => setMemoFilters((f) => ({ ...f, sortDir: e.target.value }))}
-                className="flex-[1_1_9rem] min-w-0"
-                filter="sort"
+            <button
+              type="button"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((open) => !open)}
+              className="flex items-center gap-2 w-full text-left text-sm font-medium text-slate-700"
+            >
+              <span className="shrink-0">絞り込み <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span></span>
+              {filterSummary && <span className="min-w-0 text-xs font-normal text-slate-500">{filterSummary}</span>}
+            </button>
+            {filtersOpen && <>
+              {/* キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
+                  伝わるため）。右側はフィルタ全クリアシンボル（✕）の固定スロットを
+                  常時確保し、絞り込み中はシンボルが出てクリックで全条件を一括解除
+                  （表示・非表示でレイアウトがずれない） */}
+              <FilterInput
+                label={KEYWORD_LABEL}
+                value={memoFilters.nameFilter}
+                onChange={(e) => setMemoFilters((f) => ({ ...f, nameFilter: e.target.value }))}
+                filter="keyword"
                 heading={null}
-              >
-                <option value="none">並び順</option>
-                <option value="asc">名前あ行順</option>
-                <option value="desc">名前逆順</option>
-              </FilterSelect>
-              <CategorySelect
-                items={activeItems(items)}
-                value={memoFilters.catFilter || ''}
-                onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
-                className="flex-[1_1_12rem] min-w-0"
-                heading={null}
+                showClearAll={filtersActive}
+                onClearAll={resetMemoFilters}
               />
-            </PairedFilterRow>
-            {/* 料理の種別: アイテムに cuisine タグがあるときだけ行を表示（一覧タブと同じ
-                CuisineChips 共用・折りたたみ式） */}
-            <CuisineChips
-              facets={cuisineFacets}
-              value={memoFilters.cuisine || ''}
-              onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
-            />
+              <WifiPowerRow
+                wifiValue={memoFilters.wifi}
+                onWifiChange={(v) => setMemoFilters((f) => ({ ...f, wifi: v }))}
+                powerValue={memoFilters.power}
+                onPowerChange={(v) => setMemoFilters((f) => ({ ...f, power: v }))}
+                wheelchairValue={memoFilters.wheelchair}
+                onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
+              />
+              {/* 評価・種別詳細は1行にまとめ、幅が足りない画面では折り返す */}
+              <PairedFilterRow>
+                <RatingStarsRow
+                  value={memoFilters.rating}
+                  onChange={(v) => setMemoFilters((f) => ({ ...f, rating: v }))}
+                />
+                <CategorySelect
+                  items={activeItems(items)}
+                  value={memoFilters.catFilter || ''}
+                  onChange={(e) => setMemoFilters((f) => ({ ...f, catFilter: e.target.value }))}
+                  className="flex-[1_1_12rem] min-w-0"
+                  heading={null}
+                />
+              </PairedFilterRow>
+              {/* 料理の種別: アイテムに cuisine タグがあるときだけ行を表示（一覧タブと同じ
+                  CuisineChips 共用・折りたたみ式） */}
+              <CuisineChips
+                facets={cuisineFacets}
+                value={memoFilters.cuisine || ''}
+                onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
+              />
+            </>}
           </div>
         )}
 
@@ -1297,10 +1319,9 @@ function MemochoCard({
  * (スクラップブックバー) メモマップの上（スクロールしない固定領域）に置く、
  * スクラップブックの切り替え・管理バー。
  *
- * (ピースI) レイアウトは2行構成: 1行目はブック切替セレクト（flex-1・
- * min-w-0）＋「冊子管理」ドロップダウンボタン、2行目は同期ボタン
- * ＋最終同期時刻／「未同期」表示。セレクトは1行目の残り幅すべてを使い、
- * 狭い画面でも選択中の冊子名が読める幅を確保する。
+ * 操作は1行構成: ブック切替セレクト（flex-1・min-w-0）＋反映・コピーの
+ * アイコンボタン＋「冊子管理」ドロップダウンボタン。セレクトは残り幅を使う。
+ * 下の小さな注記行に公開状態・無効化理由・最終同期時刻／「未同期」を表示する。
  *
  * - セレクトボックス: 「すべて」＋各ブック（「デフォルト」を先頭に）。単一選択で、
  *   選択中のブックのメモだけリスト・マップに表示される（「すべて」なら全部）。
@@ -1472,10 +1493,9 @@ function ScrapbookBar({
 
   return (
     <div ref={rootRef} className="relative">
-      {/* (ピースI) 2行構成: 1行目はセレクト＋「冊子管理」ボタン、2行目は同期。
-          セレクトは1行目の残り幅すべてを使える（flex-1・min-w-0） */}
+      {/* 操作を1行にまとめ、その下に公開状態・同期時刻などの注記を置く */}
       <div className="bg-white border border-slate-200 rounded-xl p-2 flex flex-col gap-2">
-        {/* 1行目: ブック切替セレクト＋冊子管理（ドロップダウン） */}
+        {/* 操作行: ブック切替＋反映＋コピー＋冊子管理 */}
         <div className="flex items-center gap-2">
           {/* ブック切替セレクト: 「すべて」＋各ブック（デフォルト先頭）。
               見た目は絞り込みセレクト（FIELD_CLASS）と揃える */}
@@ -1490,35 +1510,13 @@ function ScrapbookBar({
               <option key={b.id} value={b.id}>{b.name}{b.public ? '（公開）' : ''}</option>
             ))}
           </select>
-          {/* (U3) 選択中冊子の状態表示。非公開は「非公開」、公開設定済みは「公開設定済み」。
-              「すべて」選択中は出さない */}
-          {selected && (
-            <span
-              className={selected.public
-                ? 'shrink-0 text-[11px] font-medium whitespace-nowrap text-primary-600'
-                : 'shrink-0 text-[11px] font-medium whitespace-nowrap text-slate-500'}
-            >
-              {selected.public ? '公開設定済み' : '非公開'}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={toggleMenu}
-            aria-label="冊子管理"
-            aria-expanded={menuOpen}
-            className="shrink-0 min-h-[44px] px-3 text-sm font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors"
-          >
-            冊子管理▾
-          </button>
-        </div>
-        {/* 2行目: 公開地図への反映・URLのコピー・最終同期時刻 */}
-        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onSyncClick}
             disabled={syncing || publishDisabled}
             aria-label={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
-            className="shrink-0 flex items-center gap-1.5 min-h-[44px] px-3 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            title={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
+            className="shrink-0 flex items-center justify-center min-w-[44px] min-h-[44px] text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {syncing ? (
               <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
@@ -1533,19 +1531,19 @@ function ScrapbookBar({
                 strokeLinejoin="round"
                 aria-hidden="true"
               >
-                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                <path d="M3 3v5h5" />
-                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-                <path d="M21 21v-5h-5" />
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <path d="M17 8l-5-5-5 5" />
+                <path d="M12 3v12" />
               </svg>
             )}
-            {syncing ? '反映中…' : '公開地図へ反映'}
           </button>
           <button
             type="button"
             onClick={handleCopyClick}
+            aria-label="公開マップのURLをコピー"
+            title="公開マップのURLをコピー"
             disabled={publishDisabled}
-            className="shrink-0 flex items-center gap-1.5 min-h-[44px] px-3 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="shrink-0 flex items-center justify-center min-w-[44px] min-h-[44px] text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1560,8 +1558,30 @@ function ScrapbookBar({
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
             </svg>
-            URLをコピー
           </button>
+          <button
+            type="button"
+            onClick={toggleMenu}
+            aria-label="冊子管理"
+            aria-expanded={menuOpen}
+            className="shrink-0 min-h-[44px] px-3 text-sm font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors"
+          >
+            冊子管理▾
+          </button>
+        </div>
+        {/* 注記行: 公開状態・無効化理由・最終同期時刻 */}
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          {/* (U3) 選択中冊子の状態表示。非公開は「非公開」、公開設定済みは「公開設定済み」。
+              「すべて」選択中は出さない */}
+          {selected && (
+            <span
+              className={selected.public
+                ? 'shrink-0 text-[11px] font-medium whitespace-nowrap text-primary-600'
+                : 'shrink-0 text-[11px] font-medium whitespace-nowrap text-slate-500'}
+            >
+              {selected.public ? '公開設定済み' : '非公開'}
+            </span>
+          )}
           {/* (ピースM) 非公開冊子選択中の無効化理由 */}
           {isPrivateSelected && (
             <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">

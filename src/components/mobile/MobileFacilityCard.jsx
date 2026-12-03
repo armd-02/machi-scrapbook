@@ -79,7 +79,7 @@ function PowerWifiValue({ state, icon }) {
  * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
  *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null }) {
+export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const typeLabel = facilityTypeLabel(result)
@@ -293,6 +293,22 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
         {typeof distanceKm === 'number' && Number.isFinite(distanceKm) && (
           <span className="text-[11px] leading-6 text-slate-500">{distanceKm.toFixed(1)} km</span>
         )}
+        {/* (#78) compact（onSelect あり）かつ onOpen が渡された場合のみ「詳細」ボタンを表示。
+            バリアフリーカードなどカード本体のタップが地図選択（onSelect）になるため、
+            詳細を開く独立操作を置ける。文言・aria-label・stopPropagation は現行 BarrierFreeCard と同一。 */}
+        {compact && onOpen && (
+          <button
+            type="button"
+            onClick={(event) => { event.stopPropagation(); onOpen(result) }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+            }}
+            aria-label={`${name}の詳細を表示`}
+            className="shrink-0 min-h-[32px] px-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-primary-500"
+          >
+            🔎 詳細
+          </button>
+        )}
         {compact && !hasThumbnail && memoToggle}
       </div>
     </div>
@@ -427,7 +443,9 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
         </ul>
       )}
 
-      {wcBadge && (
+      {/* extraBadges が渡されている場合（バリアフリーカードなど）、内蔵の車椅子バッジは
+          出さない（extraBadges に4状態バッジを含めるため二重表示を防ぐ） */}
+      {wcBadge && !extraBadges && (
         <p className={`text-[11px] border rounded-md px-2 py-0.5 inline-block ${wcBadge.cls}`}>
           ♿ {wcBadge.text}
         </p>
@@ -438,6 +456,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   const content = compact ? (
     <>
       {titleRow}
+      {extraBadges}
       {memoConfirmBand}
       {contactRow}
       <div>{phoneRow}</div>
@@ -462,6 +481,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   ) : (
     <>
       {titleRow}
+      {extraBadges}
       {memoConfirmBand}
       {locationRows}
       {phoneRow}

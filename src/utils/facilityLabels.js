@@ -373,7 +373,7 @@ const AEROWAY_LABELS = {
 }
 
 const HIGHWAY_LABELS = {
-  bus_stop: 'バス停', platform: 'バス停'
+  bus_stop: 'バス停', platform: 'バス停', footway: '歩道'
 }
 
 // 解決順序（先に一致したタグの種類でラベルを確定）

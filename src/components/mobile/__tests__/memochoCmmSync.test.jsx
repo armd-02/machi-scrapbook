@@ -83,7 +83,7 @@ function returnFromLogin() {
 
 const syncButton = () => screen.getByRole('button', { name: '公開地図へ反映' })
 const syncingButton = () => screen.getByRole('button', { name: '公開地図へ反映中' })
-const copyButton = () => screen.getByRole('button', { name: 'URLをコピー' })
+const copyButton = () => screen.getByRole('button', { name: '公開マップのURLをコピー' })
 
 function mockClipboard() {
   const writeText = vi.fn().mockResolvedValue(undefined)
@@ -301,7 +301,7 @@ describe('公開地図へ反映の認証', () => {
 })
 
 describe('同期実行', () => {
-  it('OpenStreetMap ログインの完了で syncMemos が呼ばれ、反映中は「反映中…」＋無効化', async () => {
+  it('OpenStreetMap ログインの完了で syncMemos が呼ばれ、反映中はアクセシブル名を変更して無効化', async () => {
     let resolveSync
     syncMemos.mockImplementation(
       () =>
@@ -313,12 +313,13 @@ describe('同期実行', () => {
     returnFromLogin()
 
     await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
-    // ダイアログは閉じられ、ボタンが無効化された「反映中…」表示になる
+    // ダイアログは閉じられ、ボタンが無効化され、アクセシブル名が反映中になる
     expect(screen.queryByRole('dialog')).toBeNull()
     const btn = syncingButton()
     expect(btn).toBeTruthy()
     expect(btn.disabled).toBe(true)
-    expect(btn.textContent).toContain('反映中…')
+    expect(btn.getAttribute('aria-label')).toBe('公開地図へ反映中')
+    expect(btn.textContent).toBe('')
 
     // 引数検証: 認証情報・メモ・ブックが渡る
     expect(syncMemos).toHaveBeenCalledWith(

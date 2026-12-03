@@ -18,7 +18,6 @@ import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels, barrier
 import { kerbDetailLabel } from '../../utils/barrierFree'
 import { wheelchairState, wheelchairStateLabel, WHEELCHAIR_STATE_CLASSES } from '../../utils/accessibility'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
-import { getFacilityIcon, facilityIconUrl, FALLBACK_ICON } from '../../utils/facilityIcon'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
@@ -428,6 +427,11 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
   const hasResults = status === 'success' && (results || []).length > 0
   const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
   const narrowing = filtered.length < (results || []).length
+  // カードの距離表示の基準点: POI一覧と同じ検索範囲の中心。
+  const searchCenter = state.bbox && isValidBbox(state.bbox)
+    ? { lat: (state.bbox.south + state.bbox.north) / 2, lon: (state.bbox.west + state.bbox.east) / 2 }
+    : null
+
   // (#70) 対応施設 / 設備 / 移動時の参考・注意箇所 の3グループに分ける。
   // グループ内は既存の並び順（filtered の順）を維持する。
   const groups = useMemo(() => {
@@ -582,12 +586,16 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
             <h2 className="text-sm font-semibold text-slate-700">施設</h2>
             <div className="card-grid">
               {groups.facility.map((r) => (
-                <BarrierFreeCard
+                <MobileFacilityCard
                   key={`${r.type}/${r.id}`}
                   result={r}
+                  cardId={`barrier-free-card-${r.type}/${r.id}`}
+                  showMapThumb
+                  distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
                   selected={selectedKey === `${r.type}/${r.id}`}
                   onSelect={selectFeature}
                   onOpen={onOpenDetail}
+                  extraBadges={barrierFreeBadges(r)}
                 />
               ))}
             </div>
@@ -598,12 +606,16 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
             <h2 className="text-sm font-semibold text-slate-700">設備</h2>
             <div className="card-grid">
               {groups.equipment.map((r) => (
-                <BarrierFreeCard
+                <MobileFacilityCard
                   key={`${r.type}/${r.id}`}
                   result={r}
+                  cardId={`barrier-free-card-${r.type}/${r.id}`}
+                  showMapThumb
+                  distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
                   selected={selectedKey === `${r.type}/${r.id}`}
                   onSelect={selectFeature}
                   onOpen={onOpenDetail}
+                  extraBadges={barrierFreeBadges(r)}
                 />
               ))}
             </div>
@@ -614,12 +626,16 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
             <h2 className="text-sm font-semibold text-slate-700">移動時の参考・注意箇所</h2>
             <div className="card-grid">
               {groups.reference.map((r) => (
-                <BarrierFreeCard
+                <MobileFacilityCard
                   key={`${r.type}/${r.id}`}
                   result={r}
+                  cardId={`barrier-free-card-${r.type}/${r.id}`}
+                  showMapThumb
+                  distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
                   selected={selectedKey === `${r.type}/${r.id}`}
                   onSelect={selectFeature}
                   onOpen={onOpenDetail}
+                  extraBadges={barrierFreeBadges(r)}
                 />
               ))}
             </div>
@@ -638,14 +654,15 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
 }
 
 /**
- * (#62) バリアフリー要素のカード（モバイル）
+ * (#78) バリアフリー要素のカード（MobileFacilityCard の extraBadges）に渡すバッジ群。
  *
- * タイトル: 名称（name タグ）があればそれを、なければ種別ラベル
- * （barrierFreeTypeLabel: 歩道 / 歩行者用通路 / 通路(値) / 案内信号 / 縁石 等）のみ。
- * 点字ブロックの状態はタイトルに含まず、バッジとして表示する。
- * barrierFreeLabel はこのカードでは使わない（地図ポップアップ・poiDescription 専用）。
+ * 現行 BarrierFreeCard が組み立てていたものから「種別バッジ（バリアフリー要素等のチップ）」
+ * だけを除いたものを、そのままの見た目（flex flex-wrap gap-1.5 のチップ行）で返す。
+ * 残すもの: 車椅子4状態バッジ（施設グループのみ、未登録時は「不明」も表示）、点字ブロックバッジ、
+ * 延長、案内信号、縁石バッジ、追加チップ（車椅子 yes/no/limited、幅、路面）。
+ * バッジがなければ null を返す。
  */
-function BarrierFreeCard({ result, selected, onSelect, onOpen }) {
+function barrierFreeBadges(result) {
   const named = !!result.name
   const tags = result.tags || {}
   const tactile = tactileStatus(result)
@@ -656,12 +673,8 @@ function BarrierFreeCard({ result, selected, onSelect, onOpen }) {
   const isFootway = kind === 'way' && isFootwayWay(result)
   const length = isFootway ? lengthLabel(result) : null
 
-  // タイトル: 名称があれば名称、なければ種別ラベルのみ
+  // 横断歩道のチップは、名称がなければ種別ラベルが「横断歩道」になるため重複を避ける（現行 BarrierFreeCard と同一の判定）
   const title = named ? result.name : barrierFreeTypeLabel(result)
-
-  // (#70) 追加対象のアイコン: 対応表にあり（fallback 以外）のときは表示。
-  // 歩道・縁石・案内信号等（fallback）はアイコンを出さない。
-  const iconUrl = getFacilityIcon(tags) === FALLBACK_ICON ? null : facilityIconUrl(getFacilityIcon(tags))
 
   // 点字ブロックバッジ: 歩道・歩行者用通路の way では 有/無/未記録 のどれか必ず1つ出す。
   // ノードでは tactile が記録されている場合のみ 有/無 を出す。
@@ -689,10 +702,6 @@ function BarrierFreeCard({ result, selected, onSelect, onOpen }) {
   const kerbDetail = isKerb ? kerbDetailLabel(kerbValue, tags['kerb:height']) : null
   const kerbBadge = isKerb ? (kerbDetail ? `縁石 ${kerbDetail}` : '縁石') : null
 
-  // 種別バッジ: 名称がある場合に表示。縁石ノードは縁石バッジが種別を示すため
-  // 重複を避け、種別バッジを出さない
-  const showTypeBadge = named && !isKerb
-
   // 追加チップ: バリアフリー関連タグがある場合だけ出す
   const extraChips = []
   if (title !== '横断歩道' && (tags.footway === 'crossing' || tags.highway === 'crossing')) extraChips.push('横断歩道')
@@ -718,82 +727,31 @@ function BarrierFreeCard({ result, selected, onSelect, onOpen }) {
     ? { text: wheelchairStateLabel(tags), cls: WHEELCHAIR_STATE_CLASSES[wheelchairState(tags)] }
     : null
 
-  const hasBadges = showTypeBadge || tactileBadge != null || length != null ||
+  const hasBadges = tactileBadge != null || length != null ||
     signals.length > 0 || kerbBadge != null || extraChips.length > 0 ||
     wheelchairStateBadge != null
+  if (!hasBadges) return null
 
   return (
-    <div
-      id={`barrier-free-card-${result.type}/${result.id}`}
-      role="button"
-      tabIndex={0}
-      aria-label={`${title}を地図で選択`}
-      aria-pressed={selected}
-      onClick={() => onSelect(result)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onSelect(result)
-        }
-      }}
-      className={`cursor-pointer bg-white border rounded-xl p-3 shadow-sm space-y-1.5 focus-visible:outline-primary-500 ${
-        selected ? 'border-primary-400 ring-2 ring-primary-500' : 'border-slate-200'}`}
-    >
-      <div className="flex items-center gap-2">
-        {iconUrl && (
-          <img
-            src={iconUrl}
-            alt=""
-            aria-hidden="true"
-            className="h-6 w-6 shrink-0"
-            loading="lazy"
-          />
-        )}
-        {showTypeBadge && (
-          <span className="inline-flex items-center rounded-full bg-sky-50 text-sky-700 px-2 py-0.5 text-xs shrink-0">
-            {barrierFreeTypeLabel(result)}
-          </span>
-        )}
-        <span className="text-sm font-medium text-slate-800 truncate">{title}</span>
-        {/* (#70 Y4) 詳細を開く操作: カード本体のタップ（地図選択）と独立したボタン。
-            カードの keydown/onSelect と干渉しないよう propagation を止める。 */}
-        {onOpen && (
-          <button
-            type="button"
-            onClick={(event) => { event.stopPropagation(); onOpen(result) }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
-            }}
-            aria-label={`${title}の詳細を表示`}
-            className="shrink-0 min-h-[32px] px-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-primary-500"
-          >
-            🔎 詳細
-          </button>
-        )}
-      </div>
-
-      {hasBadges && (
-        <div className="flex flex-wrap gap-1.5">
-          {wheelchairStateBadge && (
-            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${wheelchairStateBadge.cls}`}>{wheelchairStateBadge.text}</span>
-          )}
-          {tactileBadge && (
-            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${tactileClass}`}>{tactileBadge}</span>
-          )}
-          {length && (
-            <span className="inline-flex items-center rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs">{length}</span>
-          )}
-          {signals.map((s) => (
-            <span key={s} className="inline-flex items-center rounded-full bg-amber-50 text-amber-700 px-2 py-0.5 text-xs">{s}案内</span>
-          ))}
-          {kerbBadge && (
-            <span className="inline-flex items-center rounded-full bg-violet-50 text-violet-700 px-2 py-0.5 text-xs">{kerbBadge}</span>
-          )}
-          {extraChips.map((c) => (
-            <span key={c} className="inline-flex items-center rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs">{c}</span>
-          ))}
-        </div>
+    <div className="flex flex-wrap gap-1.5">
+      {wheelchairStateBadge && (
+        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${wheelchairStateBadge.cls}`}>{wheelchairStateBadge.text}</span>
       )}
+      {tactileBadge && (
+        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${tactileClass}`}>{tactileBadge}</span>
+      )}
+      {length && (
+        <span className="inline-flex items-center rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs">{length}</span>
+      )}
+      {signals.map((s) => (
+        <span key={s} className="inline-flex items-center rounded-full bg-amber-50 text-amber-700 px-2 py-0.5 text-xs">{s}案内</span>
+      ))}
+      {kerbBadge && (
+        <span className="inline-flex items-center rounded-full bg-violet-50 text-violet-700 px-2 py-0.5 text-xs">{kerbBadge}</span>
+      )}
+      {extraChips.map((c) => (
+        <span key={c} className="inline-flex items-center rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs">{c}</span>
+      ))}
     </div>
   )
 }
