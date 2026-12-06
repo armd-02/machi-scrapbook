@@ -171,7 +171,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // アプリ全体の resultFilters（App reducer）とは混ぜない（検索一覧・書き出しに影響しない）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const selectedCategoryLabels = normalizeCategoryFilter(memoFilters.catFilter)
+  const selectedCategoryLabels = normalizeCategoryFilter(memoFilters.catFilter) || []
   const filterSummary = [
     memoFilters.nameFilter && `キーワード「${memoFilters.nameFilter}」`,
     memoFilters.wifi !== 'all' && 'Wi-Fi',
@@ -798,7 +798,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                 />
                 <CategorySelect
                   items={activeItems(items)}
-                  value={memoFilters.catFilter || []}
+                  value={memoFilters.catFilter}
                   onChange={(labels) => setMemoFilters((f) => ({ ...f, catFilter: labels }))}
                   className="flex-[1_1_12rem] min-w-0"
                   heading={null}

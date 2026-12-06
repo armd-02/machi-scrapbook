@@ -638,8 +638,12 @@ describe('normalizeWheelchair（後方互換: 旧形式を新しいしきい値�
 describe('種別の複数選択', () => {
   it('OR条件、空配列、旧文字列、未知ラベルの互換規則', () => {
     expect(applyResultFilters(RESULTS, { catFilter: ['カフェ', '公園'] })).toEqual([cafe, park])
-    expect(applyResultFilters(RESULTS, { catFilter: [] })).toEqual(RESULTS)
-    expect(hasActiveFilters({ catFilter: [] })).toBe(false)
+    // 空配列 = 明示的な空選択（0件）
+    expect(applyResultFilters(RESULTS, { catFilter: [] })).toEqual([])
+    // null = 未設定（絞り込みなし・全件）
+    expect(applyResultFilters(RESULTS, { catFilter: null })).toEqual(RESULTS)
+    expect(hasActiveFilters({ catFilter: [] })).toBe(true)
+    expect(hasActiveFilters({ catFilter: null })).toBe(false)
     expect(hasActiveFilters({ catFilter: ['カフェ'] })).toBe(true)
     expect(applyResultFilters(RESULTS, { catFilter: 'カフェ' })).toEqual([cafe])
     expect(applyResultFilters(RESULTS, { catFilter: ['未知', 'カフェ'] })).toEqual([cafe])

@@ -68,7 +68,14 @@ function appendResultFilters(params, rf) {
   if (rf.typeFilter && rf.typeFilter !== 'all') params.set(PARAM_KEYS.typeFilter, rf.typeFilter)
   if (rf.sortDir && rf.sortDir !== 'none') params.set(PARAM_KEYS.sortDir, rf.sortDir)
   const labels = normalizeCategoryFilter(rf.catFilter)
-  if (labels.length) params.set(PARAM_KEYS.catFilter, labels.map(encodeURIComponent).join(','))
+  if (labels === null) {
+    // 未設定: パラメータなし（全件表示の意味）
+  } else if (labels.length === 0) {
+    // 明示的な空選択: 空の値（復元時に0件として扱う）
+    params.set(PARAM_KEYS.catFilter, '')
+  } else {
+    params.set(PARAM_KEYS.catFilter, labels.map(encodeURIComponent).join(','))
+  }
 }
 
 /**
@@ -86,10 +93,18 @@ function readResultFilters(params) {
   // catFilter はラベルごとにデコードして配列へ復元する。復元したラベルが
   // 結果に存在しない場合は applyResultFilters の仕様で「フィルタなし」と扱われるため、
   // ここでは追加の検証をしない。
-  const cf = (params.get(PARAM_KEYS.catFilter) || '').trim()
-  if (cf) rf.catFilter = normalizeCategoryFilter(cf.split(',').map((label) => {
-    try { return decodeURIComponent(label) } catch { return label }
-  }))
+  // パラメータの有無と空値で意味を変える: パラメータなし=未設定(null)、空値=明示的な空選択([])
+  const cf = params.get(PARAM_KEYS.catFilter)
+  if (cf === null) {
+    // パラメータなし = 未設定（絞り込みなし）。復元しない。
+  } else if (cf.trim() === '') {
+    // 空値 = 明示的な空選択（0件）
+    rf.catFilter = []
+  } else {
+    rf.catFilter = normalizeCategoryFilter(cf.split(',').map((label) => {
+      try { return decodeURIComponent(label) } catch { return label }
+    }))
+  }
   return rf
 }
 

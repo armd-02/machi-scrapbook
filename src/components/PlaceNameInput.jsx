@@ -32,6 +32,8 @@ import Spinner from './Spinner'
  *   場所として設定する（親で処理）。
  * @param {boolean} [currentLocationBusy] 現在位置取得中。「現在地付近」ボタンを
  *   無効化し、ボタン内をスピナーにする。
+ * @param {boolean} [highlight] バリデーションエラー時の枠強調（赤いリング＋背景色）。
+ *   約2.5秒で親がfalseに戻す（自動的に元へ戻る）
  */
 export default function PlaceNameInput({
   value = '',
@@ -47,11 +49,14 @@ export default function PlaceNameInput({
   areaSet = false,
   onCurrentLocation = null,
   currentLocationBusy = false,
+  highlight = false,
 }) {
   const className = [
     'w-full pl-3 py-2 text-sm border rounded-lg',
     geocoding ? 'pr-9' : 'pr-3',
-    areaSet ? 'border-green-500 bg-green-50' : 'border-slate-200 bg-white disabled:bg-slate-50',
+    highlight
+      ? 'border-red-500 bg-red-50 ring-2 ring-red-500'
+      : areaSet ? 'border-green-500 bg-green-50' : 'border-slate-200 bg-white disabled:bg-slate-50',
   ].join(' ')
 
   return (

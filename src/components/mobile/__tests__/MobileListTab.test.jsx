@@ -62,7 +62,8 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
     expect(screen.getByText('中央公園')).toBeTruthy()
     const select = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(select)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'カフェ（1件）' }))
+    // 未設定（全選択）なので、対象外の公園を外すとカフェだけが残る
+    fireEvent.click(screen.getByRole('checkbox', { name: '公園（1件）' }))
 
     expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.catFilter?.join(',') === 'カフェ')).toBe(true)
     expect(log.some(a => a.type === 'SET_SIMPLE_SEARCH')).toBe(false)
@@ -82,7 +83,8 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
     />)
     const select = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(select)
-    fireEvent.click(screen.getByRole('checkbox', { name: '公園（1件）' }))
+    // 未設定（全選択）なので、対象外のカフェを外すと公園だけが残る
+    fireEvent.click(screen.getByRole('checkbox', { name: 'カフェ（1件）' }))
 
     expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.catFilter?.join(',') === '公園')).toBe(true)
     expect(log.some(a => a.type === 'SET_SIMPLE_SEARCH')).toBe(false)
@@ -108,7 +110,7 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'フィルタをリセット' }))
 
     expect(log.some(a => a.type === 'SET_SIMPLE_SEARCH' && a.payload.category === '' && a.payload.purpose === '')).toBe(true)
-    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.nameFilter === '' && Array.isArray(a.payload.catFilter) && a.payload.catFilter.length === 0 && a.payload.purposeFilter === '')).toBe(true)
+    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.nameFilter === '' && a.payload.catFilter === null && a.payload.purposeFilter === '')).toBe(true)
 
     // 両方（cafe+park）が再び表示される
     await waitFor(() => {
@@ -161,7 +163,8 @@ describe('MobileListTab: 属性の充足率表示 (B1)', () => {
 
     const select = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(select)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'カフェ（2件）' }))
+    // 未設定（全選択）なので、対象外の公園を外すとカフェ2件だけが残る
+    fireEvent.click(screen.getByRole('checkbox', { name: '公園（1件）' }))
 
     fireEvent.click(screen.getByRole('button', { name: '3件中、2件を表示（フィルタ適用中）' }))
 

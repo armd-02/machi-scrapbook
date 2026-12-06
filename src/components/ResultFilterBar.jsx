@@ -487,7 +487,7 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
   const rootRef = useRef(null)
   const buttonRef = useRef(null)
   const panelId = useId()
-  const selected = normalizeCategoryFilter(value)
+  const normalized = normalizeCategoryFilter(value)
   const options = useMemo(() => {
     const counts = new Map()
     for (const item of items || []) {
@@ -496,15 +496,21 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
     }
     return [...counts].sort((a, b) => b[1] - a[1])
   }, [items])
+  // null = 未設定（全選択）。配列 = 明示的な選択（空配列 = 選択なし）。
+  const allLabels = options.map(([label]) => label)
+  const selected = normalized === null ? allLabels : normalized
   const active = selected.filter((label) => options.some(([option]) => option === label))
   const excluded = options.filter(([label]) => !selected.includes(label))
-  const summary = active.length === 0 || active.length === options.length
-    ? '種別: すべて'
-    : excluded.length < active.length
-      // (#xx) 除外している方が少ない場合は除外側を表示（例: 「自販機を除く」）。
-      // 初期フィルタで「自販機だけ外している」状態でも誤解を招かないようにする。
-      ? excluded.map(([label]) => label).join('・') + 'を除く'
-      : active[0] + (active.length > 1 ? ` ほか${active.length - 1}件` : '')
+  const summary =
+    normalized === null || active.length === options.length
+      ? '種別: すべて'
+      : active.length === 0
+        ? '種別: 選択なし'
+        : excluded.length < active.length
+          // (#xx) 除外している方が少ない場合は除外側を表示（例: 「自販機を除く」）。
+          // 初期フィルタで「自販機だけ外している」状態でも誤解を招かないようにする。
+          ? excluded.map(([label]) => label).join('・') + 'を除く'
+          : active[0] + (active.length > 1 ? ` ほか${active.length - 1}件` : '')
   useEffect(() => {
     if (!open) return
     const outside = (event) => {
@@ -532,7 +538,13 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
           <div className="max-h-64 overflow-y-auto">
             {options.map(([label, count]) => (
               <label key={label} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
-                <input type="checkbox" checked={selected.includes(label)} onChange={(event) => onChange(event.target.checked ? [...selected, label] : selected.filter((v) => v !== label))} />
+                <input type="checkbox" checked={selected.includes(label)} onChange={(event) => {
+                  // null（全選択）状態から1つを外すと「全ラベルから外した1つを引いた配列」になる
+                  const next = event.target.checked
+                    ? (selected.includes(label) ? selected : [...selected, label])
+                    : selected.filter((v) => v !== label)
+                  onChange(next)
+                }} />
                 <span>{label}（{count.toLocaleString('ja-JP')}件）</span>
               </label>
             ))}

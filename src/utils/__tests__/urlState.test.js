@@ -147,7 +147,7 @@ describe('encodeStateToURL / decodeURLToState', () => {
 })
 
 describe('encodeStateToURL / decodeURLToState: 一覧フィルタ (A2)', () => {
-  const baseFilters = { nameFilter: '', typeFilter: 'all', catFilter: [], purposeFilter: '', sortDir: 'none' }
+  const baseFilters = { nameFilter: '', typeFilter: 'all', catFilter: null, purposeFilter: '', sortDir: 'none' }
   const baseState = {
     searchMode: 'simple',
     simpleSearch: { category: '', keyword: '', location: '', cuisine: '', purpose: '' },
@@ -181,6 +181,20 @@ describe('encodeStateToURL / decodeURLToState: 一覧フィルタ (A2)', () => {
     // catFilter はデコードでそのまま復元される（ラウンドトリップ）
     const decoded = decodeURLToState('?' + qs)
     expect(decoded.resultFilters).toEqual({ catFilter: ['カフェ'] })
+  })
+
+  it('catFilterは null（未設定）と空配列（選択なし）でURL表現が異なる', () => {
+    // null = 未設定: cf パラメータは出ない（全件表示の意味）
+    const nullState = { ...baseState, resultFilters: { ...baseFilters, catFilter: null } }
+    expect(encodeStateToURL(nullState)).not.toContain('cf=')
+    // 空配列 = 明示的な空選択: cf= の空値
+    const emptyState = { ...baseState, resultFilters: { ...baseFilters, catFilter: [] } }
+    const qs = encodeStateToURL(emptyState)
+    expect(qs).toContain('cf=')
+    // 空値の復元は空配列（null と区別できる）
+    expect(decodeURLToState('?cf=').resultFilters).toEqual({ catFilter: [] })
+    // cf パラメータがない URL は catFilter を復元しない（null）
+    expect(decodeURLToState('?nf=coffee').resultFilters).toEqual({ nameFilter: 'coffee' })
   })
 
   it('無効な値はデコード時に無視される', () => {

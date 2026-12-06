@@ -133,7 +133,8 @@ export function QuickTopPlaceInput({
   candidatesHeading = null,
   onCandidateSelect = null,
   onUseCurrentLocation = null,
-  locating = false
+  locating = false,
+  highlight = false
 }) {
   // 入力欄で Enter を押した場合は「地名検索」ボタンと同じ動作（ジオコード実行）
   const handleKeyDown = (e) => {
@@ -161,6 +162,7 @@ export function QuickTopPlaceInput({
         areaSet={areaSet}
         onCurrentLocation={onUseCurrentLocation}
         currentLocationBusy={locating}
+        highlight={highlight}
       />
       {/* 地名候補リスト（入力欄の下）。サジェスト（入力中の候補: 自治体＋
           Overpass 周辺キャッシュ）と「候補が複数あります」の提示で共通の

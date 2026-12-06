@@ -139,6 +139,11 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
   // (top) 「場所の指定」セクションのタブ選択:
   // 'place'（地名・施設から探す）/ 'municipality'（都道府県から探す）/ 'mapArea'（地図で検索）。既定は「地名・施設から探す」
   const [topAreaTab, setTopAreaTab] = useState('place')
+  // (#xx) 場所未設定エラー時の「地名・施設から探す」入力欄へのスクロール・枠強調。
+  // scrollToLocation はカウント（1回の押下ごとに増やす）。locationFlash は入力欄の
+  // 赤いリング・背景色を付けるかどうか（約2.5秒で自動的に元へ戻る）
+  const [scrollToLocation, setScrollToLocation] = useState(0)
+  const [locationFlash, setLocationFlash] = useState(false)
 
   // (top) 地名入力のサジェスト: 入力欄の下に表示する候補（自治体候補＋
   // Overpass 周辺キャッシュの端末内照合。入力中の Nominatim 問い合わせは行わない）
@@ -242,6 +247,23 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
     )
   }, [stations, nearby.candidates, nearby.center, placeQuery, placeAreaSet])
 
+  // (#xx) 場所未設定エラー: 「地名・施設から探す」タブへ切り替えたあと、
+  // 地名入力欄へスクロールして約2.5秒間枠を強調する。フォーカスにはしない
+  // （モバイルキーボードの表示を避ける）。scrollIntoView は jsdom には無いので
+  // 存在チェックして呼び出す。スクロールのトリガーは scrollToLocation カウンターで、
+  // 同じエラーが繰り返されても毎回実行される
+  useEffect(() => {
+    if (scrollToLocation === 0) return
+    const el = document.getElementById('quick-place-input')
+    if (!el) return
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    setLocationFlash(true)
+    const t = setTimeout(() => setLocationFlash(false), 2500)
+    return () => clearTimeout(t)
+  }, [scrollToLocation])
+
   // (top) 「地名検索」で候補が複数（2件以上）だったときの選択待ち候補。
   // 入力欄の下に「候補が複数あります。選んでください。」の案内付きで表示され、
   // 候補タップで検索エリアが設定される。施設検索は実行されない
@@ -315,10 +337,14 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
       dispatch({ type: 'SET_STATUS', payload: 'error' })
       dispatch({
         type: 'SET_ERROR',
-        // 文の区切りで改行（\n）。表示側は StatusBanner が whitespace-pre-line で改行を保持する
+        // 文の区切りで改行（\n）。表示側は whitespace-pre-line で改行を保持する
         payload: '場所がまだ設定されていません。\n地名・駅名を入力して「地名検索」を押すか、\n「都道府県から探す」で自治体を選択してください。',
-        errorType: 'validation'
+        errorType: 'validation',
+        errorKind: 'location'
       })
+      // 場所未設定エラー: 「地名・施設から探す」タブへ切り替え、入力欄へスクロールして強調する
+      setTopAreaTab('place')
+      setScrollToLocation((n) => n + 1)
       return
     }
 
@@ -328,7 +354,8 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
       dispatch({
         type: 'SET_ERROR',
         payload: '種別を選んでください。\n目的タイルか検索サンプルを1つ選んでください。',
-        errorType: 'validation'
+        errorType: 'validation',
+        errorKind: 'category'
       })
       return
     }
@@ -874,6 +901,7 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
                   onCandidateSelect={onPlaceSelect}
                   onUseCurrentLocation={handleUseCurrentLocation}
                   locating={locating}
+                  highlight={locationFlash}
                 />
               </div>
             )}
@@ -915,6 +943,15 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
           searchLabel={topAreaTab === 'mapArea' ? 'この範囲で検索' : '指定した場所と種別で検索'}
         >
         </QuickTopTiles>
+        {/* (#xx) バリデーションエラー（場所未設定・種別未選択）は上部の StatusBanner ではなく、
+            検索ボタンの直下にそのまま表示する（role="alert"）。改行は whitespace-pre-line で保持 */}
+        {(state.errorKind === 'location' || state.errorKind === 'category') && (
+          <div role="alert" className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 mt-2">
+            <span className="text-red-600 text-sm font-medium whitespace-pre-line">
+              ⚠️ {state.error}
+            </span>
+          </div>
+        )}
         <QuickSearchTemplates
           selected={selectedTemplate}
           onSearch={handleSampleSearch}

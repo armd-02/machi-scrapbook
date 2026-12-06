@@ -172,7 +172,7 @@ function PoiMobileList() {
   const resetFilters = () => {
     // 検索フォームのカテゴリ・目的選択も一緒に解除する（状態の整合性）
     dispatch({ type: searchFormType, payload: { category: '', purpose: '' } })
-    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: [], purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all' })
+    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: null, purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all' })
   }
 
   return (
@@ -301,7 +301,7 @@ function PoiMobileList() {
                 </FilterSelect>
                 <CategorySelect
                   items={results}
-                  value={resultFilters.catFilter || []}
+                  value={resultFilters.catFilter}
                   onChange={(labels) => setFilters({ catFilter: labels })}
                   className="flex-[1_1_12rem] min-w-0"
                   heading={null}
@@ -415,7 +415,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
 
   // キーワード行のクリアシンボル表示条件: この画面で resetFilters が解除できる絞り込み
   // 条件のみ集計する（カテゴリ・目的は検索条件そのものなので集計しない）
-  const filtersActive = hasActiveFilters({ ...bfFilters, catFilter: [], purposeFilter: '' })
+  const filtersActive = hasActiveFilters({ ...bfFilters, catFilter: null, purposeFilter: '' })
 
   const setFilters = (patch) => dispatch({ type: 'SET_RESULT_FILTERS', payload: patch })
   // バリアフリー検索ではフォームのカテゴリ（barrier_free）は検索条件そのものなので、

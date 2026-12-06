@@ -67,7 +67,7 @@ describe('データ取得後の目的ミラー (#44)', () => {
   it('mapモード+結果ロード済み: カテゴリ選択はcatFilterにミラーされない（フォームのみ更新）', () => {
     let s = withResults(mapState())
     s = appReducer(s, { type: 'SET_SIMPLE_SEARCH', payload: { category: 'cafe' } })
-    expect(s.resultFilters.catFilter).toEqual([])
+    expect(s.resultFilters.catFilter).toEqual(null)
     expect(s.simpleSearch.category).toBe('cafe')
   })
 
@@ -87,14 +87,14 @@ describe('データ取得後の目的ミラー (#44)', () => {
     let s = withResults(appReducer(createInitialState(), { type: 'SET_SEARCH_SOURCE', payload: 'municipality' }))
     s = appReducer(s, { type: 'SET_MUNICIPALITY_SEARCH', payload: { purpose: '遊ぶ・巡る' } })
     expect(s.resultFilters.purposeFilter).toBe('遊ぶ・巡る')
-    expect(s.resultFilters.catFilter).toEqual([])
+    expect(s.resultFilters.catFilter).toEqual(null)
   })
 
   it('目的のみ選択: purposeFilterがミラーされる（catFilterは空）', () => {
     let s = withResults(mapState())
     s = appReducer(s, { type: 'SET_SIMPLE_SEARCH', payload: { purpose: '遊ぶ・巡る' } })
     expect(s.resultFilters.purposeFilter).toBe('遊ぶ・巡る')
-    expect(s.resultFilters.catFilter).toEqual([])
+    expect(s.resultFilters.catFilter).toEqual(null)
   })
 
   it('カテゴリ優先: 目的を設定してからカテゴリを選ぶとpurposeFilterは空になる', () => {
@@ -102,7 +102,7 @@ describe('データ取得後の目的ミラー (#44)', () => {
     s = appReducer(s, { type: 'SET_SIMPLE_SEARCH', payload: { purpose: '遊ぶ・巡る' } })
     expect(s.resultFilters.purposeFilter).toBe('遊ぶ・巡る')
     s = appReducer(s, { type: 'SET_SIMPLE_SEARCH', payload: { category: 'park', purpose: '' } })
-    expect(s.resultFilters.catFilter).toEqual([])
+    expect(s.resultFilters.catFilter).toEqual(null)
     expect(s.resultFilters.purposeFilter).toBe('')
   })
 
@@ -152,7 +152,7 @@ describe('データ取得後の目的ミラー (#44)', () => {
     s = appReducer(s, { type: 'SET_RESULT_FILTERS', payload: { catFilter: 'カフェ' } })
     expect(s.resultFilters.catFilter).toEqual(['カフェ'])
     s = appReducer(s, { type: 'SET_SEARCH_MODE', payload: 'advanced' })
-    expect(s.resultFilters.catFilter).toEqual([])
+    expect(s.resultFilters.catFilter).toEqual(null)
     expect(s.resultFilters.purposeFilter).toBe('')
   })
 
@@ -184,7 +184,7 @@ describe('SET_RESULTS: 目的ごとの初期種別フィルタ（#xx「買う」
     let s = mapState()
     s = appReducer(s, { type: 'SET_SIMPLE_SEARCH', payload: { purpose: '買う' } })
     s = appReducer(s, { type: 'SET_RESULTS', payload: results })
-    expect(s.resultFilters.catFilter).toEqual([])
+    expect(s.resultFilters.catFilter).toEqual(null)
   })
 
   it('他目的（食べる）では初期catFilterは設定されない（自販機が結果にあっても）', () => {
@@ -195,7 +195,7 @@ describe('SET_RESULTS: 目的ごとの初期種別フィルタ（#xx「買う」
     let s = mapState()
     s = appReducer(s, { type: 'SET_SIMPLE_SEARCH', payload: { purpose: '食べる' } })
     s = appReducer(s, { type: 'SET_RESULTS', payload: results })
-    expect(s.resultFilters.catFilter).toEqual([])
+    expect(s.resultFilters.catFilter).toEqual(null)
   })
 })
 
@@ -217,7 +217,7 @@ describe('SET_RESULT_FILTERS (A2)', () => {
     s = appReducer(s, { type: 'SET_RESULT_FILTERS', payload: { nameFilter: 'コーヒー' } })
     s = withResults(s)
     // SET_RESULTSのミラー導出は purposeFilter のみ書き換える（catFilterはミラーしない）
-    expect(s.resultFilters.catFilter).toEqual([])
+    expect(s.resultFilters.catFilter).toEqual(null)
     expect(s.resultFilters.nameFilter).toBe('コーヒー')
   })
 })

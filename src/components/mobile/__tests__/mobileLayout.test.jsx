@@ -1098,11 +1098,11 @@ describe('StatusBanner: まちメモ帳タブ表示中は出さない', () => {
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 
-  it('エラーバナー: メモ帳タブでは出ず、検索・一覧・その他タブでは従来どおり出る（StatusBanner ごと非表示）', async () => {
+  it('検証エラー: 検索タブの検索ボタン下にのみ表示され、StatusBanner には出ない', async () => {
     renderApp()
 
-    // 検索エリア未設定のままタイル選択+「検索する」 → 検証エラーが StatusBanner で
-    // 表示される（Overpass クエリは送出されない＝高速）。エラー時は検索タブのまま
+    // 検索エリア未設定のままタイル選択+「検索する」 → 検証エラーが検索ボタンの直下に
+    // 表示される（StatusBanner には出ない）。Overpass クエリは送出されない＝高速
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
     await waitFor(() => {
@@ -1111,24 +1111,29 @@ describe('StatusBanner: まちメモ帳タブ表示中は出さない', () => {
     expect(tabIsCurrent('検索')).toBe(true) // 検索タブ ✓
     expect(overpassCalls).toHaveLength(0)
 
-    // 他タブでも従来どおりバナーが出る（状態が保持されるため）
+    // 表示要素は role="alert"、かつ検索タブパネル（main）内（StatusBanner は main 外）
+    const err = screen.getByText(/場所がまだ設定されていません/)
+    expect(err.closest('[role="alert"]')).toBeTruthy()
+    expect(err.closest('main')).toBeTruthy()
+
+    // 他タブへ切替すると検索タブが hidden になるためエラーも非表示（DOM には残る）
     clickTab('一覧')
     expect(tabIsCurrent('一覧')).toBe(true)
-    expect(screen.getByText(/場所がまだ設定されていません/)).toBeTruthy() // 一覧タブ ✓
+    expect(screen.getByText(/場所がまだ設定されていません/).closest('[hidden]')).toBeTruthy() // 一覧タブ ✓
 
     clickTab('その他')
     expect(tabIsCurrent('その他')).toBe(true)
-    expect(screen.getByText(/場所がまだ設定されていません/)).toBeTruthy() // その他タブ ✓
+    expect(screen.getByText(/場所がまだ設定されていません/).closest('[hidden]')).toBeTruthy() // その他タブ ✓
 
-    // まちメモ帳タブへ → エラーバナーも表示されない（loading/error/success 全バリアント）
+    // まちメモ帳タブへ → 同様に非表示
     clickTab('メモ帳')
     expect(tabIsCurrent('メモ帳')).toBe(true)
-    expect(screen.queryByText(/場所がまだ設定されていません/)).toBeNull()
+    expect(screen.getByText(/場所がまだ設定されていません/).closest('[hidden]')).toBeTruthy()
 
-    // 検索タブへ戻る → バナーが再び表示される
+    // 検索タブへ戻る → ボタンの直下が再び表示される（状態が保持されるため）
     clickTab('検索')
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(screen.getByText(/場所がまだ設定されていません/)).toBeTruthy()
+    expect(screen.getByText(/場所がまだ設定されていません/).closest('[hidden]')).toBeNull()
   }, IT_TIMEOUT)
 })
 
@@ -1726,6 +1731,68 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     expect(nominatimCalls).toBe(1)
     expect(screen.queryByText('最近使った地名')).toBeNull()
     expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(1)
+  }, IT_TIMEOUT)
+
+  it('場所未設定エラー: 検索ボタンの直下に表示され、「地名・施設から探す」タブへ切替して入力欄へスクロール+約2.5秒の強調', async () => {
+    renderApp()
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true })
+    try {
+      // 「都道府県から探す」タブへ切替（place タブから離れた状態でエラーを出して切替を検証）
+      fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
+      // タイル選択+「検索する」 → 場所未設定エラー
+      fireEvent.click(screen.getByRole('button', { name: '食べる' }))
+      fireEvent.click(getTopSearchButton())
+
+      // エラーが検索ボタンの直下に表示される（role="alert"）
+      await waitFor(() => {
+        expect(screen.getByText(/場所がまだ設定されていません/)).toBeTruthy()
+      }, { timeout: 8000 })
+      expect(screen.getByText(/場所がまだ設定されていません/).closest('[role="alert"]')).toBeTruthy()
+      // 「地名・施設から探す」タブへ切替される
+      expect(screen.getByRole('tab', { name: '地名・施設から探す' }).getAttribute('aria-selected')).toBe('true')
+      // 地名入力欄へスクロール（smooth / center）
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+      // 入力欄に赤いリング＋背景色の強調が付けられる
+      const input = screen.getByPlaceholderText(PLACE_INPUT)
+      expect(input.className).toContain('ring-2')
+      expect(input.className).toContain('ring-red-500')
+      expect(input.className).toContain('bg-red-50')
+      // フォーカスにはしない（モバイルキーボードの表示を避ける）
+      expect(document.activeElement).not.toBe(input)
+
+      // 2.5秒で自動的に元へ戻る（強調のみ消える。エラー表示は残る）
+      await waitFor(() => expect(input.className).not.toContain('ring-2'), { timeout: 8000 })
+      expect(input.className).not.toContain('bg-red-50')
+      expect(screen.getByText(/場所がまだ設定されていません/)).toBeTruthy()
+    } finally {
+      delete HTMLElement.prototype.scrollIntoView
+    }
+  }, IT_TIMEOUT)
+
+  it('種別未選択エラー: 検索ボタンの直下に表示されるが、スクロール・強調はしない', async () => {
+    renderApp()
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true })
+    try {
+      // 地名を入力して「地名検索」で検索エリアを設定（場所のみ確定、種別は未選択）
+      await setAreaByGeocode()
+      // タイルを選択せず「指定した場所と種別で検索」 → 種別未選択エラー
+      fireEvent.click(getTopSearchButton())
+
+      // エラーが検索ボタンの直下に表示される（role="alert"）
+      await waitFor(() => {
+        expect(screen.getByText(/種別を選んでください/)).toBeTruthy()
+      }, { timeout: 8000 })
+      expect(screen.getByText(/種別を選んでください/).closest('[role="alert"]')).toBeTruthy()
+      // スロール・強調はしない
+      expect(scrollIntoView).not.toHaveBeenCalled()
+      const input = screen.getByPlaceholderText(PLACE_INPUT)
+      expect(input.className).not.toContain('ring-2')
+      expect(input.className).not.toContain('bg-red-50')
+    } finally {
+      delete HTMLElement.prototype.scrollIntoView
+    }
   }, IT_TIMEOUT)
 })
 

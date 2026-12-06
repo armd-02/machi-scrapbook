@@ -590,7 +590,7 @@ export const MARKER_TAG = {
     "gallery": "art-gallery2.png",
     "guest_house": "lodging.png",
     "hostel": "bunk_beds.png",
-    "hotel": "bell-concierge-solid.png",
+    "hotel": "lodging.png",
     "information": "information.png",
     "museum": "museum.png",
     "motel": "lodging.png",

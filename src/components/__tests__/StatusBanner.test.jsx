@@ -59,6 +59,37 @@ describe('StatusBanner — 従来どおりの常時表示（loading・error・0�
     expect(screen.getByText(/タイムアウト/)).toBeTruthy()
   })
 
+  it('バリデーションエラー（場所未設定・種別未選択: errorKind が設定）は上部バナーに出さない', () => {
+    // 場所未設定: 検索ボタンの直下（MobileSearchTab）に表示されるため、StatusBanner は非表示
+    render(bannerWrapper({
+      ...createInitialState(),
+      status: 'error',
+      error: '場所がまだ設定されていません。',
+      errorType: 'validation',
+      errorKind: 'location'
+    }))
+    expect(screen.queryByText(/場所がまだ設定されていません/)).toBeNull()
+    // 種別未選択も非表示
+    render(bannerWrapper({
+      ...createInitialState(),
+      status: 'error',
+      error: '種別を選んでください。',
+      errorType: 'validation',
+      errorKind: 'category'
+    }))
+    expect(screen.queryByText(/種別を選んでください/)).toBeNull()
+  })
+
+  it('バリデーションエラーでも errorKind が無い（例: criteria メッセージ）は従来どおりバナーに出る', () => {
+    render(bannerWrapper({
+      ...createInitialState(),
+      status: 'error',
+      error: '検索条件が不正です。',
+      errorType: 'validation'
+    }))
+    expect(screen.getByText(/検索条件が不正です/)).toBeTruthy()
+  })
+
 })
 
 describe('StatusBanner — 取得成功報のトースト（success かつ 1件以上）', () => {

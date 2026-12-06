@@ -42,6 +42,9 @@ export function createInitialState() {
     error: null,
     errorType: null,
     errorSuggestion: null,
+    // (#xx) 検証エラー（場所未設定・種別未選択）だけを表示先を「検索ボタンの直下」にする目印。
+    // 'location' / 'category' の場合のみ StatusBanner に出さず MobileSearchTab が表示する。
+    errorKind: null,
     fetchMeta: null,
     activeResultId: null,
     // (#xx) 初期値は 'map'（地図表示範囲ベースの検索が既定）。
@@ -49,7 +52,7 @@ export function createInitialState() {
     searchSource: 'map',
     selectedMunicipality: null,
     municipalitySearch: { category: '', cuisine: '', purpose: '' },
-    resultFilters: { nameFilter: '', typeFilter: 'all', catFilter: [], purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any' },
+    resultFilters: { nameFilter: '', typeFilter: 'all', catFilter: null, purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any' },
 
     // まちメモ帳タブのサブビュー: 'list'（通常の一覧）| 'trash'（ごみ箱）。
     // ヘッダーメニューの「ごみ箱」で 'trash' に設定すると、シェルがメモ帳タブに
@@ -97,7 +100,7 @@ export function appReducer(state, action) {
         // 高度モードはカテゴリ選択UIがないため、カテゴリ系フィルタを解除
         return {
           ...next,
-          resultFilters: { ...next.resultFilters, catFilter: [], purposeFilter: '' }
+          resultFilters: { ...next.resultFilters, catFilter: null, purposeFilter: '' }
         }
       }
       return syncCategoryFilters(next)
@@ -137,7 +140,9 @@ export function appReducer(state, action) {
       // (#xx) 目的ごとの初期種別フィルタ（例: 「買う」は自販機を除く）。目的が除外
       // 対象にない・除外対象が結果に無い場合は null で、catFilter は変更しない。
       const initCatFilter = initialCategoryFilterForPurpose(next.resultFilters.purposeFilter, next.results)
-      if (initCatFilter !== null) {
+      // 初期フィルタは「未設定（null）」の時だけ適用する。URL復元やユーザーの手動選択で
+      // 既に設定されていたら上書きしない（URLを権威に）。
+      if (initCatFilter !== null && next.resultFilters.catFilter === null) {
         return { ...next, resultFilters: { ...next.resultFilters, catFilter: initCatFilter } }
       }
       return next
@@ -148,9 +153,9 @@ export function appReducer(state, action) {
     case 'SET_FETCH_META':
       return { ...state, fetchMeta: action.payload }
     case 'SET_ERROR':
-      return { ...state, error: action.payload, errorType: action.errorType || null, errorSuggestion: action.errorSuggestion || null }
+      return { ...state, error: action.payload, errorType: action.errorType || null, errorSuggestion: action.errorSuggestion || null, errorKind: action.errorKind || null }
     case 'CLEAR_RESULTS':
-      return { ...state, results: [], resultSample: null, resultKind: null, error: null, errorType: null, errorSuggestion: null, status: 'idle', fetchMeta: null }
+      return { ...state, results: [], resultSample: null, resultKind: null, error: null, errorType: null, errorSuggestion: null, errorKind: null, status: 'idle', fetchMeta: null }
     case 'SET_ACTIVE_RESULT':
       return { ...state, activeResultId: action.payload }
     case 'SET_SEARCH_SOURCE': {

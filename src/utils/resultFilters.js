@@ -341,10 +341,25 @@ export function matchesRating(item, mode) {
   return false
 }
 
-/** 旧保存形式の単一ラベルも複数選択として扱う。 */
+/**
+ * 種別フィルタ（catFilter）を正規化する。
+ *
+ * 状態の意味を2つに分ける:
+ *  - null: 未設定（絞り込みなし）。全て表示する。
+ *  - 配列: 明示的な選択。チェックされたラベルだけを表示する（空配列は0件）。
+ *
+ * 旧保存形式の単一ラベル（文字列）も複数選択として扱う（空文字・空白のみは未設定）。
+ */
 export function normalizeCategoryFilter(value) {
-  const labels = Array.isArray(value) ? value : [value]
-  return [...new Set(labels.filter((label) => typeof label === 'string' && label.length > 0))]
+  if (value === null || value === undefined) return null
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    return trimmed === '' ? null : [trimmed]
+  }
+  if (Array.isArray(value)) {
+    return [...new Set(value.filter((label) => typeof label === 'string' && label.length > 0))]
+  }
+  return null
 }
 
 /**
@@ -396,7 +411,7 @@ export function hasActiveFilters(filters) {
   return !!(
     (f.nameFilter || '').trim() ||
     (f.typeFilter && f.typeFilter !== 'all') ||
-    normalizeCategoryFilter(f.catFilter).length > 0 ||
+    normalizeCategoryFilter(f.catFilter) !== null ||
     (f.purposeFilter || '') ||
     ((f.cuisine || '').trim() !== '') ||
     (f.wifi && f.wifi !== 'all') ||
@@ -426,11 +441,16 @@ export function applyResultFilters(results, filters) {
   }
 
   const selectedLabels = normalizeCategoryFilter(f.catFilter)
-  if (selectedLabels.length) {
-    // 他の条件を適用する前の結果に存在するラベルのみ有効。全て未知なら無条件。
-    const labels = new Set((results || []).map((r) => facilityTypeLabel(r)))
-    const validLabels = new Set(selectedLabels.filter((label) => labels.has(label)))
-    if (validLabels.size) out = out.filter((r) => validLabels.has(facilityTypeLabel(r)))
+  if (selectedLabels !== null) {
+    if (selectedLabels.length === 0) {
+      // 明示的な空選択: チェックされたラベルが0件なので結果も0件
+      out = []
+    } else {
+      // 他の条件を適用する前の結果に存在するラベルのみ有効。全て未知なら無条件（旧互換）。
+      const labels = new Set((results || []).map((r) => facilityTypeLabel(r)))
+      const validLabels = new Set(selectedLabels.filter((label) => labels.has(label)))
+      if (validLabels.size) out = out.filter((r) => validLabels.has(facilityTypeLabel(r)))
+    }
   }
 
   if (f.purposeFilter) {

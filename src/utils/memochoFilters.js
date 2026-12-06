@@ -39,7 +39,7 @@ export { matchesKeyword, matchesWifi, matchesWheelchair, matchesRating }
 /** メモ帳フィルタの既定値（全キー明示。キー名は resultFilters と統一） */
 export const DEFAULT_MEMO_FILTERS = {
   nameFilter: '',
-  catFilter: [],
+  catFilter: null, // null = 未設定（絞り込みなし）。[] は明示的な空選択（0件）
   cuisine: '',
   wifi: 'all',
   power: 'all',

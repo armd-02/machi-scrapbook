@@ -67,7 +67,7 @@ function SuccessToast({ count, fetchMeta }) {
 
 function StatusBanner() {
   const { state } = useApp()
-  const { status, error, errorType, errorSuggestion, results, fetchMeta } = state
+  const { status, error, errorType, errorSuggestion, results, fetchMeta, errorKind } = state
 
   if (status === 'loading') {
     return (
@@ -78,7 +78,9 @@ function StatusBanner() {
     )
   }
 
-  if (status === 'error' && error) {
+  // (#xx) バリデーションエラー（場所未設定・種別未選択: errorKind が設定されたもの）は
+  // 上部バナーに出さない。MobileSearchTab が検索ボタンの直下に表示する
+  if (status === 'error' && error && errorKind !== 'location' && errorKind !== 'category') {
     const label = errorType ? ERROR_LABELS[errorType] : null
     return (
       <div className="bg-red-50 border-b border-red-200 px-4 py-2.5">
