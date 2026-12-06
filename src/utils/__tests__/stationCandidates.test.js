@@ -295,16 +295,37 @@ describe('unifySuggestCandidates', () => {
     name, lat, lon, kind: '地区', displayName: name, prefecture: '', city: '', distanceKm: 0
   })
 
-  it('現在地がある場合: 遠い自治体より近い駅が先に来る（3種を距離順に統一）', async () => {
+  it('現在地がある場合: 自治体は距離より優先して先に来る（近い駅より前）', async () => {
     const { unifySuggestCandidates } = await import('../stationCandidates')
     const center = { lat: 34.7, lon: 135.5 }
     const muniMatches = [muni('遠市', 34.6, 135.4)] // 現在地から約14km
     const otherMatches = [station('近い駅', 34.701, 135.501)] // 約150m
     const merged = unifySuggestCandidates(muniMatches, otherMatches, center)
-    expect(merged.map((c) => c.name)).toEqual(['近い駅', '遠市'])
+    expect(merged.map((c) => c.name)).toEqual(['遠市', '近い駅'])
     // 距離は現在地から候補の lat/lon（自治体は bbox 中心）まで測る
-    expect(merged[0].distanceKm).toBeLessThan(1)
-    expect(merged[1].distanceKm).toBeGreaterThan(10)
+    expect(merged[0].distanceKm).toBeGreaterThan(10)
+    expect(merged[1].distanceKm).toBeLessThan(1)
+  })
+
+  it('現在地がある場合: 完全一致の候補が自治体より先に来る（query 指定時）', async () => {
+    const { unifySuggestCandidates } = await import('../stationCandidates')
+    const center = { lat: 34.7, lon: 135.5 }
+    const muniMatches = [muni('桑名市', 34.6, 136.45)] // 部分一致（前方一致）
+    const otherMatches = [station('桑名駅', 34.701, 135.501)] // 名前が検索語と完全一致
+    const merged = unifySuggestCandidates(muniMatches, otherMatches, center, '桑名駅')
+    expect(merged.map((c) => c.name)).toEqual(['桑名駅', '桑名市'])
+  })
+
+  it('現在地がある場合: 自治体が地区より先に来る（島本町ケース）', async () => {
+    const { unifySuggestCandidates } = await import('../stationCandidates')
+    const center = { lat: 34.7, lon: 135.5 }
+    const muniMatches = [muni('島本町', 34.72, 135.55)] // 約5km
+    const otherMatches = [
+      area('本町', 34.701, 135.501), // 約150m の地区
+      station('島本', 34.71, 135.52) // 約2km の駅
+    ]
+    const merged = unifySuggestCandidates(muniMatches, otherMatches, center)
+    expect(merged.map((c) => c.name)).toEqual(['島本町', '本町', '島本'])
   })
 
   it('現在地がある場合: 駅・周辺・自治体を合せて距離順に並び替える', async () => {
@@ -316,7 +337,8 @@ describe('unifySuggestCandidates', () => {
       area('近い町', 34.701, 135.501) // 約150m
     ]
     const merged = unifySuggestCandidates(muniMatches, otherMatches, center)
-    expect(merged.map((c) => c.name)).toEqual(['近い町', '中町市', '東京駅'])
+    // 自治体が先頭、その後は距離順（地区→遠方の駅）
+    expect(merged.map((c) => c.name)).toEqual(['中町市', '近い町', '東京駅'])
   })
 
   it('座標を持たない候補は末尾に置く', async () => {

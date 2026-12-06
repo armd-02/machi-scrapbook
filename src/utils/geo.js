@@ -691,8 +691,10 @@ const SAME_NAME_CLOSE_KM = 2
  *   範囲（boundingbox）を持つ側を優先する（どちらも範囲の有無が同じなら現在地に近い方）。
  *   名前が同じでも位置が遠い候補は別施設として残す。
  * - 上限: 合計を GEOCODE_CANDIDATE_LIMIT に切り詰める。
- * - 並び順: 現在地（center）がある場合は距離順。無い場合は Nominatim の順序を基本に
- *   名前検索の候補を足す（入力順を保持）。
+ * - 並び順: 現在地（center）がある場合は、検索語と名前が完全一致する候補を
+ *   最初に置き、次に自治体レベルの候補（自治体同士は距離順）、その後は距離順。
+ *   完全一致の優先は現在地が無い場合も同じ（その場合は他の並びは入力順を保持）。
+ *   ユーザー指示 2026-12-07: 部分一致より完全一致を優先する。
  * - Nominatim の候補は全て保留（名前に検索語を含まないものも含む）。
  *
  * @param {Array<object>} nominatimCands Nominatim による候補（geocodeCandidates の出力）
@@ -700,7 +702,7 @@ const SAME_NAME_CLOSE_KM = 2
  * @param {{ lat: number, lon: number }|null} [center] 現在地（距離順ソートの基準）
  * @returns {Array<object>} 統合した候補リスト
  */
-export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center = null) {
+export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center = null, query = '') {
   const nom = Array.isArray(nominatimCands) ? nominatimCands : []
   const nameCands = Array.isArray(nameSearchCands) ? nameSearchCands : []
   const ordered = [...nom, ...nameCands]
@@ -748,9 +750,24 @@ export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center =
     }
   }
 
-  // 並び順: 現在地があるなら距離順。無い場合は入力順（Nominatim 先、名前検索後）を保持
+  // 並び順: 完全一致（名前 === 検索語）を最優先し、次に自治体レベル、
+  // その後は現在地からの距離順。現在地が無い場合は完全一致だけを前に出し、
+  // 他は入力順（Nominatim 先、名前検索後）を保持する
+  const q = String(query || '').trim()
+  const exactOf = (c) => (q && nameOf(c) === q ? 0 : 1)
   if (center) {
-    merged.sort((a, b) => (distFrom(a) ?? Infinity) - (distFrom(b) ?? Infinity))
+    merged.sort((a, b) => {
+      const ea = exactOf(a)
+      const eb = exactOf(b)
+      if (ea !== eb) return ea - eb
+      // 自治体レベルの候補は地区などの候補より先に表示する（距離より優先）
+      const ma = isMunicipalityCandidate(a) ? 0 : 1
+      const mb = isMunicipalityCandidate(b) ? 0 : 1
+      if (ma !== mb) return ma - mb
+      return (distFrom(a) ?? Infinity) - (distFrom(b) ?? Infinity)
+    })
+  } else if (q) {
+    merged.sort((a, b) => exactOf(a) - exactOf(b))
   }
 
   return merged.slice(0, GEOCODE_CANDIDATE_LIMIT)

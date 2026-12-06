@@ -177,8 +177,10 @@ export function combineSuggestCandidates(stationMatches, nearbyMatches, center) 
 /**
  * 自治体候補と駅・周辺候補を1つのリストに統一して並べる。
  *
- * - 現在位置（center）が分かっている場合: 自治体・駅・周辺の3種を合せて
- *   距離の近い順に並び替える。距離は候補の lat/lon（自治体は bbox 中心）から
+ * - 現在位置（center）が分かっている場合: 検索語と名前が完全一致する候補を
+ *   最初に置き、次に自治体候補（自治体同士は距離順）、その後に駅・周辺候補を
+ *   距離の近い順に並べる。距離は候補の
+ *   lat/lon（自治体は bbox 中心）から
  *   現在位置までの haversineKm で測る（distanceKm を付与・更新する）。
  *   座標を持たない候補は末尾に置く（安定ソートで同距離・末尾間の相対順は
  *   維持される）
@@ -194,9 +196,10 @@ export function combineSuggestCandidates(stationMatches, nearbyMatches, center) 
  * @param {{ lat: number, lon: number }|null} center 現在位置（無ければ null）
  * @returns {Array} 統一したサジェスト候補
  */
-export function unifySuggestCandidates(muniMatches, otherMatches, center) {
+export function unifySuggestCandidates(muniMatches, otherMatches, center, query = '') {
   const list = [...(muniMatches || []), ...(otherMatches || [])]
   if (!center) return list
+  const q = String(query || '').trim()
   return list
     .map((c) =>
       typeof c.lat === 'number' && typeof c.lon === 'number'
@@ -204,6 +207,15 @@ export function unifySuggestCandidates(muniMatches, otherMatches, center) {
         : c
     )
     .sort((a, b) => {
+      // 完全一致（名前 === 検索語）を最優先する（ユーザー指示 2026-12-07）
+      const ea = q && a.name === q ? 0 : 1
+      const eb = q && b.name === q ? 0 : 1
+      if (ea !== eb) return ea - eb
+      // 自治体候補は地区・駅などの候補より先に表示する（距離より優先する。
+      // ユーザー指示 2026-12-07: 「島本町」で地区が自治体より上に来るのは違和感）
+      const ma = a.kind === '自治体' ? 0 : 1
+      const mb = b.kind === '自治体' ? 0 : 1
+      if (ma !== mb) return ma - mb
       const da = typeof a.distanceKm === 'number' ? a.distanceKm : Infinity
       const db = typeof b.distanceKm === 'number' ? b.distanceKm : Infinity
       return da - db

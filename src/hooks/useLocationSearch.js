@@ -428,7 +428,7 @@ export function useLocationSearch(idPrefix = 'search') {
       const nomSorted = viewbox
         ? sortCandidatesByDistance(nomCands, pos, GEOCODE_CANDIDATE_LIMIT)
         : nomCands
-      const cands = mergeGeocodeCandidates(nomSorted, nameSearchCands, pos)
+      const cands = mergeGeocodeCandidates(nomSorted, nameSearchCands, pos, q)
 
       if (cands.length === 0) {
         setSearchError('場所が見つかりませんでした。別の表記で試してください。')
@@ -692,7 +692,7 @@ export function useLocationSearch(idPrefix = 'search') {
         ...entry,
         label: entry.query === entry.displayName ? entry.query : `${entry.query}（${entry.displayName}）`,
       }))
-    : pendingCandidates ?? unifySuggestCandidates(muniSuggest, suggestCandidates, nearby.center)
+    : pendingCandidates ?? unifySuggestCandidates(muniSuggest, suggestCandidates, nearby.center, placeQuery)
   const candidatesHeading = showHistory
     ? '最近使った地名'
     : pendingCandidates ? '候補が複数あります。選んでください。' : null

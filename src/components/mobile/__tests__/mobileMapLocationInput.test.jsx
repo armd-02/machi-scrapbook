@@ -523,15 +523,16 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     // 周辺 Overpass 取得）から来る。どちらかが先に解決すると候補が1件の
     // 状態で計数が取れてしまうタイミング依存を防ぐため、揃う（2件）まで待つ
     await typeAndAwaitSuggest('梅田', { optionCount: 2 })
-    // 梅田駅（駅・距離0）＋梅田（地区・約140m）の2件が距離順で出る
+    // 梅田（地区・約140m）＋梅田駅（駅・距離0）の2件。地区の名前が検索語と
+    // 完全一致するため、距離0の駅より先に来る（完全一致優先・2026-12-07）
     const options = getSuggestOptions()
     expect(options).toHaveLength(2)
-    expect(options[0].textContent).toContain('梅田駅')
-    expect(options[0].textContent).toContain('駅')
-    expect(options[1].textContent).toContain('地区')
+    expect(options[0].textContent).toContain('地区')
+    expect(options[1].textContent).toContain('梅田駅')
+    expect(options[1].textContent).toContain('駅')
 
     // 駅候補をタップ（点候補: BBOXなし → 約1.5km正方形に拡大される）
-    await selectAndAwaitArea(options[0])
+    await selectAndAwaitArea(options[1])
 
     // 緑＋入力欄に候補の表示名（displayName）が入る（「設定しました」文言は出ない）
     const input = getLocationInput()
@@ -1003,21 +1004,22 @@ describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
 describe('サジェストの距離順統一（自治体＋駅・周辺）', () => {
   // 「桑名」と入力すると、自治体「桑名市」（bbox 中心 34.6, 136.45・現在地から
   // 約88km）と駅「桑名駅」（34.701, 135.501・現在地から約150m）が同時に候補に
-  // なる。現在地（34.7, 135.5）が分かっている場合は距離順に統一され、
-  // 分からない場合は従来の並び（自治体→駅・周辺）が保たれる
+  // なる。並びは現在地の有無によらず自治体が先（2026-12-07 の仕様変更:
+  // 自治体は地区・駅より優先）。自治体以外の候補同士は現在地が分かっている
+  // 場合に距離順になる
 
-  it('現在地がある場合: 遠い自治体より近い駅が上に来る（3種を距離順に統一）', async () => {
+  it('現在地がある場合: 自治体が近い駅より上に来る（自治体優先）', async () => {
     renderApp()
     await openMapMode()
     await typeAndAwaitSuggest('桑名', { optionCount: 2 })
 
-    // 現在地の確定（geolocation setTimeout 0）後に再導出・距離順再ソートされる
-    // ため、最終的に桑名駅（約150m）が桑名市（約88km）より先になる
+    // 現在地の確定（geolocation setTimeout 0）後に再導出されるが、自治体は
+    // 距離より優先されるため、桑名市（約88km）が桑名駅（約150m）より先になる
     await waitFor(() => {
       const opts = getSuggestOptions()
       expect(opts.map((o) => o.textContent)).toEqual([
-        expect.stringContaining('桑名駅'),
         expect.stringContaining('桑名市'),
+        expect.stringContaining('桑名駅'),
       ])
     }, { timeout: 8000 })
   }, 15000)
@@ -1041,7 +1043,7 @@ describe('サジェストの距離順統一（自治体＋駅・周辺）', () =
     ])
   }, 15000)
 
-  it('失敗→再試行成功: 表示中のサジェストが距離順に並び替わる', async () => {
+  it('失敗→再試行成功: 現在地が取れても自治体が先の並びは変わらない', async () => {
     // 初回フォーカスで位置取得が拒否 → 従来の並び（自治体が先）
     geoMode = 'fail'
     renderApp()
@@ -1061,13 +1063,13 @@ describe('サジェストの距離順統一（自治体＋駅・周辺）', () =
     geoMode = 'ok'
     fireEvent.focus(getLocationInput())
 
-    // center が設定されたことで、表示中のサジェストが距離順に並び替わる
-    // （桑名駅・約150m が桑名市・約88km より先に来る）
+    // center が設定されても、自治体優先のため並びは変わらない
+    // （桑名市・約88km が桑名駅・約150m より先のまま）
     await waitFor(() => {
       const opts = getSuggestOptions()
       expect(opts.map((o) => o.textContent)).toEqual([
-        expect.stringContaining('桑名駅'),
         expect.stringContaining('桑名市'),
+        expect.stringContaining('桑名駅'),
       ])
     }, { timeout: 8000 })
   }, 15000)

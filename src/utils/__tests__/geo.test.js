@@ -933,6 +933,24 @@ describe('mergeGeocodeCandidates（Nominatim＋名前検索の統合）', () => 
     expect(out.map((c) => c.name)).toEqual(['大阪駅', '関西大学'])
   })
 
+  it('完全一致の候補は部分一致の候補より先に来る（query 指定時）', () => {
+    const nom = [
+      { lat: 34.71, lon: 135.5, name: '関西大学前', boundingbox: null, kind: '地区', addresstype: 'neighbourhood' },
+      { lat: 34.78, lon: 135.5, name: '関西大学', boundingbox: null, kind: '施設', addresstype: '' }
+    ]
+    const out = mergeGeocodeCandidates(nom, [], center, '関西大学')
+    expect(out.map((c) => c.name)).toEqual(['関西大学', '関西大学前'])
+  })
+
+  it('自治体レベルの候補は地区より遠くても先に来る', () => {
+    const nom = [
+      { lat: 34.71, lon: 135.5, name: '本町', boundingbox: null, kind: '地区', addresstype: 'neighbourhood' },
+      { lat: 34.78, lon: 135.5, name: '島本町', boundingbox: null, kind: '自治体', addresstype: 'town' }
+    ]
+    const out = mergeGeocodeCandidates(nom, [], center)
+    expect(out.map((c) => c.name)).toEqual(['島本町', '本町'])
+  })
+
   it('現在地がある場合は距離順にソートする', () => {
     const nom = [{ lat: 34.75, lon: 135.5, name: '遠いA', boundingbox: null }, { lat: 34.71, lon: 135.5, name: '中B', boundingbox: null }]
     const name = [{ lat: 34.7, lon: 135.5, name: '近いC', boundingbox: null }]
