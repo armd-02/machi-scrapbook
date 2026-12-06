@@ -160,7 +160,7 @@ describe('MobileListTab: 公式サイトアイコン', () => {
 })
 
 describe('MobileListTab: 属性の充足率表示 (B1)', () => {
-  it('登録状況は初期状態では閉じ、件数行で開閉でき、検索を共有は常に表示される', () => {
+  it('登録状況は初期状態では閉じ、件数行で開閉できる', () => {
     const cafePhone = { type: 'node', id: 3, name: 'カフェB', tags: { amenity: 'cafe', phone: '06-1111-0000', 'addr:street': '天神3-4-5', name: 'カフェB' } }
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: [cafeWithWeb, cafePhone, park] },
@@ -169,18 +169,15 @@ describe('MobileListTab: 属性の充足率表示 (B1)', () => {
     const toggle = screen.getByRole('button', { name: '3件中、3件を表示' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByLabelText('主要属性の充足率')).toBeNull()
-    expect(screen.getByRole('button', { name: /検索を共有/ })).toBeTruthy()
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText(/電話あり 1\/3件/)).toBeTruthy()
     expect(screen.getByText(/営業時間あり 0\/3件/)).toBeTruthy()
     expect(screen.getByText(/Webサイトあり 1\/3件/)).toBeTruthy()
     expect(screen.getByText(/住所あり 1\/3件/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /検索を共有/ })).toBeTruthy()
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByLabelText('主要属性の充足率')).toBeNull()
-    expect(screen.getByRole('button', { name: /検索を共有/ })).toBeTruthy()
   })
 
   it('カテゴリ絞り込み後に充足率が再計算される', () => {
@@ -1575,44 +1572,6 @@ describe('MobileListTab: キーワード行のフィルタクリアシンボル�
     expect(clearBtn).toBeTruthy()
     const kwRow = screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).parentElement
     expect(clearBtn.parentElement).toBe(kwRow.lastElementChild)
-  })
-})
-
-describe('MobileListTab: 検索の共有ボタン（ピースN）', () => {
-  const poiActions = [
-    { type: 'SET_SEARCH_SOURCE', payload: 'map' },
-    { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
-    { type: 'SET_STATUS', payload: 'success' },
-  ]
-
-  it('結果があるときは件数表示の右側に「📎 検索を共有」ボタンが横並びで表示される', () => {
-    render(<Harness preActions={poiActions} />)
-
-    const countText = screen.getByText('2件中、2件を表示')
-    const shareBtn = screen.getByRole('button', { name: /検索を共有/ })
-    expect(shareBtn).toBeTruthy()
-
-    // 同じ行（flexコンテナ）内にあり、件数テキストの後に配置される
-    const row = countText.closest('button').parentElement
-    expect(row.classList.contains('flex')).toBe(true)
-    expect(row.contains(shareBtn)).toBe(true)
-    expect((countText.compareDocumentPosition(shareBtn) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
-  })
-
-  it('結果が0件のときは共有ボタンは表示されない', () => {
-    render(<Harness preActions={[
-      { type: 'SET_SEARCH_SOURCE', payload: 'map' },
-      { type: 'SET_RESULTS', payload: [] },
-      { type: 'SET_STATUS', payload: 'success' },
-    ]} />)
-
-    expect(screen.queryByRole('button', { name: /検索を共有/ })).toBeNull()
-  })
-
-  it('バリアフリー一覧には共有ボタンが出ない（共有URLは検索条件のエンコードのみ）', () => {
-    render(<Harness preActions={bfMobileActions()} />)
-
-    expect(screen.queryByRole('button', { name: /検索を共有/ })).toBeNull()
   })
 })
 

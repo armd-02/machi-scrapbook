@@ -270,9 +270,11 @@ export default function HeaderMenu() {
         aria-label="メニュー"
         aria-expanded={menuOpen}
         onClick={toggleMenu}
-        className="w-9 h-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+        className="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
       >
-        ☰
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
       </button>
 
       {menuOpen && (

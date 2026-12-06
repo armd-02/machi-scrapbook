@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { useApp } from '../context/AppContext'
-import { OVERPASS_ENDPOINTS, APP_CONFIG, FALLBACK_ENDPOINT_ORDER } from '../config'
 
 /**
  * データ品質・出典・利用上の注意
@@ -12,8 +11,7 @@ function AboutPanel() {
   const sections = [
     { id: 'overview', label: '概要' },
     { id: 'quality', label: 'データ品質' },
-    { id: 'attribution', label: '出典・ライセンス' },
-    { id: 'limitations', label: 'API制約' }
+    { id: 'attribution', label: '出典・ライセンス' }
   ]
 
   return (
@@ -50,16 +48,6 @@ function AboutPanel() {
               気になる施設は「まちメモ帳」に保存し、目的別のスクラップブック（冊子）にまとめてメモを付けられます。
               共有したい冊子は公開地図に反映してURLを共有できます。検索と端末内での保存はログインなしで利用できます。
             </p>
-            <div className="bg-slate-50 rounded p-2.5 mt-2">
-              <p className="font-medium text-slate-600 mb-1">現在の設定</p>
-              <ul className="space-y-0.5 text-[11px] text-slate-500">
-                <li>Overpass: {OVERPASS_ENDPOINTS[APP_CONFIG.overpassEndpoint]?.label || APP_CONFIG.overpassEndpoint}</li>
-                <li>最大結果: {APP_CONFIG.maxResults.toLocaleString()}件</li>
-                <li>タイムアウト: 試行ごとに {APP_CONFIG.perAttemptTimeoutMs / 1000}秒 / 全体 {APP_CONFIG.totalTimeoutMs / 1000}秒</li>
-                <li>BBOX上限: {APP_CONFIG.maxBboxAreaKm2.toLocaleString()} km²</li>
-                <li>キャッシュ: {APP_CONFIG.cacheEnabled ? `有効（${APP_CONFIG.cacheMaxEntries}件）` : '無効'}</li>
-              </ul>
-            </div>
           </>
         )}
 
@@ -141,50 +129,6 @@ function AboutPanel() {
           </>
         )}
 
-        {section === 'limitations' && (
-          <>
-            <h3 className="text-sm font-medium text-slate-800">API制約・既知の問題</h3>
-            <div className="space-y-2">
-              <div className="bg-red-50 border border-red-200 rounded p-2.5">
-                <p className="font-medium text-red-800 mb-1">⚡ Overpass APIの制約</p>
-                <ul className="text-[11px] space-y-0.5">
-                  <li>• レート制限: 連続クエリは1秒間隔以上</li>
-                  <li>• タイムアウト: 試行ごとに {APP_CONFIG.perAttemptTimeoutMs / 1000}秒、全体 {APP_CONFIG.totalTimeoutMs / 1000}秒</li>
-                  <li>• 失敗時は自動で別エンドポイントにフォールバック（{FALLBACK_ENDPOINT_ORDER.join(' → ')}）</li>
-                  <li>• BBOX面積上限: {APP_CONFIG.maxBboxAreaKm2.toLocaleString()} km²</li>
-                  <li>• 結果上限: {APP_CONFIG.maxResults.toLocaleString()}件</li>
-                  <li>• サーバー負荷により一時的に利用不可の場合あり</li>
-                </ul>
-              </div>
-
-              <div className="bg-amber-50 border border-amber-200 rounded p-2.5">
-                <p className="font-medium text-amber-800 mb-1">⚠️ 部分取得の可能性</p>
-                <p className="text-[11px]">
-                  大量の結果や複雑なクエリでは、タイムアウトにより<b>結果が不完全な場合</b>があります。
-                  その場合はエラーとして明示し、「全件取得できた」とは表示しません。
-                </p>
-              </div>
-
-              <div className="bg-slate-50 rounded p-2.5">
-                <p className="font-medium text-slate-700 mb-1">🔀 エンドポイント切替</p>
-                <p className="text-[11px]">
-                  現在のエンドポイント: {OVERPASS_ENDPOINTS[APP_CONFIG.overpassEndpoint]?.label}
-                </p>
-                <p className="text-[11px] mt-1">
-                  利用が混雑している場合は、設定ファイル（src/config.js）で
-                  別エンドポイントに切替できます。
-                </p>
-                <ul className="text-[11px] mt-1 space-y-0.5">
-                  {Object.entries(OVERPASS_ENDPOINTS).map(([key, ep]) => (
-                    <li key={key}>
-                      {ep.label} ({ep.url}) {key === APP_CONFIG.overpassEndpoint && '← 現在'}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </>
-        )}
       </div>
     </div>
   )

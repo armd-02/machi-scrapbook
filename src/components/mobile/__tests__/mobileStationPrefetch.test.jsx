@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react'
 import App from '../../../App'
 import { clearCache } from '../../../utils/overpass'
 
@@ -80,6 +80,12 @@ function renderApp() {
 
 const PLACE_INPUT = '地名・駅名（例: 大阪駅）'
 
+// (#59) その他タブにも同じ入力欄があるため、検索タブの「どこで探すか」セクションに
+// スコープして取得する。
+function getPlaceInput() {
+  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByPlaceholderText(PLACE_INPUT)
+}
+
 function getSuggestOptions() {
   return screen.queryAllByRole('option').filter((o) => o.closest('[role="listbox"]'))
 }
@@ -108,7 +114,7 @@ describe('駅ファイルはトップ表示時に読み込まれる', () => {
     renderApp()
 
     // 入力欄はフォーカスされていない
-    expect(document.activeElement).not.toBe(screen.getByPlaceholderText(PLACE_INPUT))
+    expect(document.activeElement).not.toBe(getPlaceInput())
 
     // トップ表示（マウント）時点で stations.json の fetch が発行される
     await waitFor(() => {
@@ -121,7 +127,7 @@ describe('駅ファイルはトップ表示時に読み込まれる', () => {
     renderApp()
 
     // フォーカスせずに入力する
-    const input = screen.getByPlaceholderText(PLACE_INPUT)
+    const input = getPlaceInput()
     expect(document.activeElement).not.toBe(input)
     fireEvent.change(input, { target: { value: '梅田' } })
 

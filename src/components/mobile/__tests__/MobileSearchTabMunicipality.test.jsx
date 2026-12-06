@@ -105,6 +105,16 @@ beforeEach(() => {
       const body = options.body || ''
       const q = new URLSearchParams(body).get('data') || body
       overpassCalls.push(q)
+      // 地名検索の補完（全国名前検索: nwr["name"~ を含む）は、このファイルの
+      // 施設要素（OVERPASS_ELEMENTS）は名前検索と無関係なので常に空を返す
+      if (q.includes('nwr["name"~')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Map(),
+          json: async () => ({ version: 0.6, generator: 'Overpass API', osm3s: {}, elements: [] }),
+        }
+      }
       return {
         ok: true,
         status: 200,
@@ -139,6 +149,17 @@ function getSection() {
 function getTab(section, name) {
   return within(section).getByRole('tab', { name })
 }
+
+// (#59) 地名入力欄（検索タブ側）。その他タブにも同じ入力欄が描画されるため
+// getByPlaceholderText（DOMベース、hidden を無視）では2件一致する。「どこで探すか」
+// セクション（role=region、hidden を無視しない）にスコープして取得する。
+function getPlaceInput() {
+  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByPlaceholderText('地名・駅名（例: 大阪駅）')
+}
+
+// (#59) 検索タブの根コンテナ。その他タブにも同じブロック（map-block など）が
+// 描画されるため、getByTestId は2件一致する。検索タブにスコープして取得する。
+const searchTab = () => screen.getByTestId('mobile-search-tab')
 
 // 下部ナビのタブボタン群
 function navButtons() {
@@ -274,7 +295,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     renderApp()
 
     const section = getSection()
-    const mapBlock = screen.getByTestId('map-block')
+    const mapBlock = within(searchTab()).getByTestId('map-block')
 
     // 既定（「地名・施設から探す」タブ）では地図ブロックは非表示（#63 の挙動維持）
     expect(mapBlock.hasAttribute('hidden')).toBe(true)
@@ -349,12 +370,12 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     renderApp()
 
     // 地名を入力して「地名検索」を押す（Nominatim結果を返す → 検索エリアが確定する: geocode）
-    fireEvent.change(screen.getByPlaceholderText('地名・駅名（例: 大阪駅）'), { target: { value: '梅田' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
     fireEvent.click(screen.getByRole('button', { name: '地名検索' }))
 
     // 検索エリアが設定される（確定場所: geocode）
     await waitFor(() => {
-      expect(screen.getByPlaceholderText('地名・駅名（例: 大阪駅）').className).toContain('border-green-500')
+      expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
 
     // 「地図で検索」タブに切替
@@ -365,10 +386,11 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     fireEvent.click(within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: 'この範囲で検索' }))
 
     // Overpassクエリに地図の表示範囲（mockのbbox）が含まれ、確定場所（梅田）は含まない
+    //（地名検索中の全国名前検索（nwr["name"~）は除外して集計）
     await waitFor(() => {
-      expect(overpassCalls).toHaveLength(1)
+      expect(overpassCalls.filter((q) => !q.includes('nwr["name"~'))).toHaveLength(1)
     }, { timeout: 8000 })
-    const q = overpassCalls[0]
+    const q = overpassCalls.find((q) => !q.includes('nwr["name"~'))
     expect(q).toContain('34.800000,135.400000,34.900000,135.600000')
     expect(q).not.toContain('34.690000,135.490000,34.710000,135.510000')
 

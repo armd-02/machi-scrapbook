@@ -4,6 +4,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { useApp } from '../context/AppContext'
 import { setMapInstance } from '../hooks/useMapRef'
 import { isValidBbox } from '../utils/searchBbox'
+import { searchCenterOf, bboxFitZoom } from '../utils/geo'
 import { facilityName } from '../utils/facilityLabels'
 import { BASEMAP_STYLE } from '../utils/mapStyle'
 import { wheelchairBadge } from '../utils/accessibility'
@@ -216,6 +217,52 @@ export const BF_NODE_HIT_LAYER_DEF = {
 const BBOX_OVERLAY_SOURCE = 'bbox-overlay'
 const BBOX_OVERLAY_LAYER = 'bbox-overlay-line'
 
+// (検索の中心マーカー) 確定場所（地名入力・自治体選択）の中心点（searchCenterOf）を示す専用マーカー。
+// 施設ピンとは別ソース/レイヤで描き、クリック対象にもクラスタリングにも含めない。
+// MobileResultsMap（検索結果マップ）の中心マーカーと同一の定義を使い、見た目も意味も揃える。
+export const CENTER_SOURCE_ID = 'search-center'
+
+// (検索の中心マーカー) 見た目: 赤い◎（二重円）= 白い円（赤い外枠）＋赤い中心点。
+// 施設ピン（青い円・白い枠）とは色・形を明確に区別する。
+export const CENTER_MARKER_RING_DEF = {
+  id: 'search-center-ring',
+  type: 'circle',
+  source: CENTER_SOURCE_ID,
+  paint: {
+    'circle-radius': 7,
+    'circle-color': '#ffffff',
+    'circle-stroke-color': '#dc2626',
+    'circle-stroke-width': 2.5,
+  },
+}
+export const CENTER_MARKER_DOT_DEF = {
+  id: 'search-center-dot',
+  type: 'circle',
+  source: CENTER_SOURCE_ID,
+  paint: {
+    'circle-radius': 2.5,
+    'circle-color': '#dc2626',
+  },
+}
+
+// (検索の中心マーカー) 中心（{lat, lon}）からマーカー用の GeoJSON を作る。
+// null / 不正（座標が有限数でないなど）なら空の FeatureCollection（マーカー非表示）。
+// 純粋関数（ユニットテストで「中心あり/なし」の生成を検証）。
+export function centerMarkerGeoJSON(center) {
+  if (!center || typeof center.lat !== 'number' || typeof center.lon !== 'number'
+    || !Number.isFinite(center.lat) || !Number.isFinite(center.lon)) {
+    return EMPTY_FC
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [center.lon, center.lat] },
+      properties: { kind: 'center' },
+    }],
+  }
+}
+
 // bbox({south, west, north, east}) → 閉じた矩形LineString（[経度, 緯度]順）
 export function bboxToOverlayGeoJSON(bbox) {
   const { south, west, north, east } = bbox
@@ -236,11 +283,6 @@ export function bboxToOverlayGeoJSON(bbox) {
       properties: {}
     }]
   }
-}
-
-// bbox → MapLibre fitBounds の引数形式（[[west, south], [east, north]]）
-export function bboxToFitBounds(bbox) {
-  return [[bbox.west, bbox.south], [bbox.east, bbox.north]]
 }
 
 // bbox の同一性を判定するキー（fitBoundsの再実行防止・ソース維持判定用）
@@ -360,7 +402,12 @@ export function resultsToGeoJSON(results) {
  *   トップ⇄フォーム切替時に地図が再マウントされるため、前の表示範囲を
  *   引き継ぐのに使う（URL復元bboxのfitBoundsは従来どおり優先される）。
  */
-function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = null }) {
+function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = null, registerAsShared = true, onMapCreated = null }) {
+  // (#63/#59) 複数タブ（検索・その他）で MapView を使う場合、共有インスタンス
+  // （getMapInstance）として登録するのは1つだけにする。検索タブ側は既定で
+  // 登録し、その他タブ側は registerAsShared=false で登録しない（独自に mapRef
+  // で管理）。onMapCreated は map が生成されたときに呼ばれる（ブロック側の
+  // mapRef に保持するため）。
   const containerRef = useRef(null)
   const mapInstanceRef = useRef(null)
   const loadedRef = useRef(false)
@@ -481,9 +528,43 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
     }
   }
 
-  // (#xx) 確定場所bboxにカメラをfitBoundsする（fit済み記録を更新）
+  // (#xx) 中心マーカー（赤い◎）を確定場所（state.bbox）と同期する。
+  // 確定場所（geocode/municipality）: searchCenterOf の中心点に赤い◎を描画
+  //   （ソース・レイヤ未作成なら作成）。施設ピンのレイヤとは別ソースで、
+  //   クリック対象にはならない（clickハンドラは登録しない）。
+  // それ以外（検索由来・URL由来・null・無効）: マーカーを描画しない。
+  //   既存のソースがあれば削除する（入力クリア・範囲変更時）。
+  const syncCenterMarker = () => {
+    const map = mapInstanceRef.current
+    if (!map || !loadedRef.current) return
+    const s = stateRef.current
+    if (isConfirmedBbox(s)) {
+      if (!map.getSource(CENTER_SOURCE_ID)) {
+        map.addSource(CENTER_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
+        map.addLayer(CENTER_MARKER_RING_DEF)
+        map.addLayer(CENTER_MARKER_DOT_DEF)
+      }
+      map.getSource(CENTER_SOURCE_ID).setData(centerMarkerGeoJSON(searchCenterOf(s.bbox)))
+    } else if (map.getSource(CENTER_SOURCE_ID)) {
+      map.removeLayer(CENTER_MARKER_DOT_DEF.id)
+      map.removeLayer(CENTER_MARKER_RING_DEF.id)
+      map.removeSource(CENTER_SOURCE_ID)
+    }
+  }
+
+  // (#xx) 確定場所bboxに対しカメラを中心点へ移動する（fitBoundsではなく）。
+  // 中心点は searchCenterOf(bbox)（自治体は代表点、それ以外はbbox中心）。
+  // ズームは従来のfitBoundsでそのbboxが収まる水準（bboxFitZoom）を目安にし、
+  // 中心点が画面中央に来るようにする（中心点だけへ寄せて範囲の手がかりを失わない）。
   const applyBboxFit = (map, bbox) => {
-    map.fitBounds(bboxToFitBounds(bbox), { padding: 40, maxZoom: 17, duration: 800 })
+    const center = searchCenterOf(bbox)
+    const el = containerRef.current
+    const r = el ? el.getBoundingClientRect() : null
+    const zoom = r && r.width > 0 && r.height > 0
+      ? bboxFitZoom(bbox, { width: r.width, height: r.height, padding: 40, maxZoom: 17 })
+      : DEFAULT_ZOOM
+    map.panTo([center.lon, center.lat], { duration: 800 })
+    map.zoomTo(zoom, { duration: 800 })
     fittedBboxKeyRef.current = bboxKey(bbox)
   }
 
@@ -662,7 +743,8 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
     map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }), 'bottom-right')
 
     mapInstanceRef.current = map
-    setMapInstance(map)
+    if (registerAsShared) setMapInstance(map)
+    if (onMapCreated) onMapCreated(map)
     hasFitInitialBboxRef.current = false
 
     map.on('load', () => {
@@ -683,6 +765,9 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
 
       // (#xx) 検索範囲矩形オーバーレイを描画（マウント時点でbboxが設定されていた場合）
       syncBboxOverlay()
+
+      // (#xx) 確定場所の中心マーカーを描画（マウント時点でbboxが設定されていた場合）
+      syncCenterMarker()
 
       // (#xx) マウント時に保留されていた確定場所fitを適用
       const pendingFit = pendingBboxFitRef.current
@@ -735,7 +820,7 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
       map.remove()
       mapInstanceRef.current = null
       loadedRef.current = false
-      setMapInstance(null)
+      if (registerAsShared) setMapInstance(null)
     }
   }, [])
 
@@ -771,13 +856,14 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
       overlayKeyRef.current = null
     }
     syncBboxOverlay()
+    syncCenterMarker()
   }, [state.bbox, state.bboxSource])
 
-  // (#xx) 確定場所bbox（source: geocode/municipality）でカメラをfitBoundsする
-  // - 確定（bboxの変化）時のみfit。値が変わらない再dispatch（useSearchが
-  //   検索ごとに同じbboxをSET_BBOXする）では再fitしない
+  // (#xx) 確定場所bbox（source: geocode/municipality）でカメラを中心点へ移動する
+  // （fitBoundsではない）。確定（bboxの変化）時のみ適用。値が変わらない再dispatch
+  // （useSearchが検索ごとに同じbboxをSET_BBOXする）では再適用しない
   // - bboxがnull（クリア）になるとfitフラグをリセットし、同じ場所の再確定で
-  //   再度fitできるようにする
+  //   再度適用できるようにする
   // - コンテナ非表示（サイズ0、例: トップ画面・別タブ中）は保留し、地図が
   //   表示されてから適用する（ResizeObserver / load イベントで適用）
   useEffect(() => {

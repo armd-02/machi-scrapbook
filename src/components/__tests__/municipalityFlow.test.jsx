@@ -15,9 +15,7 @@
  * 2. 検索後のカテゴリ変更 → 再検索: クエリが更新カテゴリで再発行される
  * 3. ディスパッチ競合: カテゴリ変更dispatchと検索クリックが連続しても
  *    buildSearchCriteriaのスナップショットで最新値が使える（#47）
- * 4. URL復元: 旧自治体モード共有URL（src=m&mun=..&c=..&b=..）はセクションに
- *    地域と条件として復元され、検索できる
- * 5. 目的のみ選択（カテゴリ未選択）→ 検索: クエリは該当目的の施設種別で
+ * 4. 目的のみ選択（カテゴリ未選択）→ 検索: クエリは該当目的の施設種別で
  *    限定される（#44）
  *
  * 補足: トップ画面では「何する？」クイックタイルとセクションが同居し、同名の
@@ -312,31 +310,6 @@ describe('自治体検索 E2E（トップ画面「都道府県から探す」セ
     await waitFor(() => expect(overpassCalls.length).toBe(1), { timeout: 5000 })
     // 最新カテゴリ(pharmacy)がクエリに使われていなければ旧バグの回帰
     expect(overpassCalls[0]).toContain('amenity=pharmacy')
-  }, IT_TIMEOUT)
-
-  it('URL復元: 旧自治体モード共有URLはセクションに地域と条件として復元され、検索できる', async () => {
-    // 高槻市のbbox + カテゴリ=cafe をエンコードした旧自治体モード共有URL
-    renderApp('src=m&mun=272078&c=cafe&b=34.780510,135.557190,34.976670,135.672640')
-
-    // (#xx) 旧自治体モードURLは地図モード（searchSource=map）として復元される。
-    // 地域・条件はセクション（都道府県から探す）にも反映され、引き続き自治体検索に使える。
-    openMuniSection()
-    const sec = muniSection()
-
-    // 市区町村・県がセクションの入力欄に復元される（stale closure対策の確認）
-    await waitFor(() => {
-      expect(getSelectByLabel('どの県で探す？').value).toBe('27')
-      expect(getInputByLabel('どの市区町村で探す？').value).toBe('高槻市')
-    }, { timeout: 5000 })
-
-    // カテゴリ「カフェ」がセクションのカテゴリピッカーに復元される
-    await expectCategoryLabel('カフェ', sec, 5000)
-
-    // セクションで検索 → cafeクエリ（高槻市BBOX）が発行される
-    fireEvent.click(sectionSearchBtn(sec))
-    await waitFor(() => expect(overpassCalls.length).toBe(1), { timeout: 5000 })
-    expect(overpassCalls[0]).toContain('amenity=cafe')
-    expect(overpassCalls[0]).toContain('34.78051')
   }, IT_TIMEOUT)
 
   it('目的のみ選択（カテゴリ未選択）→検索: クエリがその目的の施設種類に限定される (#44)', async () => {

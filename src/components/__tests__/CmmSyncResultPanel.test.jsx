@@ -75,6 +75,57 @@ describe('成功', () => {
   })
 })
 
+describe('除外したローカル施設への案内（Issue #77）', () => {
+  it('1〜2件は名称を文中に列挙して表示する', () => {
+    const { container } = render(
+      <CmmSyncResultPanel result={makeResult({ excludedLocal: ['カフェA', 'カフェB'] })} onClose={vi.fn()} />
+    )
+    expect(container.textContent).toContain('OSM未登録の施設（カフェA、カフェB）は公開マップに反映されません。')
+  })
+
+  it('1件でも文中に列挙して表示する', () => {
+    const { container } = render(
+      <CmmSyncResultPanel result={makeResult({ excludedLocal: ['カフェA'] })} onClose={vi.fn()} />
+    )
+    expect(container.textContent).toContain('OSM未登録の施設（カフェA）は公開マップに反映されません。')
+  })
+
+  it('3件以上は「OSM未登録の施設は公開マップに反映されません。」に続けて名称を箇条書きで列挙する', () => {
+    const { container } = render(
+      <CmmSyncResultPanel result={makeResult({ excludedLocal: ['カフェA', 'カフェB', 'カフェC'] })} onClose={vi.fn()} />
+    )
+    expect(container.textContent).toContain('OSM未登録の施設は公開マップに反映されません。')
+    expect(container.textContent).toContain('カフェA')
+    expect(container.textContent).toContain('カフェB')
+    expect(container.textContent).toContain('カフェC')
+  })
+
+  it('0件（空）の場合は案内を表示しない', () => {
+    const { container } = render(
+      <CmmSyncResultPanel result={makeResult({ excludedLocal: [] })} onClose={vi.fn()} />
+    )
+    expect(container.textContent).not.toContain('OSM未登録の施設')
+  })
+
+  it('excludedLocal が未定義でもエラーにならない', () => {
+    const { container } = render(
+      <CmmSyncResultPanel result={makeResult({ excludedLocal: undefined })} onClose={vi.fn()} />
+    )
+    expect(container.textContent).not.toContain('OSM未登録の施設')
+  })
+
+  it('エラー表示の場合も案内は併記される', () => {
+    const { container } = render(
+      <CmmSyncResultPanel
+        result={makeResult({ errors: [{ kind: 'network', message: 'x' }], excludedLocal: ['カフェA'] })}
+        onClose={vi.fn()}
+      />
+    )
+    expect(container.textContent).toContain('同期に失敗しました')
+    expect(container.textContent).toContain('OSM未登録の施設（カフェA）は公開マップに反映されません。')
+  })
+})
+
 describe('エラー', () => {
   it('auth → 認証失敗の案内が role="alert" で表示される', () => {
     render(

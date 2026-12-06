@@ -171,6 +171,7 @@ export function createMapLibreMock(options = {}) {
       // 矢印関数ではなく通常のメソッド定義を使うこと（new時の戻り値がオブジェクトのため）
       fitBounds(...a) { return this._record('fitBounds', a) },
       panTo(...a) { return this._record('panTo', a) },
+      zoomTo(...a) { return this._record('zoomTo', a) },
       easeTo(...a) { return this._record('easeTo', a) },
       jumpTo(...a) { return this._record('jumpTo', a) },
       getBounds() { return bounds },

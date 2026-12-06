@@ -167,6 +167,16 @@ function setupFetchMock() {
       const body = options.body || ''
       const q = new URLSearchParams(body).get('data') || body
       overpassCalls.push(q)
+      // 全国名前検索（nwr["name"~）は空を返す。このファイルは「広すぎる」ガードと
+      // 検索エリアの設定を検証するもので、名前検索の候補を混ぜたくないため
+      if (q.includes('nwr["name"~')) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Map(),
+          json: async () => ({ version: 0.6, generator: 'Overpass API', osm3s: {}, elements: [] }),
+        }
+      }
       return {
         ok: true,
         status: 200,
@@ -188,6 +198,17 @@ const IT_TIMEOUT = 15000
 
 const PLACE_INPUT = '地名・駅名（例: 大阪駅）'
 
+// (#59) 地名入力欄（検索タブ側）。その他タブにも同じ入力欄が描画されるため
+// getByPlaceholderText（DOMベース、hidden を無視）では2件一致する。「どこで探すか」
+// セクション（role=region、hidden を無視しない）にスコープして取得する。
+function getPlaceInput() {
+  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByPlaceholderText(PLACE_INPUT)
+}
+
+// (#59) 検索タブの根コンテナ。その他タブにも同じブロック（エラー表示 など）が
+// 描画されるため、getByText は2件一致する。検索タブにスコープして取得する。
+const searchTab = () => screen.getByTestId('mobile-search-tab')
+
 function navButtons() {
   return within(screen.getByRole('navigation', { name: 'モバイルナビゲーション' }))
 }
@@ -206,6 +227,11 @@ function getTopSearchButton() {
 function getGeocodeButton() {
   return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '地名検索' })
 }
+
+// (#63) 施設検索の Overpass クエリを集計する。地名検索（geocode）は常に全国名前検索
+// （nwr["name"~）を送るため、それを除いたクエリだけが施設検索クエリになる
+const facilityOverpassCalls = () =>
+  overpassCalls.filter((q) => !q.includes('nwr["name"~') && !q.includes('around:5000'))
 
 // 自治体データ（loadMunicipalities）の読み込み完了を待つ
 async function waitForMuniDataLoaded() {
@@ -256,7 +282,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     await waitForMuniDataLoaded()
 
     // 「大阪府」と入力 → 「地名検索」（Nominatim ジオコード）
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '大阪府' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '大阪府' } })
     fireEvent.click(getGeocodeButton())
 
     // 単一候補でも広すぎる: 場所入力欄の下にエラー表示（searchError: role=alert）
@@ -265,13 +291,13 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     }, { timeout: 8000 })
 
     // 検索エリアは設定されていない（緑にならない。入力欄は入力文字のまま）
-    expect(screen.getByPlaceholderText(PLACE_INPUT).className).not.toContain('border-green-500')
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('大阪府')
+    expect(getPlaceInput().className).not.toContain('border-green-500')
+    expect(getPlaceInput().value).toBe('大阪府')
     // サジェストリストは出ない（入力中はローカル照合のみ。大阪府に一致する候補なし）
     expect(screen.queryByRole('listbox')).toBeNull()
 
-    // Overpass へリクエストは行っていない
-    expect(overpassCalls).toHaveLength(0)
+    // 施設検索の Overpass クエリは行っていない（地名検索中の全国名前検索は送出される）
+    expect(facilityOverpassCalls()).toHaveLength(0)
     // 検索タブを離れていない
     expect(tabIsCurrent('検索')).toBe(true)
   }, IT_TIMEOUT)
@@ -282,7 +308,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
 
     // タイル選択 → 地名入力 → 「地名検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '大阪府' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '大阪府' } })
     fireEvent.click(getGeocodeButton())
 
     // 「広すぎる」エラー（searchError）
@@ -291,19 +317,19 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     }, { timeout: 8000 })
 
     // 施設検索のクエリは発行されていない
-    expect(overpassCalls).toHaveLength(0)
+    expect(facilityOverpassCalls()).toHaveLength(0)
     // 検索エリアも設定されていない（緑にならない。入力欄は入力文字のまま）
-    expect(screen.getByPlaceholderText(PLACE_INPUT).className).not.toContain('border-green-500')
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('大阪府')
+    expect(getPlaceInput().className).not.toContain('border-green-500')
+    expect(getPlaceInput().value).toBe('大阪府')
     // 一覧タブには切替されていない
     expect(tabIsCurrent('検索')).toBe(true)
 
     // そのまま「指定した場所と種別で検索」→ エリア未設定の案内（施設検索は実行されない）
     fireEvent.click(getTopSearchButton())
     await waitFor(() => {
-      expect(screen.getByText(/場所がまだ設定されていません/)).toBeTruthy()
+      expect(within(searchTab()).getByText(/場所がまだ設定されていません/)).toBeTruthy()
     }, { timeout: 8000 })
-    expect(overpassCalls).toHaveLength(0)
+    expect(facilityOverpassCalls()).toHaveLength(0)
   }, IT_TIMEOUT)
 
   it('国サイズの候補（日本）で「地名検索」を押しても施設検索のクエリは発行されず、「広すぎる」エラーになる', async () => {
@@ -312,7 +338,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     await waitForMuniDataLoaded()
 
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '日本' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '日本' } })
     fireEvent.click(getGeocodeButton())
 
     // 「広すぎる」エラー（searchError）
@@ -321,10 +347,10 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     }, { timeout: 8000 })
 
     // 施設検索のクエリは発行されていない
-    expect(overpassCalls).toHaveLength(0)
+    expect(facilityOverpassCalls()).toHaveLength(0)
     // 検索エリアも設定されていない（緑にならない。入力欄は入力文字のまま）
-    expect(screen.getByPlaceholderText(PLACE_INPUT).className).not.toContain('border-green-500')
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('日本')
+    expect(getPlaceInput().className).not.toContain('border-green-500')
+    expect(getPlaceInput().value).toBe('日本')
     // 一覧タブには切替されていない
     expect(tabIsCurrent('検索')).toBe(true)
   }, IT_TIMEOUT)
@@ -338,26 +364,26 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
 
     // タイル選択 → 「高山市」と入力 → 「地名検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '高山市' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
     fireEvent.click(getGeocodeButton())
 
     // addresstype='city' のためガードの例外: エラーにならず
     // 通常どおり検索エリアが設定される
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+      expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
     // 入力欄には候補の表示名（displayName「高山市, 岐阜県, 日本」）が入る
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('高山市, 岐阜県, 日本')
+    expect(getPlaceInput().value).toBe('高山市, 岐阜県, 日本')
     // エラー表示は出ない
     expect(screen.queryByText(/広すぎるため検索できません/)).toBeNull()
 
     // 「指定した場所と種別で検索」で施設検索のクエリが発行される
     fireEvent.click(getTopSearchButton())
-    await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })
     // 高山市の元のBBOXがそのまま検索エリアになる（面積が1km²以上）
     const bboxStr = ['35.897489', '136.753967', '36.392996', '137.653054'].join(',')
-    expect(overpassCalls[0]).toContain(bboxStr)
-    expect(overpassCalls[0]).toContain('amenity=cafe')
+    expect(facilityOverpassCalls()[0]).toContain(bboxStr)
+    expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     // 一覧タブに切替され、結果が表示される
     await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('1件の結果を取得しました')).toBeTruthy()
@@ -372,14 +398,14 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
 
     // タイル選択 → 地名入力 → 「地名検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '高山市' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
     fireEvent.click(getGeocodeButton())
 
     // 検索エリアが設定される（緑＋入力欄に候補の表示名が入る）
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+      expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('高山市, 岐阜県, 日本')
+    expect(getPlaceInput().value).toBe('高山市, 岐阜県, 日本')
 
     // 「広すぎる」エラーは出ない（市区町村レベルの行政区域はガードの対象外）
     expect(screen.queryByText(/『高山市』の範囲が広すぎるため検索できません/)).toBeNull()
@@ -387,10 +413,10 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     // 「指定した場所と種別で検索」で施設検索のクエリが発行される
     // （高山市の元のBBOXがそのまま検索エリアに）
     fireEvent.click(getTopSearchButton())
-    await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })
     const bboxStr = ['35.897489', '136.753967', '36.392996', '137.653054'].join(',')
-    expect(overpassCalls[0]).toContain(bboxStr)
-    expect(overpassCalls[0]).toContain('amenity=cafe')
+    expect(facilityOverpassCalls()[0]).toContain(bboxStr)
+    expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('1件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
@@ -403,7 +429,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     await waitForMuniDataLoaded()
 
     // 「高山市」と入力 → 「地名検索」: 2候補 → リストを提示（1件目を勝手に選ばない）
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '高山市' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
     fireEvent.click(getGeocodeButton())
 
     // 「候補が複数あります」の提示で高山市・大阪府の2件が表示される
@@ -416,19 +442,19 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     // 高山市の候補を選ぶ → ガードの例外として通常どおりエリアが設定される
     fireEvent.click(within(listbox).getByRole('option', { name: /高山市/ }))
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+      expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('高山市, 岐阜県, 日本')
+    expect(getPlaceInput().value).toBe('高山市, 岐阜県, 日本')
     expect(screen.queryByText(/広すぎるため検索できません/)).toBeNull()
     // 候補選択だけでは施設検索は実行されない（「指定した場所と種別で検索」で実行）
-    expect(overpassCalls).toHaveLength(0)
+    expect(facilityOverpassCalls()).toHaveLength(0)
 
     // タイルを選択して「指定した場所と種別で検索」→ クエリが発行される
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
-    await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })
     const bboxStr = ['35.897489', '136.753967', '36.392996', '137.653054'].join(',')
-    expect(overpassCalls[0]).toContain(bboxStr)
+    expect(facilityOverpassCalls()[0]).toContain(bboxStr)
   }, IT_TIMEOUT)
 
   it('市サイズの候補（約225 km²）では通常どおり検索エリアが設定され、施設検索が実行される', async () => {
@@ -438,22 +464,22 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
 
     // タイル選択 → 地名入力 → 「地名検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: 'テスト市' } })
+    fireEvent.change(getPlaceInput(), { target: { value: 'テスト市' } })
     fireEvent.click(getGeocodeButton())
 
     // 検索エリアが設定される（緑＋入力欄に候補の表示名「テスト市」が入る）
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+      expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('テスト市')
+    expect(getPlaceInput().value).toBe('テスト市')
 
     // 「指定した場所と種別で検索」で、市サイズの範囲（元のBBOXがそのまま検索エリアになる）で施設検索が実行された
     fireEvent.click(getTopSearchButton())
-    await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })
     const bboxStr = [CITY_BBOX.south, CITY_BBOX.west, CITY_BBOX.north, CITY_BBOX.east]
       .map((n) => n.toFixed(6)).join(',')
-    expect(overpassCalls[0]).toContain(bboxStr)
-    expect(overpassCalls[0]).toContain('amenity=cafe')
+    expect(facilityOverpassCalls()[0]).toContain(bboxStr)
+    expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     // 一覧タブに切替され、結果が表示される
     await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('1件の結果を取得しました')).toBeTruthy()

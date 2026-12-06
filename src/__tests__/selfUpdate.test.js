@@ -15,7 +15,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { decodeURLToState, encodeStateToURL } from '../utils/urlState'
+import { decodeURLToState } from '../utils/urlState'
 
 const root = process.cwd()
 const html = readFileSync(`${root}/index.html`, 'utf8')
@@ -46,12 +46,8 @@ describe('セルフアップデート機構 (#47続報)', () => {
   it('appv パラメータは URL 状態復元と干渉しない（無視される）', () => {
     // appv のみのURL → 復元される状態データはない
     expect(decodeURLToState('?appv=abc1234')).toBeNull()
-    // appv が混入しても既知パラメータの復元は正常
-    const state = decodeURLToState('?b=35.0,139.0,35.1,139.1&appv=abc1234')
-    expect(state.bbox).toEqual({ south: 35, west: 139, north: 35.1, east: 139.1 })
-  })
-
-  it('共有URL生成に appv が含まれない', () => {
-    expect(encodeStateToURL({})).toBe('')
+    // appv が混入しても view の復元は正常
+    const state = decodeURLToState('?view=list&appv=abc1234')
+    expect(state.screen).toBe('list')
   })
 })

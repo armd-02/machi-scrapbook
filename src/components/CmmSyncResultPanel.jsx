@@ -35,6 +35,8 @@ export default function CmmSyncResultPanel({ result, bookName, onClose }) {
   const publicUrl = publicMapUrl(result.userId, bookName)
   // (Issue #76 W3) 所属冊子が特定できず書き戻しを保留した件数
   const unresolved = typeof result.unresolved === 'number' ? result.unresolved : 0
+  // (Issue #77) 除外したローカル施設（表示名のリスト）。情報表示で案内する
+  const excludedLocal = Array.isArray(result.excludedLocal) ? result.excludedLocal : []
 
   return (
     <div className="space-y-1.5">
@@ -94,9 +96,44 @@ export default function CmmSyncResultPanel({ result, bookName, onClose }) {
           </button>
         </div>
       )}
+      {excludedLocal.length > 0 && (
+        <LocalFacilityExclusionNotice names={excludedLocal} />
+      )}
       {publicUrl != null && !authOrPermission && (
         <PublicUrlRow url={publicUrl} />
       )}
+    </div>
+  )
+}
+
+/**
+ * (Issue #77) 除外したローカル施設への案内表示。
+ * 1〜2件: 名称を文中に列挙。3件以上: 名称を箇条書きで列挙。0件: 表示しない。
+ * エラーではなく情報表示（role="status"）として表示する。
+ */
+function LocalFacilityExclusionNotice({ names }) {
+  if (!Array.isArray(names) || names.length === 0) return null
+  if (names.length <= 2) {
+    return (
+      <div
+        role="status"
+        className="px-3 py-2 bg-amber-50 border-b border-amber-200 text-sm text-amber-800"
+      >
+        OSM未登録の施設（{names.join('、')}）は公開マップに反映されません。
+      </div>
+    )
+  }
+  return (
+    <div
+      role="status"
+      className="px-3 py-2 bg-amber-50 border-b border-amber-200 text-sm text-amber-800"
+    >
+      <p>OSM未登録の施設は公開マップに反映されません。</p>
+      <ul className="ml-4 list-disc space-y-0.5">
+        {names.map((name, index) => (
+          <li key={index}>{name}</li>
+        ))}
+      </ul>
     </div>
   )
 }

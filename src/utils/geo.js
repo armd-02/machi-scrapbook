@@ -679,6 +679,83 @@ export async function overpassNameSearch(query, { center = null, maxCount = GEOC
   }
 }
 
+// 同名の候補が「近い位置」で同一施設とみなすためのしきい値（km）。
+// prepareNameSearchCandidates の BBOX_PREFERENCE_MAX_DIFF_KM と同じ考え方
+// （同名で近い候補は1件、遠い候補は別施設として扱う）。
+const SAME_NAME_CLOSE_KM = 2
+
+/**
+ * Nominatim の候補と Overpass 全国名前検索の候補を1つの候補リストに統合する。
+ *
+ * - 重複の集約: 名前が同じで位置が近い（SAME_NAME_CLOSE_KM 以内）候補は同一とみなし1件にする。
+ *   範囲（boundingbox）を持つ側を優先する（どちらも範囲の有無が同じなら現在地に近い方）。
+ *   名前が同じでも位置が遠い候補は別施設として残す。
+ * - 上限: 合計を GEOCODE_CANDIDATE_LIMIT に切り詰める。
+ * - 並び順: 現在地（center）がある場合は距離順。無い場合は Nominatim の順序を基本に
+ *   名前検索の候補を足す（入力順を保持）。
+ * - Nominatim の候補は全て保留（名前に検索語を含まないものも含む）。
+ *
+ * @param {Array<object>} nominatimCands Nominatim による候補（geocodeCandidates の出力）
+ * @param {Array<object>} nameSearchCands Overpass 全国名前検索による候補（overpassNameSearch の出力）
+ * @param {{ lat: number, lon: number }|null} [center] 現在地（距離順ソートの基準）
+ * @returns {Array<object>} 統合した候補リスト
+ */
+export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center = null) {
+  const nom = Array.isArray(nominatimCands) ? nominatimCands : []
+  const nameCands = Array.isArray(nameSearchCands) ? nameSearchCands : []
+  const ordered = [...nom, ...nameCands]
+  if (!ordered.length) return []
+
+  const distFrom = (c) => (center && c && c.lat != null && c.lon != null) ? haversineKm(center.lat, center.lon, c.lat, c.lon) : null
+  const distBetween = (a, b) => haversineKm(a.lat, a.lon, b.lat, b.lon)
+  const hasRange = (c) => c && c.boundingbox != null
+  const nameOf = (c) => (c && c.name ? c.name.trim() : '')
+
+  // 候補を配列順に処理し、既にある候補と同名で近い場合は統合、そうでなければ追加する。
+  const merged = []
+  for (const c of ordered) {
+    const name = nameOf(c)
+    let matched = null
+    if (name) {
+      let bestIdx = -1
+      let bestDist = Infinity
+      merged.forEach((rep, i) => {
+        if (!nameOf(rep) || nameOf(rep) !== name) return
+        const d = distBetween(c, rep)
+        if (d < bestDist) {
+          bestDist = d
+          bestIdx = i
+        }
+      })
+      if (bestIdx >= 0 && bestDist <= SAME_NAME_CLOSE_KM) {
+        matched = merged[bestIdx]
+      }
+    }
+    if (matched) {
+      const cHas = hasRange(c)
+      const mHas = hasRange(matched)
+      if (cHas !== mHas) {
+        merged[merged.indexOf(matched)] = cHas ? c : matched
+      } else {
+        const dC = distFrom(c)
+        const dM = distFrom(matched)
+        if (dC != null && dM != null && dC < dM) {
+          merged[merged.indexOf(matched)] = c
+        }
+      }
+    } else {
+      merged.push(c)
+    }
+  }
+
+  // 並び順: 現在地があるなら距離順。無い場合は入力順（Nominatim 先、名前検索後）を保持
+  if (center) {
+    merged.sort((a, b) => (distFrom(a) ?? Infinity) - (distFrom(b) ?? Infinity))
+  }
+
+  return merged.slice(0, GEOCODE_CANDIDATE_LIMIT)
+}
+
 export function squareBboxAround(center, sideKm = 1.5) {
   const { lat, lon } = center
   const KM_PER_DEG = (Math.PI / 180) * EARTH_RADIUS_KM
@@ -727,6 +804,32 @@ export function searchCenterOf(bbox) {
     return { lat: c.lat, lon: c.lon }
   }
   return { lat: (bbox.south + bbox.north) / 2, lon: (bbox.west + bbox.east) / 2 }
+}
+
+/**
+ * fitBoundsでそのbboxが収まるズーム水準を（近似で）算出する。
+ *
+ * 確定場所への中心点移動（panTo + zoomTo）で、範囲の手がかりを失わないよう
+ * 「従来のfitBoundsでbboxが画面に収まるズーム」を参照する。Web-Mercatorの
+ * 世界サイズ（40075016.686m）と1度あたりのメートル数（緯度方向は約111320m、
+ * 経度方向はその値 × cos(緯度)）で、paddingを差し引いた表示領域にbboxが
+ * 両方向に収まる最大のズームを算出し、maxZoomで切り上げる。
+ *
+ * @param {object} bbox { south, north, west, east }
+ * @param {{ width?: number, height?: number, padding?: number, maxZoom?: number }} [options]
+ * @returns {number|null} bboxが無効ならnull
+ */
+export function bboxFitZoom(bbox, { width = 100, height = 100, padding = 40, maxZoom = 17 } = {}) {
+  if (!bbox || !isValidBbox(bbox)) return null
+  const lat = (bbox.south + bbox.north) / 2
+  const metersEast = (bbox.east - bbox.west) * 111320 * Math.cos((lat * Math.PI) / 180)
+  const metersNorth = (bbox.north - bbox.south) * 111320
+  const world = 40075016.686
+  const availW = Math.max(width - padding * 2, 1)
+  const availH = Math.max(height - padding * 2, 1)
+  const zW = Math.log2((world * availW) / (metersEast * width))
+  const zH = Math.log2((world * availH) / (metersNorth * height))
+  return Math.min(maxZoom, zW, zH)
 }
 
 /**

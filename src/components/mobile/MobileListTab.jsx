@@ -6,7 +6,6 @@ import MobileFacilityCard from './MobileFacilityCard'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import BarrierFreeSummary from './BarrierFreeSummary'
-import ShareButton from '../ShareButton'
 import {
   FilterInput, FilterSelect, WifiPowerRow, CategorySelect, CuisineChips,
   PairedFilterRow, KEYWORD_LABEL
@@ -239,22 +238,18 @@ function PoiMobileList() {
 
         {hasResults && (
           <>
-            {/* (ピースN) 検索条件の共有ボタン: 件数表示の右側に横並びで配置 */}
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                aria-expanded={summaryExpanded}
-                onClick={() => setSummaryExpanded((expanded) => !expanded)}
-                className="flex min-h-[44px] items-center gap-1 text-left text-xs text-slate-600 rounded focus-visible:outline-primary-500"
-              >
-                <span aria-hidden="true">{summaryExpanded ? '▾' : '▸'}</span>
-                <span>
-                  {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
-                  {narrowing ? '（フィルタ適用中）' : ''}
-                </span>
-              </button>
-              <ShareButton />
-            </div>
+            <button
+              type="button"
+              aria-expanded={summaryExpanded}
+              onClick={() => setSummaryExpanded((expanded) => !expanded)}
+              className="flex min-h-[44px] items-center gap-1 text-left text-xs text-slate-600 rounded focus-visible:outline-primary-500"
+            >
+              <span aria-hidden="true">{summaryExpanded ? '▾' : '▸'}</span>
+              <span>
+                {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
+                {narrowing ? '（フィルタ適用中）' : ''}
+              </span>
+            </button>
 
             {/* (B1) 属性の充足率: 表示中結果を追従 */}
             {summaryExpanded && <AttributeCompleteness results={filtered} className="my-1" />}

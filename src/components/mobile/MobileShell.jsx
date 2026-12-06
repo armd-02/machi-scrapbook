@@ -155,7 +155,7 @@ export default function MobileShell() {
           </div>
         </div>
         <div className="absolute inset-0" {...panelProps('other')}>
-          <MobileOtherTab />
+          <MobileOtherTab onMarkerClick={(r) => openDetail(r, 'map')} />
         </div>
       </main>
 

@@ -10,8 +10,11 @@ import { BASEMAP_STYLE } from '../../utils/mapStyle'
  * MapLibre移行（Task 1）+ 検索後カメラ不動（Task 2）の検証
  *
  * - (Task 2) 検索実行（bboxSource='search'）ではfitBoundsを呼ばない。
- *   カメラfitはURL復元由来（bboxSource='url'）の初回適用時と、
- *   確定場所（bboxSource: geocode/municipality）の確定時のみ。
+ *   カメラ変更はURL復元由来（bboxSource='url'）の初回適用時のみ。
+ * - (#xx) 確定場所（bboxSource: geocode/municipality）の確定時は、従来のfitBounds
+ *   ではなく中心点（searchCenterOf）へpanTo + zoomTo（ズームはbboxFitZoomで
+ *   fitBounds相当の水準）し、中心マーカー（赤い◎、検索結果マップと同一の見た目）
+ *   を中心点に表示する。確定されていない（bboxなし・検索/URL由来）ときはマーカーなし。
  * - (#xx) 検索範囲矩形（BBOXオーバーレイ）は確定場所（geocode/municipality）
  *   のbboxにのみ描画され、クリアで消える。検索由来・URL由来のbboxには描画しない。
  * - (a) OSMFJベクタタイルベースマップ（BASEMAP_STYLEオブジェクト、リモート取得なし）
@@ -141,9 +144,10 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
     fireLoad()
     const map = getMap()
 
-    // 矩形の線レイヤが結果レイヤ群に追加される
+    // 矩形の線レイヤが結果レイヤ群に追加される（＋確定場所の中心マーカー2レイヤ）
     expect(map._layers.map((l) => l.id)).toEqual([
       'point-circle', 'clusters', 'cluster-count', 'bbox-overlay-line',
+      'search-center-ring', 'search-center-dot',
     ])
     const src = map.getSource('bbox-overlay')
     expect(src).toBeTruthy()
@@ -168,16 +172,107 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
     expect(layer.source).toBe('bbox-overlay')
   })
 
-  it('確定場所（geocode）では確定範囲の fitBounds を呼ぶ（[[west,south],[east,north]] を渡す）', () => {
+  it('確定場所（geocode）ではfitBoundsではなく中心点へpanTo+zoomToする', () => {
     const spy = mockVisibleContainer()
     renderMap({ bbox: BBOX_OSAKA, bboxSource: 'geocode' })
-    // マウント時は地図未ロード → fitは保留（まだ呼ばれない）
+    // マウント時は地図未ロード → 移動は保留（まだ呼ばれない）
     expect(callsOf(getMap(), 'fitBounds')).toHaveLength(0)
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(0)
+    expect(callsOf(getMap(), 'zoomTo')).toHaveLength(0)
     fireLoad()
-    // ロード完了時に保留fitが適用される
-    const fits = callsOf(getMap(), 'fitBounds')
-    expect(fits).toHaveLength(1)
-    expect(fits[0].args[0]).toEqual([[135.47, 34.66], [135.5, 34.69]])
+    // ロード完了時に保留の移動が適用される
+    // 中心点はbbox中心（BBOX_OSAKA: lon=(135.47+135.5)/2, lat=(34.66+34.69)/2）
+    expect(callsOf(getMap(), 'panTo')).toEqual([
+      { name: 'panTo', args: [[135.485, 34.675], { duration: 800 }] },
+    ])
+    // ズームはfitBounds相当の水準（300×300・padding40・maxZoom17 → 13.103281209148493）
+    const zooms = callsOf(getMap(), 'zoomTo')
+    expect(zooms).toHaveLength(1)
+    expect(zooms[0].args[0]).toBeCloseTo(13.103281209148493, 6)
+    expect(zooms[0].args[1]).toEqual({ duration: 800 })
+    spy.mockRestore()
+  })
+
+  it('確定場所（municipality）では代表点（bbox.center）へ移動し、中心マーカーも代表点に出る', () => {
+    const spy = mockVisibleContainer()
+    const muniBbox = { ...BBOX_OSAKA, center: { lat: 34.75, lon: 135.55 } }
+    renderMap({ bbox: muniBbox, bboxSource: 'municipality' })
+    fireLoad()
+    const map = getMap()
+    // 代表点へ移動（bbox中心ではない）
+    expect(callsOf(map, 'panTo')).toEqual([
+      { name: 'panTo', args: [[135.55, 34.75], { duration: 800 }] },
+    ])
+    // 中心マーカーも代表点（[lng, lat]順）にデータが入る
+    const src = map.getSource('search-center')
+    expect(src).toBeTruthy()
+    const fc = src._data
+    expect(fc.features).toHaveLength(1)
+    expect(fc.features[0].geometry.coordinates).toEqual([135.55, 34.75])
+    spy.mockRestore()
+  })
+
+  it('確定場所では中心マーカー（赤い◎）のソース/レイヤが作成され、中心点データが渡る', () => {
+    const spy = mockVisibleContainer()
+    renderMap({ bbox: BBOX_OSAKA, bboxSource: 'geocode' })
+    fireLoad()
+    const map = getMap()
+
+    // 施設ピンとは別ソースで、環（ring）・点（dot）の2レイヤ
+    expect(map._layers.map((l) => l.id)).toContain('search-center-ring')
+    expect(map._layers.map((l) => l.id)).toContain('search-center-dot')
+    const src = map.getSource('search-center')
+    expect(src).toBeTruthy()
+    const fc = src._data
+    expect(fc.type).toBe('FeatureCollection')
+    expect(fc.features).toHaveLength(1)
+    expect(fc.features[0].geometry.type).toBe('Point')
+    expect(fc.features[0].geometry.coordinates).toEqual([135.485, 34.675])
+    expect(fc.features[0].properties).toEqual({ kind: 'center' })
+    // clickハンドラは登録されていない（タップ対象でない）
+    expect(map._handlers['click:search-center-ring']).toBeUndefined()
+    expect(map._handlers['click:search-center-dot']).toBeUndefined()
+    spy.mockRestore()
+  })
+
+  it('未確定（bboxなし・検索/URL由来）では中心マーカーを生成しない', () => {
+    const spy = mockVisibleContainer()
+    // bboxなし
+    renderMap({})
+    fireLoad()
+    expect(getMap().getSource('search-center')).toBeNull()
+    expect(getMap()._layers.map((l) => l.id)).not.toContain('search-center-ring')
+    expect(getMap()._layers.map((l) => l.id)).not.toContain('search-center-dot')
+
+    // 検索由来・URL由来も確定場所ではない
+    renderMap({ bbox: BBOX_KYOto, bboxSource: 'search' })
+    fireLoad()
+    expect(getMap().getSource('search-center')).toBeNull()
+    renderMap({ bbox: BBOX_OSAKA, bboxSource: 'url' })
+    fireLoad()
+    expect(getMap().getSource('search-center')).toBeNull()
+    spy.mockRestore()
+  })
+
+  it('bboxがクリアされると中心マーカーのソース/レイヤが削除される', () => {
+    const spy = mockVisibleContainer()
+    const { view, state } = renderMap({ bbox: BBOX_OSAKA, bboxSource: 'geocode' })
+    fireLoad()
+    const map = getMap()
+    expect(map.getSource('search-center')).toBeTruthy()
+
+    // クリア: bbox=null
+    const cleared = { ...state, bbox: null, bboxSource: null }
+    act(() => {
+      view.rerender(
+        <AppContext.Provider value={{ state: cleared, dispatch: vi.fn() }}>
+          <MapView />
+        </AppContext.Provider>
+      )
+    })
+    expect(map.getSource('search-center')).toBeNull()
+    expect(map._layers.map((l) => l.id)).not.toContain('search-center-ring')
+    expect(map._layers.map((l) => l.id)).not.toContain('search-center-dot')
     spy.mockRestore()
   })
 
@@ -185,7 +280,8 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
     const { view, state } = renderMap({ bbox: BBOX_OSAKA, bboxSource: 'geocode' })
     fireLoad()
     const map = getMap()
-    expect(callsOf(map, 'fitBounds')).toHaveLength(1)
+    expect(callsOf(map, 'panTo')).toHaveLength(1)
+    expect(callsOf(map, 'zoomTo')).toHaveLength(1)
     const setDataBefore = map._calls.filter((c) => c.name === 'setData').length
 
     // 値が同じbboxを新しいオブジェクトとして再dispatch（useSearchの毎検索SET_BBOXに相当）
@@ -198,8 +294,9 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
       )
     })
 
-    // fitBoundsは初回の1件のみ（再fitなし）
-    expect(callsOf(map, 'fitBounds')).toHaveLength(1)
+    // panTo/zoomToは初回の1件のみ（再適用なし）
+    expect(callsOf(map, 'panTo')).toHaveLength(1)
+    expect(callsOf(map, 'zoomTo')).toHaveLength(1)
     // 矩形のsetDataも繰り返されない（_lastGeoJSONが矩形で上書きされない）
     const setDataAfter = map._calls.filter((c) => c.name === 'setData').length
     expect(setDataAfter).toBe(setDataBefore)
@@ -213,7 +310,8 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
     fireLoad()
     const map = getMap()
     expect(map.getSource('bbox-overlay')).toBeTruthy()
-    expect(callsOf(map, 'fitBounds')).toHaveLength(1)
+    expect(callsOf(map, 'panTo')).toHaveLength(1)
+    expect(callsOf(map, 'zoomTo')).toHaveLength(1)
 
     // クリア: bbox=null（入力欄を空にした場合）
     const cleared = { ...state, bbox: null, bboxSource: null }
@@ -228,7 +326,7 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
     expect(map.getSource('bbox-overlay')).toBeNull()
     expect(map._layers.map((l) => l.id)).toEqual(['point-circle', 'clusters', 'cluster-count'])
 
-    // 同じ場所を再確定 → fitし直し・矩形再描画（fitフラグがリセットされている）
+    // 同じ場所を再確定 → 移動し直し・矩形・中心マーカーを再描画（フラグがリセットされている）
     const again = { ...cleared, bbox: { ...BBOX_OSAKA }, bboxSource: 'geocode' }
     act(() => {
       view.rerender(
@@ -238,7 +336,9 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
       )
     })
     expect(map.getSource('bbox-overlay')).toBeTruthy()
-    expect(callsOf(map, 'fitBounds')).toHaveLength(2)
+    expect(map.getSource('search-center')).toBeTruthy()
+    expect(callsOf(map, 'panTo')).toHaveLength(2)
+    expect(callsOf(map, 'zoomTo')).toHaveLength(2)
     spy.mockRestore()
   })
 
@@ -247,7 +347,8 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
     const { view, state } = renderMap({ bbox: BBOX_OSAKA, bboxSource: 'geocode' })
     fireLoad()
     const map = getMap()
-    expect(callsOf(map, 'fitBounds')).toHaveLength(1)
+    expect(callsOf(map, 'panTo')).toHaveLength(1)
+    expect(callsOf(map, 'zoomTo')).toHaveLength(1)
 
     // 検索実行: bbox値が変わりsource=searchに
     const next = { ...state, bbox: BBOX_KYOto, bboxSource: 'search' }
@@ -259,10 +360,13 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
       )
     })
 
-    // 再fitされない（fitBoundsは初回の1件のみ）
-    expect(callsOf(map, 'fitBounds')).toHaveLength(1)
+    // 再適用されない（panTo/zoomToは初回の1件のみ）
+    expect(callsOf(map, 'panTo')).toHaveLength(1)
+    expect(callsOf(map, 'zoomTo')).toHaveLength(1)
     // 矩形オーバーレイも削除される（確定場所ではなくなったため）
     expect(map.getSource('bbox-overlay')).toBeNull()
+    // 中心マーカーも消える
+    expect(map.getSource('search-center')).toBeNull()
     spy.mockRestore()
   })
 })

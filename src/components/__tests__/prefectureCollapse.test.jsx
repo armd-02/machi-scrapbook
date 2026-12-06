@@ -3,12 +3,16 @@
  * (#55) 自治体検索 — 都道府県選択ブロックの折りたたみテスト
  *
  * 要件:
- * 1. ページを開いたときは、折りたたまず開いた状態（タイルグリッド表示）
+ * 1. ページを開いたときは、折りたたまず開いた状態（地方ブロック別チップ表示）
  * 2. 都道府県を選択したら、閉じる（要約ボタン表示）
  * 3. 閉じたあと、市町村を入力するテキスト欄にフォーカスを移動する
  *
  * 補足: 閉じた状態から要約ボタンで再展開できること（折りたたみ式の基本動作）も検証する。
  * PC・モバイル両variantで検証する。
+ *
+ * 注: 都道府県選択は地方ブロック別チップ（DOMボタン）に置き換え済み。
+ * 以前は SVG タイル地図（PrefectureTileMap）だったため、以下では chip の
+ * aria-pressed 属性の有無で「展開中/閉じている」を判定する。
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -60,7 +64,7 @@ function renderSearch(variant = 'pc') {
   )
 }
 
-// データ読み込み完了（タイルグリッド表示）を待つ
+// データ読み込み完了（地方ブロック別チップ表示）を待つ
 async function waitLoaded() {
   await waitFor(() => {
     expect(screen.getByRole('button', { name: '大阪府' })).toBeTruthy()
@@ -72,20 +76,26 @@ function getMunInput(container, variant = 'pc') {
   return container.querySelector(`#mun-input-${variant}`)
 }
 
+// 都道府県ブロックが展開中か（チップ一覧表示中）。
+// チップには aria-pressed が付いているが、閉じた状態の要約ボタンには付かない。
+function isOpen(container) {
+  return container.querySelector('button[aria-pressed]') !== null
+}
+
 describe('(#55) 都道府県選択の折りたたみ（PC variant）', () => {
-  it('要件1: ページを開いたときは開いた状態（タイルグリッド表示）', async () => {
+  it('要件1: ページを開いたときは開いた状態（ブロック別チップ表示）', async () => {
     const { container } = renderSearch()
     await waitLoaded()
-    expect(container.querySelector('svg')).toBeTruthy()
+    expect(isOpen(container)).toBeTruthy()
     expect(screen.getByRole('button', { name: '大阪府' })).toBeTruthy()
   })
 
-  it('要件2: 都道府県を選択（タイルクリック）したら閉じる', async () => {
+  it('要件2: 都道府県を選択（チップクリック）したら閉じる', async () => {
     const { container } = renderSearch()
     await waitLoaded()
     fireEvent.click(screen.getByRole('button', { name: '大阪府' }))
-    // タイルグリッドが非表示に
-    await waitFor(() => expect(container.querySelector('svg')).toBeNull(), { timeout: 3000 })
+    // チップ一覧が非表示に
+    await waitFor(() => expect(isOpen(container)).toBeFalsy(), { timeout: 3000 })
     // 選択した県名＋「変更」の要約ボタンが表示される
     const summary = screen.getByRole('button', { name: /大阪府/ })
     expect(summary).toBeTruthy()
@@ -97,7 +107,7 @@ describe('(#55) 都道府県選択の折りたたみ（PC variant）', () => {
     await waitLoaded()
     const prefSelect = document.getElementById('pref-select-pc')
     fireEvent.change(prefSelect, { target: { value: '27' } })
-    await waitFor(() => expect(container.querySelector('svg')).toBeNull(), { timeout: 3000 })
+    await waitFor(() => expect(isOpen(container)).toBeFalsy(), { timeout: 3000 })
   })
 
   it('要件3: 閉じたあと、市区町村入力欄にフォーカスが移動する', async () => {
@@ -115,14 +125,14 @@ describe('(#55) 都道府県選択の折りたたみ（PC variant）', () => {
     const { container } = renderSearch()
     await waitLoaded()
     fireEvent.click(screen.getByRole('button', { name: '大阪府' }))
-    await waitFor(() => expect(container.querySelector('svg')).toBeNull(), { timeout: 3000 })
+    await waitFor(() => expect(isOpen(container)).toBeFalsy(), { timeout: 3000 })
     fireEvent.click(screen.getByRole('button', { name: /変更/ }))
-    await waitFor(() => expect(container.querySelector('svg')).toBeTruthy(), { timeout: 3000 })
+    await waitFor(() => expect(isOpen(container)).toBeTruthy(), { timeout: 3000 })
   })
 })
 
 describe('(#55) 都道府県選択の折りたたみ（モバイル variant）', () => {
-  it('開いた状態で表示→タイル選択で閉じる→市区町村入力欄にフォーカス', async () => {
+  it('開いた状態で表示→チップ選択で閉じる→市区町村入力欄にフォーカス', async () => {
     const { container } = renderSearch('mobile')
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '大阪府' })).toBeTruthy()
@@ -130,7 +140,7 @@ describe('(#55) 都道府県選択の折りたたみ（モバイル variant）',
 
     fireEvent.click(screen.getByRole('button', { name: '大阪府' }))
     await waitFor(() => {
-      expect(container.querySelector('svg')).toBeNull()
+      expect(isOpen(container)).toBeFalsy()
       const munInput = getMunInput(container, 'mobile')
       expect(munInput).toBeTruthy()
       expect(document.activeElement).toBe(munInput)

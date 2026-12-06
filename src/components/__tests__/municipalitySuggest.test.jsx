@@ -13,9 +13,7 @@
  *     入力欄に自治体名が表示される
  * 4. キーボード操作: ↑↓で候補移動、Enter で確定、Escape で候補を閉じる
  * 5. 都道府県変更時に入力欄と自治体選択がリセットされる
- * 6. 親stateのselectedMunicipalityが外部からセットされた場合（URL復元など）、
- *    入力欄に自治体名が同期表示される
- * 7. PC・モバイル両variantに同じ挙動が適用される
+ * 6. PC・モバイル両variantに同じ挙動が適用される
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -274,26 +272,7 @@ describe('市区町村 テキスト入力＋サジェスト（PC variant）', ()
     }, { timeout: 3000 })
   })
 
-  it('6: 親stateのselectedMunicipalityが外部からセットされても入力欄に自治体名が表示される', async () => {
-    // URL復元相当: レンダ時点でselectedMunicipalityが既にセットされている
-    const { container } = renderSearch('pc', {
-      selectedMunicipality: {
-        code: '272078',
-        name: '高槻市',
-        bbox: TAKATSUKI.bbox
-      }
-    })
-
-    await waitFor(() => {
-      const input = getMunInput(container)
-      expect(input).toBeTruthy()
-      expect(input.value).toBe('高槻市')
-    }, { timeout: 3000 })
-    // 都道府県も同期されている（大阪府が選択色）
-    expect(screen.getByRole('button', { name: '大阪府' }).getAttribute('aria-pressed')).toBe('true')
-  })
-
-  it('7: 選択後に入力欄を編集すると選択がクリアされる', async () => {
+  it('6: 選択後に入力欄を編集すると選択がクリアされる', async () => {
     const { container } = renderSearch()
     await pickPrefecture('大阪府')
     const input = getMunInput(container)
@@ -377,5 +356,85 @@ describe('代表点（center）の付与（距離計算の基準点）', () => {
         }
       })
     }, { timeout: 3000 })
+  })
+})
+
+describe('地方ブロック別チップ一覧（全47都道府県）', () => {
+  // 全47都道府県コード（01〜47）
+  const ALL_CODES = Array.from({ length: 47 }, (_, i) => String(i + 1).padStart(2, '0'))
+  // 実データと同一のコード→県名
+  const PREF_NAMES = {
+    '01': '北海道', '02': '青森県', '03': '岩手県', '04': '宮城県', '05': '秋田県',
+    '06': '山形県', '07': '福島県', '08': '茨城県', '09': '栃木県', '10': '群馬県',
+    '11': '埼玉県', '12': '千葉県', '13': '東京都', '14': '神奈川県', '15': '新潟県',
+    '16': '富山県', '17': '石川県', '18': '福井県', '19': '山梨県', '20': '長野県',
+    '21': '岐阜県', '22': '静岡県', '23': '愛知県', '24': '三重県', '25': '滋賀県',
+    '26': '京都府', '27': '大阪府', '28': '兵庫県', '29': '奈良県', '30': '和歌山県',
+    '31': '鳥取県', '32': '島根県', '33': '岡山県', '34': '広島県', '35': '山口県',
+    '36': '徳島県', '37': '香川県', '38': '愛媛県', '39': '高知県', '40': '福岡県',
+    '41': '佐賀県', '42': '長崎県', '43': '熊本県', '44': '大分県', '45': '宮崎県',
+    '46': '鹿児島県', '47': '沖縄県'
+  }
+  // 全47都道府県（各1自治体）のフィクスチャ
+  const FULL_MUNI_DATA = {
+    count: 47,
+    source: 'test-fixture-full',
+    municipalities: ALL_CODES.map((code) => ({
+      name: PREF_NAMES[code] + '市',
+      code: code + '2000',
+      prefecture: PREF_NAMES[code],
+      prefCode: code,
+      adminLevel: 8,
+      osmId: Number(code),
+      bbox: { south: 34.7, west: 135.5, north: 34.8, east: 135.6 },
+      displayName: PREF_NAMES[code] + '市'
+    }))
+  }
+
+  function renderFull(variant = 'pc') {
+    global.fetch = vi.fn(async (url) => {
+      if (String(url).includes('municipalities.json')) {
+        return { ok: true, json: async () => FULL_MUNI_DATA }
+      }
+      return { ok: true, json: async () => ({}) }
+    })
+    renderSearch(variant)
+  }
+
+  it('47都道府県が8ブロックに並び、ブロック順・ブロック内コード順で提示される', async () => {
+    renderFull()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '大阪府' })).toBeTruthy()
+    }, { timeout: 3000 })
+
+    // 8つのブロック見出しが順序通りに表示される
+    const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(headings).toEqual(['北海道', '東北', '関東', '中部', '近畿', '中国', '四国', '九州・沖縄'])
+
+    // 全47件のチップが1回ずつ、ブロック順・ブロック内コード順（=コード01〜47の順）
+    const chips = screen.getAllByRole('button').map((b) => b.textContent)
+    expect(chips).toHaveLength(47)
+    expect(chips).toEqual(ALL_CODES.map((code) => PREF_NAMES[code]))
+  })
+
+  it('チップ選択で従来どおり都道府県が選択される（折りたたみ＋要約表示＋市区町村入力出現）', async () => {
+    renderFull('mobile')
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '大阪府' })).toBeTruthy()
+    }, { timeout: 3000 })
+
+    // 「沖縄県」のチップをクリック
+    fireEvent.click(screen.getByRole('button', { name: '沖縄県' }))
+
+    // 折りたたみ → 要約ボタン「沖縄県」（変更 ▾）が表示される
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /沖縄県/ })).toBeTruthy()
+    }, { timeout: 3000 })
+    // 市区町村入力欄が出る
+    await waitFor(() => {
+      expect(screen.getByText('どの市区町村で探す？')).toBeTruthy()
+    }, { timeout: 3000 })
+    // 親state: 都道府県変更で SET_MUNICIPALITY が null に
+    expect(dispatchMock).toHaveBeenLastCalledWith({ type: 'SET_MUNICIPALITY', payload: null })
   })
 })

@@ -13,7 +13,7 @@
  *   旧都道府県名ベースのガード（isPrefectureCandidate）を置き換える
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch } from '../geo'
+import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates } from '../geo'
 import { clearCache } from '../overpass'
 
 // ---------- モックヘルパー ----------
@@ -439,6 +439,42 @@ describe('searchCenterOf（距離計算・並び替えの中心点）', () => {
   })
 })
 
+describe('bboxFitZoom（fitBounds相当のズーム水準）', () => {
+  const BBOX = { south: 34.7, west: 135.5, north: 34.72, east: 135.52 }
+
+  it('bboxが画面に収まる最大のズームを返す', () => {
+    expect(bboxFitZoom(BBOX, { width: 300, height: 300, padding: 40, maxZoom: 17 }))
+      .toBeCloseTo(13.68824370986999, 6)
+  })
+
+  it('maxZoomで切り上げる', () => {
+    expect(bboxFitZoom(BBOX, { width: 300, height: 300, padding: 40, maxZoom: 10 })).toBe(10)
+  })
+
+  it('非常に小さいbboxではmaxZoomを上限に到達する', () => {
+    const tiny = { south: 34.7, west: 135.5, north: 34.7001, east: 135.5001 }
+    expect(bboxFitZoom(tiny, { width: 300, height: 300, padding: 40, maxZoom: 17 })).toBe(17)
+  })
+
+  it('paddingが大きいほどズームが下がる（同一のbbox・画面で）', () => {
+    const z40 = bboxFitZoom(BBOX, { width: 300, height: 300, padding: 40, maxZoom: 17 })
+    const z100 = bboxFitZoom(BBOX, { width: 300, height: 300, padding: 100, maxZoom: 17 })
+    expect(z100).toBeLessThan(z40)
+  })
+
+  it('bboxが大きいほどズームが下がる', () => {
+    const big = { south: 34.6, west: 135.4, north: 34.8, east: 135.6 }
+    expect(bboxFitZoom(big, { width: 300, height: 300, padding: 40, maxZoom: 17 }))
+      .toBeLessThan(bboxFitZoom(BBOX, { width: 300, height: 300, padding: 40, maxZoom: 17 }))
+  })
+
+  it('bboxが無効の場合は null を返す', () => {
+    expect(bboxFitZoom(null, { width: 300, height: 300 })).toBeNull()
+    expect(bboxFitZoom({}, { width: 300, height: 300 })).toBeNull()
+    expect(bboxFitZoom({ south: 34.7, west: 135.5, north: 34.6, east: 135.52 }, { width: 300, height: 300 })).toBeNull()
+  })
+})
+
 describe('geocodeCandidates — 同名候補の区別と重複除去', () => {
   it('同名・同住所でも種別が違えばラベルで区別できる（大阪駅の例）', async () => {
     mockNominatimFetch([
@@ -857,5 +893,76 @@ describe('overpassNameSearch（Overpass 全国名前検索）', () => {
     const { spy } = mockOverpassFetch(NAME_ELEMENTS)
     await expect(overpassNameSearch('   ')).resolves.toEqual([])
     expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('mergeGeocodeCandidates（Nominatim＋名前検索の統合）', () => {
+  const center = { lat: 34.7, lon: 135.5 }
+
+  it('同名で近い候補は1件に集約する（範囲（boundingbox）を持つ側を優先）', () => {
+    const nom = [{ lat: 34.7, lon: 135.5, name: '関西大学', boundingbox: null, kind: 'bus_stop' }]
+    const name = [{ lat: 34.701, lon: 135.501, name: '関西大学', boundingbox: { south: 34.7, west: 135.5, north: 34.702, east: 135.502 }, kind: '施設' }]
+    const out = mergeGeocodeCandidates(nom, name, null)
+    expect(out).toHaveLength(1)
+    expect(out[0].boundingbox).not.toBeNull() // 名前検索側（bounds 付き）を優先
+  })
+
+  it('同名で近い候補で範囲が同じなら現在地に近い方を優先する', () => {
+    const nom = [{ lat: 34.701, lon: 135.5, name: '関西大学', boundingbox: null }]
+    const name = [{ lat: 34.7, lon: 135.5, name: '関西大学', boundingbox: null }]
+    const out = mergeGeocodeCandidates(nom, name, center)
+    expect(out).toHaveLength(1)
+    // center (34.7, 135.5) に近いのは name 側
+    expect(out[0].lat).toBe(34.7)
+  })
+
+  it('同名だが位置が遠い候補は別施設として残す', () => {
+    const nom = [{ lat: 34.7, lon: 135.5, name: '上本町', boundingbox: null }]
+    const name = [{ lat: 31.58, lon: 130.68, name: '上本町', boundingbox: null }]
+    const out = mergeGeocodeCandidates(nom, name, null)
+    expect(out).toHaveLength(2)
+    expect(out[0].lat).toBe(34.7) // Nominatim 先
+    expect(out[1].lat).toBe(31.58) // 名前検索後
+  })
+
+  it('Nominatim の候補は全て保留する（名前に検索語を含まないものも含む）', () => {
+    const nom = [{ lat: 34.7, lon: 135.5, name: '大阪駅', boundingbox: null }]
+    const name = [{ lat: 34.701, lon: 135.501, name: '関西大学', boundingbox: null }]
+    const out = mergeGeocodeCandidates(nom, name, null)
+    expect(out).toHaveLength(2)
+    expect(out.map((c) => c.name)).toEqual(['大阪駅', '関西大学'])
+  })
+
+  it('現在地がある場合は距離順にソートする', () => {
+    const nom = [{ lat: 34.75, lon: 135.5, name: '遠いA', boundingbox: null }, { lat: 34.71, lon: 135.5, name: '中B', boundingbox: null }]
+    const name = [{ lat: 34.7, lon: 135.5, name: '近いC', boundingbox: null }]
+    const out = mergeGeocodeCandidates(nom, name, center)
+    expect(out.map((c) => c.name)).toEqual(['近いC', '中B', '遠いA'])
+  })
+
+  it('現在地がない場合は Nominatim の順序を基本に名前検索を足す', () => {
+    const nom = [{ lat: 34.7, lon: 135.5, name: 'A', boundingbox: null }, { lat: 34.7, lon: 135.5, name: 'B', boundingbox: null }]
+    const name = [{ lat: 34.7, lon: 135.5, name: 'C', boundingbox: null }]
+    const out = mergeGeocodeCandidates(nom, name, null)
+    expect(out.map((c) => c.name)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('合計が GEOCODE_CANDIDATE_LIMIT（40）を超えたら切り詰める', () => {
+    const nom = []
+    for (let i = 1; i <= 45; i++) nom.push({ lat: 34.7, lon: 135.5, name: `候補${i}`, boundingbox: null })
+    const out = mergeGeocodeCandidates(nom, [], center)
+    expect(out).toHaveLength(40)
+  })
+
+  it('Nominatim のみ・名前検索のみのときそれぞれを（上限付きで）返す', () => {
+    const nom = [{ lat: 34.7, lon: 135.5, name: 'A', boundingbox: null }]
+    const name = [{ lat: 34.7, lon: 135.5, name: 'B', boundingbox: null }]
+    expect(mergeGeocodeCandidates(nom, [], null)).toEqual([nom[0]])
+    expect(mergeGeocodeCandidates([], name, null)).toEqual([name[0]])
+  })
+
+  it('空の入力は空配列を返す', () => {
+    expect(mergeGeocodeCandidates([], [])).toEqual([])
+    expect(mergeGeocodeCandidates(null, null)).toEqual([])
   })
 })

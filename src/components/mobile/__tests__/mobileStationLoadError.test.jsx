@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
 import App from '../../../App'
 import { clearCache } from '../../../utils/overpass'
 
@@ -81,6 +81,15 @@ function renderApp() {
 
 const PLACE_INPUT = '地名・駅名（例: 大阪駅）'
 
+// (#59) その他タブにも同じ入力欄・エラー表示があるため、検索タブの「どこで探すか」
+// セクション（role=region、hidden を無視しない）にスコープして取得する。
+function getPlaceInput() {
+  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByPlaceholderText(PLACE_INPUT)
+}
+function getPlaceSection() {
+  return within(screen.getByRole('region', { name: 'どこで探すか' }))
+}
+
 function getSuggestOptions() {
   return screen.queryAllByRole('option').filter((o) => o.closest('[role="listbox"]'))
 }
@@ -110,11 +119,11 @@ describe('駅ファイルの読み込み失敗時は通信エラーとして示�
     renderApp()
 
     // 通信エラーが表示される（無言で空に落とさない）
-    const alert = await screen.findByText(/駅データの読み込みに失敗しました/)
+    const alert = await getPlaceSection().findByText(/駅データの読み込みに失敗しました/)
     expect(alert.getAttribute('role')).toBe('alert')
 
     // 駅名を入力しても駅候補は出ない（候補リスト自体が表示されない）
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '梅田' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
     expect(getSuggestOptions()).toHaveLength(0)
     expect(screen.queryByRole('listbox')).toBeNull()
   })

@@ -41,22 +41,9 @@ function App() {
     restoredRef.current = true
     const urlState = decodeURLToState(window.location.search)
     if (urlState) {
-      // (#80) 画面（view パラメータ）。検索条件の復元と独立。
+      // (#80) 画面（view パラメータ）を復元。
+      // 検索条件は共有URL専用だったため復元しない（共有機能撤去）。
       if (urlState.screen) dispatch({ type: 'SET_SCREEN', payload: urlState.screen })
-      // (#49) SET_SEARCH_SOURCE を先頭でdispatch: last-wins引き継ぎにより
-      // モード切替時にカテゴリが上書きされるため、モード固有stateの復元より先に
-      // 実行しないと、URLのカテゴリが初期値で消去される。
-      if (urlState.searchSource) dispatch({ type: 'SET_SEARCH_SOURCE', payload: urlState.searchSource })
-      if (urlState.searchMode) dispatch({ type: 'SET_SEARCH_MODE', payload: urlState.searchMode })
-      if (urlState.simpleSearch) dispatch({ type: 'SET_SIMPLE_SEARCH', payload: urlState.simpleSearch })
-      if (urlState.advancedSearch) dispatch({ type: 'SET_ADVANCED_SEARCH', payload: urlState.advancedSearch })
-      // (Task 2) URL復元由来のbboxは source:'url' と記録
-      // → MapViewはこれのみカメラfit（検索由来はfitしない）
-      if (urlState.bbox) dispatch({ type: 'SET_BBOX', payload: { ...urlState.bbox, source: 'url' } })
-      if (urlState.selectedMunicipality) dispatch({ type: 'SET_MUNICIPALITY', payload: urlState.selectedMunicipality })
-      if (urlState.municipalitySearch) dispatch({ type: 'SET_MUNICIPALITY_SEARCH', payload: urlState.municipalitySearch })
-      // (A2) 一覧フィルタを最後に適用: 検索stateのミラー値を上書きし、URLを権威に
-      if (urlState.resultFilters) dispatch({ type: 'SET_RESULT_FILTERS', payload: urlState.resultFilters })
     }
   }, [dispatch])
 
@@ -73,8 +60,7 @@ function App() {
   //
   // state.screen が変更されると、現在URLの view パラメータを更新して
   // pushState する（履歴エントリが追加され、戻る／進むで画面を行き来できる）。
-  // URLの検索条件パラメータはセッション中に書き換えられない（共有URLは
-  // ShareButton経由のみ）ため、view だけを更新してその他はそのまま残す。
+  // URLの検索条件パラメータはセッション中に書き換えられないため、view だけを更新してその他はそのまま残す。
   //
   // 例外: 現在URLの view が state.screen と既に見合っている場合は push しない。
   // 戻る／進む（popstate）で画面が変わった場合はURLが既に正しい位置にある

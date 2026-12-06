@@ -3,7 +3,7 @@ import { useApp } from '../context/AppContext'
 import { CUISINES, isFoodCategory, getPurposeLabelList } from '../data/categories'
 import { BARRIER_FREE_PURPOSE } from '../utils/barrierFreeResults'
 import CategoryPicker from './CategoryPicker'
-import PrefectureTileMap from './PrefectureTileMap'
+import { getPrefectureBlocks } from '../utils/prefectureBlocks'
 import { municipalityToCandidate, attachMunicipalityCenter } from '../utils/municipalities'
 
 /**
@@ -62,36 +62,6 @@ export default function MunicipalitySearch({ variant = 'pc', locationOnly = fals
       .finally(() => setLoading(false))
   }, [])
 
-  /**
-   * 親stateのselectedMunicipalityとselectを同期（URL復元対応）
-   *
-   * 旧実装は初回fetchの.then内で state をクローズしていたが、Reactは
-   * 子effect→親effect の順で実行するため、App側のURL復元dispatchが
-   * fetch解決前に反映されるかどうかで結果が変わる（stale closure競合）。
-   * 代わりに data / selectedMunicipality 変化に反応するeffectにすると
-   * タイミングに依存せず確定的に同期される。
-   */
-  useEffect(() => {
-    if (!data || !state.selectedMunicipality || !state.selectedMunicipality.code) return
-    const mun = data.municipalities.find(m => m.code === state.selectedMunicipality.code)
-    if (!mun || mun.code === munCode) return
-    setPrefCode(mun.prefCode)
-    setMunCode(mun.code)
-    // 入力欄に自治体名を同期（外部セット時の入力表示・サジェスト状態の整理）
-    setMunInput(mun.displayName || mun.name)
-    setSuggestOpen(false)
-    setActiveIdx(null)
-    // (#46) 表示名・BBOXが未設定ならデータから補完
-    if (!state.selectedMunicipality.name || !state.selectedMunicipality.bbox) {
-      dispatch({ type: 'SET_MUNICIPALITY', payload: {
-        code: mun.code,
-        name: mun.displayName || mun.name,
-        // (#xx) 代表点（bbox.center）を付ける（距離計算の基準点）
-        bbox: attachMunicipalityCenter(mun.bbox, municipalityToCandidate(mun))
-      }})
-    }
-  }, [data, state.selectedMunicipality, munCode, dispatch])
-
   // 都道府県リストを生成（prefCode + nameの重複排除）
   const PREFECTURES = useMemo(() => {
     if (!data) return []
@@ -103,6 +73,9 @@ export default function MunicipalitySearch({ variant = 'pc', locationOnly = fals
     }
     return [...map.values()].sort((a, b) => a.code.localeCompare(b.code))
   }, [data])
+
+  // (#xx) 地方ブロック別チップ一覧（ブロック順・ブロック内は都道府県コード順）
+  const prefBlocks = useMemo(() => getPrefectureBlocks(PREFECTURES), [PREFECTURES])
 
   // 選択した都道府県内の自治体（admin_level 7 + 8）
   const munList = useMemo(() => {
@@ -263,16 +236,34 @@ export default function MunicipalitySearch({ variant = 'pc', locationOnly = fals
 
   return (
     <div className="space-y-3">
-      {/* 都道府県選択: ブロック地図（タイルグリッド）から選択 */}
+      {/* 都道府県選択: 地方ブロック別チップから選択 */}
       <div>
         <label htmlFor={prefSelectId} className="block text-xs font-medium text-slate-600 mb-1">{isMobile ? 'どの県で探す？' : '都道府県'}</label>
         {prefOpen ? (
-          <PrefectureTileMap
-            prefectures={PREFECTURES}
-            value={prefCode}
-            onSelect={handlePrefSelect}
-            variant={isMobile ? 'mobile' : 'pc'}
-          />
+          <div role="group" aria-label="都道府県（地方ブロック）">
+            {prefBlocks.map((block) => (
+              <div key={block.label} className="mb-2">
+                <h3 className="text-xs font-semibold text-slate-500 mb-1">{block.label}</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {block.prefectures.map((p) => (
+                    <button
+                      key={p.code}
+                      type="button"
+                      onClick={() => handlePrefSelect(p.code)}
+                      aria-pressed={p.code === prefCode}
+                      className={
+                        p.code === prefCode
+                          ? 'min-h-[44px] px-3 text-sm font-medium bg-primary-600 text-white border border-primary-600 rounded-md'
+                          : 'min-h-[44px] px-3 text-sm text-slate-700 border border-slate-300 rounded-md hover:bg-slate-50'
+                      }
+                    >
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <button
             type="button"

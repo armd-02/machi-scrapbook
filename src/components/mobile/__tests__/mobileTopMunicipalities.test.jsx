@@ -122,6 +122,12 @@ const IT_TIMEOUT = 15000
 
 const PLACE_INPUT = '地名・駅名（例: 大阪駅）'
 
+// (#59) その他タブにも同じ入力欄があるため、検索タブの「どこで探すか」セクションに
+// スコープして取得する。
+function getPlaceInput() {
+  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByPlaceholderText(PLACE_INPUT)
+}
+
 function navButtons() {
   return within(screen.getByRole('navigation', { name: 'モバイルナビゲーション' }))
 }
@@ -185,7 +191,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     await waitForMuniDataLoaded()
 
     // 「宇治」と入力した直後（デバウンスなし・同期で）候補が出る
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '宇治' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '宇治' } })
 
     // 同期で候補リストが存在し、先頭が自治体候補「宇治市（自治体・京都府）」
     const lb = screen.getByRole('listbox')
@@ -205,7 +211,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
   it('サジェストで自治体候補を選ぶと、自治体のbboxが検索エリアになる（緑＋フィードバック、施設検索は実行されない）', async () => {
     renderApp()
     await waitForMuniDataLoaded()
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '宇治' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '宇治' } })
 
     // 候補の先頭（自治体候補）をタップ
     const opt = await waitFor(() => {
@@ -218,9 +224,9 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     // エリア設定: 入力欄が緑＋候補の表示名（displayName）が入る（既存の
     // 「地名が見つかった」流れと同じ。「設定しました」文言は廃止）
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+      expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('宇治市')
+    expect(getPlaceInput().value).toBe('宇治市')
     // リストは閉じる。施設検索はまだ実行されていない
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(overpassCalls).toHaveLength(0)
@@ -242,14 +248,14 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
 
     // タイル選択 → 地名入力 → 「地名検索」（完全一致の自治体はローカル解決される）
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '宇治市' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '宇治市' } })
     fireEvent.click(getGeocodeButton())
 
     // エリアが自治体のbboxで確定（緑＋入力欄に候補の表示名が入る）
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+      expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('宇治市')
+    expect(getPlaceInput().value).toBe('宇治市')
 
     // 「指定した場所と種別で検索」→ 施設検索が自治体の範囲で実行された
     fireEvent.click(getTopSearchButton())
@@ -270,7 +276,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     await waitForMuniDataLoaded()
 
     // 「伊達市」と入力した直後（同期で）完全一致の2件が候補として出る
-    fireEvent.change(screen.getByPlaceholderText(PLACE_INPUT), { target: { value: '伊達市' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '伊達市' } })
     let opts = within(screen.getByRole('listbox')).getAllByRole('option')
     expect(opts.map((o) => o.textContent)).toEqual([
       '伊達市（自治体・北海道）',
@@ -294,9 +300,9 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     // （入力欄が緑＋候補の表示名「伊達市」が入る）
     fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: '伊達市（自治体・北海道）' }))
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(PLACE_INPUT).className).toContain('border-green-500')
+      expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
-    expect(screen.getByPlaceholderText(PLACE_INPUT).value).toBe('伊達市')
+    expect(getPlaceInput().value).toBe('伊達市')
     expect(overpassCalls).toHaveLength(0)
 
     // 「指定した場所と種別で検索」→ 選んだ自治体（北海道伊達市）の範囲で検索される

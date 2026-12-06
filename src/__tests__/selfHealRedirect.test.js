@@ -190,8 +190,8 @@ describe('セルフヒーリングファイルの整合性', () => {
   it('shn/appv パラメータはURL状態復元と干渉しない（無視される）', () => {
     // shn のみ → 状態データなし
     expect(decodeURLToState('?shn=2')).toBeNull()
-    // 混入しても既知パラメータの復元は正常
-    const state = decodeURLToState('?b=35.0,139.0,35.1,139.1&shn=2&appv=1730000000000')
-    expect(state.bbox).toEqual({ south: 35, west: 139, north: 35.1, east: 139.1 })
+    // 混入しても view の復元は正常（shn / appv は無視）
+    const state = decodeURLToState('?view=memo&shn=2&appv=1730000000000')
+    expect(state.screen).toBe('memo')
   })
 })

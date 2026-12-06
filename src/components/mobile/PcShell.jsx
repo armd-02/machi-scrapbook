@@ -169,7 +169,7 @@ export default function PcShell() {
             </div>
           </div>
           <div data-testid="pc-right-other" hidden={rightTab !== 'other'} className="absolute inset-0">
-            <MobileOtherTab />
+            <MobileOtherTab onMarkerClick={(r) => openDetail(r, 'map')} />
           </div>
         </div>
       </main>

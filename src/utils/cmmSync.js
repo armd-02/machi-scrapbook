@@ -18,6 +18,9 @@
  *
  * 同期ルール（syncMemos）:
  *  - 同期対象は「公開ブックに属するアクティブなメモ」のみ。
+ *  - （Issue #77）ローカル施設（type 'local'）は同期対象から除外する（作成・更新・削除の
+ *    いずれのバッチにも含めない）。すでに cmmId を持つローカル施設のリモートコピーは
+ *    削除候補にして取り下げる。除外された施設の案内表示用の表示名を result.excludedLocal に含む。
  *  - 対応付けは cmmId が優先。cmmId が無いメモは osmid（= メモの key）で
  *    取得した Activity と対応付ける。
  *  - （マルチユーザー対応・所有の基準は「作成者」）
@@ -41,6 +44,7 @@
 import { bookNameOf, DEFAULT_BOOK_ID, normalizeBookId } from './scrapbooks.js'
 import { memochoKeyOf, isLocalFacility } from './memocho.js'
 import { isValidCmmId } from './cmmTombstones.js'
+import { facilityName } from './facilityLabels.js'
 
 export const CMM_BASE_URL = 'https://cmapmaker.openacrossbase.net'
 export const CMM_APP_KEY = 'machi-scrapbook'
@@ -347,9 +351,9 @@ function chunkBatch(creates, updates, deletes) {
  * ------------------------------------------------------------------------- */
 
 function isSyncableMemo(memo) {
-  // (Issue #77 第1段階-6) ローカル施設（type 'local'、文字列 UUID）も CMM への
-  // 送信対象（osmid = 'local/<uuid>'）。OSM 地物と同様に cmmId / osmid で対応付ける
-  if (isLocalFacility(memo)) return true
+  // (Issue #77) ローカル施設（type 'local'、文字列 UUID）は CMM 同期の対象外。
+  // バックエンドの osmid 検証は node/way/relation のみなので、ローカル施設は作成・更新・削除の
+  // いずれのバッチにも含めない。OSM 施設（数値 id）のみを従来どおり同期する。
   return (
     memo != null &&
     typeof memo === 'object' &&
@@ -534,6 +538,11 @@ function attachLocalBookId(serverEntries, localCreates, localUpdates) {
  */
 export async function syncMemos({ memos = [], books = [], tombstones = [], session = null, lastSyncAt = null } = {}) {
   const result = { created: [], updated: [], deleted: [], imported: [], errors: [], unresolved: 0, lastSyncAt: null }
+  // (Issue #77) 除外したローカル施設（公開ブックに属するアクティブなローカル施設）の表示名。
+  // 送信する変更が無くても表示される情報表示用のリスト（UI は CmmSyncResultPanel で表示）
+  result.excludedLocal = (Array.isArray(memos) ? memos : [])
+    .filter((memo) => isLocalFacility(memo) && !isDeleted(memo) && isPublicBook(findBook(books, memo.bookId)))
+    .map((memo) => facilityName(memo, '（名称無し）'))
 
   if (!hasSession(session)) {
     result.errors.push(toErrorObject(new CmmError({ kind: 'auth', message: 'OpenStreetMap ログインが必要です' })))
@@ -584,6 +593,13 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     if (!isValidCmmId(memo.cmmId)) continue
     const shared = !isDeleted(memo) && isPublicBook(findBook(books, memo.bookId))
     if (!shared) deleteSet.add(memo.cmmId)
+  }
+  // (Issue #77) ローカル施設は通常削除ロジックの対象にしない（同期対象外）。
+  // ただし、第1段階-6 ですでに送信済み（cmmId あり）のローカル施設は、リモート側コピーが
+  // 残り続かないよう、既存の削除（deleteSet）の流れで取り下げる。
+  for (const memo of (Array.isArray(memos) ? memos : [])) {
+    if (!isLocalFacility(memo)) continue
+    if (isValidCmmId(memo.cmmId)) deleteSet.add(memo.cmmId)
   }
 
   // ②③④ メモごとに 取り込み/作成/更新 を計画する
@@ -670,6 +686,9 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     if (matchedActivityIds.has(activity.id)) continue
     if (deleteSet.has(activity.id)) continue
     const osmid = typeof activity.osmid === 'string' ? activity.osmid : ''
+    // (Issue #77) ローカル施設（osmid = 'local/...'）は同期対象外なので取り込まない。
+    // リモートにローカル施設の Activity が残っている場合は削除候補で消すだけ（再取り込みはしない）
+    if (osmid.startsWith('local/')) continue
     // ローカルに同じ osmid のメモ（非公開/ごみ箱含む）が在る場合は対応済み・
     // 非同期対象なので、取り込まない。
     // (Issue #76 V4) 冊子単位：同じ osmid でも冊子が違えば別登録として取り込む。

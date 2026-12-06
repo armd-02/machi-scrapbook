@@ -404,6 +404,16 @@ function fitCalls() {
   return (map?._calls || []).filter((c) => c.name === 'fitBounds')
 }
 
+// 現在の共有地図モックの panTo / zoomTo 呼び出し列
+function panCalls() {
+  const map = getMapInstance()
+  return (map?._calls || []).filter((c) => c.name === 'panTo')
+}
+function zoomCalls() {
+  const map = getMapInstance()
+  return (map?._calls || []).filter((c) => c.name === 'zoomTo')
+}
+
 // BBOXオーバーレイ矩形GeoJSONの座標列（閉じたLineString）
 function overlayCoords() {
   const map = getMapInstance()
@@ -566,20 +576,27 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(getMapInstance().getSource('bbox-overlay')).toBeTruthy()
   }, 15000)
 
-  it('確定場所（geocode）ではfitBoundsが確定範囲で呼ばれる', async () => {
+  it('確定場所（geocode）ではpanTo/zoomToが中心点・fitBounds準ずのズームで呼ばれる', async () => {
     renderApp()
     await openMapMode()
-    expect(fitCalls()).toHaveLength(0)
+    expect(panCalls()).toHaveLength(0)
 
     const spy = mockVisibleContainer()
     try {
       await typeQuery('中野')
       await confirmAndAwaitArea()
 
-      const fits = fitCalls()
-      expect(fits).toHaveLength(1)
-      expect(fits[0].args[0]).toEqual([[135.49, 34.69], [135.51, 34.71]])
-      expect(fits[0].args[1]).toEqual({ padding: 40, maxZoom: 17, duration: 800 })
+      const pans = panCalls()
+      expect(pans).toHaveLength(1)
+      // 確定範囲の中心点（34.69–34.71 / 135.49–135.51 の中心）
+      expect(pans[0].args[0]).toEqual([135.5, 34.7])
+      expect(pans[0].args[1]).toEqual({ duration: 800 })
+
+      // ズームは従来のfitBoundsで確定範囲が収まる水準（300x300・padding40・maxZoom17）
+      const zooms = zoomCalls()
+      expect(zooms).toHaveLength(1)
+      expect(zooms[0].args[0]).toBeCloseTo(13.688, 3)
+      expect(zooms[0].args[1]).toEqual({ duration: 800 })
     } finally {
       spy.mockRestore()
     }
@@ -607,7 +624,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
       }, { timeout: 8000 })
       expect(getLocationInput().value).toBe('東大阪市')
 
-      // 矩形は東大阪市の範囲で描画され、fitBounds もその範囲で呼ばれる
+      // 矩形は東大阪市の範囲で描画される
       expect(overlayCoords()).toEqual([
         [135.34, 34.56],
         [135.52, 34.56],
@@ -615,9 +632,16 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
         [135.34, 34.72],
         [135.34, 34.56],
       ])
-      const fits = fitCalls()
-      expect(fits).toHaveLength(1)
-      expect(fits[0].args[0]).toEqual([[135.34, 34.56], [135.52, 34.72]])
+      // 中心点移動: 確定範囲の中心点（34.56–34.72 / 135.34–135.52 の中心）
+      const pans = panCalls()
+      expect(pans).toHaveLength(1)
+      expect(pans[0].args[0]).toEqual([135.43, 34.64])
+      expect(pans[0].args[1]).toEqual({ duration: 800 })
+      // ズームは従来のfitBoundsで確定範囲が収まる水準（300x300・padding40・maxZoom17）
+      const zooms = zoomCalls()
+      expect(zooms).toHaveLength(1)
+      expect(zooms[0].args[0]).toBeCloseTo(10.688, 3)
+      expect(zooms[0].args[1]).toEqual({ duration: 800 })
     } finally {
       spy.mockRestore()
     }
@@ -903,7 +927,8 @@ describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
 
   it('viewbox 付きの場合は limit=40 で取得し、距離順に並べて先頭40件が提示される', async () => {
     // Nominatim の返却順（距離順とは異なる）に6件。東京（約397km）は5位、
-    // 鹿児島（約564km）は6位（上限40件以内のため提示される）
+    // 鹿児島（約564km）は6位（上限40件以内のため提示される）。大阪府大阪市と
+    // 大阪府吹町の同名「上本町」は近接するため重複集約され1件になる
     nominatimRows = [
       UEMACHI_TOKYO_ROW,
       KAGOSHI_UEMACHI_ROW,
@@ -929,12 +954,13 @@ describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
     expect(nominatimParams().get('limit')).toBe('40')
     expect(nominatimParams().get('viewbox')).toBe(EXPECTED_VIEWBOX)
 
-    // 現在位置（34.7, 135.5）からの距離順で全6件が提示される（上限40件以内）
+    // 現在位置（34.7, 135.5）からの距離順で提示される（上限40件以内）。
+    // 大阪府大阪市と大阪府吹町の同名「上本町」は近接（約1.5km）のため重複集約され
+    // 1件（近い大阪府大阪市）が残る → 実質 5 件
     const options = getSuggestOptions()
-    expect(options).toHaveLength(6)
+    expect(options).toHaveLength(5)
     expect(options.map((o) => o.textContent)).toEqual([
       '上本町（大阪府大阪市）',
-      '上本町（大阪府吹田市）',
       '上本町（奈良県香芝市）',
       '上本町（三重県桑名市）',
       '上本町（東京都新宿区）',
@@ -1051,12 +1077,13 @@ describe('サジェストの距離順統一（自治体＋駅・周辺）', () =
 //
 // 背景: Nominatim は「検索語と完全に同名の要素」しか返さないため、名称が
 // 正確に存在しない POI（例: 「岡山大学」→「岡山大学 津島キャンパス」）は
-// どんなに絞り込んでも候補にならない。そこで「Nominatim 候補のどれも
-// name に検索語を含まない」場合だけ、Overpass の全国名前検索で補完する。
+// どんなに絞り込んでも候補にならない。そこで Nominatim と Overpass の
+// 全国名前検索を常に並行で実行し、その結果を1つの候補リストに統合する。
 //
-// - 補完が候補を返したら、補完候補のみを提示する（Nominatim 部分一致
-//   候補は提示しない）
-// - 補完が空・失敗なら従来どおりの流れ（Nominatim 結果／「見つからない」）
+// - Nominatim の候補（名前に検索語を含まないものも含む）は全て保留し、
+//   名前検索候補と統合する
+// - 同名で近接（2km 以内）の候補は1件に集約される
+// - 補完が空・失敗なら Nominatim のみで進む（従来どおりの流れ）
 // - 補完クエリは一次エンドポイント（armd-01）のみに送る（フォールバック
 //   連鎖に乗せない）
 
@@ -1075,7 +1102,7 @@ describe('Overpass 名前検索補完（地名検索フォールバック）', (
     tags: { name: '岡山大学病院', amenity: 'hospital' },
   }
 
-  it('Nominatim 候補のどれも name に検索語を含まない場合、Overpass 全国名前検索で補完し補完候補のみを提示する', async () => {
+  it('Nominatim 候補が検索語を含まなくても保留し、Overpass 全国名前検索候補と統合して提示する', async () => {
     // Nominatim は name に「岡山大学」を含まない候補（梅田）を返す
     nominatimRows = [UEDA_ROW]
     nameSearchElements = [HOSPITAL_ELEMENT, TSUSHIMA_ELEMENT]
@@ -1085,25 +1112,23 @@ describe('Overpass 名前検索補完（地名検索フォールバック）', (
     fireEvent.change(getLocationInput(), { target: { value: '岡山大学' } })
     fireEvent.keyDown(getLocationInput(), { key: 'Enter' })
 
-    // 候補リストが補完候補のみを提示する（Nominatim の「梅田」は提示されない）
+    // 候補リスト: Nominatim の「梅田」（検索語を含まないが保留）＋名前検索候補（2件）
     await waitFor(() => {
       expect(screen.getByText('候補が複数あります。選んでください。')).toBeTruthy()
     }, { timeout: 8000 })
 
-    // 距離順: 津島キャンパス（約145km）< 病院（約146km）。
-    // 現在位置があるためラベルに距離表示（「約Nkm」）が付く
+    // 距離順: 梅田（現在位置 0km）< 津島キャンパス（約134km）< 病院（約136km）
     const options = getSuggestOptions()
-    expect(options.map((o) => o.textContent)).toEqual([
-      expect.stringMatching(/^岡山大学 津島キャンパス（施設・約\d+km）$/),
-      expect.stringMatching(/^岡山大学病院（施設・約\d+km）$/),
-    ])
-    expect(screen.queryByRole('option', { name: /梅田/ })).toBeNull()
+    expect(options).toHaveLength(3)
+    expect(options[0].textContent).toMatch(/梅田/)
+    expect(options[1].textContent).toMatch(/岡山大学 津島キャンパス/)
+    expect(options[2].textContent).toMatch(/岡山大学病院/)
 
     // 名前検索クエリは範囲指定なしで全国規模に発行される
     expect(overpassCalls).toContain('[out:json][timeout:25];nwr["name"~"岡山大学"];out bb;')
 
-    // 津島キャンパス候補をタップ → エリアが設定される（relation の bounds が bbox に）
-    await selectAndAwaitArea(options[0])
+    // 津島キャンパス候補（2番目）をタップ → エリアが設定される（relation の bounds が bbox に）
+    await selectAndAwaitArea(options[1])
     expect(getLocationInput().value).toBe('岡山大学 津島キャンパス')
     expect(overlayCoords()).toEqual([
       [133.912, 34.683],
@@ -1114,7 +1139,7 @@ describe('Overpass 名前検索補完（地名検索フォールバック）', (
     ])
   }, 20000)
 
-  it('Nominatim 候補のいずれかが name に検索語を含む場合、Overpass 名前検索は行われない', async () => {
+  it('Nominatim 候補が name に検索語を含んでも Overpass 名前検索は実行され、同名候補は統合されて自動確定する', async () => {
     // Nominatim は name に「岡山大学」を含む候補（津島キャンパス）を返す
     nominatimRows = [
       {
@@ -1127,7 +1152,7 @@ describe('Overpass 名前検索補完（地名検索フォールバック）', (
         address: { state: '岡山県', city: '岡山市' },
       },
     ]
-    // （参照されるべきではない）
+    // 名前検索候補は Nominatim 候補と同名で同一位置のため、統合で1件に集約される
     nameSearchElements = [TSUSHIMA_ELEMENT]
     renderApp()
     await openMapMode()
@@ -1141,8 +1166,8 @@ describe('Overpass 名前検索補完（地名検索フォールバック）', (
     }, { timeout: 8000 })
     expect(getLocationInput().value).toBe('岡山大学 津島キャンパス, 岡山市, 岡山県, 日本')
 
-    // 名前検索クエリは発行されない
-    expect(overpassCalls.some((q) => q.includes('nwr["name"~'))).toBe(false)
+    // 名前検索クエリは発行される（常に実行される）
+    expect(overpassCalls.some((q) => q.includes('nwr["name"~'))).toBe(true)
   }, 20000)
 
   it('Overpass 名前検索が何も見つけない場合、従来どおりの流れ（Nominatim 結果）に戻る', async () => {

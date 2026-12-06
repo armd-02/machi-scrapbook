@@ -134,7 +134,9 @@ export function QuickTopPlaceInput({
   onCandidateSelect = null,
   onUseCurrentLocation = null,
   locating = false,
-  highlight = false
+  highlight = false,
+  // (#59) 同一ブロックを複数タブで描画する際（検索タブ/その他タブ）に id を衝突させない
+  id = 'quick-place-input'
 }) {
   // 入力欄で Enter を押した場合は「地名検索」ボタンと同じ動作（ジオコード実行）
   const handleKeyDown = (e) => {
@@ -145,11 +147,11 @@ export function QuickTopPlaceInput({
   }
   return (
     <section className="space-y-2" aria-label="どこで探すか" onBlur={onPlaceBlur}>
-      <label htmlFor="quick-place-input" className="block text-sm font-semibold text-slate-700">
+      <label htmlFor={id} className="block text-sm font-semibold text-slate-700">
         どこあたりの場所？
       </label>
       <PlaceNameInput
-        id="quick-place-input"
+        id={id}
         value={placeQuery}
         onChange={onPlaceQueryChange}
         onKeyDown={handleKeyDown}

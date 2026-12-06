@@ -1233,7 +1233,7 @@ describe('syncMemos（マルチユーザー: 所有判定）', () => {
   )
 })
 
-describe('syncMemos（Issue #77 第1段階-6: ローカル施設の同期）', () => {
+describe('syncMemos（Issue #77: ローカル施設を同期対象から除外）', () => {
   function makeLocalFacility(overrides = {}) {
     return {
       type: 'local',
@@ -1250,38 +1250,59 @@ describe('syncMemos（Issue #77 第1段階-6: ローカル施設の同期）', (
     }
   }
 
-  it('公開冊子のローカル施設は osmid local/<uuid> として created に送られる', async () => {
-    const created = makeActivity({ id: 'NEW-LOCAL-1', osmid: 'local/uuid-1234' })
-    const { calls } = mockCmm({ activities: [], batchBody: { status: 'ok', created: [created], updated: [], deleted: [] } })
+  it('公開冊子のローカル施設は created に送られず、送信バッチには含まれない', async () => {
+    const { calls } = mockCmm({ activities: [] })
     const result = await syncMemos({ memos: [makeLocalFacility()], ...SYNC_DEFAULTS })
+    expect(result.errors).toEqual([])
+    expect(result.created).toEqual([])
+    expect(result.updated).toEqual([])
+    expect(result.deleted).toEqual([])
+    expect(result.imported).toEqual([])
+    // ローカル施設を送らないためバッチ書き込みは呼ばれない
+    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+  })
+
+  it('公開冊子にローカル施設があっても、送信バッチには含まれず excludedLocal に含まれる', async () => {
+    const { calls } = mockCmm({ activities: [] })
+    const result = await syncMemos({ memos: [makeLocalFacility()], ...SYNC_DEFAULTS })
+    // 送信する変更が無くても、公開冊子にローカル施設あれば案内表示用リストが詰まる
+    expect(result.excludedLocal).toEqual(['ローカルカフェ'])
+    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+  })
+
+  it('ローカル施設と OSM メモの同時同期では、OSM メモのみが送信される', async () => {
+    const createdOsm = makeActivity({ id: 'NEW-OSM-1', osmid: 'node/100' })
+    const { calls } = mockCmm({ activities: [], batchBody: { status: 'ok', created: [createdOsm], updated: [], deleted: [] } })
+    const result = await syncMemos({ memos: [makeLocalFacility(), makeMemo()], ...SYNC_DEFAULTS })
     expect(result.errors).toEqual([])
     expect(result.created).toHaveLength(1)
     expect(result.updated).toEqual([])
     expect(result.deleted).toEqual([])
-    expect(result.imported).toEqual([])
     const body = JSON.parse(batchCall(calls).options.body)
     expect(body.creates).toHaveLength(1)
-    expect(body.creates[0].osmid).toBe('local/uuid-1234')
-    expect(body.creates[0].name).toBe('ローカルカフェ')
-    expect(body.creates[0].latitude).toBe(35.1)
-    expect(body.creates[0].longitude).toBe(139.1)
-    expect(body.creates[0].tags).toEqual(JSON.stringify({ name: 'ローカルカフェ' }))
+    expect(body.creates[0].osmid).toBe('node/100')
+    expect(body.creates.some((a) => a.osmid === 'local/uuid-1234')).toBe(false)
+    expect(result.excludedLocal).toEqual(['ローカルカフェ'])
   })
 
-  it('ローカル施設と OSM メモは同じバッチペイロードに送られる', async () => {
-    const createdLocal = makeActivity({ id: 'NEW-LOCAL-1', osmid: 'local/uuid-1234' })
-    const createdOsm = makeActivity({ id: 'NEW-OSM-1', osmid: 'node/100' })
-    const { calls } = mockCmm({ activities: [], batchBody: { status: 'ok', created: [createdLocal, createdOsm], updated: [], deleted: [] } })
-    const result = await syncMemos({ memos: [makeLocalFacility(), makeMemo()], ...SYNC_DEFAULTS })
+  it('ローカル施設に cmmId があり公開冊子にある場合は削除候補になる（リモートコピーの取り下げ）', async () => {
+    const { calls } = mockCmm({ activities: [] })
+    const result = await syncMemos({
+      memos: [makeLocalFacility({ cmmId: 'CMM-LOCAL-1' })],
+      ...SYNC_DEFAULTS,
+    })
     expect(result.errors).toEqual([])
-    expect(result.created).toHaveLength(2)
+    expect(result.created).toEqual([])
+    expect(result.updated).toEqual([])
+    expect(result.deleted).toEqual(['CMM-LOCAL-1'])
+    expect(result.imported).toEqual([])
     const body = JSON.parse(batchCall(calls).options.body)
-    expect(body.creates).toHaveLength(2)
-    expect(body.creates.some((a) => a.osmid === 'local/uuid-1234')).toBe(true)
-    expect(body.creates.some((a) => a.osmid === 'node/100')).toBe(true)
+    expect(body.deletes).toEqual(['CMM-LOCAL-1'])
+    // 公開冊子にあるため除外案内にも含まれる
+    expect(result.excludedLocal).toEqual(['ローカルカフェ'])
   })
 
-  it('ローカル施設に cmmId があり公開冊子から非公開冊子へ移った場合は削除候補（墓碑）になる', async () => {
+  it('ローカル施設に cmmId があり非公開冊子へ移った場合は削除候補になる', async () => {
     const { calls } = mockCmm({ activities: [] })
     const result = await syncMemos({
       memos: [makeLocalFacility({ cmmId: 'CMM-LOCAL-1', bookId: 'b-shop' })],
@@ -1289,11 +1310,13 @@ describe('syncMemos（Issue #77 第1段階-6: ローカル施設の同期）', (
     })
     expect(result.errors).toEqual([])
     expect(result.deleted).toEqual(['CMM-LOCAL-1'])
+    // 非公開冊子なので除外案内には含まれない
+    expect(result.excludedLocal).toEqual([])
     const body = JSON.parse(batchCall(calls).options.body)
     expect(body.deletes).toEqual(['CMM-LOCAL-1'])
   })
 
-  it('ローカル施設に cmmId がありごみ箱へ移動した場合は削除候補（墓碑）になる', async () => {
+  it('ローカル施設に cmmId がありごみ箱へ移動した場合は削除候補になる', async () => {
     const { calls } = mockCmm({ activities: [] })
     const result = await syncMemos({
       memos: [makeLocalFacility({ cmmId: 'CMM-LOCAL-1', deletedAt: '2026-01-01T00:00:00Z' })],
@@ -1301,36 +1324,84 @@ describe('syncMemos（Issue #77 第1段階-6: ローカル施設の同期）', (
     })
     expect(result.errors).toEqual([])
     expect(result.deleted).toEqual(['CMM-LOCAL-1'])
+    // ごみ箱なので除外案内には含まれない
+    expect(result.excludedLocal).toEqual([])
+    const body = JSON.parse(batchCall(calls).options.body)
+    expect(body.deletes).toEqual(['CMM-LOCAL-1'])
   })
 
-  it('osmid が local/... の Activity は取り込み（new-memo）対象になる（ローカル施設）', async () => {
+  it('ローカル施設に cmmId がなく公開冊子にある場合は削除されず、excludedLocal に含まれる', async () => {
+    const { calls } = mockCmm({ activities: [] })
+    const result = await syncMemos({ memos: [makeLocalFacility()], ...SYNC_DEFAULTS })
+    expect(result.errors).toEqual([])
+    expect(result.created).toEqual([])
+    expect(result.deleted).toEqual([])
+    expect(result.excludedLocal).toEqual(['ローカルカフェ'])
+    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+  })
+
+  it('公開ブックにローカル施設が無く OSM メモのみなら excludedLocal は空', async () => {
+    const createdOsm = makeActivity({ id: 'NEW-OSM-1', osmid: 'node/100' })
+    const { calls } = mockCmm({ activities: [], batchBody: { status: 'ok', created: [createdOsm], updated: [], deleted: [] } })
+    const result = await syncMemos({ memos: [makeMemo()], ...SYNC_DEFAULTS })
+    expect(result.errors).toEqual([])
+    expect(result.excludedLocal).toEqual([])
+    const body = JSON.parse(batchCall(calls).options.body)
+    expect(body.creates).toHaveLength(1)
+    expect(body.creates[0].osmid).toBe('node/100')
+  })
+
+  it('複数のローカル施設が公開冊子にある場合は、それぞれが excludedLocal に含まれる', async () => {
+    const { calls } = mockCmm({ activities: [] })
+    const result = await syncMemos({
+      memos: [makeLocalFacility({ name: 'カフェA' }), makeLocalFacility({ id: 'uuid-2', name: 'カフェB' })],
+      ...SYNC_DEFAULTS,
+    })
+    expect(result.errors).toEqual([])
+    expect(result.created).toEqual([])
+    expect(result.excludedLocal).toEqual(['カフェA', 'カフェB'])
+    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+  })
+
+  it('削除された（ごみ箱の）ローカル施設は excludedLocal に含まれない', async () => {
+    const { calls } = mockCmm({ activities: [] })
+    const result = await syncMemos({
+      memos: [makeLocalFacility({ deletedAt: '2026-01-01T00:00:00Z' })],
+      ...SYNC_DEFAULTS,
+    })
+    expect(result.errors).toEqual([])
+    expect(result.deleted).toEqual([])
+    expect(result.excludedLocal).toEqual([])
+    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+  })
+
+  it('osmid が local/... の Activity は取り込まれない（ローカル施設は同期対象外）', async () => {
     mockCmm({
       activities: [makeActivity({ id: 'ACT-LOCAL-1', osmid: 'local/uuid-1234' })],
     })
-    // ローカル施設は別冊子（非公開の b-shop）にあるため、
-    // 活動の冊子（公園 / b-park）とは異なり取り込み進む
-    const result = await syncMemos({ memos: [makeLocalFacility({ bookId: 'b-shop' })], ...SYNC_DEFAULTS })
-    expect(result.errors).toEqual([])
-    expect(result.imported).toHaveLength(1)
-    expect(result.imported[0].type).toBe('new-memo')
-    expect(result.imported[0].key).toBe('local/uuid-1234')
-    expect(result.imported[0].bookId).toBe('b-park')
-    expect(result.imported[0].cmmId).toBe('ACT-LOCAL-1')
-  })
-
-  it('osmid が local/... の Activity と同じ冊子のローカル施設がある場合は新規作成されず既存メモに反映される', async () => {
-    const { calls } = mockCmm({
-      activities: [makeActivity({ id: 'ACT-LOCAL-1', osmid: 'local/uuid-1234' })],
-    })
-    // 同じ冊子（b-park）にローカル施設がある → osmid で対応付けされ、
-    // 既存メモへの反映（update-memo）になる。新規メモの取り込みはしない
+    // ローカル施設は同期対象外なので、リモートのローカル Activity は取り込まれない
     const result = await syncMemos({ memos: [makeLocalFacility()], ...SYNC_DEFAULTS })
     expect(result.errors).toEqual([])
-    expect(result.imported).toHaveLength(1)
-    expect(result.imported[0].type).toBe('update-memo')
-    expect(result.imported[0].key).toBe('local/uuid-1234')
-    expect(result.imported[0].cmmId).toBe('ACT-LOCAL-1')
-    // 送信するものがないためバッチ書き込みは呼ばれない
-    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+    expect(result.imported).toEqual([])
+    expect(result.created).toEqual([])
+    expect(result.updated).toEqual([])
+    expect(result.deleted).toEqual([])
+    expect(result.excludedLocal).toEqual(['ローカルカフェ'])
+  })
+
+  it('osmid が local/... の Activity は cmmId があるローカル施設と対応し、削除されて取り込まれない', async () => {
+    mockCmm({
+      activities: [makeActivity({ id: 'ACT-LOCAL-1', osmid: 'local/uuid-1234' })],
+    })
+    // ローカル施設に cmmId があり、リモートに同じ Activity がある → 削除候補で取り込まれない
+    const result = await syncMemos({
+      memos: [makeLocalFacility({ cmmId: 'ACT-LOCAL-1' })],
+      ...SYNC_DEFAULTS,
+    })
+    expect(result.errors).toEqual([])
+    expect(result.imported).toEqual([])
+    expect(result.deleted).toEqual(['ACT-LOCAL-1'])
+    expect(result.created).toEqual([])
+    expect(result.updated).toEqual([])
   })
 })

@@ -8,6 +8,10 @@ import {
   BF_NODE_LAYER_DEF,
   BF_LINE_HIT_LAYER_DEF,
   BF_NODE_HIT_LAYER_DEF,
+  CENTER_SOURCE_ID,
+  CENTER_MARKER_RING_DEF,
+  CENTER_MARKER_DOT_DEF,
+  centerMarkerGeoJSON,
 } from '../MapView'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useDraggableHeight } from '../../hooks/useDraggableHeight'
@@ -80,50 +84,6 @@ const EMPTY_FC = { type: 'FeatureCollection', features: [] }
 const DEFAULT_CENTER = [135.5023, 34.6937]
 const DEFAULT_ZOOM = 12
 
-// (検索の中心マーカー) 距離計算の基準点（searchCenterOf(state.bbox)）を示す専用マーカー。
-// 施設ピンとは別ソース/レイヤで描き、クリック対象にもクラスタリングにも含めない。
-const CENTER_SOURCE_ID = 'search-center'
-
-// (検索の中心マーカー) 見た目: 赤い◎（二重円）= 白い円（赤い外枠）＋赤い中心点。
-// 施設ピン（白い円・紫の枠・アイコン）とは色・形を明確に区別する。
-const CENTER_MARKER_RING_DEF = {
-  id: 'search-center-ring',
-  type: 'circle',
-  source: CENTER_SOURCE_ID,
-  paint: {
-    'circle-radius': 7,
-    'circle-color': '#ffffff',
-    'circle-stroke-color': '#dc2626',
-    'circle-stroke-width': 2.5,
-  },
-}
-const CENTER_MARKER_DOT_DEF = {
-  id: 'search-center-dot',
-  type: 'circle',
-  source: CENTER_SOURCE_ID,
-  paint: {
-    'circle-radius': 2.5,
-    'circle-color': '#dc2626',
-  },
-}
-
-// (検索の中心マーカー) 中心（{lat, lon}）からマーカー用の GeoJSON を作る。
-// null / 不正（座標が有限数でないなど）なら空の FeatureCollection（マーカー非表示）。
-// 純粋関数（ユニットテストで「中心あり/なし」の生成を検証）。
-export function centerMarkerGeoJSON(center) {
-  if (!center || typeof center.lat !== 'number' || typeof center.lon !== 'number'
-    || !Number.isFinite(center.lat) || !Number.isFinite(center.lon)) {
-    return EMPTY_FC
-  }
-  return {
-    type: 'FeatureCollection',
-    features: [{
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: [center.lon, center.lat] },
-      properties: { kind: 'center' },
-    }],
-  }
-}
 
 // 通常はズーム16まで。近接した検索結果がある場合は最大19まで拡大を許す。
 const FIT_OPTIONS = { padding: 24, maxZoom: 16, duration: 0 }
