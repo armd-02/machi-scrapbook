@@ -34,7 +34,7 @@ import { render, screen, act, cleanup, waitFor } from '@testing-library/react'
 import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 import { getMapInstance } from '../../../hooks/useMapRef'
-import MobileResultsMap from '../MobileResultsMap'
+import MobileResultsMap, { centerMarkerGeoJSON } from '../MobileResultsMap'
 import { facilityIconUrl } from '../../../utils/facilityIcon'
 import { useState, useCallback, useImperativeHandle } from 'react'
 import { barrierFreeToMapGeoJSON } from '../../../utils/barrierFreeGeoJSON'
@@ -160,6 +160,8 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
     const [background, icon, fallback] = map._layers
     expect(map._layers.map((l) => l.id)).toEqual([
       'poi-background', 'poi-icon', 'poi-fallback', 'poi-selected-background', 'poi-selected-icon',
+      // (検索の中心マーカー) 距離計算の基準点の専用レイヤ（施設ピンのレイヤより手前）
+      'search-center-ring', 'search-center-dot',
     ])
     expect(background).toMatchObject({
       type: 'circle',
@@ -338,7 +340,7 @@ describe('MobileResultsMap: バリアフリー結果（kind="barrier_free"）', 
     const map = getMap()
     // ソース・レイヤ: 'barrier-free' + bf-line/bf-node（＋当たり判定レイヤ）
     expect(map._sources.get('barrier-free')).toBeTruthy()
-    expect(map._layers.map((l) => l.id)).toEqual(['bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node'])
+    expect(map._layers.map((l) => l.id)).toEqual(['bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node', 'search-center-ring', 'search-center-dot'])
 
     const fc = map._lastGeoJSON.data
     expect(fc.features).toHaveLength(2)
@@ -933,5 +935,105 @@ describe('MobileResultsMap: ピンタップでカメラを動かさない（修�
     const nodeHitIndex = layerIds.indexOf('bf-node-hit')
     const lineHitIndex = layerIds.indexOf('bf-line-hit')
     expect(nodeHitIndex).toBeGreaterThan(lineHitIndex)
+  })
+})
+
+describe('MobileResultsMap: 中心マーカー（距離計算の基準点）', () => {
+  it('centerMarkerGeoJSON: 中心（{lat, lon}）が渡されたら1 feature の FeatureCollection を作る', () => {
+    const fc = centerMarkerGeoJSON({ lat: 34.71, lon: 135.51 })
+    expect(fc.type).toBe('FeatureCollection')
+    expect(fc.features).toHaveLength(1)
+    expect(fc.features[0].geometry).toEqual({ type: 'Point', coordinates: [135.51, 34.71] })
+    expect(fc.features[0].properties).toMatchObject({ kind: 'center' })
+  })
+
+  it('centerMarkerGeoJSON: null / 不正なら空の FeatureCollection（マーカー非表示）', () => {
+    expect(centerMarkerGeoJSON(null).features).toHaveLength(0)
+    expect(centerMarkerGeoJSON(undefined).features).toHaveLength(0)
+    expect(centerMarkerGeoJSON({}).features).toHaveLength(0)
+    expect(centerMarkerGeoJSON({ lat: null, lon: 135.51 }).features).toHaveLength(0)
+    expect(centerMarkerGeoJSON({ lat: NaN, lon: 135.51 }).features).toHaveLength(0)
+    expect(centerMarkerGeoJSON({ lat: 34.71, lon: NaN }).features).toHaveLength(0)
+  })
+
+  it('center prop を渡すと search-center ソースに中心の feature が入る', async () => {
+    render(
+      <Harness preActions={[{
+        type: 'SET_RESULTS', payload: [poiA, poiB]
+      }, { type: 'SET_STATUS', payload: 'success' }]}
+      >
+        <MobileResultsMap kind="poi" center={{ lat: 34.71, lon: 135.51 }} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    const centerSource = map._sources.get('search-center')
+    expect(centerSource).toBeTruthy()
+    expect(centerSource.type).toBe('geojson')
+    // (アイコンピン) setData はアイコン読込の後に行われるため待つ
+    await waitFor(() => {
+      expect(centerSource._data.features).toHaveLength(1)
+      expect(centerSource._data.features[0].geometry.coordinates).toEqual([135.51, 34.71])
+    })
+  })
+
+  it('center prop を渡さないと search-center ソースは空（マーカー非表示）', async () => {
+    render(
+      <Harness preActions={[{
+        type: 'SET_RESULTS', payload: [poiA, poiB]
+      }, { type: 'SET_STATUS', payload: 'success' }]}
+      >
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    const centerSource = map._sources.get('search-center')
+    expect(centerSource).toBeTruthy()
+    await waitFor(() => expect(centerSource._data.features).toHaveLength(0))
+  })
+
+  it('center prop が null に変わるとソースも空になる（マーカーが消える）', async () => {
+    let setCenter
+    function CenterControl() {
+      const [center, setCenterFn] = React.useState({ lat: 34.71, lon: 135.51 })
+      setCenter = setCenterFn
+      return <MobileResultsMap kind="poi" center={center} />
+    }
+    render(
+      <Harness preActions={[{
+        type: 'SET_RESULTS', payload: [poiA, poiB]
+      }, { type: 'SET_STATUS', payload: 'success' }]}
+      >
+        <CenterControl />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    const centerSource = map._sources.get('search-center')
+    await waitFor(() => expect(centerSource._data.features).toHaveLength(1))
+    // center を null にしてマーカーを消す
+    await act(async () => { setCenter(null) })
+    await waitFor(() => expect(centerSource._data.features).toHaveLength(0))
+  })
+
+  it('中心マーカーのレイヤはクリック対象（clickableLayers）に含まれない', async () => {
+    render(
+      <Harness preActions={[{
+        type: 'SET_RESULTS', payload: [poiA, poiB]
+      }, { type: 'SET_STATUS', payload: 'success' }]}
+      >
+        <MobileResultsMap kind="poi" center={{ lat: 34.71, lon: 135.51 }} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    const layerIds = map._layers.map((l) => l.id)
+    // 中心マーカーのレイヤが存在する
+    expect(layerIds).toContain('search-center-ring')
+    expect(layerIds).toContain('search-center-dot')
+    // クリックイベントは登録されていない（タップしても選択しない）
+    expect(map._handlers['click:search-center-ring']).toBeUndefined()
+    expect(map._handlers['click:search-center-dot']).toBeUndefined()
   })
 })

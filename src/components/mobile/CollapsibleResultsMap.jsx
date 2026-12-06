@@ -60,6 +60,10 @@ export default function CollapsibleResultsMap({
   onResearchArea = null,
   // 地図の初期表示時と moveend 時に [経度, 緯度] を通知する。
   onViewportChange = null,
+  // (検索の中心マーカー) 距離計算の基準点 {lat, lon}。props で明示的に渡す（グローバル
+  // state の bbox から暗黙に読まない）。null ならマーカーを出さない。メモ帳マップ・
+  // 公開マップは渡さないのでマーカーが表示されない。
+  center = null,
 }) {
   const [visible, setVisible] = useState(initiallyOpen)
   const [maximized, setMaximized] = useState(false)
@@ -175,6 +179,8 @@ export default function CollapsibleResultsMap({
             keyOf={keyOf}
             // (このエリアで再検索) ボタン用の地図インスタンスを保持
             onMapReady={handleMapReady}
+            // (検索の中心マーカー) 距離計算の基準点を渡す（渡さないとマーカーは出ない）
+            center={center}
           />
           {onResearchArea && (
             <button

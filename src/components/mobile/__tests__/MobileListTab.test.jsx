@@ -700,6 +700,27 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(mockState.api._state.maps).toHaveLength(0)
   })
 
+  it('検索結果マップに距離計算の基準点（中心）マーカーを表示する', async () => {
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: poiWithCoords },
+      { type: 'SET_STATUS', payload: 'success' },
+      // bbox の中心: lat (34.7+34.72)/2=34.71, lon (135.5+135.52)/2=135.51
+      { type: 'SET_BBOX', payload: { south: 34.7, west: 135.5, north: 34.72, east: 135.52 } }
+    ]} />)
+
+    // 展開して地図を表示する
+    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    await waitFor(() => {
+      const map = mockState.api._state.maps.at(-1)
+      expect(map._sources.get('search-center')).toBeTruthy()
+    })
+    const map = mockState.api._state.maps.at(-1)
+    const centerSource = map._sources.get('search-center')
+    // 距離計算の基準点（bbox の中心）にマーカーの feature が入る
+    await waitFor(() => expect(centerSource._data.features).toHaveLength(1))
+    expect(centerSource._data.features[0].geometry.coordinates).toEqual([135.51, 34.71])
+  })
+
 
   it('結果マップの最大化・閉じるボタン（アイコン）が動く', async () => {
     const { container } = render(<Harness preActions={[

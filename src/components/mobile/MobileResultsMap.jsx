@@ -80,6 +80,51 @@ const EMPTY_FC = { type: 'FeatureCollection', features: [] }
 const DEFAULT_CENTER = [135.5023, 34.6937]
 const DEFAULT_ZOOM = 12
 
+// (検索の中心マーカー) 距離計算の基準点（searchCenterOf(state.bbox)）を示す専用マーカー。
+// 施設ピンとは別ソース/レイヤで描き、クリック対象にもクラスタリングにも含めない。
+const CENTER_SOURCE_ID = 'search-center'
+
+// (検索の中心マーカー) 見た目: 赤い◎（二重円）= 白い円（赤い外枠）＋赤い中心点。
+// 施設ピン（白い円・紫の枠・アイコン）とは色・形を明確に区別する。
+const CENTER_MARKER_RING_DEF = {
+  id: 'search-center-ring',
+  type: 'circle',
+  source: CENTER_SOURCE_ID,
+  paint: {
+    'circle-radius': 7,
+    'circle-color': '#ffffff',
+    'circle-stroke-color': '#dc2626',
+    'circle-stroke-width': 2.5,
+  },
+}
+const CENTER_MARKER_DOT_DEF = {
+  id: 'search-center-dot',
+  type: 'circle',
+  source: CENTER_SOURCE_ID,
+  paint: {
+    'circle-radius': 2.5,
+    'circle-color': '#dc2626',
+  },
+}
+
+// (検索の中心マーカー) 中心（{lat, lon}）からマーカー用の GeoJSON を作る。
+// null / 不正（座標が有限数でないなど）なら空の FeatureCollection（マーカー非表示）。
+// 純粋関数（ユニットテストで「中心あり/なし」の生成を検証）。
+export function centerMarkerGeoJSON(center) {
+  if (!center || typeof center.lat !== 'number' || typeof center.lon !== 'number'
+    || !Number.isFinite(center.lat) || !Number.isFinite(center.lon)) {
+    return EMPTY_FC
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [center.lon, center.lat] },
+      properties: { kind: 'center' },
+    }],
+  }
+}
+
 // 通常はズーム16まで。近接した検索結果がある場合は最大19まで拡大を許す。
 const FIT_OPTIONS = { padding: 24, maxZoom: 16, duration: 0 }
 const MAX_DENSE_ZOOM = 19
@@ -330,7 +375,7 @@ function poiFitOptions(features) {
 // 安定した参照にすると applyData は実際にデータが変わるときのみ再実行される。
 const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 
-export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF }) {
+export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -374,8 +419,8 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
   })
 
   useEffect(() => {
-    latestRef.current = { results: poiResults, bbox: poiBbox }
-  }, [poiResults, poiBbox])
+    latestRef.current = { results: poiResults, bbox: poiBbox, center }
+  }, [poiResults, poiBbox, center])
 
   // (修正) onMarkerClick の最新値。イベントハンドラは地図生成時に一度だけ
   // 登録されるため、旧クロージャを防ぐために ref 経由で読む（MapView と同様）
@@ -422,6 +467,10 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
       ? barrierFreeToMapGeoJSON(rs)
       : await buildPoiIconGeoJSON(map, rs, iconLoadsRef.current, keyOf)
     if (seq !== applySeqRef.current || map !== mapRef.current) return
+    // (検索の中心マーカー) 中心ソースへ反映。メインソースより先に setData して、
+    // モックの _lastGeoJSON がメインソースのデータとして保持されるようする。
+    const centerSource = map.getSource(CENTER_SOURCE_ID)
+    if (centerSource) centerSource.setData(centerMarkerGeoJSON(latestRef.current.center))
     const source = map.getSource(sourceId)
     if (source) source.setData(fc)
 
@@ -503,6 +552,12 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
           SELECTED_POI_BACKGROUND.id, SELECTED_POI_ICON.id
         ]
       }
+      // (検索の中心マーカー) 距離計算の基準点を示す専用ソース/レイヤを追加。
+      // 施設ピンのレイヤより後（手前）に来るため上面に描画されるが、クリック対象
+      // （clickableLayers）にもクラスタリングにも含めない（施設とは別ソース）。
+      map.addSource(CENTER_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
+      map.addLayer(CENTER_MARKER_RING_DEF)
+      map.addLayer(CENTER_MARKER_DOT_DEF)
       // 重なったレイヤをタップしても選択は1回にする。
       map.on('click', clickableLayers, (event) => {
         const key = event.features?.[0]?.properties?.key
@@ -564,10 +619,11 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind])
 
-  // 結果変化（再検索・フィルタ変更など）時はソース更新 + 範囲に再配置
+  // 結果変化（再検索・フィルタ変更など）時はソース更新 + 範囲に再配置。
+  // center を deps に含めて、中心だけが変わってもマーカーのソースを反映する。
   useEffect(() => {
     applyData()
-  }, [poiResults, poiBbox, applyData])
+  }, [poiResults, poiBbox, applyData, center])
 
   const label = kind === 'barrier_free' ? 'バリアフリー要素マップ' : '検索結果マップ'
   // ラウンド枠（rounded-lg）は地図+ハンドルの外側wrapperに持ち、

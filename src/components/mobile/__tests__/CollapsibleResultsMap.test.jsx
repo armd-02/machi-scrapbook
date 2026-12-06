@@ -127,3 +127,35 @@ describe('CollapsibleResultsMap: 中心の通知', () => {
     expect(onViewportChange).not.toHaveBeenCalled()
   })
 })
+
+describe('CollapsibleResultsMap: 中心マーカー（center prop の通過とメモ帳側）', () => {
+  beforeEach(() => mockState.api?.resetState())
+  afterEach(() => cleanup())
+
+  it('center prop を渡すと、地図の search-center ソースにデータが入る（props で明示的に渡す）', async () => {
+    render(
+      <Provider>
+        <CollapsibleResultsMap results={[poiA]} initiallyOpen center={{ lat: 34.8, lon: 135.4 }} />
+      </Provider>
+    )
+    await waitFor(() => {
+      const map = mockState.api._state.maps[0]
+      expect(map._sources.get('search-center')).toBeTruthy()
+      expect(map._sources.get('search-center')._data.features).toHaveLength(1)
+      expect(map._sources.get('search-center')._data.features[0].geometry.coordinates).toEqual([135.4, 34.8])
+    })
+  })
+
+  it('center prop を渡さないと（メモ帳側）マーカーは出ない', async () => {
+    render(
+      <Provider>
+        <CollapsibleResultsMap results={[poiA]} initiallyOpen />
+      </Provider>
+    )
+    await waitFor(() => {
+      const map = mockState.api._state.maps[0]
+      expect(map._sources.get('search-center')).toBeTruthy()
+      expect(map._sources.get('search-center')._data.features).toHaveLength(0)
+    })
+  })
+})

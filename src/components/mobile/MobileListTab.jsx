@@ -209,6 +209,8 @@ function PoiMobileList() {
             showWindowControls
             onMarkerClick={handleMarkerSelect}
             selection={selection}
+            // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
+            center={searchCenter}
             // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
             // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
             // state に無い）にはボタンを出さない
@@ -463,6 +465,8 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
             showWindowControls
             selection={selection}
             onMarkerClick={handleMarkerSelect}
+            // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
+            center={searchCenter}
             // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
             // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
             // state に無い）にはボタンを出さない
