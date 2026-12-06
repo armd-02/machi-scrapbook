@@ -711,6 +711,25 @@ export function searchAreaFromGeocode(result, { sideKm = 1.5, thresholdKm2 = 1 }
 }
 
 /**
+ * 距離計算・並び替えの中心点を算出する。
+ *
+ * bbox.center（自治体の代表点、municipalities.json 由来）が妥当な
+ * { lat, lon } ならそれを返し、無ければ bbox の中心（従来計算）に
+ * フォールバックする。bbox が無い・不正なら null を返す。
+ *
+ * @param {object|null} bbox { south, north, west, east, center? }
+ * @returns {{ lat: number, lon: number }|null}
+ */
+export function searchCenterOf(bbox) {
+  if (!bbox || !isValidBbox(bbox)) return null
+  const c = bbox.center
+  if (c && typeof c.lat === 'number' && Number.isFinite(c.lat) && typeof c.lon === 'number' && Number.isFinite(c.lon)) {
+    return { lat: c.lat, lon: c.lon }
+  }
+  return { lat: (bbox.south + bbox.north) / 2, lon: (bbox.west + bbox.east) / 2 }
+}
+
+/**
  * 地名が行政区域かどうかを判定
  * Nominatimのtypeが行政区域を表すかチェック
  */

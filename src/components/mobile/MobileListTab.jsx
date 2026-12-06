@@ -22,6 +22,7 @@ import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
 import { isValidBbox } from '../../utils/searchBbox'
+import { searchCenterOf } from '../../utils/geo'
 import { haversineKm } from '../../utils/nearbyCandidates'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
 import { useSearch } from '../../hooks/useSearch'
@@ -109,9 +110,8 @@ function PoiMobileList() {
   }, [resultsMapCenter, state.bbox])
 
   // カードの距離表示の基準点: 並び順（距離の近い順）と同じ検索範囲の中心。
-  const searchCenter = state.bbox && isValidBbox(state.bbox)
-    ? { lat: (state.bbox.south + state.bbox.north) / 2, lon: (state.bbox.west + state.bbox.east) / 2 }
-    : null
+  // (#xx) 自治体の代表点（bbox.center）があればそれを、なければ bbox 中心
+  const searchCenter = searchCenterOf(state.bbox)
 
   // (#73 U2) 保存フィードバックのトースト（約3秒で自動消滅）。
   // 取得バナーのトースト（StatusBanner）と同じ fixed＋自動消滅のパターンを倣う。
@@ -428,9 +428,8 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
   const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
   const narrowing = filtered.length < (results || []).length
   // カードの距離表示の基準点: POI一覧と同じ検索範囲の中心。
-  const searchCenter = state.bbox && isValidBbox(state.bbox)
-    ? { lat: (state.bbox.south + state.bbox.north) / 2, lon: (state.bbox.west + state.bbox.east) / 2 }
-    : null
+  // (#xx) 自治体の代表点（bbox.center）があればそれを、なければ bbox 中心
+  const searchCenter = searchCenterOf(state.bbox)
 
   // (#70) 対応施設 / 設備 / 移動時の参考・注意箇所 の3グループに分ける。
   // グループ内は既存の並び順（filtered の順）を維持する。

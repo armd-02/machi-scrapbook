@@ -8,7 +8,7 @@ import { GEOCODE_CANDIDATE_LIMIT, checkBboxSize, geocodeCandidates, isBboxTooLar
 import { matchNearbyCandidates } from '../../utils/nearbyCandidates'
 import { loadStationFile, stationFileToCandidates, matchStationCandidates, matchStationCandidatesExact, combineSuggestCandidates, unifySuggestCandidates } from '../../utils/stationCandidates'
 import { useNearbyPlaceCandidates } from '../../hooks/useNearbyPlaceCandidates'
-import { loadMunicipalities, matchMunicipalities, exactMatchMunicipalities, municipalityToCandidate } from '../../utils/municipalities'
+import { loadMunicipalities, matchMunicipalities, exactMatchMunicipalities, municipalityToCandidate, attachMunicipalityCenter } from '../../utils/municipalities'
 import { getPurposeOfCategory } from '../../data/categories'
 import { loadPlaceHistory, rememberPlace } from '../../utils/placeHistory'
 import MunicipalitySearch from '../MunicipalitySearch'
@@ -411,7 +411,8 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
     // （searchAreaFromGeocode）で導出する（テンプレート由来の範囲は一切使わない）。
     const candidate = await resolveTemplateLocation(template.location, { stations, municipalities })
     if (!candidate) return
-    const areaBbox = { ...searchAreaFromGeocode(candidate), source: 'geocode' }
+    // (#xx) 自治体候補（代表点あり）のときは bbox に center を付ける（距離計算の基準点）
+    const areaBbox = attachMunicipalityCenter({ ...searchAreaFromGeocode(candidate), source: 'geocode' }, candidate)
     setSelectedTile(null)
     setSelectedTemplate(template)
     confirmPlace({ query: template.place, displayName: template.place, bbox: areaBbox, remember: false })
@@ -469,7 +470,8 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
       if (exact.length === 1) {
         const result = municipalityToCandidate(exact[0])
         const areaBbox = searchAreaFromGeocode(result)
-        confirmPlace({ query: q, displayName: result.displayName, bbox: { ...areaBbox, source: 'municipality' } })
+        // (#xx) 代表点（bbox.center）を付ける（距離計算の基準点）
+        confirmPlace({ query: q, displayName: result.displayName, bbox: attachMunicipalityCenter({ ...areaBbox, source: 'municipality' }, result) })
         return
       }
       if (exact.length >= 2) {
@@ -680,10 +682,11 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
     confirmPlace({
       query: placeQuery.trim() || candidate.displayName,
       displayName: candidate.displayName,
-      bbox: {
+      // (#xx) 自治体候補（代表点あり）のときは bbox に center を付ける（距離計算の基準点）
+      bbox: attachMunicipalityCenter({
         ...areaBbox,
         source: isMunicipalityCandidate(candidate) ? 'municipality' : 'geocode'
-      }
+      }, candidate)
     })
   }
 

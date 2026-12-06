@@ -14,7 +14,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   matchMunicipalities,
   exactMatchMunicipalities,
-  municipalityToCandidate
+  municipalityToCandidate,
+  attachMunicipalityCenter
 } from '../municipalities'
 
 // fixtures: municipalities.json の1要素と同じ形（name/prefecture/code/bbox/displayName）
@@ -207,6 +208,51 @@ describe('municipalityToCandidate', () => {
     expect(c.lat).toBeNull()
     expect(c.lon).toBeNull()
     expect(c.boundingbox).toBeNull()
+  })
+
+  it('代表点（center）があればlat/lonを代表点到とにし、候補にcenterも付与する', () => {
+    const m = { ...UJI, center: { lat: 34.90, lon: 135.82 } }
+    const c = municipalityToCandidate(m)
+    expect(c.lat).toBe(34.90)
+    expect(c.lon).toBe(135.82)
+    expect(c.center).toEqual({ lat: 34.90, lon: 135.82 })
+  })
+
+  it('代表点（center）が無い場合は候補にcenterを付与しない（bbox中心にフォールバック）', () => {
+    const c = municipalityToCandidate(UJI)
+    expect(c.center).toBeUndefined()
+    expect(c.lat).toBe((UJI.bbox.south + UJI.bbox.north) / 2)
+  })
+})
+
+describe('attachMunicipalityCenter（代表点をbboxに付与）', () => {
+  const BBOX = { south: 34.7, west: 135.5, north: 34.72, east: 135.52 }
+
+  it('自治体候補で代表点がある場合はbboxにcenterを付けて返す', () => {
+    const out = attachMunicipalityCenter(BBOX, { kind: '自治体', center: { lat: 34.75, lon: 135.55 } })
+    expect(out).toEqual({ ...BBOX, center: { lat: 34.75, lon: 135.55 } })
+    // 元bboxを変更しない
+    expect(BBOX.center).toBeUndefined()
+  })
+
+  it('自治体候補だが代表点がない場合はbboxをそのまま返す', () => {
+    expect(attachMunicipalityCenter(BBOX, { kind: '自治体' })).toBe(BBOX)
+    expect(attachMunicipalityCenter(BBOX, { kind: '自治体', center: null })).toBe(BBOX)
+  })
+
+  it('自治体以外（Nominatim・駅・現在地）の候補はbboxをそのまま返す', () => {
+    const other = { kind: '駅', center: { lat: 34.75, lon: 135.55 } }
+    expect(attachMunicipalityCenter(BBOX, other)).toBe(BBOX)
+    expect(attachMunicipalityCenter(BBOX, { name: '大阪駅' })).toBe(BBOX)
+    expect(attachMunicipalityCenter(BBOX, null)).toBe(BBOX)
+  })
+
+  it('代表点のlat/lonが数値でない場合はbboxをそのまま返す', () => {
+    expect(attachMunicipalityCenter(BBOX, { kind: '自治体', center: { lat: 'x', lon: 135.55 } })).toBe(BBOX)
+  })
+
+  it('bboxがnullの場合はnullを返す', () => {
+    expect(attachMunicipalityCenter(null, { kind: '自治体', center: { lat: 34.75, lon: 135.55 } })).toBeNull()
   })
 })
 

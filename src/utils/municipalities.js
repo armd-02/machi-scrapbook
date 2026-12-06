@@ -77,18 +77,44 @@ export function exactMatchMunicipalities(municipalities, query) {
  *   候補選択・検索フローでそのまま使える
  *
  * @param {object} m municipalities.json の1自治体
- * @returns {object} サジェスト候補 { name, prefecture, city, kind, lat, lon, boundingbox, displayName }
+ * @returns {object} サジェスト候補 { name, prefecture, city, kind, lat, lon, boundingbox, displayName, center? }。
+ *   lat/lon は代表点（m.center）ががあればそれを、なければ bbox の中心を使う。
+ *   center は代表点がある場合だけ付与する（無い場合は付与せず bbox 中心のフォールバックを使う）
  */
 export function municipalityToCandidate(m) {
   const b = m.bbox
+  const c = m.center
   return {
     name: m.name,
     prefecture: m.prefecture || '',
     city: '',
     kind: '自治体',
-    lat: b ? (b.south + b.north) / 2 : null,
-    lon: b ? (b.west + b.east) / 2 : null,
+    lat: c ? c.lat : (b ? (b.south + b.north) / 2 : null),
+    lon: c ? c.lon : (b ? (b.west + b.east) / 2 : null),
     boundingbox: b || null,
-    displayName: m.displayName || m.name
+    displayName: m.displayName || m.name,
+    ...(c ? { center: c } : {})
   }
+}
+
+/**
+ * 自治体候補の代表点（center）を検索用 bbox に付与する。
+ *
+ * 候補が自治体（kind === '自治体'、municipalityToCandidate 由来）で、
+ * 代表点（candidate.center）が妥当な { lat, lon } のときだけ bbox に
+ * center を付けて返す。自治体以外（Nominatim・駅・現在地）や代表点が無い
+ * 場合は bbox そのまま返す（距離計算は bbox 中心にフォールバック）。
+ *
+ * @param {object|null} bbox 検索用 bbox { south, west, north, east, ... }
+ * @param {object|null} candidate 候補 { kind, lat, lon, center? }
+ * @returns {object|null} center を付与した bbox（新しいオブジェクト）。付与しない場合は同一オブジェクト
+ */
+export function attachMunicipalityCenter(bbox, candidate) {
+  if (!bbox) return bbox
+  if (!candidate || candidate.kind !== '自治体') return bbox
+  const c = candidate.center
+  if (c && typeof c.lat === 'number' && Number.isFinite(c.lat) && typeof c.lon === 'number' && Number.isFinite(c.lon)) {
+    return { ...bbox, center: { lat: c.lat, lon: c.lon } }
+  }
+  return bbox
 }

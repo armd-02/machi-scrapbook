@@ -17,34 +17,27 @@
  * まちメモ帳の一覧は検索結果とは別の並びなので影響を受けない。
  */
 import { haversineKm } from './nearbyCandidates'
+import { searchCenterOf } from './geo'
 
 /**
  * 検索結果をデフォルト並び（bbox 中心から近い順）に並べ直す。
  * 新しい配列を返す（元は変更しない）。
  *
- * - 全結果を bbox 中心からの距離（haversineKm）の近い順に並べる。
+ * - 全結果を「中心点」からの距離（haversineKm）の近い順に並べる。
+ *   中心点は bbox.center（自治体の代表点）を優先し、無い場合は bbox の中心。
  *   距離が同じ（または座標なし同士）場合は元の順を維持する（安定ソート）
  * - 座標を持たない結果（lat/lon が数値でない）は距離が無効なので最後に置く
  * - bbox が無い・不正な場合は並びを変えず元の順を返す
  *
  * @param {Array} results - 検索結果（parseOverpassResponse / parseBarrierFreeResponse の形状）
- * @param {{ south: number, west: number, north: number, east: number }|null} bbox 検索に使った範囲
+ * @param {{ south: number, west: number, north: number, east: number, center?: { lat: number, lon: number } }|null} bbox 検索に使った範囲
  * @returns {Array} 並び替えた結果（新しい配列）
  */
 export function sortResultsDefault(results, bbox) {
   if (!Array.isArray(results) || results.length < 2) return results || []
-  const hasCenter =
-    bbox &&
-    typeof bbox.south === 'number' &&
-    typeof bbox.north === 'number' &&
-    typeof bbox.west === 'number' &&
-    typeof bbox.east === 'number'
+  const center = searchCenterOf(bbox)
   // 中心が求まらない（bbox 無し・不正）場合は並びを変えず元の順を返す
-  if (!hasCenter) return results
-  const center = {
-    lat: (bbox.south + bbox.north) / 2,
-    lon: (bbox.west + bbox.east) / 2
-  }
+  if (!center) return results
   const dist = (r) =>
     typeof r.lat === 'number' && typeof r.lon === 'number'
       ? haversineKm(center.lat, center.lon, r.lat, r.lon)

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { summarizeBarrierFree } from '../../utils/barrierFreeSummary'
 import { TACTILE_LINE_COLORS } from '../../utils/barrierFreeGeoJSON'
 
@@ -22,6 +22,8 @@ function formatLength(m) {
 }
 
 export default function BarrierFreeSummary({ results }) {
+  // 通常結果側の属性充実度と同じく、初期は折り畳み。見出し行がトグルになる。
+  const [expanded, setExpanded] = useState(false)
   const s = summarizeBarrierFree(results)
   // 歩道が0件かつ対応施設が0件のときは表示しない
   if (s.ways === 0 && s.facilityTotal === 0) return null
@@ -36,7 +38,18 @@ export default function BarrierFreeSummary({ results }) {
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1.5" aria-label="データの充実度">
-      <div className="text-xs font-semibold text-slate-700">データの充実度（参考）</div>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+        className="flex min-h-[44px] w-full items-center gap-1 rounded text-left text-xs font-semibold text-slate-700 focus-visible:outline-primary-500"
+      >
+        <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
+        <span>データの充実度（参考）</span>
+      </button>
+
+      {expanded && (
+        <>
 
       {s.ways > 0 && (
         <div className="space-y-1.5">
@@ -93,6 +106,8 @@ export default function BarrierFreeSummary({ results }) {
       <p className="text-[11px] text-slate-400">
         ※ この範囲で取得したデータだけの集計です。未記録でも実際には設置されている場合があります。
       </p>
+        </>
+      )}
     </div>
   )
 }

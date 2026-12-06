@@ -341,3 +341,41 @@ describe('市区町村 テキスト入力＋サジェスト（モバイル varia
     }, { timeout: 3000 })
   })
 })
+
+describe('代表点（center）の付与（距離計算の基準点）', () => {
+  it('自治体データにcenterがあるときは、SET_MUNICIPALITYのbboxにcenterが付与される', async () => {
+    const dataWithCenter = {
+      municipalities: [
+        {
+          code: '272078', prefCode: '27', prefecture: '大阪府', name: '高槻市',
+          adminLevel: 7, osmId: 201,
+          bbox: { south: 34.88, west: 135.71, north: 34.98, east: 135.83 },
+          center: { lat: 34.93, lon: 135.77 },
+          displayName: '高槻市'
+        }
+      ]
+    }
+    global.fetch = vi.fn(async (url) => {
+      if (String(url).includes('municipalities.json')) {
+        return { ok: true, json: async () => dataWithCenter }
+      }
+      return { ok: true, json: async () => ({}) }
+    })
+    const { container } = renderSearch()
+    await pickPrefecture('大阪府')
+    const input = getMunInput(container)
+    fireEvent.change(input, { target: { value: '高槻' } })
+    const opt = await screen.findByRole('option', { name: '高槻市' })
+    fireEvent.click(opt)
+    await waitFor(() => {
+      expect(dispatchMock).toHaveBeenCalledWith({
+        type: 'SET_MUNICIPALITY',
+        payload: {
+          code: '272078',
+          name: '高槻市',
+          bbox: { south: 34.88, west: 135.71, north: 34.98, east: 135.83, center: { lat: 34.93, lon: 135.77 } }
+        }
+      })
+    }, { timeout: 3000 })
+  })
+})

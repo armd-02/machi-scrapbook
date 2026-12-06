@@ -8,7 +8,7 @@
  */
 import React from 'react'
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import BarrierFreeSummary from '../BarrierFreeSummary'
 
 // toStandardResults（barrierFreeResults.js）の出力形状を模した標準結果の生成ヘルパ
@@ -37,6 +37,13 @@ const node = (id, { tags = {}, hasSound = false, hasVibration = false } = {}) =>
 
 afterEach(() => cleanup())
 
+// 初期は折り畳まれているため、本文を検証するテストでは見出しボタンで展開してから返す
+const renderExpanded = (results) => {
+  const utils = render(<BarrierFreeSummary results={results} />)
+  fireEvent.click(screen.getByRole('button', { name: /データの充実度（参考）/ }))
+  return utils
+}
+
 describe('BarrierFreeSummary: 非表示条件', () => {
   it('歩道（way）が0件（ノードのみ）のときは表示しない', () => {
     const { container } = render(<BarrierFreeSummary results={[
@@ -64,7 +71,7 @@ describe('BarrierFreeSummary: 割合と内訳の表示', () => {
       node(5, { hasSound: true }),
       node(6, { tags: { barrier: 'kerb' } })
     ]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
 
     expect(screen.getByText('データの充実度（参考）')).toBeTruthy()
     expect(screen.getByText('歩道・歩行者用通路 4 件のうち点字ブロック登録あり 3 件（75%）')).toBeTruthy()
@@ -79,7 +86,7 @@ describe('BarrierFreeSummary: 割合と内訳の表示', () => {
   it('割合は整数%に丸める（端数は切り捨て・四捨五入の流儀で丸め）', () => {
     // yes 1 / unknown 2 → 登録あり 1 件（1/3 = 33.3% → 33%）
     const results = [way(1, { tactile: 'yes' }), way(2, { tactile: null }), way(3, { tactile: null })]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     expect(screen.getByText('歩道・歩行者用通路 3 件のうち点字ブロック登録あり 1 件（33%）')).toBeTruthy()
   })
 })
@@ -92,7 +99,7 @@ describe('BarrierFreeSummary: 延長行の有無', () => {
       way(2, { tactile: 'yes', lengthM: 50 }),
       way(3, { tactile: 'no', lengthM: 200 })
     ]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     // totalLengthM = 400, yesLengthM = 200 → 200/400 = 50%
     expect(screen.getByText('点字ブロックありの延長: 約200 m（歩道・歩行者用通路全体の 50%）')).toBeTruthy()
   })
@@ -102,7 +109,7 @@ describe('BarrierFreeSummary: 延長行の有無', () => {
       way(1, { tactile: 'yes', lengthM: 1500 }),
       way(2, { tactile: 'yes', lengthM: 1000 })
     ]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     // yesLengthM = 2500 → 約2.5 km（totalLengthM = 2500 → 100%）
     expect(screen.getByText('点字ブロックありの延長: 約2.5 km（歩道・歩行者用通路全体の 100%）')).toBeTruthy()
   })
@@ -112,7 +119,7 @@ describe('BarrierFreeSummary: 延長行の有無', () => {
       way(1, { tactile: 'yes', lengthM: null }),
       way(2, { tactile: 'no', lengthM: null })
     ]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     expect(screen.queryByText(/点字ブロックありの延長/)).toBeNull()
   })
 })
@@ -120,7 +127,7 @@ describe('BarrierFreeSummary: 延長行の有無', () => {
 describe('BarrierFreeSummary: 積み上げ横バー', () => {
   it('該当が0件の区画は描画しない', () => {
     const results = [way(1, { tactile: 'yes' }), way(2, { tactile: 'yes' })]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     const bar = screen.getByRole('img', { name: /点字ブロックの内訳/ })
     // yes のみなので区画は1つ
     expect(bar.querySelectorAll('div')).toHaveLength(1)
@@ -141,7 +148,7 @@ describe('BarrierFreeSummary: 対応施設（車椅子）のデータ登録状�
       facility(4, 'no'),
       facility(5)
     ]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     expect(screen.getByText('施設（車椅子）のデータ登録状況')).toBeTruthy()
     expect(screen.getByText('施設 5 件のうち、対応 2 件・条件付き 1 件・非対応 1 件・未登録 1 件')).toBeTruthy()
     // 「地域の全施設を意味しません」の注記
@@ -150,7 +157,7 @@ describe('BarrierFreeSummary: 対応施設（車椅子）のデータ登録状�
 
   it('歩道が0件でも対応施設があれば表示する（歩道行は出ない）', () => {
     const results = [facility(1, 'yes'), facility(2, 'no')]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     expect(screen.getByText('施設（車椅子）のデータ登録状況')).toBeTruthy()
     expect(screen.getByText('施設 2 件のうち、対応 1 件・条件付き 0 件・非対応 1 件・未登録 0 件')).toBeTruthy()
     expect(screen.queryByText(/歩道 .* 件のうち点字ブロック登録あり/)).toBeNull()
@@ -158,7 +165,7 @@ describe('BarrierFreeSummary: 対応施設（車椅子）のデータ登録状�
 
   it('対応施設が0件（歩道のみ）のときは登録状況セクションを表示しない', () => {
     const results = [way(1, { tactile: 'yes', tags: { highway: 'footway' } }), way(2, { tactile: 'no', tags: { highway: 'footway' } })]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     expect(screen.queryByText('施設（車椅子）のデータ登録状況')).toBeNull()
   })
 
@@ -167,7 +174,7 @@ describe('BarrierFreeSummary: 対応施設（車椅子）のデータ登録状�
       way(1, { tactile: 'yes', tags: { highway: 'footway' } }),
       facility(1, 'yes')
     ]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     expect(screen.getByText('施設（車椅子）のデータ登録状況')).toBeTruthy()
     expect(screen.getByText('施設 1 件のうち、対応 1 件・条件付き 0 件・非対応 0 件・未登録 0 件')).toBeTruthy()
     expect(screen.getByText('歩道・歩行者用通路 1 件のうち点字ブロック登録あり 1 件（100%）')).toBeTruthy()
@@ -178,9 +185,24 @@ describe('BarrierFreeSummary: 対応施設（車椅子）のデータ登録状�
       way(1, { tactile: 'yes', lengthM: 100, tags: { amenity: 'toilets' } }),
       way(2, { tactile: 'no', lengthM: 50, tags: { highway: 'steps' } })
     ]
-    render(<BarrierFreeSummary results={results} />)
+    renderExpanded(results)
     // 歩道・歩行者用通路は 0 件 → 歩道行・延長行は出ない
     expect(screen.queryByText(/歩道 .* 件のうち点字ブロック登録あり/)).toBeNull()
     expect(screen.queryByText(/点字ブロックありの延長/)).toBeNull()
+  })
+})
+
+describe('BarrierFreeSummary: 折り畳み', () => {
+  it('初期は折り畳まれていて、見出しボタンで開閉できる', () => {
+    render(<BarrierFreeSummary results={[way(1, { tactile: 'yes' })]} />)
+    const toggle = screen.getByRole('button', { name: /データの充実度（参考）/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText(/点字ブロック登録あり/)).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText(/点字ブロック登録あり/)).toBeTruthy()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText(/点字ブロック登録あり/)).toBeNull()
   })
 })

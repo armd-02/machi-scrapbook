@@ -4,6 +4,7 @@ import { CUISINES, isFoodCategory, getPurposeLabelList } from '../data/categorie
 import { BARRIER_FREE_PURPOSE } from '../utils/barrierFreeResults'
 import CategoryPicker from './CategoryPicker'
 import PrefectureTileMap from './PrefectureTileMap'
+import { municipalityToCandidate, attachMunicipalityCenter } from '../utils/municipalities'
 
 /**
  * (#44 生活者目線UI)
@@ -85,7 +86,8 @@ export default function MunicipalitySearch({ variant = 'pc', locationOnly = fals
       dispatch({ type: 'SET_MUNICIPALITY', payload: {
         code: mun.code,
         name: mun.displayName || mun.name,
-        bbox: mun.bbox
+        // (#xx) 代表点（bbox.center）を付ける（距離計算の基準点）
+        bbox: attachMunicipalityCenter(mun.bbox, municipalityToCandidate(mun))
       }})
     }
   }, [data, state.selectedMunicipality, munCode, dispatch])
@@ -186,7 +188,8 @@ export default function MunicipalitySearch({ variant = 'pc', locationOnly = fals
     dispatch({ type: 'SET_MUNICIPALITY', payload: {
       code: mun.code,
       name: mun.displayName || mun.name,
-      bbox: mun.bbox
+      // (#xx) 代表点（bbox.center）を付ける（距離計算の基準点）
+      bbox: attachMunicipalityCenter(mun.bbox, municipalityToCandidate(mun))
     }})
   }
 

@@ -117,4 +117,16 @@ describe('sortResultsDefault', () => {
     sortResultsDefault(results, BBOX)
     expect(results.map((r) => r.id)).toEqual(before)
   })
+
+  it('center（自治体の代表点）がある場合は中心点から近い順に並べる（bbox中心より優先）', () => {
+    // bbox中心は (34.71, 135.51) だが、center は (34.719, 135.519)（別点）
+    const bbox = { ...BBOX, center: { lat: 34.719, lon: 135.519 } }
+    const results = [
+      named(1, 'centerに近いカフェ', 34.719, 135.519), // center に一致（0km）
+      named(2, 'bbox中心に近いカフェ', 34.71, 135.51) // bbox中心に一致
+    ]
+    const out = sortResultsDefault(results, bbox)
+    // center を優先するので id 1（centerに近し）が先。bbox中心を優先なら [2, 1]
+    expect(out.map((r) => r.id)).toEqual([1, 2])
+  })
 })

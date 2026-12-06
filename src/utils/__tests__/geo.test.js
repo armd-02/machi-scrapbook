@@ -13,7 +13,7 @@
  *   旧都道府県名ベースのガード（isPrefectureCandidate）を置き換える
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch } from '../geo'
+import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch } from '../geo'
 import { clearCache } from '../overpass'
 
 // ---------- モックヘルパー ----------
@@ -411,6 +411,31 @@ describe('searchAreaFromGeocode の候補互換', () => {
     // 旧1km四方では外側だったこと（回帰の区別）
     const old = { south: 34.7 - 0.5 / 111.1949266, north: 34.7 + 0.5 / 111.1949266 }
     expect(cafe.lat).toBeGreaterThan(old.north)
+  })
+})
+
+describe('searchCenterOf（距離計算・並び替えの中心点）', () => {
+  const BBOX = { south: 34.7, west: 135.5, north: 34.72, east: 135.52 }
+
+  it('center が無い場合は bbox の中心を返す', () => {
+    expect(searchCenterOf(BBOX)).toEqual({ lat: (34.7 + 34.72) / 2, lon: (135.5 + 135.52) / 2 })
+  })
+
+  it('center（自治体の代表点）があればそれを優先して返す', () => {
+    const c = searchCenterOf({ ...BBOX, center: { lat: 34.75, lon: 135.55 } })
+    expect(c).toEqual({ lat: 34.75, lon: 135.55 })
+  })
+
+  it('center が不正（lat/lon が数値でない）の場合は bbox の中心にフォールバック', () => {
+    expect(searchCenterOf({ ...BBOX, center: { lat: 'x', lon: 135.55 } })).toEqual({ lat: (34.7 + 34.72) / 2, lon: (135.5 + 135.52) / 2 })
+    expect(searchCenterOf({ ...BBOX, center: { lat: 34.75 } })).toEqual({ lat: (34.7 + 34.72) / 2, lon: (135.5 + 135.52) / 2 })
+  })
+
+  it('bbox が無い・不正な場合は null を返す', () => {
+    expect(searchCenterOf(null)).toBeNull()
+    expect(searchCenterOf({})).toBeNull()
+    expect(searchCenterOf({ south: 'x' })).toBeNull()
+    expect(searchCenterOf({ south: 34.7, west: 135.5, north: 34.6, east: 135.52 })).toBeNull() // north < south
   })
 })
 

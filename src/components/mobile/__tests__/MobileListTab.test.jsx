@@ -120,6 +120,35 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
   })
 })
 
+describe('MobileListTab: カード距離表示の基準点（自治体の代表点）', () => {
+  it('bbox.center（代表点）があるときは距離表示も代表点基準になる', () => {
+    // bbox中心は (34.71, 135.51)、代表点(center)は (34.719, 135.519)（別点）
+    const result = { type: 'node', id: 1, name: 'カフェA', lat: 34.719, lon: 135.519, tags: { amenity: 'cafe', name: 'カフェA' } }
+    render(<Harness preActions={[
+      { type: 'SET_SEARCH_SOURCE', payload: 'municipality' },
+      { type: 'SET_RESULTS', payload: [result] },
+      { type: 'SET_BBOX', payload: { south: 34.7, west: 135.5, north: 34.72, east: 135.52, center: { lat: 34.719, lon: 135.519 } } },
+      { type: 'SET_STATUS', payload: 'success' }
+    ]} />)
+    expect(screen.getByText('カフェA')).toBeTruthy()
+    // 代表点に位置する結果は「0.0 km」（bbox中心基準なら約1.3km）
+    expect(screen.getByText('0.0 km')).toBeTruthy()
+  })
+
+  it('bbox.centerが無いときは従来どおりbbox中心基準', () => {
+    const result = { type: 'node', id: 1, name: 'カフェA', lat: 34.71, lon: 135.51, tags: { amenity: 'cafe', name: 'カフェA' } }
+    render(<Harness preActions={[
+      { type: 'SET_SEARCH_SOURCE', payload: 'municipality' },
+      { type: 'SET_RESULTS', payload: [result] },
+      { type: 'SET_BBOX', payload: { south: 34.7, west: 135.5, north: 34.72, east: 135.52 } },
+      { type: 'SET_STATUS', payload: 'success' }
+    ]} />)
+    expect(screen.getByText('カフェA')).toBeTruthy()
+    // bbox中心に位置する結果は「0.0 km」
+    expect(screen.getByText('0.0 km')).toBeTruthy()
+  })
+})
+
 describe('MobileListTab: 公式サイトアイコン', () => {
   it('websiteタグがある施設カードに🌐アイコン行が表示される', () => {
     const log = []
