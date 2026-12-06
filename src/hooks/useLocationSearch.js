@@ -76,6 +76,19 @@ export function useLocationSearch(idPrefix = 'search') {
   // 前に表示する（ローカル計算なので即座に出る）。QuickTopIntro 渡しの候補は
   // [...muniSuggest, ...suggestCandidates] の順で組み立てる
   const [muniSuggest, setMuniSuggest] = useState([])
+  // (top) サジェストの並び替えに使う現在地のスナップショット。入力（キー
+  // ストローク）の時点と、空の一覧へ後着データで候補を作った時点でだけ更新
+  // する。表示中の一覧は、位置情報が後から確定しても並び替えない
+  // （表示中のサジェストは次の入力まで固定する。ユーザー指示 2026-12-07）
+  const [suggestCenter, setSuggestCenter] = useState(null)
+  // 表示中のサジェスト件数の ref（毎レンダー後に同期）。後着データの
+  // エフェクトが「表示中かどうか」を判定するために使う。依存配列に候補の
+  // state 自体を入れると、空配列の再セットでエフェクトが自己再実行して
+  // 無限ループになるため、ref 経由で読む
+  const suggestCountsRef = useRef({ muni: 0, sugg: 0 })
+  useEffect(() => {
+    suggestCountsRef.current = { muni: muniSuggest.length, sugg: suggestCandidates.length }
+  })
   // (top) 自治体データ（municipalities.json）。トップ表示時に読み込む
   const [municipalities, setMunicipalities] = useState([])
 
@@ -136,6 +149,10 @@ export function useLocationSearch(idPrefix = 'search') {
   // ユーザーの入力ではないため・view 切替で設定済みエリアのリストが再出現しない）
   useEffect(() => {
     if (placeAreaSet) return
+    // 表示中のサジェストは次の入力まで固定する: 候補が表示されていれば、
+    // 後から読み込めた自治体データでは差し替えない（次に入力した時点で
+    // handlePlaceQueryChange が最新のデータで再計算する）
+    if (suggestCountsRef.current.muni > 0 || suggestCountsRef.current.sugg > 0) return
     const q = placeQuery.trim()
     setMuniSuggest(q.length >= 2
       ? matchMunicipalities(municipalities, q).map(municipalityToCandidate)
@@ -153,6 +170,11 @@ export function useLocationSearch(idPrefix = 'search') {
     // 編集されると placeAreaSet がクリアされるので、その後はリストが再表示
     // される
     if (placeAreaSet) return
+    // 表示中のサジェストは次の入力まで固定する（ユーザー指示 2026-12-07）:
+    // 候補が表示されていれば、後から届いた駅ファイル・周辺候補・位置情報
+    // では差し替えない。何も表示されていないときだけ、届いたデータで
+    // 一覧を作る（データより先に入力したケースへの対応はこの範囲で維持）
+    if (suggestCountsRef.current.muni > 0 || suggestCountsRef.current.sugg > 0) return
     // 駅ファイルが後から読み込み完了した場合もここで再導出される
     setSuggestCandidates(
       combineSuggestCandidates(
@@ -161,6 +183,7 @@ export function useLocationSearch(idPrefix = 'search') {
         nearby.center
       )
     )
+    setSuggestCenter(nearby.center)
   }, [stations, nearby.candidates, nearby.center, placeQuery, placeAreaSet])
 
   // (#xx) 場所未設定エラー: 「地名・施設から探す」タブへ切り替えたあと、
@@ -553,6 +576,9 @@ export function useLocationSearch(idPrefix = 'search') {
           nearby.center
         )
       : [])
+    // 並び替えに使う現在地は入力時点のもので固定する（後から位置が
+    // 確定・更新されても、表示中の一覧は並び替えない）
+    setSuggestCenter(nearby.center)
   }
 
   // (top) 候補をタップしたら、その候補で検索エリアを設定する（既存の
@@ -692,7 +718,7 @@ export function useLocationSearch(idPrefix = 'search') {
         ...entry,
         label: entry.query === entry.displayName ? entry.query : `${entry.query}（${entry.displayName}）`,
       }))
-    : pendingCandidates ?? unifySuggestCandidates(muniSuggest, suggestCandidates, nearby.center, placeQuery)
+    : pendingCandidates ?? unifySuggestCandidates(muniSuggest, suggestCandidates, suggestCenter, placeQuery)
   const candidatesHeading = showHistory
     ? '最近使った地名'
     : pendingCandidates ? '候補が複数あります。選んでください。' : null

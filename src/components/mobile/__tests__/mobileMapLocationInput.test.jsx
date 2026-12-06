@@ -519,10 +519,15 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     await openMapMode()
     // サジェストは端末内照合（自治体＋周辺 Overpass キャッシュ）。
     // Nominatim は入力中に叩かない
-    // 2件の候補は独立した2つの非同期ソース（stations.json の読み込みと
-    // 周辺 Overpass 取得）から来る。どちらかが先に解決すると候補が1件の
-    // 状態で計数が取れてしまうタイミング依存を防ぐため、揃う（2件）まで待つ
-    await typeAndAwaitSuggest('梅田', { optionCount: 2 })
+    // サジェストは入力時点のデータで作り、表示中は次の入力まで固定する
+    // （2026-12-07）。2件の候補は独立した2つの非同期ソース（stations.json
+    // の読み込みと周辺 Overpass 取得）から来るため、先にフォーカスして
+    // 両ソースの取得完了を待ってから入力する（後から届いたソースは
+    // 表示中の一覧には反映されず、次の入力で反映される）
+    fireEvent.focus(getLocationInput())
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+    fireEvent.change(getLocationInput(), { target: { value: '梅田' } })
+    await waitFor(() => { expect(getSuggestOptions()).toHaveLength(2) }, { timeout: 8000 })
     // 梅田（地区・約140m）＋梅田駅（駅・距離0）の2件。地区の名前が検索語と
     // 完全一致するため、距離0の駅より先に来る（完全一致優先・2026-12-07）
     const options = getSuggestOptions()
@@ -559,6 +564,31 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
       [sq.west, sq.north],
       [sq.west, sq.south],
     ])
+  })
+
+  it('表示中のサジェストは後着データで差し替わらず、次の入力で反映される', async () => {
+    // 周辺取得を Pending に保ち、駅候補だけが先に表示される状態を作る
+    nearbyDeferred = createDeferred()
+    renderApp()
+    await openMapMode()
+    await typeAndAwaitSuggest('梅田')
+    expect(getSuggestOptions()).toHaveLength(1)
+    expect(getSuggestOptions()[0].textContent).toContain('梅田駅')
+
+    // 周辺取得が完了しても、表示中の一覧は差し替わらない（固定）
+    await act(async () => {
+      nearbyDeferred.resolve({ version: 0.6, generator: 'Overpass API', osm3s: {}, elements: NEARBY_ELEMENTS })
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(getSuggestOptions()).toHaveLength(1)
+    expect(getSuggestOptions()[0].textContent).toContain('梅田駅')
+
+    // 次の入力で、届いていた周辺候補（梅田・地区）も反映される
+    fireEvent.change(getLocationInput(), { target: { value: '梅田駅' } })
+    await waitFor(() => { expect(getSuggestOptions()).toHaveLength(2) }, { timeout: 8000 })
+    const texts = getSuggestOptions().map((o) => o.textContent).join(' ')
+    expect(texts).toContain('梅田駅')
+    expect(texts).toContain('地区')
   })
 
   it('入力欄でEnterを押すと「地名検索」が実行され、単一候補で検索エリアが確定される', async () => {
