@@ -35,6 +35,7 @@ import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 import { getMapInstance } from '../../../hooks/useMapRef'
 import MobileResultsMap, { centerMarkerGeoJSON } from '../MobileResultsMap'
+import { searchCenterOf } from '../../../utils/geo'
 import { facilityIconUrl } from '../../../utils/facilityIcon'
 import { useState, useCallback, useImperativeHandle } from 'react'
 import { barrierFreeToMapGeoJSON } from '../../../utils/barrierFreeGeoJSON'
@@ -993,12 +994,54 @@ describe('MobileResultsMap: 中心マーカー（距離計算の基準点）', (
     await waitFor(() => expect(centerSource._data.features).toHaveLength(0))
   })
 
-  it('center prop が null に変わるとソースも空になる（マーカーが消える）', async () => {
+  it('検索（bbox）が変わると中心マーカーが正しい位置に一度表示される', async () => {
+    let dispatchRef
+    function SearchControl() {
+      const [state, dispatch] = React.useReducer(
+        appReducer,
+        [
+          { type: 'SET_RESULTS', payload: [poiA, poiB] },
+          { type: 'SET_STATUS', payload: 'success' },
+          { type: 'SET_BBOX', payload: { south: 34.7, west: 135.5, north: 34.72, east: 135.52 } }
+        ],
+        (acts) => acts.reduce((s, a) => appReducer(s, a), createInitialState())
+      )
+      dispatchRef = dispatch
+      // MobileListTab と同様に、中心は bbox から決まる
+      const center = searchCenterOf(state.bbox)
+      return (
+        <AppContext.Provider value={{ state, dispatch }}>
+          <MobileResultsMap kind="poi" center={center} />
+        </AppContext.Provider>
+      )
+    }
+    render(<SearchControl />)
+    await flushLoad()
+    const map = getMap()
+    const centerSource = map._sources.get('search-center')
+    // 最初の検索の中心: lat (34.7+34.72)/2=34.71, lon (135.5+135.52)/2=135.51
+    await waitFor(() => expect(centerSource._data.features).toHaveLength(1))
+    expect(centerSource._data.features[0].geometry.coordinates).toEqual([135.51, 34.71])
+
+    // 再検索: bbox を変えると center も変わる → マーカーが正しい位置に一度表示される
+    await act(async () => {
+      dispatchRef({ type: 'SET_BBOX', payload: { south: 34.75, west: 135.55, north: 34.77, east: 135.57 } })
+    })
+    await waitFor(() => {
+      expect(centerSource._data.features).toHaveLength(1)
+      const coords = centerSource._data.features[0].geometry.coordinates
+      expect(coords[0]).toBeCloseTo(135.56, 5)
+      expect(coords[1]).toBeCloseTo(34.76, 5)
+    })
+  })
+
+  it('center の値が同じで参照だけが新しくなっても fitBounds / easeTo は再実行されない', async () => {
+    const selection = { key: 'node/1', lon: 135.5, lat: 34.7 }
     let setCenter
     function CenterControl() {
       const [center, setCenterFn] = React.useState({ lat: 34.71, lon: 135.51 })
       setCenter = setCenterFn
-      return <MobileResultsMap kind="poi" center={center} />
+      return <MobileResultsMap kind="poi" center={center} selection={selection} />
     }
     render(
       <Harness preActions={[{
@@ -1010,11 +1053,16 @@ describe('MobileResultsMap: 中心マーカー（距離計算の基準点）', (
     )
     await flushLoad()
     const map = getMap()
-    const centerSource = map._sources.get('search-center')
-    await waitFor(() => expect(centerSource._data.features).toHaveLength(1))
-    // center を null にしてマーカーを消す
-    await act(async () => { setCenter(null) })
-    await waitFor(() => expect(centerSource._data.features).toHaveLength(0))
+    // load 時の fitBounds / easeTo をベースラインとして捕える
+    await waitFor(() => expect(callsOf(map, 'fitBounds')).toHaveLength(1))
+    const fitBoundsBefore = callsOf(map, 'fitBounds').length
+    const easeToBefore = callsOf(map, 'easeTo').length
+
+    // 値が同じ（34.71, 135.51）だが参照だけ新しい center を渡して再レンダリング
+    await act(async () => { setCenter({ lat: 34.71, lon: 135.51 }) })
+    // fitBounds / easeTo は再実行されない（キュー186 回帰: 中心が参照だけ変わることは再検索ではない）
+    expect(callsOf(map, 'fitBounds')).toHaveLength(fitBoundsBefore)
+    expect(callsOf(map, 'easeTo')).toHaveLength(easeToBefore)
   })
 
   it('中心マーカーのレイヤはクリック対象（clickableLayers）に含まれない', async () => {

@@ -620,10 +620,13 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
   }, [kind])
 
   // 結果変化（再検索・フィルタ変更など）時はソース更新 + 範囲に再配置。
-  // center を deps に含めて、中心だけが変わってもマーカーのソースを反映する。
+  // center 自体を deps に含めない。中心は bbox から決まるため bbox 変化時に
+  // latestRef.current.center から読み取られて反映される。center を deps に含めると、
+  // 再レンダリングごとに searchCenterOf が新しいオブジェクトを返し、applyData →
+  // fitBounds/focusSelection が再実行されてカメラが揺れる（キュー186 回帰）。
   useEffect(() => {
     applyData()
-  }, [poiResults, poiBbox, applyData, center])
+  }, [poiResults, poiBbox, applyData])
 
   const label = kind === 'barrier_free' ? 'バリアフリー要素マップ' : '検索結果マップ'
   // ラウンド枠（rounded-lg）は地図+ハンドルの外側wrapperに持ち、
