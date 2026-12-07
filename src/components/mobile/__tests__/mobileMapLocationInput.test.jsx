@@ -1136,7 +1136,7 @@ describe('Overpass 名前検索補完（地名検索フォールバック）', (
     tags: { name: '岡山大学病院', amenity: 'hospital' },
   }
 
-  it('Nominatim 候補が検索語を含まなくても保留し、Overpass 全国名前検索候補と統合して提示する', async () => {
+  it('検索語と無関係な Nominatim 候補は落とし、Overpass 全国名前検索候補と統合して提示する', async () => {
     // Nominatim は name に「岡山大学」を含まない候補（梅田）を返す
     nominatimRows = [UEDA_ROW]
     nameSearchElements = [HOSPITAL_ELEMENT, TSUSHIMA_ELEMENT]
@@ -1151,18 +1151,18 @@ describe('Overpass 名前検索補完（地名検索フォールバック）', (
       expect(screen.getByText('候補が複数あります。選んでください。')).toBeTruthy()
     }, { timeout: 8000 })
 
-    // 距離順: 梅田（現在位置 0km）< 津島キャンパス（約134km）< 病院（約136km）
+    // 「関西大学」と無関係な Nominatim 候補（梅田）は落とされ、名前検索の
+    // 2件だけが距離順に提示される（津島キャンパス約134km < 病院約136km）
     const options = getSuggestOptions()
-    expect(options).toHaveLength(3)
-    expect(options[0].textContent).toMatch(/梅田/)
-    expect(options[1].textContent).toMatch(/岡山大学 津島キャンパス/)
-    expect(options[2].textContent).toMatch(/岡山大学病院/)
+    expect(options).toHaveLength(2)
+    expect(options[0].textContent).toMatch(/岡山大学 津島キャンパス/)
+    expect(options[1].textContent).toMatch(/岡山大学病院/)
 
     // 名前検索クエリは範囲指定なしで全国規模に発行される
     expect(overpassCalls).toContain('[out:json][timeout:25];nwr["name"~"岡山大学"];out bb;')
 
-    // 津島キャンパス候補（2番目）をタップ → エリアが設定される（relation の bounds が bbox に）
-    await selectAndAwaitArea(options[1])
+    // 津島キャンパス候補（1番目）をタップ → エリアが設定される（relation の bounds が bbox に）
+    await selectAndAwaitArea(options[0])
     expect(getLocationInput().value).toBe('岡山大学 津島キャンパス')
     expect(overlayCoords()).toEqual([
       [133.912, 34.683],

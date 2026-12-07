@@ -664,19 +664,67 @@ export function prepareNameSearchCandidates(raw, center, maxCount = GEOCODE_CAND
 export async function overpassNameSearch(query, { center = null, maxCount = GEOCODE_CANDIDATE_LIMIT } = {}) {
   const q = (query || '').trim()
   if (!q) return []
-  try {
-    const { results } = await executeOverpassQuery(buildNameSearchQuery(q), {
+  const runSearch = async (term) => {
+    const { results } = await executeOverpassQuery(buildNameSearchQuery(term), {
       parse: parseNameSearchResponse,
       // 全国規模の名前検索は既定の armd-01 だけに固定する（ハンバーガーメニューの
       // 「Overpass API」切替の影響を受けない）。公式サーバーに送りたくないため。
       endpoint: 'custom',
       fallback: false
     })
-    return prepareNameSearchCandidates(results, center, maxCount, q)
+    return results
+  }
+  try {
+    const prepared = prepareNameSearchCandidates(await runSearch(q), center, maxCount, q)
+    if (prepared.length > 0) return prepared
+    // 全文一致で見つからない場合の救済: 検索語が「地名＋施設種別名」に分解
+    // できるときは、地名だけで検索し直し、「地名＋（設置者などの挟み）＋
+    // 種別名」の形の名前だけを残す。「島本図書館」→「島本町立図書館」の
+    // ように、正式名の途中に「町立」が入る施設が全文一致では漏れるため
+    // （ユーザー指摘 2026-12-07）。「関西大学」のような検索は全文一致で
+    // 見つかるため、この救済は走らず「関西学院大学」は混ざらない
+    const split = splitPlaceTypeQuery(q)
+    if (!split) return prepared
+    const byPlace = await runSearch(split.place)
+    const filtered = (byPlace || []).filter((c) => nameMatchesSplitQuery(c.name, split))
+    return prepareNameSearchCandidates(filtered, center, maxCount, q)
   } catch (error) {
     console.warn('[geocode] Overpass 名前検索に失敗しました:', error.message)
     return []
   }
+}
+
+// 検索語末尾の施設種別名（trailingTypeLabel）と、その手前の地名部分への
+// 分解。「島本図書館」→ { place: '島本', label: '図書館' }。地名部分が
+// 2文字未満、または末尾が種別名でない場合は null
+export function splitPlaceTypeQuery(query) {
+  const q = (query || '').trim()
+  const label = trailingTypeLabel(q)
+  if (!label || q.length <= label.length) return null
+  const place = q.slice(0, q.length - label.length)
+  if (place.length < 2) return null
+  return { place, label }
+}
+
+// 地名と種別名の間に挟まる語（設置者・自治体名の一部）。長いものから試す
+const SPLIT_INFIXES = ['町立', '市立', '区立', '県立', '都立', '府立', '村立', '国立', '私立', '町', '市', '区', '村']
+
+// 名前が「地名＋（挟み）＋種別名」の形かどうか。「島本町立図書館」は
+// 島本＋町立＋図書館 で true、「関西学院大学」は関西＋学院＋大学 で
+// 「学院」が挟み語に無いため false
+export function nameMatchesSplitQuery(name, split) {
+  if (!name || !split) return false
+  if (name.includes(split.place + split.label)) return true
+  const i = name.indexOf(split.place)
+  if (i < 0) return false
+  let rest = name.slice(i + split.place.length)
+  for (const infix of SPLIT_INFIXES) {
+    if (rest.startsWith(infix)) {
+      rest = rest.slice(infix.length)
+      break
+    }
+  }
+  return rest.startsWith(split.label)
 }
 
 // 同名の候補が「近い位置」で同一施設とみなすためのしきい値（km）。
@@ -695,7 +743,9 @@ const SAME_NAME_CLOSE_KM = 2
  *   最初に置き、次に自治体レベルの候補（自治体同士は距離順）、その後は距離順。
  *   完全一致の優先は現在地が無い場合も同じ（その場合は他の並びは入力順を保持）。
  *   ユーザー指示 2026-12-07: 部分一致より完全一致を優先する。
- * - Nominatim の候補は全て保留（名前に検索語を含まないものも含む）。
+ * - Nominatim の候補は、検索語と関係する候補が1件でもある場合は、検索語
+ *   （または分解した地名部分）を名前・表示名・住所に含むものだけを残す。
+ *   関係する候補が全く無い場合は全て保留する。
  *
  * @param {Array<object>} nominatimCands Nominatim による候補（geocodeCandidates の出力）
  * @param {Array<object>} nameSearchCands Overpass 全国名前検索による候補（overpassNameSearch の出力）
@@ -705,7 +755,30 @@ const SAME_NAME_CLOSE_KM = 2
 export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center = null, query = '') {
   const nom = Array.isArray(nominatimCands) ? nominatimCands : []
   const nameCands = Array.isArray(nameSearchCands) ? nameSearchCands : []
-  const ordered = [...nom, ...nameCands]
+  // 検索語と無関係な Nominatim 候補の除外: Nominatim は検索語の一部
+  // （例:「島本図書館」の「図書館」）だけで全国の同種施設を返すことが
+  // ある。検索語（または分解した地名部分）を名前・表示名・住所に含む
+  // 候補が1件でもあれば、無関係な Nominatim 候補は落とす。関係する
+  // 候補が全く無い場合は Nominatim の判断を残す（通称など、名前検索でも
+  // 当たらない検索語へのフォールバック。ユーザー指摘 2026-12-07）
+  const qTrim = (query || '').trim()
+  let nomPool = nom
+  if (qTrim) {
+    const split = splitPlaceTypeQuery(qTrim)
+    const isRelated = (c) => {
+      const hay = [c && c.name, c && c.displayName, c && c.prefecture, c && c.city]
+        .filter(Boolean)
+        .join(' ')
+      if (!hay) return false
+      if (hay.includes(qTrim)) return true
+      if (split && hay.includes(split.place)) return true
+      return false
+    }
+    if (nom.some(isRelated) || nameCands.some(isRelated)) {
+      nomPool = nom.filter(isRelated)
+    }
+  }
+  const ordered = [...nomPool, ...nameCands]
   if (!ordered.length) return []
 
   const distFrom = (c) => (center && c && c.lat != null && c.lon != null) ? haversineKm(center.lat, center.lon, c.lat, c.lon) : null

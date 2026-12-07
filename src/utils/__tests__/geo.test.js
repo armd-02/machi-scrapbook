@@ -13,7 +13,7 @@
  *   旧都道府県名ベースのガード（isPrefectureCandidate）を置き換える
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates } from '../geo'
+import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates, splitPlaceTypeQuery, nameMatchesSplitQuery } from '../geo'
 import { clearCache } from '../overpass'
 
 // ---------- モックヘルパー ----------
@@ -896,6 +896,33 @@ describe('overpassNameSearch（Overpass 全国名前検索）', () => {
   })
 })
 
+describe('splitPlaceTypeQuery / nameMatchesSplitQuery（地名＋種別名の分解）', () => {
+  it('末尾の種別名と地名部分に分解する', () => {
+    expect(splitPlaceTypeQuery('島本図書館')).toEqual({ place: '島本', label: '図書館' })
+    expect(splitPlaceTypeQuery('関西大学')).toEqual({ place: '関西', label: '大学' })
+  })
+
+  it('分解できない検索語は null', () => {
+    expect(splitPlaceTypeQuery('図書館')).toBeNull()
+    expect(splitPlaceTypeQuery('上野')).toBeNull()
+    expect(splitPlaceTypeQuery('')).toBeNull()
+  })
+
+  it('「地名＋町立＋種別名」の正式名に一致する', () => {
+    const split = splitPlaceTypeQuery('島本図書館')
+    expect(nameMatchesSplitQuery('島本町立図書館', split)).toBe(true)
+    expect(nameMatchesSplitQuery('島本図書館', split)).toBe(true)
+    expect(nameMatchesSplitQuery('島本町消防署', split)).toBe(false)
+    expect(nameMatchesSplitQuery('高島本町', split)).toBe(false)
+  })
+
+  it('別の学校名は混ざらない（「関西大学」で「関西学院大学」は false）', () => {
+    const split = splitPlaceTypeQuery('関西大学')
+    expect(nameMatchesSplitQuery('関西学院大学', split)).toBe(false)
+    expect(nameMatchesSplitQuery('関西大学', split)).toBe(true)
+  })
+})
+
 describe('mergeGeocodeCandidates（Nominatim＋名前検索の統合）', () => {
   const center = { lat: 34.7, lon: 135.5 }
 
@@ -931,6 +958,34 @@ describe('mergeGeocodeCandidates（Nominatim＋名前検索の統合）', () => 
     const out = mergeGeocodeCandidates(nom, name, null)
     expect(out).toHaveLength(2)
     expect(out.map((c) => c.name)).toEqual(['大阪駅', '関西大学'])
+  })
+
+  it('検索語と無関係な Nominatim 候補は、関係する候補があるとき落とす（「島本図書館」で大津市の図書館が出ない）', () => {
+    const nom = [
+      { lat: 35.0, lon: 135.87, name: '図書館', displayName: '図書館, 大津市, 滋賀県, 日本', boundingbox: null },
+      { lat: 35.68, lon: 139.4, name: '図書館', displayName: '図書館, 志木市, 埼玉県, 日本', boundingbox: null },
+    ]
+    const name = [{ lat: 34.88, lon: 135.67, name: '島本町立図書館', boundingbox: null }]
+    const out = mergeGeocodeCandidates(nom, name, null, '島本図書館')
+    expect(out.map((c) => c.name)).toEqual(['島本町立図書館'])
+  })
+
+  it('地名部分を含む Nominatim 候補は残す（「島本図書館」で島本町）', () => {
+    const nom = [
+      { lat: 35.0, lon: 135.87, name: '図書館', displayName: '図書館, 大津市, 滋賀県, 日本', boundingbox: null },
+      { lat: 34.88, lon: 135.66, name: '島本町', displayName: '島本町, 三島郡, 大阪府, 日本', boundingbox: null, addresstype: 'town' },
+    ]
+    const name = [{ lat: 34.88, lon: 135.67, name: '島本町立図書館', boundingbox: null }]
+    const out = mergeGeocodeCandidates(nom, name, null, '島本図書館')
+    // 並びは従来どおり（名前検索側が先の統合順）。大津市の図書館だけが落ちる
+    expect(out.map((c) => c.name)).toEqual(['島本町', '島本町立図書館'])
+  })
+
+  it('関係する候補が全く無い場合は Nominatim の候補を全て残す（通称などのフォールバック）', () => {
+    const nom = [{ lat: 34.7, lon: 135.5, name: '図書館', displayName: '図書館, 大津市, 滋賀県, 日本', boundingbox: null }]
+    const out = mergeGeocodeCandidates(nom, [], null, '島本図書館')
+    expect(out).toHaveLength(1)
+    expect(out[0].name).toBe('図書館')
   })
 
   it('完全一致の候補は部分一致の候補より先に来る（query 指定時）', () => {

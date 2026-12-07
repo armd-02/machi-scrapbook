@@ -85,6 +85,17 @@ const JAPAN_ROW = {
 // 約4,400 km² としきい値 1,000 km² を大きく超える。実面積は約2,178 km²）。
 // addresstype='city'（市区町村レベルの行政区域）のため「広すぎる」ガードの
 // 例外に該当し、通常どおり検索できる
+const TAKAYAMA_STATION_ROW = {
+  lat: '36.1406',
+  lon: '137.2113',
+  display_name: '高山駅, 高山市, 岐阜県, 日本',
+  name: '高山駅',
+  class: 'railway',
+  type: 'station',
+  addresstype: 'station',
+  boundingbox: ['36.1396', '36.1416', '137.2103', '137.2123'],
+}
+
 const TAKAYAMA_CITY_ROW = {
   lat: '36.1452425',
   lon: '137.2035105',
@@ -422,9 +433,9 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
   }, IT_TIMEOUT)
 
   it('市区町村の例外: 「地名検索」の複数候補のうち大きな市（高山市相当）を選んでもエラーにならず検索エリアが設定される', async () => {
-    // 高山市と大阪府の2候補。大阪府はガードの対象（province）、
-    // 高山市はガードの例外（city）
-    nominatimRows = [TAKAYAMA_CITY_ROW, OSAKA_PREFECTURE_ROW]
+    // 高山市と、その市内にある高山駅の2候補（駅の表示名に「高山市」を
+    // 含むため検索語と関係する候補として残る）。高山市はガードの例外（city）
+    nominatimRows = [TAKAYAMA_CITY_ROW, TAKAYAMA_STATION_ROW]
     renderApp()
     await waitForMuniDataLoaded()
 
@@ -432,7 +443,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
     fireEvent.click(getGeocodeButton())
 
-    // 「候補が複数あります」の提示で高山市・大阪府の2件が表示される
+    // 「候補が複数あります」の提示で高山市・高山駅の2件が表示される
     const listbox = await waitFor(() => {
       const lb = screen.queryByRole('listbox')
       if (lb && within(lb).queryByRole('option', { name: /高山市/ })) return lb
