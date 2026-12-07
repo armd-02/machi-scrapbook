@@ -122,8 +122,11 @@ function finiteNumber(value) {
 
 /**
  * メモ 1 件を Activity 入力値に変換する。
- * 戻り値: { osmid, name, memo, book, [rating], [latitude, longitude], [tags] }
+ * 戻り値: { osmid, name, memo, book, [book_key], [rating], [latitude, longitude], [tags] }
  * - osmid: メモの key（type/id）そのまま
+ * - book: 所属ブック名（bookNameOf）。従来通り送る
+ * - book_key: メモの属するブックに bookKey があれば送る（book（名前）と併用して
+ *   端末間で冊子を安定して識別する）。bookKey が無い（未補完）ブックは送らない
  * - rating: 1..5 のときだけ "1".."5" 文字列として含める（0 は省略）
  * - 座標: lat/lon が両方揃っているときだけ含める
  * - tags: (ピースG0) OSM タグの JSON 文字列。空・未定義の tags は送らない
@@ -136,6 +139,11 @@ export function memoToActivity(memo, books = []) {
     name: cmmNameOf(memo),
     memo: memo && typeof memo.memo === 'string' ? memo.memo : '',
     book: bookNameOf(books, memo ? memo.bookId : null),
+  }
+  // bookKey を持ち、book_key フィールドを追加する。book（名前）は従来通り送る
+  const book = findBook(books, memo ? memo.bookId : null)
+  if (book != null && typeof book.bookKey === 'string' && book.bookKey !== '') {
+    activity.book_key = book.bookKey
   }
   const rating = parseCmmRating(memo ? memo.rating : null)
   if (rating > 0) activity.rating = String(rating)
@@ -276,13 +284,14 @@ async function cmmRequest(path) {
  *   book: 公開スクラップブック名で完全一致検索する。
  * @returns {Promise<Array>} Activity 配列（スキーマフィールドはトップレベルに展開）
  */
-export async function fetchActivities({ since = null, userid = null, book = null } = {}) {
+export async function fetchActivities({ since = null, userid = null, book = null, bookKey = null } = {}) {
   let sinceValue = typeof since === 'string' && since !== '' ? since : null
   if (sinceValue !== null && cmmToMs(sinceValue) === null) sinceValue = null
   const params = new URLSearchParams({ app: CMM_APP_KEY })
   if (sinceValue !== null) params.set('updated_since', sinceValue)
   if (typeof userid === 'string' && userid !== '') params.set('userid', userid)
   if (typeof book === 'string' && book !== '') params.set('filter[book]', book)
+  if (typeof bookKey === 'string' && bookKey !== '') params.set('filter[book_key]', bookKey)
   const payload = await cmmRequest(`/api/activities.php?${params.toString()}`)
   if (!Array.isArray(payload)) {
     throw new CmmError({ kind: 'network', message: 'CMM 一覧の応答形式が不正です' })
@@ -377,15 +386,52 @@ function isPublicBook(book) {
   return book != null && book.public === true
 }
 
-/** Activity の book（ブック名）をローカルブックへ解決する。 */
-function resolveRemoteBook(bookName, books) {
+/**
+ * Activity の book_key / book（ブック名）をローカルブックへ解決する。
+ *
+ * 優先順:
+ *  1. book_key がローカルブックと一致する → そのブック。リモートの名前がローカル名と
+ *     違う場合は「冊子の名前変更が届いた」とし、エントリに改名情報（renameBookName）を付ける。
+ *     book_key は一意なので保留（ambiguous）にしない。
+ *  2. book_key は一致しないが、名前の一致するブックがある → そのブック。リモートの
+ *     book_key をそのブックに引き継ぐ（inheritBookKey）。同名が複数ある場合は推測せず
+ *     保留（ambiguous）に保持（既存の Issue #76 ガード）。
+ *  3. どちらも一致しない → 新規作成（createBook: true）。リモートの book_key と名前を持たせる
+ *     （inheritBookKey にリモートの book_key を付ける）。
+ * @returns {{ bookId: string|null, createBook: boolean, ambiguous: boolean, renameBookName: string|null, inheritBookKey: string|null }}
+ */
+function resolveRemoteBook(bookName, bookKey, books) {
   const name = typeof bookName === 'string' ? bookName : ''
-  if (name === '') return { bookId: DEFAULT_BOOK_ID, createBook: false }
-  const matches = (Array.isArray(books) ? books : []).filter((book) => book != null && book.name === name)
-  if (matches.length === 0) return { bookId: null, createBook: true }
-  if (matches.length === 1) return { bookId: matches[0].id, createBook: false }
+  const key = typeof bookKey === 'string' ? bookKey : ''
+  const list = Array.isArray(books) ? books : []
+
+  // 1. book_key の一致（一意なので保留にしない）
+  if (key !== '') {
+    const byKey = list.find((book) => book != null && book.bookKey === key)
+    if (byKey != null) {
+      const renameBookName = byKey.name !== name && name !== '' ? name : null
+      return { bookId: byKey.id, createBook: false, ambiguous: false, renameBookName, inheritBookKey: null }
+    }
+  }
+
+  // 名前は空ならデフォルトブック
+  if (name === '') {
+    return { bookId: DEFAULT_BOOK_ID, createBook: false, ambiguous: false, renameBookName: null, inheritBookKey: null }
+  }
+
+  // 2. 名の一致（同名が複数ある場合は保留に保持）
+  const matches = list.filter((book) => book != null && book.name === name)
+  if (matches.length === 0) {
+    // 3. 一致しない → 新規作成（リモートの book_key を引き継ぐ）
+    return { bookId: null, createBook: true, ambiguous: false, renameBookName: null, inheritBookKey: key || null }
+  }
+  if (matches.length === 1) {
+    // book_key は一致しないが名前一致 → リモートの book_key を引き継ぐ
+    const inheritBookKey = key !== '' ? key : null
+    return { bookId: matches[0].id, createBook: false, ambiguous: false, renameBookName: null, inheritBookKey }
+  }
   // (Issue #76) 同名のブックが複数ある場合は先頭を推測で選ばず、曖昧（ambiguous）として返す
-  return { bookId: null, createBook: false, ambiguous: true }
+  return { bookId: null, createBook: false, ambiguous: true, renameBookName: null, inheritBookKey: null }
 }
 
 /**
@@ -427,7 +473,7 @@ function cmmUpdatedAtOf(activity, fallbackMs) {
 /** 既存メモのリモート値取り込み（update-memo）エントリを生成する。 */
 function memoImportEntry(memo, activity, books) {
   const patch = activityToMemoPatch(activity)
-  const book = resolveRemoteBook(patch.book, books)
+  const book = resolveRemoteBook(patch.book, activity.book_key, books)
   const entry = {
     type: 'update-memo',
     key: memochoKeyOf(memo),
@@ -442,6 +488,9 @@ function memoImportEntry(memo, activity, books) {
     bookId: book.ambiguous ? memo.bookId : book.bookId,
     createBook: book.createBook,
   }
+  // リネーム・bookKey引き継ぎは必要な場合だけエントリに含める（無い場合はキー自体を出さない）
+  if (book.renameBookName != null) entry.renameBookName = book.renameBookName
+  if (book.inheritBookKey != null) entry.inheritBookKey = book.inheritBookKey
   // (ピースG0) tags 項目がある Activity だけ tags をエントリに含める。
   // 無い場合はキー自体を出さず、ローカル側の tags を維持する
   if (patch.tags !== undefined) entry.tags = patch.tags
@@ -451,8 +500,8 @@ function memoImportEntry(memo, activity, books) {
 /** リモートにだけ存在する Activity の新規メモ（new-memo）エントリを生成する。 */
 function newMemoEntry(activity, books) {
   const patch = activityToMemoPatch(activity)
-  const book = resolveRemoteBook(patch.book, books)
-  return {
+  const book = resolveRemoteBook(patch.book, activity.book_key, books)
+  const entry = {
     type: 'new-memo',
     key: typeof activity.osmid === 'string' ? activity.osmid : '',
     cmmId: activity.id,
@@ -469,6 +518,10 @@ function newMemoEntry(activity, books) {
     // 既存の投稿は null（スナップショット側で従来どおり tags: null）
     tags: patch.tags ?? null,
   }
+  // リネーム・bookKey引き継ぎは必要な場合だけエントリに含める（無い場合はキー自体を出さない）
+  if (book.renameBookName != null) entry.renameBookName = book.renameBookName
+  if (book.inheritBookKey != null) entry.inheritBookKey = book.inheritBookKey
+  return entry
 }
 
 /**
@@ -694,7 +747,7 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     // (Issue #76 V4) 冊子単位：同じ osmid でも冊子が違えば別登録として取り込む。
     if (osmid !== '') {
       const localMemos = memosByOsmid.get(osmid) ?? []
-      const bookResolution = resolveRemoteBook(activity.book, books)
+      const bookResolution = resolveRemoteBook(activity.book, activity.book_key, books)
       let skipImport = false
       if (bookResolution.ambiguous) {
         // (Issue #76) 同名のブックが複数ある場合は先頭を推測で選ばない。

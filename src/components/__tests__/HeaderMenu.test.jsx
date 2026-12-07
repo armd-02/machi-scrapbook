@@ -355,7 +355,7 @@ describe('HeaderMenu: まちメモ帳の書き出し (#79)', () => {
       app: 'machi-memocho',
       version: 1,
       items: [{ ...makeMemoItem({ memo: '訪問済み', rating: 2 }), bookId: 'default' }],
-      books: [{ id: 'default', name: 'デフォルト', public: false }],
+      books: [{ id: 'default', name: 'デフォルト', public: false, bookKey: expect.any(String) }],
     })
     expect(screen.getByRole('status').textContent).toContain('JSONとして書き出しました')
     // 実行後はメニューが閉じる
@@ -451,9 +451,9 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
     // ブックリストが復元される: 同一IDは既存を優先し、新規は末尾に追加される
     // （正規化で public: false が付く）
     expect(JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))).toEqual([
-      { id: 'default', name: 'デフォルト', createdAt: null, public: false },
-      { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false },
-      { id: 'sb_002', name: '公園', createdAt: null, public: false },
+      { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: expect.any(String) },
+      { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false, bookKey: expect.any(String) },
+      { id: 'sb_002', name: '公園', createdAt: null, public: false, bookKey: expect.any(String) },
     ])
   })
 

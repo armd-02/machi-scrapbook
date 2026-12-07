@@ -466,6 +466,57 @@ describe('formatRestoreNotice', () => {
   })
 })
 
+describe('restoreMemos（book_key による冊子解決）', () => {
+  const booksWithKey = [
+    { id: DEFAULT_BOOK_ID, name: 'デフォルト', createdAt: null, public: false, bookKey: 'bk_default' },
+    { id: 'sb_cafe', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: true, bookKey: 'bk_cafe' },
+  ]
+
+  it('book_key がローカルブックと一致し、名前が異なる場合、そのブックを参照し名前をリモートの名前に変える', async () => {
+    const activity = makeActivity({ book_key: 'bk_cafe', book: 'カフェ（改名）' })
+    fetchActivities.mockResolvedValue([activity])
+    const result = await restoreMemos({ memos: [], books: booksWithKey, session })
+    expect(result.errors).toEqual([])
+    const cafe = result.books.find((b) => b.id === 'sb_cafe')
+    expect(cafe.name).toBe('カフェ（改名）')
+    expect(cafe.bookKey).toBe('bk_cafe')
+    expect(result.items[0].bookId).toBe('sb_cafe')
+  })
+
+  it('book_key が一致し名前も同一の場合、ブックは不変', async () => {
+    const activity = makeActivity({ book_key: 'bk_cafe', book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    const result = await restoreMemos({ memos: [], books: booksWithKey, session })
+    expect(result.errors).toEqual([])
+    const cafe = result.books.find((b) => b.id === 'sb_cafe')
+    expect(cafe.name).toBe('カフェ')
+    expect(cafe.bookKey).toBe('bk_cafe')
+    expect(result.items[0].bookId).toBe('sb_cafe')
+  })
+
+  it('book_key が一致しないが名前が一致する場合、リモートの book_key を引き継ぐ', async () => {
+    const activity = makeActivity({ book_key: 'bk_remote', book: 'カフェ' })
+    fetchActivities.mockResolvedValue([activity])
+    const result = await restoreMemos({ memos: [], books: booksWithKey, session })
+    expect(result.errors).toEqual([])
+    const cafe = result.books.find((b) => b.id === 'sb_cafe')
+    expect(cafe.bookKey).toBe('bk_remote')
+    expect(result.items[0].bookId).toBe('sb_cafe')
+  })
+
+  it('book_key・名前とも一致しない場合、新規作成しリモートの book_key を付与する', async () => {
+    const activity = makeActivity({ book_key: 'bk_new', book: '新しい冊子' })
+    fetchActivities.mockResolvedValue([activity])
+    const result = await restoreMemos({ memos: [], books: booksWithKey, session })
+    expect(result.errors).toEqual([])
+    const created = result.books.find((b) => b.name === '新しい冊子')
+    expect(created).toBeTruthy()
+    expect(created.bookKey).toBe('bk_new')
+    expect(created.public).toBe(true)
+    expect(result.items[0].bookId).toBe(created.id)
+  })
+})
+
 describe('restoreMemos（Issue #77 第1段階-6: ローカル施設の復元）', () => {
   function makeLocalFacility(overrides = {}) {
     return {

@@ -1490,7 +1490,7 @@ function ScrapbookBar({
       setCopyFeedback('公開マップのURLは、『公開地図へ反映』をした後にコピーできます')
       return
     }
-    const url = publicMapUrl(lastUserId, selected?.name)
+    const url = publicMapUrl(lastUserId, selected)
     if (url == null) {
       setCopyFeedback('メールアドレス形式のIDでは公開マップのURLを作れません')
       return
@@ -1633,7 +1633,7 @@ function ScrapbookBar({
           エラーは kind 別の案内（role=alert）。✕ で閉じる */}
       {syncResult != null && (
         <div className="mt-1.5">
-          <CmmSyncResultPanel result={syncResult} bookName={selected?.public ? selected.name : null} onClose={onSyncClose} />
+          <CmmSyncResultPanel result={syncResult} book={selected?.public ? selected : null} onClose={onSyncClose} />
         </div>
       )}
 

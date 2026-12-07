@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMemocho, isLastSaveOk } from './useMemocho'
 import { useScrapbooks } from './useScrapbooks'
 import { restoreMemos } from '../utils/cmmRestore'
+import { loadScrapbooks } from '../utils/scrapbooks'
 
 /**
  * CMM 公開冊子復元フック（Issue #75）
@@ -145,6 +146,21 @@ export function useCmmRestore() {
               message: 'メモ帳の保存に失敗しました',
               details: null,
             }],
+          }
+        }
+      }
+      // book_key 一致での名前変更 / bookKey 引き継ぎを反映（createBook カブールでは
+      // bookKey を直接設定できないため、復元完了後にローカルブックへ適用する）
+      if (restoreResult.books) {
+        const persisted = loadScrapbooks()
+        for (const book of restoreResult.books) {
+          const existing = persisted.find((b) => b != null && b.id === book.id)
+          if (!existing) continue
+          if (existing.name !== book.name) {
+            scrapbooksRef.current.rename(book.id, book.name)
+          }
+          if (existing.bookKey !== book.bookKey) {
+            scrapbooksRef.current.setBookKey(book.id, book.bookKey)
           }
         }
       }

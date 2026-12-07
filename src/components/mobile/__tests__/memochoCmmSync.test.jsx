@@ -164,8 +164,10 @@ describe('公開マップのURLをコピー', () => {
     await waitFor(() => expect(JSON.parse(localStorage.getItem(CMM_LAST_USERID_KEY))).toBe('user1'))
 
     fireEvent.click(copyButton())
+    const defaultBookKey = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+      .find((b) => b.id === 'default')?.bookKey
     expect(writeText).toHaveBeenCalledWith(
-      'https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book=%E3%83%87%E3%83%95%E3%82%A9%E3%83%AB%E3%83%88'
+      `https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
     )
     expect(await screen.findByText('公開マップのURLをコピーしました')).toBeTruthy()
   })
@@ -180,12 +182,19 @@ describe('公開マップのURLをコピー', () => {
     renderSection()
     const books = screen.getByRole('combobox', { name: 'スクラップブック' })
 
-    for (const [id, name] of [['parks', '公園 & 散歩'], ['cafes', '喫茶店']]) {
+    // render 後に loadScrapbooks が各ブックに bookKey を生成・保存している
+    const stored = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    const bookKeyOf = (id) => stored.find((b) => b.id === id)?.bookKey
+
+    for (const id of ['parks', 'cafes']) {
       fireEvent.change(books, { target: { value: id } })
       fireEvent.click(copyButton())
       await screen.findByText('公開マップのURLをコピーしました')
       const url = new URL(writeText.mock.calls.at(-1)[0])
-      expect(Object.fromEntries(url.searchParams)).toEqual({ userid: 'user1', book: name })
+      const params = Object.fromEntries(url.searchParams)
+      expect(params.userid).toBe('user1')
+      expect(params.book).toBeUndefined()
+      expect(params.book_key).toBe(bookKeyOf(id))
     }
     expect(writeText.mock.calls[0][0]).not.toBe(writeText.mock.calls[1][0])
   })
@@ -383,12 +392,12 @@ describe('同期実行', () => {
     const writeText = mockClipboard()
     returnFromLogin()
 
-    const link = await screen.findByRole('link', {
-      name: 'https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book=%E3%83%87%E3%83%95%E3%82%A9%E3%83%AB%E3%83%88',
-    })
+    const defaultBookKey = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+      .find((b) => b.id === 'default')?.bookKey
+    const url = `https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
+    const link = await screen.findByRole('link', { name: url })
     expect(link.target).toBe('_blank')
     expect(screen.getByRole('button', { name: 'リンクをコピー' })).toBeTruthy()
-    const url = link.href
     fireEvent.click(screen.getByRole('button', { name: '同期結果を閉じる' }))
     expect(screen.queryByRole('link', { name: url })).toBeNull()
     fireEvent.click(copyButton())

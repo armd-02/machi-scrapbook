@@ -36,9 +36,11 @@ describe('useScrapbooks', () => {
 
   it('初期状態は「デフォルト」のみの配列（public: false）', () => {
     const { result } = renderHook(() => useScrapbooks())
-    expect(result.current.books).toEqual([
+    expect(result.current.books).toMatchObject([
       { id: 'default', name: 'デフォルト', createdAt: null, public: false },
     ])
+    expect(result.current.books[0].bookKey).toBeTypeOf('string')
+    expect(result.current.books[0].bookKey).not.toBe('')
   })
 
   it('localStorage に保存があれば復元される（デフォルトが先頭）', () => {
@@ -47,7 +49,7 @@ describe('useScrapbooks', () => {
       { id: 'default', name: '標準', createdAt: null },
     ])
     const { result } = renderHook(() => useScrapbooks())
-    expect(result.current.books).toEqual([
+    expect(result.current.books).toMatchObject([
       { id: 'default', name: '標準', createdAt: null, public: false },
       { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false },
     ])
@@ -76,7 +78,10 @@ describe('useScrapbooks', () => {
       expect(created).toBeNull()
     }
     expect(result.current.books).toHaveLength(1)
-    expect(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY)).toBeNull()
+    // 初期化時にデフォルトブック（bookKey 付き）が保存されるが、空名では追加ブックは作られない
+    const stored = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(stored).toHaveLength(1)
+    expect(stored[0].id).toBe('default')
   })
 
   it('rename: 名前を変更でき、localStorage に保存される', () => {
@@ -173,7 +178,12 @@ describe('useScrapbooks', () => {
   })
 
   it('setPublic: ID 不存在の場合は変更しない（false・保存不変）', () => {
-    const seed = [{ id: 'sb_001', name: 'カフェ' }]
+    // bookKey を付与済み（かつデフォルトブックも存在）にしておく。
+    // そうすれば読み込み時に再保存されず、localStorage が不変であることを検証できる。
+    const seed = [
+      { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: 'bk_default' },
+      { id: 'sb_001', name: 'カフェ', createdAt: null, public: false, bookKey: 'bk_001' },
+    ]
     seedBooks(seed)
     const { result } = renderHook(() => useScrapbooks())
 

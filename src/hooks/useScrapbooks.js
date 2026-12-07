@@ -6,6 +6,7 @@ import {
   renameBook,
   saveScrapbooks,
   setBookPublic,
+  setBookKey,
   DEFAULT_BOOK_ID
 } from '../utils/scrapbooks'
 
@@ -75,6 +76,8 @@ export function resetScrapbooksStore() {
  *   remove(id)       ブックを削除。削除できたら true。「デフォルト」は削除不可（常に false）
  *   setPublic(id, isPublic)  ブックの公開設定（public）を切り替える。変更できたら true。
  *                  「デフォルト」ブックも含め全ブックが対象（削除不可の制限とは無関係）
+ *   setBookKey(id, bookKey)  ブックの bookKey を引き継ぐ。変更できたら true。
+ *                  空文字・非文字列の bookKey は変更しない
  */
 export function useScrapbooks() {
   const [books, setBooks] = useState(getStore)
@@ -124,6 +127,19 @@ export function useScrapbooks() {
     setPublic: (id, isPublic) => {
       const current = getStore()
       const next = setBookPublic(current, id, isPublic)
+      if (next === current) return false
+      setStore(next)
+      return true
+    },
+
+    /**
+     * ブックの bookKey を引き継ぐ。変更できたら true。
+     * 空文字・非文字列の bookKey は変更しない。
+     * 保存は即座に localStorage へ反映される。
+     */
+    setBookKey: (id, bookKey) => {
+      const current = getStore()
+      const next = setBookKey(current, id, bookKey)
       if (next === current) return false
       setStore(next)
       return true

@@ -234,6 +234,75 @@ describe('userid と book 指定（冊子単位の詳細表示）', () => {
   })
 })
 
+describe('userid と book_key 指定（冊子単位の詳細表示・book_key 優先）', () => {
+  const BOOK_KEY = 'bk_test_123'
+
+  it('book_key 形式のURLでは、指定 book_key のカードとピンだけを表示する', async () => {
+    const calls = []
+    mockFetch([
+      makeActivity({ book: '本集', book_key: BOOK_KEY }),
+      makeActivity({ id: 2, osmid: 'node/2002', name: 'テスト図書館', book: '本集', book_key: BOOK_KEY }),
+      makeActivity({ id: 3, osmid: 'node/3003', name: 'テスト公園', book: '別集', book_key: 'bk_other' }),
+    ], { calls })
+    setUrl(`/map/?userid=testuser&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    expect(screen.getByText('テスト図書館')).toBeTruthy()
+    expect(screen.queryByText('テスト公園')).toBeNull()
+    const query = new URL(calls[0]).searchParams
+    expect(query.get('userid')).toBe('testuser')
+    expect(query.get('filter[book_key]')).toBe(BOOK_KEY)
+    expect(query.get('filter[book]')).toBeNull()
+  })
+
+  it('book_key 指定で、名前変更後も book_key で絞り込まれる（rename 対応）', async () => {
+    const calls = []
+    // 冊子が「旧名」から「新名」に改名済み。book_key は同じ。
+    mockFetch([
+      makeActivity({ book: '新名', book_key: BOOK_KEY }),
+      makeActivity({ id: 2, osmid: 'node/2002', name: 'テスト図書館', book: '旧名', book_key: BOOK_KEY }),
+    ], { calls })
+    setUrl(`/map/?userid=testuser&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+
+    // 改名後も book_key で両方取れる（book で絞らないため）
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    expect(screen.getByText('テスト図書館')).toBeTruthy()
+    const query = new URL(calls[0]).searchParams
+    expect(query.get('filter[book_key]')).toBe(BOOK_KEY)
+    expect(query.get('filter[book]')).toBeNull()
+  })
+
+  it('book_key と book が両方指定されていても book_key が優先する', async () => {
+    const calls = []
+    mockFetch([makeActivity({ book: '本集', book_key: BOOK_KEY })], { calls })
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent('本集')}&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    const query = new URL(calls[0]).searchParams
+    expect(query.get('filter[book_key]')).toBe(BOOK_KEY)
+    expect(query.get('filter[book]')).toBeNull()
+  })
+
+  it('book_key 指定でタイトルには現在の冊子名（投稿の book）が表示される', async () => {
+    mockFetch([makeActivity({ book: '現在の名前', book_key: BOOK_KEY })])
+    setUrl(`/map/?userid=testuser&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+
+    expect(await screen.findByRole('heading', { name: `testuserさんのメモ帳（現在の名前）` })).toBeTruthy()
+  })
+
+  it('book_key 指定でデータが見つからない場合は案内文が表示される', async () => {
+    mockFetch([makeActivity({ book: '別集', book_key: 'bk_other' })])
+    setUrl(`/map/?userid=testuser&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+
+    expect(await screen.findByText('ユーザー「testuser」の公開データが見つかりませんでした。')).toBeTruthy()
+  })
+})
+
 describe('タイトル', () => {
   it('userid と book の両方があり: {userid}さんのメモ帳（{book}）', async () => {
     mockFetch([makeBookActivity()])

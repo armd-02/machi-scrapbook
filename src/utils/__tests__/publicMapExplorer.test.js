@@ -66,6 +66,59 @@ describe('groupActivitiesByBook', () => {
     expect(groupActivitiesByBook(undefined)).toEqual([])
     expect(groupActivitiesByBook('x')).toEqual([])
   })
+
+  it('book_key があれば book_key 単位で集計し、表示名は投稿の book（現在の名前）にする', () => {
+    const groups = groupActivitiesByBook([
+      activity({ updated_by_userid: 'u1', book: '本集', book_key: 'bk_001' }),
+      activity({ osmid: 'node/2002', name: '図書館', updated_by_userid: 'u1', book: '本集', book_key: 'bk_001' }),
+    ])
+    expect(groups).toHaveLength(1)
+    expect(groups[0].key).toBe('u1::bk_001')
+    expect(groups[0].book).toBe('本集')
+    expect(groups[0].count).toBe(2)
+  })
+
+  it('同一 book_key でも book（名前）が異なる場合は book_key で集計（表示名は先頭ポストの book）', () => {
+    const groups = groupActivitiesByBook([
+      activity({ updated_by_userid: 'u1', book: '旧名', book_key: 'bk_001' }),
+      activity({ osmid: 'node/2002', name: 'x', updated_by_userid: 'u1', book: '新名', book_key: 'bk_001' }),
+    ])
+    expect(groups).toHaveLength(1)
+    expect(groups[0].key).toBe('u1::bk_001')
+    expect(groups[0].book).toBe('旧名')
+    expect(groups[0].count).toBe(2)
+  })
+
+  it('book_key が無い古い投稿は名前単位の集計にフォールバックする', () => {
+    const groups = groupActivitiesByBook([
+      activity({ updated_by_userid: 'u1', book: '本集' }),
+      activity({ osmid: 'node/2002', name: 'x', updated_by_userid: 'u1', book: '本集' }),
+    ])
+    expect(groups).toHaveLength(1)
+    expect(groups[0].key).toBe('u1::本集')
+    expect(groups[0].book).toBe('本集')
+    expect(groups[0].count).toBe(2)
+  })
+
+  it('book_key を持つ投稿と book_key を持たない同名投稿は別グループになる', () => {
+    const groups = groupActivitiesByBook([
+      activity({ updated_by_userid: 'u1', book: '本集', book_key: 'bk_001' }),
+      activity({ osmid: 'node/2002', name: 'x', updated_by_userid: 'u1', book: '本集' }),
+    ])
+    expect(groups).toHaveLength(2)
+    expect(groups.some((g) => g.key === 'u1::bk_001' && g.count === 1)).toBe(true)
+    expect(groups.some((g) => g.key === 'u1::本集' && g.count === 1)).toBe(true)
+  })
+
+  it('同一 book_key でも updated_by_userid が異なれば別グループ', () => {
+    const groups = groupActivitiesByBook([
+      activity({ updated_by_userid: 'u1', book: '本集', book_key: 'bk_001' }),
+      activity({ osmid: 'node/2002', name: 'x', updated_by_userid: 'u2', book: '本集', book_key: 'bk_001' }),
+    ])
+    expect(groups).toHaveLength(2)
+    expect(groups.some((g) => g.key === 'u1::bk_001' && g.count === 1)).toBe(true)
+    expect(groups.some((g) => g.key === 'u2::bk_001' && g.count === 1)).toBe(true)
+  })
 })
 
 describe('filterBookGroups', () => {

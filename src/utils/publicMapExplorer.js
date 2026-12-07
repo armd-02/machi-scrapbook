@@ -1,11 +1,13 @@
 /**
  * (Issue #74) 公開マップの探索モード（userid 未指定）のための集計・絞り込み
  *
- * CMM の全公開 Activity を (updated_by_userid, book) で集計し、探索画面の
+ * CMM の全公開 Activity を (updated_by_userid, book_key) で集計し、探索画面の
  * 「冊子カード」を生成する。
  *
- * - book が無い Activity は「冊子なし」(null) として扱う。
- * - 同じ冊子名でも updated_by_userid が異なれば別冊子として扱う。
+ * - book_key が無い Activity は「名前単位の集計」にフォールバックする
+ *   （book_key を導入する前の古い投稿）。
+ * - book（名前）が無い Activity は「冊子なし」(null) として扱う。
+ * - 同じ book_key（または名前）でも updated_by_userid が異なれば別冊子として扱う。
  * - Activity の応答には作成者フィールドが無く、帰属に使えるのは updated_by_userid
  *   （最終更新者）と book（冊子名）だけ。最終更新者を作成者と断定する表示は
  *   しない（表示側で「更新者」と表記）。
@@ -16,7 +18,16 @@ import { activityToMapItem } from './publicMapItems'
 import { facilityTypeLabel } from './facilityLabels'
 
 /**
- * 全公開 Activity を (updated_by_userid, book) で集計する。
+ * 全公開 Activity を (updated_by_userid, book_key) で集計する。
+ *
+ * - book_key が無い Activity は「名前単位の集計」にフォールバックする
+ *   （book_key を導入する前の古い投稿）。同一 book_key の投稿は同一冊子として集計し、
+ *   表示名には投稿の book（現在の名前）を使う。
+ * - 同じ book_key（または名前）でも updated_by_userid が異なれば別冊子として扱う。
+ * - Activity の応答には作成者フィールドが無く、帰属に使えるのは updated_by_userid
+ *   （最終更新者）と book（冊子名）だけ。最終更新者を作成者と断定する表示は
+ *   しない（表示側で「更新者」と表記）。
+ *
  * @param {Array} activities - CMM Activity の配列（null・undefined・非配列は空）
  * @returns {Array<{key:string, book:string|null, userid:string|null, count:number, lastUpdatedAt:string|null, items:object[]}>}
  */
@@ -30,7 +41,12 @@ export function groupActivitiesByBook(activities) {
       typeof activity?.updated_by_userid === 'string' && activity.updated_by_userid !== ''
         ? activity.updated_by_userid
         : null
-    const key = `${userid ?? ''}::${book ?? ''}`
+    // book_key を基本に集計。book_key が無い古い投稿は名前単位の集計にフォールバックする。
+    const bookKey =
+      typeof activity?.book_key === 'string' && activity.book_key !== ''
+        ? activity.book_key
+        : null
+    const key = `${userid ?? ''}::${bookKey ?? book ?? ''}`
     let group = map.get(key)
     if (!group) {
       group = { key, book, userid, count: 0, lastUpdatedAt: null, items: [] }

@@ -620,9 +620,9 @@ export function mergeMemocho(current, imported) {
 
 /**
  * 書き出し用JSON文字列。
- * 形式: { app: 'machi-memocho', version: 1, items: [...], books: [{ id, name }] }
+ * 形式: { app: 'machi-memocho', version: 1, items: [...], books: [{ id, name, public, bookKey }] }
  * - items: 各アイテムの bookId を正規化（欠落・不正 → 'default'）して出力
- * - books: ブックリスト（ID・名前・公開設定 public）。省略（または []）なら空配列
+ * - books: ブックリスト（ID・名前・公開設定 public・bookKey）。省略（または []）なら空配列
  */
 /**
  * 書き出し。items＋books（ID・名前・公開）を JSON 文字列にする。
@@ -639,7 +639,7 @@ export function serializeMemocho(items, books = [], guildSubmissions = null) {
     app: MEMOCHO_APP_ID,
     version: MEMOCHO_VERSION,
     items: normalizedItems,
-    books: normalizeBookEntries(books).map((book) => ({ id: book.id, name: book.name, public: book.public })),
+    books: normalizeBookEntries(books).map((book) => ({ id: book.id, name: book.name, public: book.public, bookKey: book.bookKey })),
   }
   if (guildSubmissions != null && typeof guildSubmissions === 'object' && !Array.isArray(guildSubmissions)
     && Object.keys(guildSubmissions).length > 0) {

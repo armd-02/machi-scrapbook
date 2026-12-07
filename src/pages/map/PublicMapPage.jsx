@@ -67,14 +67,19 @@ import './publicMapLayout.css'
  * 明示的に渡しているため、state 側のフォールバックは使われない）。
  */
 export default function PublicMapPage() {
-  const { userid, book } = useMemo(() => {
+  const { userid, book, bookKey } = useMemo(() => {
     const params = new URLSearchParams(window.location.search)
-    return { userid: params.get('userid')?.trim() || null, book: params.get('book') || null }
+    return {
+      userid: params.get('userid')?.trim() || null,
+      book: params.get('book') || null,
+      bookKey: params.get('book_key') || null,
+    }
   }, [])
-  // userid と book の両方あり: その冊子単位の詳細表示（items で取得）。
-  // userid のみ・探索モード: 全 Activity を取得し (updated_by_userid, book) で集計して
+  // userid と book_key（または book）のいずれかあり: その冊子単位の詳細表示（items で取得）。
+  // book_key を優先して読む（book は旧リンク互換として book_key が無い場合のみ使う）。
+  // userid のみ・探索モード: 全 Activity を取得し (updated_by_userid, book_key) で集計して
   // 冊子一覧を表示する（探索モードと同じ集計・カードを、userid のみではユーザー分に絞る）。
-  const showDirectDetail = !!(userid && book)
+  const showDirectDetail = !!(userid && (bookKey || book))
 
   // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計し、
   // 選択した冊子の施設を既存の表示で見る。
@@ -98,10 +103,11 @@ export default function PublicMapPage() {
     ;(async () => {
       try {
         if (showDirectDetail) {
-          const activities = await fetchActivities({ userid, book })
+          // book_key が指定があればそれを優先して取得・絞り込む（book は旧リンク互換）
+          const activities = await fetchActivities(bookKey ? { userid, bookKey } : { userid, book })
           if (cancelled) return
           setItems(activities
-            .filter((activity) => book === null || activity?.book === book)
+            .filter((activity) => bookKey ? activity?.book_key === bookKey : activity?.book === book)
             .map(activityToMapItem)
             .filter(Boolean))
         } else if (userid) {
@@ -119,9 +125,9 @@ export default function PublicMapPage() {
       }
     })()
     return () => { cancelled = true }
-  }, [userid, book, showDirectDetail, refreshKey])
+  }, [userid, book, bookKey, showDirectDetail, refreshKey])
 
-  // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計。
+  // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book_key) で集計。
   // userid のみ: サーバーは既に作成者（指定 userid）で絞っているため、
   // updated_by_userid（最終更新者）による追加の絞り込みは行わない。
   // 他人が最後に編集した分も欠落しないよう、全グループを表示する。
@@ -148,6 +154,17 @@ export default function PublicMapPage() {
         : '暫定グループ（最終更新者不明）'))
     : 'まちのスクラップブック メモ帳'
 
+  // book_key 指定では URL に名前が含まれないため、投稿の book（現在の名前）を詳細見出しに使う。
+  const displayBookName = useMemo(() => {
+    if (!showDirectDetail) return null
+    if (book) return book
+    if (items && items.length > 0) {
+      const found = items.find((i) => i.book != null)
+      if (found) return found.book
+    }
+    return null
+  }, [showDirectDetail, book, items])
+
   // タイトル（h1 と document.title）:
   // - userid と book の両方: {userid}さんのメモ帳（{book}）
   //   （この userid は URL の指定者＝作成者フィルタであり、最終更新者ではない）
@@ -155,13 +172,13 @@ export default function PublicMapPage() {
   // - 探索モードで冊子選択: 最終更新者を所有者と誤認させない表示（exploreDetailTitle）
   // - 探索モードの先頭（冊子未選択）: まちのスクラップブック メモ帳
   const title = showDirectDetail
-    ? `${userid}さんのメモ帳（${book}）`
+    ? (displayBookName ? `${userid}さんのメモ帳（${displayBookName}）` : `${userid}さんのメモ帳`)
     : userid
       ? `${userid}さんのメモ帳`
       : exploreDetailTitle
 
   // 詳細表示（地図＋カード一覧）で使うアイテム:
-  //  - userid と book の両方: 取得した items
+  //  - userid と book_key（または book）: 取得した items
   //  - 探索モード / userid のみ: 選択した冊子の施設
   const listItems = useMemo(() => {
     if (showDirectDetail) return items ?? []
@@ -207,11 +224,11 @@ export default function PublicMapPage() {
           ) : listItems.length === 0 ? (
             <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6">
               <p className="text-sm text-slate-500">
-                {book ? `「${book}」の公開データが見つかりませんでした。` : `ユーザー「${userid}」の公開データが見つかりませんでした。`}
+                {displayBookName ? `「${displayBookName}」の公開データが見つかりませんでした。` : `ユーザー「${userid}」の公開データが見つかりませんでした。`}
               </p>
             </div>
           ) : (
-            <PublicMapDetailView listItems={listItems} bookName={book} />
+            <PublicMapDetailView listItems={listItems} bookName={displayBookName} />
           )
         ) : error ? (
           <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">

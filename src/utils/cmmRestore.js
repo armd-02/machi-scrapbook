@@ -36,7 +36,7 @@
 
 import { activityToMemoPatch, cmmToMs, cmmToRfc3339Z, CmmError, toErrorObject, fetchActivities } from './cmmSync.js'
 import { addImportedMemo, isDeletedItem, memochoKeyOf, updateItemFields } from './memocho.js'
-import { createBook, setBookPublic, DEFAULT_BOOK_ID, normalizeBookId } from './scrapbooks.js'
+import { createBook, renameBook, setBookKey, setBookPublic, DEFAULT_BOOK_ID, normalizeBookId } from './scrapbooks.js'
 
 /** CMM 公開ユーザーID（セッション）の有効性を検査する */
 function hasSession(session) {
@@ -84,20 +84,42 @@ function contentMatches(memo, patch) {
 }
 
 /**
- * Activity の book 名をローカルブック ID へ解決する。
- * 同名冊子が複数ある場合は曖昧（ambiguous）として推測しない（bookId は null）。
- * 存在しない名前は新規作成し、作成が失敗した場合はデフォルトブックへ落とす。
- * @returns {{ bookId: string|null, fallback: boolean, ambiguous: boolean }}
+ * Activity の book_key / book 名をローカルブック ID へ解決する（同期経路と同様）。
+ *
+ * 優先順:
+ *  1. book_key がローカルブックと一致する → そのブック。リモートの名前がローカル名と
+ *     違う場合は renameBookName を付ける（名前変更が届いた）。book_key は一意なので
+ *     保留（ambiguous）にしない。
+ *  2. book_key は一致しないが、名前の一致するブックがある → そのブック。リモートの
+ *     book_key を inheritBookKey に付ける（引き継ぎ）。同名が複数ある場合は
+ *     ambiguous（Issue #76 ガード）。
+ *  3. どちらも一致しない → createNewBook で新規作成（できない場合はデフォルトにフォールバック）。
+ *     リモートの book_key を inheritBookKey に付ける。
+ * @returns {{ bookId: string|null, fallback: boolean, ambiguous: boolean, renameBookName: string|null, inheritBookKey: string|null }}
  */
-function resolveBookId(bookName, currentBooks, createNewBook) {
+function resolveBookId(bookName, bookKey, currentBooks, createNewBook) {
   const name = typeof bookName === 'string' ? bookName : ''
-  if (name === '') return { bookId: DEFAULT_BOOK_ID, fallback: false, ambiguous: false }
+  const key = typeof bookKey === 'string' ? bookKey : ''
+  // 1. book_key の一致（一意なので保留にしない）
+  if (key !== '') {
+    const byKey = currentBooks.find((book) => book != null && book.bookKey === key)
+    if (byKey != null) {
+      const renameBookName = byKey.name !== name && name !== '' ? name : null
+      return { bookId: byKey.id, fallback: false, ambiguous: false, renameBookName, inheritBookKey: null }
+    }
+  }
+  if (name === '') return { bookId: DEFAULT_BOOK_ID, fallback: false, ambiguous: false, renameBookName: null, inheritBookKey: null }
+  // 2. 名の一致（同名が複数ある場合は保留に保持）
   const matches = currentBooks.filter((book) => book != null && book.name === name)
-  if (matches.length === 1) return { bookId: matches[0].id, fallback: false, ambiguous: false }
-  if (matches.length > 1) return { bookId: null, fallback: false, ambiguous: true }
+  if (matches.length === 1) {
+    const inheritBookKey = key !== '' ? key : null
+    return { bookId: matches[0].id, fallback: false, ambiguous: false, renameBookName: null, inheritBookKey }
+  }
+  if (matches.length > 1) return { bookId: null, fallback: false, ambiguous: true, renameBookName: null, inheritBookKey: null }
+  // 3. 一致しない → 新規作成（リモートの book_key を引き継ぐ）
   const created = createNewBook(name)
-  if (created) return { bookId: created.id, fallback: false, ambiguous: false }
-  return { bookId: DEFAULT_BOOK_ID, fallback: true, ambiguous: false }
+  if (created) return { bookId: created.id, fallback: false, ambiguous: false, renameBookName: null, inheritBookKey: key || null }
+  return { bookId: DEFAULT_BOOK_ID, fallback: true, ambiguous: false, renameBookName: null, inheritBookKey: null }
 }
 
 /**
@@ -222,13 +244,20 @@ export async function restoreMemos({
     }
 
     // cmmId 一致でない → 冊子解決が必要。同名の複数冊子があれば曖昧として処理しない
-    const { bookId, fallback, ambiguous } = resolveBookId(patch.book, currentBooks, createNewBook)
+    const { bookId, fallback, ambiguous, renameBookName, inheritBookKey } = resolveBookId(patch.book, activity.book_key, currentBooks, createNewBook)
     if (ambiguous) {
       // 同名の複数冊子 → 推測しない。②③は行わずこの Activity をスキップ
       result.ambiguous += 1
       continue
     }
     if (fallback) result.defaultBookFallback += 1
+    // book_key 一致での名前変更 / bookKey 引き継ぎをローカルブックに適用する
+    if (bookId != null && renameBookName != null) {
+      currentBooks = renameBook(currentBooks, bookId, renameBookName)
+    }
+    if (bookId != null && inheritBookKey) {
+      currentBooks = setBookKey(currentBooks, bookId, inheritBookKey)
+    }
     const targetPublic = isBookPublic(bookId)
 
     // ② 復元先冊子に同じ OSM 型＋ID のメモがある（ごみ箱でない）

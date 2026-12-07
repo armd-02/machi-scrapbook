@@ -28,6 +28,7 @@ import {
   normalizeBookEntries,
   mergeScrapbooks,
   setBookPublic,
+  setBookKey,
 } from '../scrapbooks'
 
 /** localStorage のインメモリスタブ（memocho.test.js と同じ方式） */
@@ -51,6 +52,7 @@ function makeBook(overrides = {}) {
     name: 'カフェ',
     createdAt: '2026-01-01T00:00:00.000Z',
     public: false,
+    bookKey: 'bk_001',
     ...overrides,
   }
 }
@@ -101,19 +103,22 @@ describe('scrapbooks', () => {
 
   describe('loadScrapbooks', () => {
     it('未保存ならデフォルトブックのみのリストを返す', () => {
-      expect(loadScrapbooks()).toEqual([{ id: 'default', name: 'デフォルト', createdAt: null, public: false }])
+      const books = loadScrapbooks()
+      expect(books).toMatchObject([{ id: 'default', name: 'デフォルト', createdAt: null, public: false }])
+      expect(books[0].bookKey).toBeTypeOf('string')
+      expect(books[0].bookKey).not.toBe('')
     })
 
     it('壊れたJSONならデフォルトブックのみ', () => {
       localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, '{oops')
-      expect(loadScrapbooks()).toEqual([defaultBook()])
+      expect(loadScrapbooks()).toMatchObject([defaultBook()])
     })
 
     it('配列でなければデフォルトブックのみ', () => {
       localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify({ books: [] }))
-      expect(loadScrapbooks()).toEqual([defaultBook()])
+      expect(loadScrapbooks()).toMatchObject([defaultBook()])
       localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify('ただの文字列'))
-      expect(loadScrapbooks()).toEqual([defaultBook()])
+      expect(loadScrapbooks()).toMatchObject([defaultBook()])
     })
 
     it('有効なエントリはデフォルトブックの後に来る', () => {
@@ -121,7 +126,7 @@ describe('scrapbooks', () => {
         makeBook(),
         makeBook({ id: 'sb_002', name: '公園' }),
       ]))
-      expect(loadScrapbooks()).toEqual([
+      expect(loadScrapbooks()).toMatchObject([
         { id: 'default', name: 'デフォルト', createdAt: null, public: false },
         { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false },
         { id: 'sb_002', name: '公園', createdAt: '2026-01-01T00:00:00.000Z', public: false },
@@ -134,7 +139,7 @@ describe('scrapbooks', () => {
         { id: 'default', name: 'お気に入り', createdAt: null },
       ]))
       const books = loadScrapbooks()
-      expect(books[0]).toEqual({ id: 'default', name: 'お気に入り', createdAt: null, public: false })
+      expect(books[0]).toMatchObject({ id: 'default', name: 'お気に入り', createdAt: null, public: false })
       expect(books).toHaveLength(2)
     })
 
@@ -147,7 +152,7 @@ describe('scrapbooks', () => {
         null,
         '文字列',
       ]))
-      expect(loadScrapbooks()).toEqual([
+      expect(loadScrapbooks()).toMatchObject([
         { id: 'default', name: 'デフォルト', createdAt: null, public: false },
         { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false },
       ])
@@ -159,7 +164,7 @@ describe('scrapbooks', () => {
         makeBook({ id: 'sb_001', name: '二番目' }),
       ]))
       const books = loadScrapbooks()
-      expect(books.filter((b) => b.id === 'sb_001')).toEqual([
+      expect(books.filter((b) => b.id === 'sb_001')).toMatchObject([
         { id: 'sb_001', name: '最初', createdAt: '2026-01-01T00:00:00.000Z', public: false },
       ])
     })
@@ -191,9 +196,25 @@ describe('scrapbooks', () => {
 
   describe('saveScrapbooks', () => {
     it('保存したリストが loadScrapbooks で読める（往復）', () => {
-      const books = [defaultBook(), makeBook()]
+      // bookKey も保存されるため、固定の bookKey を持たせ往復で同一になることを確認する
+      const books = [
+        { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: 'bk_default' },
+        makeBook(),
+      ]
       saveScrapbooks(books)
       expect(loadScrapbooks()).toEqual(books)
+    })
+
+    it('bookKey が無いブックは読み込み時に生成され、保存されて安定する', () => {
+      // bookKey のない保存データ（旧データ）を読み込むと bookKey が生成され、再読み込みで同じ値に戻る
+      localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+        { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false },
+      ]))
+      const first = loadScrapbooks()
+      expect(first.find((b) => b.id === 'sb_001').bookKey).toBeTypeOf('string')
+      expect(first.find((b) => b.id === 'sb_001').bookKey).not.toBe('')
+      const second = loadScrapbooks()
+      expect(second.find((b) => b.id === 'sb_001').bookKey).toBe(first.find((b) => b.id === 'sb_001').bookKey)
     })
 
     it('配列以外を渡しても空配列として保存する', () => {
@@ -215,6 +236,12 @@ describe('scrapbooks', () => {
       expect(next[1].createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/) // ISO 文字列
       expect(next[1].public).toBe(false) // 新規ブックは非公開が既定
       expect(next).not.toBe(books) // 新しい配列
+    })
+
+    it('bookKey が付与される', () => {
+      const next = createBook(books, 'カフェ')
+      expect(next[1].bookKey).toBeTypeOf('string')
+      expect(next[1].bookKey).not.toBe('')
     })
 
     it('空・空白のみの名前は拒否する（リストをそのまま返す）', () => {
@@ -385,7 +412,7 @@ describe('scrapbooks', () => {
         { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', extra: 1 },
         { id: 'sb_002', name: '公園', createdAt: 999 },
       ])
-      expect(out).toEqual([
+      expect(out).toMatchObject([
         { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false },
         { id: 'sb_002', name: '公園', createdAt: null, public: false },
       ])
@@ -396,7 +423,7 @@ describe('scrapbooks', () => {
         { id: 'sb_001', name: 'カフェ', public: true },
         { id: 'sb_002', name: '公園', public: 'yes' },
       ])
-      expect(out).toEqual([
+      expect(out).toMatchObject([
         { id: 'sb_001', name: 'カフェ', createdAt: null, public: true },
         { id: 'sb_002', name: '公園', createdAt: null, public: false },
       ])
@@ -412,7 +439,7 @@ describe('scrapbooks', () => {
         '文字列',
         [{ id: 'sb_a', name: '配列' }],
       ])
-      expect(out).toEqual([{ id: 'sb_001', name: 'カフェ', createdAt: null, public: false }])
+      expect(out).toMatchObject([{ id: 'sb_001', name: 'カフェ', createdAt: null, public: false }])
     })
 
     it('id の重複は先頭のエントリだけ採用する', () => {
@@ -420,7 +447,7 @@ describe('scrapbooks', () => {
         { id: 'sb_001', name: '最初' },
         { id: 'sb_001', name: '二番目' },
       ])
-      expect(out).toEqual([{ id: 'sb_001', name: '最初', createdAt: null, public: false }])
+      expect(out).toMatchObject([{ id: 'sb_001', name: '最初', createdAt: null, public: false }])
     })
 
     it('配列でなければ [] を返す', () => {
@@ -442,20 +469,33 @@ describe('scrapbooks', () => {
         { id: 'sb_002', name: '公園', createdAt: null },
       ]
       const { books, added, skipped } = mergeScrapbooks(current, imported)
-      expect(books).toEqual([
+      expect(books).toMatchObject([
         { id: 'default', name: 'デフォルト', createdAt: null, public: false },
         { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false },
         { id: 'sb_002', name: '公園', createdAt: null, public: false },
       ])
-      expect(added).toEqual([{ id: 'sb_002', name: '公園', createdAt: null, public: false }])
+      expect(added).toMatchObject([{ id: 'sb_002', name: '公園', createdAt: null, public: false }])
       expect(skipped).toBe(1)
+    })
+
+    it('bookKey は既存のブックから保持され、新規ブックにも付与される', () => {
+      const currentWithKey = [
+        { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: 'bk_default' },
+        { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false, bookKey: 'bk_001' },
+      ]
+      const imported = [{ id: 'sb_002', name: '公園', createdAt: null }]
+      const { books } = mergeScrapbooks(currentWithKey, imported)
+      expect(books.find((b) => b.id === 'default').bookKey).toBe('bk_default')
+      expect(books.find((b) => b.id === 'sb_001').bookKey).toBe('bk_001')
+      expect(books.find((b) => b.id === 'sb_002').bookKey).toBeTypeOf('string')
+      expect(books.find((b) => b.id === 'sb_002').bookKey).not.toBe('')
     })
 
     it('取り込み側の public: true は正規化されて保持される（同一IDは既存優先）', () => {
       const imported = [{ id: 'sb_002', name: '公園', createdAt: null, public: true }]
       const { books, added } = mergeScrapbooks(current, imported)
-      expect(books.find((b) => b.id === 'sb_002')).toEqual({ id: 'sb_002', name: '公園', createdAt: null, public: true })
-      expect(added).toEqual([{ id: 'sb_002', name: '公園', createdAt: null, public: true }])
+      expect(books.find((b) => b.id === 'sb_002')).toMatchObject({ id: 'sb_002', name: '公園', createdAt: null, public: true })
+      expect(added).toMatchObject([{ id: 'sb_002', name: '公園', createdAt: null, public: true }])
     })
 
     it('取り込み側だけがデフォルトブックを含んでも既存が優先される', () => {
@@ -523,6 +563,45 @@ describe('scrapbooks', () => {
     it('books が配列でなければ何も起きない', () => {
       expect(setBookPublic(undefined, 'sb_001', true)).toBe(undefined)
       expect(setBookPublic('nope', 'sb_001', true)).toBe('nope')
+    })
+  })
+
+  describe('setBookKey', () => {
+    const books = [
+      defaultBook(),
+      makeBook(), // bookKey: 'bk_001'
+      makeBook({ id: 'sb_002', name: '公園' }),
+    ]
+
+    it('該当IDのブックの bookKey を差し替える（他は不変）', () => {
+      const next = setBookKey(books, 'sb_001', 'bk_new')
+      expect(next[1].bookKey).toBe('bk_new')
+      expect(next[0]).toEqual(defaultBook()) // 他は不変
+      expect(next[2].bookKey).toBe('bk_001')
+      expect(next).not.toBe(books) // 新しい配列
+    })
+
+    it('デフォルトブックの bookKey も変更できる', () => {
+      const next = setBookKey(books, 'default', 'bk_default_new')
+      expect(next[0].bookKey).toBe('bk_default_new')
+      expect(next[0].id).toBe('default')
+    })
+
+    it('空・空白の bookKey では変更しない', () => {
+      expect(setBookKey(books, 'sb_001', '')).toBe(books)
+      expect(setBookKey(books, 'sb_001', '   ')).toBe(books)
+      expect(setBookKey(books, 'sb_001', null)).toBe(books)
+    })
+
+    it('ID が存在しなければ何も起きない', () => {
+      expect(setBookKey(books, 'sb_404', 'bk_new')).toBe(books)
+      expect(setBookKey(books, '', 'bk_new')).toBe(books)
+      expect(setBookKey(books, 42, 'bk_new')).toBe(books)
+    })
+
+    it('books が配列でなければ何も起きない', () => {
+      expect(setBookKey(undefined, 'sb_001', 'bk_new')).toBe(undefined)
+      expect(setBookKey('nope', 'sb_001', 'bk_new')).toBe('nope')
     })
   })
 })

@@ -204,12 +204,14 @@ function applySyncResult(result, { memocho, scrapbooks }) {
       // undefined のフィールドは既存値を維持する（patch に含めない）
       // (Issue #76 W3) 対象メモは entry の cmmId で特定し、そのメモ自身の bookId を
       // 書き戻し先にする。cmmId で特定できない場合は従来どおり entry.bookId で解決する。
+      // book_key 一致での名前変更 / bookKey 引き継ぎは解決したブックに別途適用する。
       let targetBookId
       const targetMemo = isValidCmmId(entry.cmmId)
         ? loadMemocho().find((m) => m != null && isValidCmmId(m.cmmId) && m.cmmId === entry.cmmId)
         : null
       if (targetMemo != null && targetMemo.bookId != null) {
         targetBookId = targetMemo.bookId
+        applyBookChanges(entry, scrapbooks)
       } else {
         targetBookId = resolveImportedBook(entry, scrapbooks)
         if (targetBookId == null) continue
@@ -233,26 +235,52 @@ function applySyncResult(result, { memocho, scrapbooks }) {
 }
 
 /**
+ * 既にあるブックへの改名 / bookKey 引き継ぎを行う（新規作成はしない）。
+ * - entry.renameBookName があればそのブックの名前をリモートの名前に変更する
+ *   （book_key が一致し、リモートの名前がローカル名と違う「名前変更が届いた」場合）
+ * - entry.inheritBookKey があればそのブックの bookKey をリモートの book_key に引き継ぐ
+ * ブックが既に削除されている場合は変更しない
+ */
+function applyBookChanges(entry, scrapbooks) {
+  if (entry.bookId == null || entry.bookId === '') return
+  if (!loadScrapbooks().some((b) => b.id === entry.bookId)) return
+  if (entry.renameBookName != null) {
+    scrapbooks.rename(entry.bookId, entry.renameBookName)
+  }
+  if (entry.inheritBookKey) {
+    scrapbooks.setBookKey(entry.bookId, entry.inheritBookKey)
+  }
+}
+
+/**
  * 取り込みエントリが指すブックの ID を解決する。
  *
  * - createBook（リモートのブック名がローカルに無い）: 同名のブックがあれば
  *   それを再利用（今回の同期内で先に作成したものも含む）、無ければ
- *   その名前で新規作成して公開（public: true）にする。作成できない場合
+ *   その名前で新規作成して公開（public: true）にする。リモートの book_key を
+ *   そのブックに引き継ぐ（inheritBookKey）。作成できない場合
  *   （ピースH: ブック数の上限 100 冊に達している）は「デフォルト」に
  *   フォールバックする（メモ自体は取り込む）
- * - 通常: entry.bookId。ブックが既に削除されている場合は 'default' にフォールバック
+ * - 通常: entry.bookId。ブックが既に削除されている場合は 'default' にフォールバック。
+ *   改名 / bookKey 引き継ぎは applyBookChanges で行う
  */
 function resolveImportedBook(entry, scrapbooks) {
   if (entry.createBook === true) {
     const existing = loadScrapbooks().find((b) => b.name === entry.bookName)
-    if (existing) return existing.id
+    if (existing) {
+      if (entry.inheritBookKey) scrapbooks.setBookKey(existing.id, entry.inheritBookKey)
+      return existing.id
+    }
     const created = scrapbooks.create(entry.bookName)
     // (ピースH) 上限（100冊）で新規作成できない場合は「デフォルト」に入れる
     // （メモ自体は取り込む）
     if (!created) return DEFAULT_BOOK_ID
     scrapbooks.setPublic(created.id, true)
+    // リモートの book_key を引き継ぐ
+    if (entry.inheritBookKey) scrapbooks.setBookKey(created.id, entry.inheritBookKey)
     return created.id
   }
+  applyBookChanges(entry, scrapbooks)
   if (entry.bookId == null || entry.bookId === '') return DEFAULT_BOOK_ID
   if (!loadScrapbooks().some((b) => b.id === entry.bookId)) return DEFAULT_BOOK_ID
   return entry.bookId

@@ -252,6 +252,21 @@ describe('memoToActivity', () => {
     const activity = memoToActivity(makeMemo({ bookId: 'unknown' }), BOOKS)
     expect(activity.book).toBe('デフォルト')
   })
+
+  it('bookKey を持つブックは book_key を送る（book と併用）', () => {
+    const booksWithKey = [
+      { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: 'bk_default' },
+      { id: 'b-park', name: '公園', createdAt: null, public: true, bookKey: 'bk_park' },
+    ]
+    const activity = memoToActivity(makeMemo(), booksWithKey)
+    expect(activity.book).toBe('公園')
+    expect(activity.book_key).toBe('bk_park')
+  })
+
+  it('bookKey が無いブックは book_key を送らない', () => {
+    const activity = memoToActivity(makeMemo(), BOOKS)
+    expect(activity).not.toHaveProperty('book_key')
+  })
 })
 
 describe('activityToMemoPatch', () => {
@@ -1028,6 +1043,54 @@ describe('syncMemos（Issue #76 V4: マルチブック対応）', () => {
     expect(result.created).toEqual([])
     expect(result.updated).toEqual([])
     expect(batchCall(calls)).toBeUndefined()
+  })
+})
+
+describe('syncMemos（book_key による冊子解決）', () => {
+  const BOOKKEY_BOOKS = [
+    { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false, bookKey: 'bk_default' },
+    { id: 'b-park', name: '公園', createdAt: '2026-01-01T00:00:00Z', public: true, bookKey: 'bk_park' },
+    { id: 'b-shop', name: '商店', createdAt: '2026-01-01T00:00:00Z', public: true, bookKey: 'bk_shop' },
+  ]
+
+  it('book_key がローカルブックと一致し、名前が異なる場合、そのブックを参照し改名情報を付ける', async () => {
+    const memo = makeMemo({ bookId: 'b-park', cmmId: 'ACT-1', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
+    const activity = makeActivity({ id: 'ACT-1', book_key: 'bk_park', book: '公園（改名）', updated_at: '2026-11-05 00:00:00' })
+    const { calls } = mockCmm({ activities: [activity] })
+    const result = await syncMemos({ memos: [memo], books: BOOKKEY_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(batchCall(calls)).toBeUndefined()
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-1', bookId: 'b-park', renameBookName: '公園（改名）' })
+    expect(result.imported[0]).not.toHaveProperty('inheritBookKey')
+  })
+
+  it('book_key がローカルブックと一致し、名前も同一の場合、そのブックを参照する（改名・引き継ぎなし）', async () => {
+    const memo = makeMemo({ bookId: 'b-park', cmmId: 'ACT-1', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
+    const activity = makeActivity({ id: 'ACT-1', book_key: 'bk_park', book: '公園', updated_at: '2026-11-05 00:00:00' })
+    const { calls } = mockCmm({ activities: [activity] })
+    const result = await syncMemos({ memos: [memo], books: BOOKKEY_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-1', bookId: 'b-park' })
+    expect(result.imported[0]).not.toHaveProperty('renameBookName')
+    expect(result.imported[0]).not.toHaveProperty('inheritBookKey')
+  })
+
+  it('book_key が一致しないが名前が一致する場合、リモートの book_key を引き継ぐ', async () => {
+    const memo = makeMemo({ bookId: 'b-park', cmmId: 'ACT-1', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
+    const activity = makeActivity({ id: 'ACT-1', book_key: 'bk_remote', book: '公園', updated_at: '2026-11-05 00:00:00' })
+    const { calls } = mockCmm({ activities: [activity] })
+    const result = await syncMemos({ memos: [memo], books: BOOKKEY_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-1', bookId: 'b-park', inheritBookKey: 'bk_remote' })
+  })
+
+  it('book_key・名前とも一致しない場合、新規作成（createBook: true）しリモートの book_key を引き継ぐ', async () => {
+    const memo = makeMemo({ bookId: 'b-park', cmmId: 'ACT-1', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
+    const activity = makeActivity({ id: 'ACT-1', book_key: 'bk_new', book: '知らない冊子', updated_at: '2026-11-05 00:00:00' })
+    const { calls } = mockCmm({ activities: [activity] })
+    const result = await syncMemos({ memos: [memo], books: BOOKKEY_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(result.imported).toHaveLength(1)
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-1', createBook: true, inheritBookKey: 'bk_new' })
   })
 })
 
