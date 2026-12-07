@@ -584,7 +584,9 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(getSuggestOptions()[0].textContent).toContain('梅田駅')
 
     // 次の入力で、届いていた周辺候補（梅田・地区）も反映される
-    fireEvent.change(getLocationInput(), { target: { value: '梅田駅' } })
+    // （入力し直すと、その時点の全ソースで再計算される）
+    fireEvent.change(getLocationInput(), { target: { value: '' } })
+    fireEvent.change(getLocationInput(), { target: { value: '梅田' } })
     await waitFor(() => { expect(getSuggestOptions()).toHaveLength(2) }, { timeout: 8000 })
     const texts = getSuggestOptions().map((o) => o.textContent).join(' ')
     expect(texts).toContain('梅田駅')

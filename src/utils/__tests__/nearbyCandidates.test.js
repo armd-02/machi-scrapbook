@@ -208,7 +208,7 @@ describe('matchNearbyCandidates', () => {
     expect(matched.map((c) => c.name)).toEqual(['摂津富田駅'])
   })
 
-  it('名前の部分一致（両方向の包含・大小文字無視）で絞り込む', () => {
+  it('名前の部分一致（候補名が入力を含む方向のみ・大小文字無視）で絞り込む', () => {
     const cands = prepareNearbyCandidates(
       [area('梅田東町', 34.701, 135.5), area('西梅田町', 34.702, 135.5), area('難波町', 34.703, 135.5)],
       CENTER

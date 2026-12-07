@@ -91,7 +91,9 @@ export function stationFileToCandidates(rows) {
 /**
  * 入力テキストを駅ファイルの候補と端末内で照合する（周辺候補と同じルール）。
  * 入力中のネットワーク問い合わせは行わない。
- * - 名前の部分一致で絞り込む（大小文字無視・両方向の包含）
+ * - 名前の部分一致で絞り込む（大小文字無視・候補名が入力を含む方向のみ。
+ *   入力が候補名を含む逆方向は一致させない: 「島本町」と入力して「本町」が
+ *   出るのはおかしいため。ユーザー指摘 2026-12-07）
  * - 駅は入力に「駅」が無くても当たる（「大阪」で「大阪駅」）
  * - 路面電車・ケーブルカーは名前に「駅」が付かないことがあるため、
  *   通常の部分一致だけで扱う
@@ -108,7 +110,7 @@ export function matchStationCandidates(candidates, query) {
 
   return (candidates || []).filter((c) => {
     const name = (c.name || '').toLowerCase()
-    if (name.includes(qLower) || qLower.includes(name)) return true
+    if (name.includes(qLower)) return true
     if (c.kind === '駅' && qNoStation.length >= 2 && name.includes(qNoStation)) return true
     return false
   })

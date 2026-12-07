@@ -175,12 +175,26 @@ describe('matchStationCandidates', () => {
     expect(matched[0].kind).toBe('ケーブルカー')
   })
 
-  it('1文字の駅名（実データに呉・津などがある）は2文字の入力から候補に出る', async () => {
+  it('入力が候補名を含む逆方向は一致させない（「島本町」で「本町」が出ない）', async () => {
+    const { stationFileToCandidates, matchStationCandidates } = await import('../stationCandidates')
+    const cands = stationFileToCandidates([
+      ['本町', 34.68, 135.5, 0],
+      ['島本', 34.88, 135.66, 0],
+    ])
+    // 「島本町」には「島本」駅も「本町」駅も出ない（候補名が入力を含む
+    // 方向のみ一致させる。2026-12-07）
+    expect(matchStationCandidates(cands, '島本町')).toEqual([])
+    // 逆に「本町」で検索すれば「本町」は当然出る
+    expect(matchStationCandidates(cands, '本町').map((c) => c.name)).toEqual(['本町'])
+  })
+
+  it('1文字の駅名（実データに呉・津などがある）は候補に出ない', async () => {
     const { stationFileToCandidates, matchStationCandidates } = await import('../stationCandidates')
     const cands = stationFileToCandidates([['呉', 34.37, 132.45, 0]])
     expect(cands.map((c) => c.name)).toEqual(['呉'])
-    const matched = matchStationCandidates(cands, '呉市')
-    expect(matched.map((c) => c.name)).toEqual(['呉'])
+    // 1文字の名前は2文字以上の入力を含むことができないため、逆方向の
+    // 包含を廃止した以上サジェストには出ない（地名検索では到達できる）
+    expect(matchStationCandidates(cands, '呉市')).toEqual([])
   })
 
   it('2文字未満の入力は空配列を返す', async () => {

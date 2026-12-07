@@ -125,6 +125,16 @@ const STATION_ROWS = [
 // Nominatim応答行（geocode / geocodeCandidates 検証用）。
 // 既定では「梅田」の単一候補。複数候補の検証では nominatimRows を
 // 「上本町」（鹿児島市＋大阪市）の2行に切り替える。
+const TAKATSUKI_CITY_ROW = {
+  lat: '34.846342',
+  lon: '135.616654',
+  display_name: '高槻市, 大阪府, 日本',
+  name: '高槻市',
+  type: 'city',
+  boundingbox: ['34.73', '34.92', '135.55', '135.71'],
+  address: { state: '大阪府', city: '高槻市' },
+}
+
 const UEDA_ROW = {
   lat: '34.700000',
   lon: '135.500000',
@@ -2005,11 +2015,12 @@ describe('(place) 場所入力欄の緑色表示（検索エリア設定成功�
 
 })
 
-// (place) 地名検索のローカル候補優先（駅名・自治体名を Nominatim より先に解決）
-//  - 入力テキストがローカル候補（駅名 matchStationCandidates ／ 自治体名 exactMatchMunicipalities）に
-//    一致する場合は、それらを候補リストとして提示し、Nominatim は問い合わせない
+// (place) 地名検索のローカル候補と Nominatim の統合
+//  - 自治体名の完全一致（exactMatchMunicipalities）は Nominatim より先に解決する
+//    （1件なら自動確定し、Nominatim は問い合わせない）
+//  - 駅名の完全一致（matchStationCandidatesExact）は Nominatim・全国名前検索の
+//    結果と統合して提示する（駅だけで打ち切らない。2026-12-07 変更）
 //  - 候補を選ぶとサジェスト選択と同一の handleCandidateSelect で場所が確定する
-//  - ローカル候補が無い地名では従来どおり Nominatim のジオコード候補が提示される
 describe('(place) 地名検索のローカル候補優先（駅名・自治体名を Nominatim より先に解決）', () => {
   // 駅ファイル・自治体データがコンポーネントの状態に反映されるのを待つ
   async function loadLocalData() {
@@ -2019,30 +2030,36 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     })
   }
 
-  it('駅名を含む入力で「地名検索」すると駅候補（高槻（駅））をリストで提示し、Nominatim は問い合わせない', async () => {
+  it('駅名を含む入力で「地名検索」すると Nominatim も問い合わせ、駅候補だけなら自動確定する', async () => {
+    // Nominatim・名前検索が何も返さないケース: 統合結果は駅候補だけになる
+    nominatimRows = []
     renderApp()
     await loadLocalData()
     fireEvent.change(getPlaceInput(), { target: { value: 'JR高槻駅周辺' } })
     fireEvent.click(getGeocodeButton())
 
-    // 駅候補が「名称（駅）」のラベルで提示される（サジェスト表示に合わせた形式）
+    // 駅の完全一致は Nominatim・名前検索と統合される（打ち切らない）ため、
+    // Nominatim は問い合わせる。他に候補が無ければ単一候補として自動確定
     await waitFor(() => {
-      expect(screen.getByRole('option', { name: '高槻（駅）' })).toBeTruthy()
+      expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
-    // Nominatim への問い合わせは一切ない（ローカル候補があれば Nominatim をスキップ）
-    expect(nominatimCalls).toBe(0)
-    // エリアは未設定（候補を選んでから確定する）
-    expect(getPlaceInput().className).not.toContain('border-green-500')
+    expect(nominatimCalls).toBe(1)
+    expect(getPlaceInput().value).toBe('高槻')
+    expect(screen.queryByRole('listbox')).toBeNull()
   }, IT_TIMEOUT)
 
-  it('駅候補を選ぶと検索エリアが設定される（サジェスト選択と同じ処理: 入力欄が緑＋表示名が入る）', async () => {
+  it('駅名だけの入力では駅と同名の地物が候補に並び、駅候補を選ぶと検索エリアが設定される', async () => {
+    // 「島本」で島本（駅）しか出なかった問題の再現: 駅の完全一致があっても
+    // Nominatim の結果（高槻市）も候補に並ぶ（2026-12-07）
+    nominatimRows = [TAKATSUKI_CITY_ROW]
     renderApp()
     await loadLocalData()
-    fireEvent.change(getPlaceInput(), { target: { value: 'JR高槻駅周辺' } })
+    fireEvent.change(getPlaceInput(), { target: { value: '高槻' } })
     fireEvent.click(getGeocodeButton())
     await waitFor(() => {
       expect(screen.getByRole('option', { name: '高槻（駅）' })).toBeTruthy()
     }, { timeout: 8000 })
+    expect(screen.getByRole('option', { name: /高槻市/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('option', { name: '高槻（駅）' }))
 
     // エリア設定: 入力欄が緑＋候補の表示名（高槻）が入る。駅（点）は1.5km四方

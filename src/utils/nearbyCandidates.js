@@ -211,7 +211,8 @@ export async function fetchNearbyCandidates(lat, lon) {
 /**
  * 入力テキストをキャッシュされた周辺候補と端末内で照合する（仕様 §3）。
  * 入力中のネットワーク問い合わせは行わない。
- * - 名前の部分一致で絞り込む（大小文字無視・両方向の包含）
+ * - 名前の部分一致で絞り込む（大小文字無視・候補名が入力を含む方向のみ。
+ *   入力が候補名を含む逆方向は一致させない。駅候補と同じルール）
  * - 駅は入力に「駅」が無くても当たる（「大阪」で「大阪駅」）
  * - 一致した候補は距離順のまま、表示上限（MAX_NEARBY_SUGGEST 件）に絞る。
  *   上限は「表示する候補」の上限であり、キャッシュ全体の上限ではない
@@ -230,7 +231,7 @@ export function matchNearbyCandidates(candidates, query) {
   return (candidates || [])
     .filter((c) => {
       const name = (c.name || '').toLowerCase()
-      if (name.includes(qLower) || qLower.includes(name)) return true
+      if (name.includes(qLower)) return true
       if (c.kind === '駅' && qNoStation.length >= 2 && name.includes(qNoStation)) return true
       return false
     })

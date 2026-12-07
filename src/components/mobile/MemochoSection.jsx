@@ -18,7 +18,7 @@ import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { normalizeBookId, DEFAULT_BOOK_ID, MAX_BOOKS } from '../../utils/scrapbooks'
 import { useCmmSync } from '../../hooks/useCmmSync'
 import { useCmmRestore } from '../../hooks/useCmmRestore'
-import { cmmToMs } from '../../utils/cmmSync'
+import { cmmToMs, isSyncableMemo } from '../../utils/cmmSync'
 import { getCmmOsmSession, startCmmOsmLogin, takeCmmOsmReturn } from '../../utils/cmmOsmSession'
 import { publicMapUrl } from '../../utils/publicMapUrl'
 import CmmSyncResultPanel from '../CmmSyncResultPanel'
@@ -297,8 +297,10 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         setPrivateTakedownPrompt({ bookName, count })
       }
     } else if (ok && isPublic) {
-      // (U5 逆向き) 公開へ: その冊子にメモが1件以上あればサーバーへ反映するかの確認
-      const count = active.filter((it) => (it.bookId ?? 'default') === id).length
+      // (U5 逆向き) 公開へ: その冊子に同期対象のメモが1件以上あればサーバーへ
+      // 反映するかの確認。件数は同期される件数（ローカル施設は除く。
+      // ユーザー決定 2026-12-07）
+      const count = active.filter((it) => (it.bookId ?? 'default') === id && isSyncableMemo(it)).length
       if (count > 0) {
         const bookName = books.find((b) => b.id === id)?.name ?? ''
         setPublicSyncPrompt({ bookName, count })
@@ -395,11 +397,13 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
 
   // (U4) 同期対象: 公開設定済みの全冊子（選択中の1冊だけでなく全公開冊子）。cmmSync.js の
   // 同期ルール（公開ブックに属する非削除メモ）と同じ基準で、各冊子のアクティブメモ件数を数える。
-  // bookId が無いメモは「デフォルト」へ正規化（normalizeBookId）
+  // ローカル施設は同期バッチに入らないため件数からも除く（isSyncableMemo で同期ルールと
+  // 同じ判定を使う。ユーザー決定 2026-12-07）。bookId が無いメモは「デフォルト」へ
+  // 正規化（normalizeBookId）
   const syncTargetBooks = useMemo(() => books.filter((b) => b != null && b.public === true)
     .map((b) => ({
       book: b,
-      count: active.filter((it) => normalizeBookId(it.bookId) === b.id).length,
+      count: active.filter((it) => normalizeBookId(it.bookId) === b.id && isSyncableMemo(it)).length,
     })),
     [books, active]
   )

@@ -350,7 +350,7 @@ function chunkBatch(creates, updates, deletes) {
  * 同期オーケストレーション
  * ------------------------------------------------------------------------- */
 
-function isSyncableMemo(memo) {
+export function isSyncableMemo(memo) {
   // (Issue #77) ローカル施設（type 'local'、文字列 UUID）は CMM 同期の対象外。
   // バックエンドの osmid 検証は node/way/relation のみなので、ローカル施設は作成・更新・削除の
   // いずれのバッチにも含めない。OSM 施設（数値 id）のみを従来どおり同期する。

@@ -417,17 +417,14 @@ export function useLocationSearch(idPrefix = 'search') {
         setPendingCandidates(exact.map(municipalityToCandidate))
         return
       }
-      // 駅名（完全一致: matchStationCandidatesExact）で、Nominatim より先にローカル解決を試みる。
-      // 「JR高槻駅周辺」のように Nominatim で名前一致が出ない入力でも、駅候補（高槻（駅））を
-      // 候補リストとして提示する（この場合は Nominatim へは行かない）。完全一致のため、
-      // 駅名と一致しない地名（例: 上野公園）は Nominatim 経路に進む。
-      // 利用者が候補を選ぶと、サジェストを選んだときと全く同じ処理（handleCandidateSelect）で
-      // 場所が確定する
+      // 駅名の完全一致（matchStationCandidatesExact）は、Nominatim・全国名前
+      // 検索の結果と統合して提示する（駅だけで打ち切らない）。以前は駅の
+      // 完全一致があれば駅候補だけを提示していたため、「島本」で島本町
+      // （自治体）など同名の地物に到達できなかった（ユーザー指摘
+      // 2026-12-07）。「JR高槻駅周辺」のように Nominatim で名前一致が
+      // 出ない入力でも、統合後に駅候補が残るため従来どおり選べる（他に
+      // 候補が無ければ単一候補として自動確定する）
       const stationCands = matchStationCandidatesExact(stations, q)
-      if (stationCands.length >= 1) {
-        setPendingCandidates(stationCands)
-        return
-      }
       // 完全一致なし: Nominatim の流れ。Nominatim を問い合わせる前に現在位置
       // の取得が確定するのを待つ（既に取れていれば即決。進行中なら確定を待ち、
       // 未開始ならその場で取得を開始して待つ。拒否・失敗・タイムアウトなら
@@ -451,7 +448,7 @@ export function useLocationSearch(idPrefix = 'search') {
       const nomSorted = viewbox
         ? sortCandidatesByDistance(nomCands, pos, GEOCODE_CANDIDATE_LIMIT)
         : nomCands
-      const cands = mergeGeocodeCandidates(nomSorted, nameSearchCands, pos, q)
+      const cands = mergeGeocodeCandidates(nomSorted, [...stationCands, ...nameSearchCands], pos, q)
 
       if (cands.length === 0) {
         setSearchError('場所が見つかりませんでした。別の表記で試してください。')
