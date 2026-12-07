@@ -39,7 +39,7 @@
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
 import MemochoSection from '../MemochoSection'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
@@ -391,7 +391,7 @@ describe('冊子管理（新規作成・名前を変更・削除）', () => {
     expect(screen.getByText('変更するブックを選択してください。')).toBeTruthy()
   })
 
-  it('削除: 2段階确认后、そのブックのメモは「デフォルト」へ移動しブックが消える', async () => {
+  it('削除: 確認モーダルで実行すると、そのブックのメモは「デフォルト」へ移動しブックが消える', async () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
     seedMemos([
       makeItem({ bookId: 'sb_cafe' }),
@@ -404,13 +404,15 @@ describe('冊子管理（新規作成・名前を変更・削除）', () => {
     selectBook('sb_cafe')
     fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
 
-    // 1回目: 確認メッセージが出る（まだ削除されない）
+    // 削除ボタン: メニューが閉じて確認モーダルが出る（まだ削除されない）
     fireEvent.click(screen.getByRole('menuitem', { name: '「カフェ」を削除' }))
-    expect(screen.getByText('「カフェ」を削除しますか？メモ2件が「デフォルト」へ移動します。')).toBeTruthy()
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.getAttribute('aria-modal')).toBe('true')
+    expect(within(dialog).getByText('『カフェ』を削除しますか？メモ2件が「デフォルト」へ移動します。')).toBeTruthy()
     expect(bookSelect().value).toBe('sb_cafe')
 
-    // 2回目: 実行
-    fireEvent.click(screen.getByRole('menuitem', { name: '削除する' }))
+    // モーダルの「削除する」で実行
+    fireEvent.click(within(dialog).getByRole('button', { name: '削除する' }))
     await waitFor(() => {
       expect(optionTexts()).toEqual(['すべて', 'デフォルト'])
     })
@@ -439,10 +441,12 @@ describe('冊子管理（新規作成・名前を変更・削除）', () => {
     selectBook('sb_cafe')
     fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '「カフェ」を削除' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('menuitem', { name: 'キャンセル' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'キャンセル' }))
 
-    // 確認メッセージが消え、ブックと選択はそのまま
+    // モーダルが消え、ブックと選択はそのまま
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByText(/を削除しますか？/)).toBeNull()
     expect(bookSelect().value).toBe('sb_cafe')
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))

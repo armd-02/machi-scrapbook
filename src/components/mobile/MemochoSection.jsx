@@ -1403,7 +1403,6 @@ function ScrapbookBar({
 
   const closeMenu = () => {
     setMenuOpen(false)
-    setConfirmDelete(false)
     setNewName('')
     setRenameName('')
   }
@@ -1453,18 +1452,21 @@ function ScrapbookBar({
     if (onSetPublic(selected.id, !selected.public)) closeMenu()
   }
 
-  // 2段階: 1回目で確認メッセージに切り替わり、2回目で実行する
+  // 削除の実行（確認モーダルの「削除する」から呼ばれる）
   const handleDelete = () => {
     if (!selected) return
-    if (!confirmDelete) {
-      setConfirmDelete(true)
-      return
-    }
     if (onDelete(selected.id)) {
       // 削除したブックが選択中だった場合は「すべて」に戻す
       if (bookFilter === selected.id) onSelectBook('all')
-      closeMenu()
+      setConfirmDelete(false)
     }
+  }
+
+  // 削除ボタン: メニューを閉じて確認モーダルを開く（メニュー内の
+  // インライン確認は幅が狭く読みにくいため。ユーザー指摘 2026-12-07）
+  const openDeleteConfirm = () => {
+    setMenuOpen(false)
+    setConfirmDelete(true)
   }
 
   const actionButtonClass =
@@ -1736,48 +1738,57 @@ function ScrapbookBar({
 
           <div className="border-t border-slate-200" />
 
-          {/* 削除 */}
+          {/* 削除（確認はモーダルで出す） */}
           {canDelete ? (
             <div className="space-y-1.5">
               <p className="text-[11px] font-semibold tracking-wider text-slate-400">削除</p>
-              {confirmDelete ? (
-                <div className="flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-lg px-2 py-1.5">
-                  <span className="flex-1 min-w-0 text-[11px] leading-tight text-red-700">
-                    「{selected.name}」を削除しますか？メモ{bookCount}件が「デフォルト」へ移動します。
-                  </span>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={handleDelete}
-                    className="shrink-0 min-h-[28px] px-2 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
-                  >
-                    削除する
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => setConfirmDelete(false)}
-                    className="shrink-0 min-h-[28px] px-2 text-[11px] text-slate-600 hover:bg-red-100 rounded"
-                  >
-                    キャンセル
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handleDelete}
-                  className="w-full min-h-[44px] px-3 text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg"
-                >
-                  「{selected.name}」を削除
-                </button>
-              )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={openDeleteConfirm}
+                className="w-full min-h-[44px] px-3 text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg"
+              >
+                「{selected.name}」を削除
+              </button>
             </div>
           ) : selected ? (
             <p className="text-[10px] text-slate-400">「デフォルト」は削除できません（名前変更はできます）。</p>
           ) : (
             <p className="text-[10px] text-slate-400">削除するブックを選択してください。</p>
           )}
+        </div>
+      )}
+
+      {/* 冊子削除の確認モーダル（公開取り下げ確認などと同形式） */}
+      {confirmDelete && selected && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="book-delete-title"
+            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg">
+            <div className="px-4 py-4">
+              <h2 id="book-delete-title" className="text-sm font-semibold text-slate-800">
+                冊子を削除
+              </h2>
+              <p className="mt-2 text-sm text-slate-700">
+                『{selected.name}』を削除しますか？メモ{bookCount}件が「デフォルト」へ移動します。
+              </p>
+              <div className="mt-4 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="min-h-[44px] px-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="min-h-[44px] px-3 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg"
+                >
+                  削除する
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

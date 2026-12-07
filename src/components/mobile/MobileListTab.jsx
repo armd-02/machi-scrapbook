@@ -203,7 +203,7 @@ function PoiMobileList() {
         <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
           <CollapsibleResultsMap
             onViewportChange={setResultsMapCenter}
-            results={filtered}
+            results={visible}
             fitPoiDensity
             showWindowControls
             onMarkerClick={handleMarkerSelect}
@@ -455,7 +455,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
         <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
           <CollapsibleResultsMap
             kind="barrier_free"
-            results={filtered}
+            results={visible}
             initiallyOpen
             showWindowControls
             selection={selection}

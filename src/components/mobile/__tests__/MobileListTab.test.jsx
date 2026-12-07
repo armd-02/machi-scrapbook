@@ -1746,3 +1746,28 @@ describe('MobileListTab: 施設追加の初期中心', () => {
     expect(mockState.api._state.maps.at(-1)._options.center).toEqual([139.75, 35.68])
   })
 })
+
+
+describe('MobileListTab: 500件超の結果では地図のピンも表示中のカードに揃える', () => {
+  it('501件の結果でも地図へ渡るのは最初の500件で、カードのないピンは出ない', async () => {
+    const many = Array.from({ length: 501 }, (_, i) => ({
+      type: 'node',
+      id: 1000 + i,
+      lat: 34.7 + i * 0.0001,
+      lon: 135.5,
+      name: `施設${i + 1}`,
+      tags: { amenity: 'cafe', name: `施設${i + 1}` },
+    }))
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: many },
+      { type: 'SET_STATUS', payload: 'success' },
+    ]} />)
+    // カードは500件まで＋件数注記
+    expect(screen.getByText(/最初の500件を表示しています（全501件）/)).toBeTruthy()
+    // 地図を開き、results ソースへ渡った GeoJSON の件数がカードと一致する
+    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    await waitFor(() => expect(mockState.api._state.maps[0]?._sources.get('results')?._data).toBeTruthy())
+    const features = mockState.api._state.maps[0]._sources.get('results')._data.features
+    expect(features).toHaveLength(500)
+  })
+})
