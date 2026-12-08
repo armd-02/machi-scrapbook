@@ -65,10 +65,10 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
     // 未設定（全選択）なので、対象外の公園を外すとカフェだけが残る
     fireEvent.click(screen.getByRole('checkbox', { name: '公園（1件）' }))
 
-    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.catFilter?.join(',') === 'カフェ')).toBe(true)
+    expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.catFilter?.join(',') === '喫茶店')).toBe(true)
     expect(log.some(a => a.type === 'SET_SIMPLE_SEARCH')).toBe(false)
     expect(screen.queryByText('中央公園')).toBeNull()
-    expect(screen.getByRole('button', { name: '種別で絞り込む' }).textContent).toContain('カフェ')
+    expect(screen.getByRole('button', { name: '種別で絞り込む' }).textContent).toContain('喫茶店')
   })
 
   it('自治体モードでも同じくSET_RESULT_FILTERS（検索フォームは変わらない）', () => {
@@ -84,7 +84,7 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
     const select = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(select)
     // 未設定（全選択）なので、対象外のカフェを外すと公園だけが残る
-    fireEvent.click(screen.getByRole('checkbox', { name: 'カフェ（1件）' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '喫茶店（1件）' }))
 
     expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.catFilter?.join(',') === '公園')).toBe(true)
     expect(log.some(a => a.type === 'SET_SIMPLE_SEARCH')).toBe(false)
@@ -218,7 +218,7 @@ describe('MobileListTab: 種別選択肢は取得データに基づいて絞り�
     fireEvent.click(select)
     const optTexts = screen.getAllByRole('checkbox').map((o) => o.parentElement.textContent)
     expect(select.textContent).toContain('種別: すべて')
-    expect(optTexts).toContain('カフェ（1件）')
+    expect(optTexts).toContain('喫茶店（1件）')
     expect(optTexts).toContain('公園（1件）')
     expect(optTexts.some((t) => t.startsWith('レストラン'))).toBe(false)
   })
@@ -398,8 +398,8 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
 
     const card = cardOf('way/102')
     expect(card).toBeTruthy()
-    // 名称が無いトイレはタイトルが「公共トイレ」（MobileFacilityCard 側の種別解決）
-    expect(within(card).getByText('公共トイレ')).toBeTruthy()
+    // 名称が無いトイレはタイトルが「トイレ」（MobileFacilityCard 側の種別解決）
+    expect(within(card).getByText('トイレ')).toBeTruthy()
     // 点字ブロックバッジは出ない
     expect(within(card).queryByText('点字ブロック 有')).toBeNull()
     expect(within(card).queryByText(/点字ブロック/)).toBeNull()
@@ -422,8 +422,8 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
 
     const card = cardOf('way/103')
     expect(card).toBeTruthy()
-    // path は HIGHWAY_LABELS に未登録のためタイトルは「名称無し」（種別はバッジにのみ）
-    expect(within(card).getByText('（名称無し）')).toBeTruthy()
+    // path のタイトルは iD プリセット由来で「小道（自動車通行不可）」（種別はバッジにのみ）
+    expect(within(card).getByText('小道（自動車通行不可）')).toBeTruthy()
     expect(within(card).getByText('点字ブロック 有')).toBeTruthy()
     expect(within(card).getByText('200 m')).toBeTruthy()
   })
@@ -1362,7 +1362,7 @@ describe('MobileListTab: 作業スペース系の電源・Wi-Fi 集計', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: [cafeA, ramen] },
       { type: 'SET_STATUS', payload: 'success' },
-      { type: 'SET_RESULT_FILTERS', payload: { catFilter: 'レストラン' } },
+      { type: 'SET_RESULT_FILTERS', payload: { catFilter: 'レストラン全般' } },
     ]} />)
     // ramen のみ表示（対象外）→ 集計は出ない
     expect(screen.queryByText(/⚡ 電源あり \d+件/)).toBeNull()

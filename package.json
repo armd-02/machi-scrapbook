@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "gen:preset-labels": "node scripts/generate-preset-labels.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -16,6 +17,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@openstreetmap/id-tagging-schema": "7.3.0",
     "@tailwindcss/vite": "^4.1.0",
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^4.4.1",

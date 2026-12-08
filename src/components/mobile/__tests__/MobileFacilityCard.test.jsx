@@ -56,18 +56,18 @@ describe('ユーティリティ関数（facilityLabels.js 経由の再エクス�
     expect(facilityName(COFFEE)).toBe('テスト珈琲店')
     expect(facilityName({ tags: { 'name:ja': '日本語名' } })).toBe('日本語名')
     // 名前の無い施設は種別名（辞書ラベル）を表示
-    expect(facilityName({ tags: { amenity: 'toilets' } })).toBe('公共トイレ')
-    expect(facilityName({ tags: { amenity: 'restaurant' } })).toBe('レストラン')
+    expect(facilityName({ tags: { amenity: 'toilets' } })).toBe('トイレ')
+    expect(facilityName({ tags: { amenity: 'restaurant' } })).toBe('レストラン全般')
     // 種別名が導けない場合は従来どおり（名称不明）
     expect(facilityName({})).toBe('（名称不明）')
-    expect(facilityName({ tags: { amenity: 'bench' } })).toBe('（名称不明）')
+    expect(facilityName({ tags: { amenity: 'bench' } })).toBe('ベンチ')
   })
 
   it('facilityName: データ側のセンチネル（名称なし）は「名前がない」として扱い、種別名またはフォールバックを返す', () => {
     // まちメモ帳のアイテムは名前の無い施設に name:'名称なし' を格納する（データ出力用）。
     // 表示では種別名を使う（データ出力には影響させない）。
     expect(facilityName({ name: '名称なし' })).toBe('（名称不明）')
-    expect(facilityName({ name: '名称なし', tags: { amenity: 'toilets' } })).toBe('公共トイレ')
+    expect(facilityName({ name: '名称なし', tags: { amenity: 'toilets' } })).toBe('トイレ')
     expect(facilityName({ name: '名称なし', tags: { 'name:ja': '日本語名' } })).toBe('日本語名')
     expect(facilityName({ name: 'テストカフェ' })).toBe('テストカフェ')
     expect(facilityName({ name: '' })).toBe('（名称不明）')
@@ -154,8 +154,8 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     // 施設名は大きめ・太字のh3（電話帳型カード）
     const heading = screen.getByRole('heading', { name: 'テスト珈琲店' })
     expect(heading).toBeTruthy()
-    // 施設タイプは日本語ラベル（amenity=cafe → カフェ）
-    expect(screen.getByText('カフェ')).toBeTruthy()
+    // 施設タイプは日本語ラベル（amenity=cafe → 喫茶店）
+    expect(screen.getByText('喫茶店')).toBeTruthy()
     expect(screen.getByText(/大阪市 梅田 1-1 12/)).toBeTruthy()
   })
 
@@ -211,7 +211,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
   })
 
   it('住所・営業時間が未登録なら行ごとに出ない（捏造しない）', () => {
-    const bare = { type: 'node', id: 9, lat: 34.8, lon: 135.5, tags: { amenity: 'bench' } }
+    const bare = { type: 'node', id: 9, lat: 34.8, lon: 135.5, tags: { amenity: 'unknown_value' } }
     render(<MobileFacilityCard result={bare} onOpen={vi.fn()} />)
     expect(screen.getByRole('heading', { name: '（名称無し）' })).toBeTruthy()
     expect(screen.queryByText(/大阪市/)).toBeNull()
@@ -255,9 +255,9 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
     // 「🔎詳細」ボタンは存在しない
     expect(screen.queryByText('🔎詳細')).toBeNull()
-    // 種別は情報行の書式（グレーラベル「種別」＋値「カフェ」）で表示
+    // 種別は情報行の書式（グレーラベル「種別」＋値「喫茶店」）で表示
     expect(screen.getByText('種別')).toBeTruthy()
-    const typeRow = screen.getByText('カフェ').closest('p')
+    const typeRow = screen.getByText('喫茶店').closest('p')
     expect(typeRow).toBeTruthy()
   })
 
@@ -372,7 +372,7 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
     expect(screen.getByText(/11:00〜23:00/)).toBeTruthy()
   })
 
-  it('公共トイレでも登録済みの基本項目は表示され、車椅子バッジも出る', () => {
+  it('トイレでも登録済みの基本項目は表示され、車椅子バッジも出る', () => {
     // 電話帳型カードでは基本4項目（住所・電話・営業時間・Webサイト）は
     // カテゴリに関わらず登録済みなら表示される（A3の項目抑制は追加項目に限定）
     const r = { type: 'node', id: 31, tags: { amenity: 'toilets', phone: '06-2222-2222', website: 'https://toilet.example', opening_hours: '24/7', 'addr:city': '北区', wheelchair: 'yes' } }
@@ -468,11 +468,12 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
 
 describe('facilityTypeLabel（日本語施設タイプ）', () => {
   it('主要タグ値を辞書で日本語化する', () => {
-    expect(facilityTypeLabel({ tags: { amenity: 'cafe' } })).toBe('カフェ')
+    expect(facilityTypeLabel({ tags: { amenity: 'cafe' } })).toBe('喫茶店')
     expect(facilityTypeLabel({ tags: { shop: 'convenience' } })).toBe('コンビニエンスストア')
     expect(facilityTypeLabel({ tags: { leisure: 'park' } })).toBe('公園')
-    expect(facilityTypeLabel({ tags: { railway: 'station' } })).toBe('駅')
-    expect(facilityTypeLabel({ tags: { healthcare: 'dentist' } })).toBe('歯科')
+    expect(facilityTypeLabel({ tags: { railway: 'station' } })).toBe('鉄道の停車場/駅')
+    // healthcare= は iD 7.x で廃止キー（amenity= へ統合済み）のためamenityで検証
+    expect(facilityTypeLabel({ tags: { amenity: 'dentist' } })).toBe('歯医者')
   })
 
   it('辞書未登録値はカテゴリ照合でラベルを取得する', () => {
@@ -944,7 +945,7 @@ describe('MobileFacilityCard: ローカル施設（#77 P1-3）', () => {
     render(<MobileFacilityCard result={LOCAL} onOpen={vi.fn()} />)
     expect(screen.getByText('手動追加')).toBeTruthy()
     // 種別ラベルは従来どおり tags から表示される
-    expect(screen.getByText('カフェ')).toBeTruthy()
+    expect(screen.getByText('喫茶店')).toBeTruthy()
     // OSM ID 行は出ない（local/uuid は node/way/relation ではないため）
     expect(screen.queryByText('local/9f8e7d6c5b4a3210')).toBeNull()
 

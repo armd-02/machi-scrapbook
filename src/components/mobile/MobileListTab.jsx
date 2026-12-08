@@ -14,6 +14,7 @@ import AttributeCompleteness from '../AttributeCompleteness'
 import WorkspacePowerWifiSummary from '../WorkspacePowerWifiSummary'
 import { ATTRIBUTE_LABELS } from '../../utils/statistics'
 import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels, barrierFreeGroup, isFootwayWay } from '../../utils/barrierFreeResults'
+import { facilityName } from '../../utils/facilityLabels'
 import { kerbDetailLabel } from '../../utils/barrierFree'
 import { wheelchairState, wheelchairStateLabel, WHEELCHAIR_STATE_CLASSES } from '../../utils/accessibility'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
@@ -671,8 +672,11 @@ function barrierFreeBadges(result) {
   const isFootway = kind === 'way' && isFootwayWay(result)
   const length = isFootway ? lengthLabel(result) : null
 
-  // 横断歩道のチップは、名称がなければ種別ラベルが「横断歩道」になるため重複を避ける（現行 BarrierFreeCard と同一の判定）
-  const title = named ? result.name : barrierFreeTypeLabel(result)
+  // 横断歩道のチップは、カードタイトル（MobileFacilityCard の facilityName）が
+  // 「横断歩道」になるため重複を避ける（旧実装は barrierFreeTypeLabel の値と
+  // 比較していたが、種別ラベルが iD プリセット由来になってタイトルと一致し
+  // なくなったため、タイトルと同じ解決方法で判定する）
+  const title = named ? result.name : facilityName(result)
 
   // 点字ブロックバッジ: 歩道・歩行者用通路の way では 有/無/未記録 のどれか必ず1つ出す。
   // ノードでは tactile が記録されている場合のみ 有/無 を出す。

@@ -574,6 +574,29 @@ function attachLocalBookId(serverEntries, localCreates, localUpdates) {
 }
 
 /**
+ * Activity 一覧を index する（cmmId → Activity、osmid → Activity 配列、最新 updated_at）。
+ * 取得セットが「全件」か「増分」かは表さないので、実在判定は呼び出し側で verified フラグを持つこと。
+ */
+function indexActivities(list) {
+  const remoteById = new Map()
+  const remoteByOsmid = new Map()
+  let maxRemoteMs = null
+  for (const activity of list) {
+    if (activity == null || typeof activity !== 'object') continue
+    if (typeof activity.id === 'string' && activity.id !== '') remoteById.set(activity.id, activity)
+    const osmid = typeof activity.osmid === 'string' ? activity.osmid : ''
+    if (osmid !== '') {
+      // (Issue #76 V4) 同じ osmid が複数の冊子に存在し得るため、Activity を配列で保持する。
+      if (!remoteByOsmid.has(osmid)) remoteByOsmid.set(osmid, [])
+      remoteByOsmid.get(osmid).push(activity)
+    }
+    const ms = cmmToMs(activity.updated_at)
+    if (ms !== null && (maxRemoteMs === null || ms > maxRemoteMs)) maxRemoteMs = ms
+  }
+  return { remoteById, remoteByOsmid, maxRemoteMs }
+}
+
+/**
  * まちメモ帳と CMM の同期を実行する。入力を変更せず（mutate せず）、
  * ローカル側に適用すべき変更（imported）とリモートへの書き込み結果
  * （created/updated/deleted）を返す。localStorage には触れない。
@@ -588,6 +611,19 @@ function attachLocalBookId(serverEntries, localCreates, localUpdates) {
  *   lastSyncAt が null のときは「変更しない」意味（取得失敗など）。
  *   unresolved は、同名冊子の曖昧さで対応付けも新規作成もできないメモ・取り込み
  *   活動の件数（対応付けも取り込みもせず保留する）。
+ *
+ * 死んだIDガード（2026-12-08 障害対応）: サーバーに存在しない投稿ID（activity_key）
+ * への更新・削除を送ると、サーバー側一括保存全体が 403 でロールバックするため、
+ * 実在確認なしに死んだIDを送らない。
+ * - 実在しない判定は「自分の投稿の全件取得（since なし）」に対してのみ行う。
+ *   増分取得セットに無いことは存在しない証拠にならない。
+ * - 計画上の更新・削除に取得セット外 ID が含まれ、かつ今回の同期で全件取得が
+ *   行われていない場合、全件取得し直して計画を組み直す。
+ * - 全件セットにも無い ID: 削除は送らない（数えない）。更新は osmid＋冊子で
+ *   再リンク（Issue #76 の曖昧性ルールに従う）して試み、先が無ければ新規作成
+ *   として送る（返ってきた新しい cmmId が従来通り書き戻される）。
+ * - 全件取得の失敗時は推測で何も落とさず、従来どおり元の計画をそのまま送る。
+ * - 疑わしい ID が無い通常の増分同期では全件取得を行わない。
  */
 export async function syncMemos({ memos = [], books = [], tombstones = [], session = null, lastSyncAt = null } = {}) {
   const result = { created: [], updated: [], deleted: [], imported: [], errors: [], unresolved: 0, lastSyncAt: null }
@@ -610,23 +646,11 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     result.errors.push(toErrorObject(err))
     return result
   }
-
-  // リモート Activity を index する
-  const remoteById = new Map()
-  const remoteByOsmid = new Map()
-  let maxRemoteMs = null
-  for (const activity of remote) {
-    if (activity == null || typeof activity !== 'object') continue
-    if (typeof activity.id === 'string' && activity.id !== '') remoteById.set(activity.id, activity)
-    const osmid = typeof activity.osmid === 'string' ? activity.osmid : ''
-    if (osmid !== '') {
-      // (Issue #76 V4) 同じ osmid が複数の冊子に存在し得るため、Activity を配列で保持する。
-      if (!remoteByOsmid.has(osmid)) remoteByOsmid.set(osmid, [])
-      remoteByOsmid.get(osmid).push(activity)
-    }
-    const ms = cmmToMs(activity.updated_at)
-    if (ms !== null && (maxRemoteMs === null || ms > maxRemoteMs)) maxRemoteMs = ms
-  }
+  // 死んだIDガード: 取得が「全件」だったか（lastSyncAt が null / 解析不能なら全件取得）。
+  // 全件取得済みなら取得セット外 ID は「サーバーに存在しない」ことを意味する。
+  const incremental = typeof lastSyncAt === 'string' && lastSyncAt !== '' && cmmToMs(lastSyncAt) !== null
+  let verified = !incremental
+  let idx = indexActivities(remote)
 
   const validMemos = (Array.isArray(memos) ? memos : []).filter(isSyncableMemo)
   const memosByOsmid = new Map()
@@ -655,130 +679,203 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     if (isValidCmmId(memo.cmmId)) deleteSet.add(memo.cmmId)
   }
 
-  // ②③④ メモごとに 取り込み/作成/更新 を計画する
-  const creates = []
-  const updates = []
-  const matchedActivityIds = new Set()
+  // ②③④ 与えられた取得セット（remoteList）と index（remoteIdx）から
+  //  作成/更新/取り込みの計画を組み立てる。死んだIDガードのため、全件取得後の
+  // 再計画でこの関数を 2 回呼ぶ可能性がある（結果は上書きで使う）。
+  const planChanges = (remoteList, remoteIdx, isVerified) => {
+    const planCreates = []
+    const planUpdates = []
+    const planImported = []
+    let planUnresolved = 0
+    const matchedActivityIds = new Set()
 
-  for (const memo of validMemos) {
-    if (isDeleted(memo)) continue
-    if (!isPublicBook(findBook(books, memo.bookId))) continue
+    for (const memo of validMemos) {
+      if (isDeleted(memo)) continue
+      if (!isPublicBook(findBook(books, memo.bookId))) continue
 
-    // cmmId が削除セットに入っている（トンブストーン済み、または非同期メモが
-    // 所有している）場合は stale 扱い → 新規作成に降格する
-    if (isValidCmmId(memo.cmmId) && deleteSet.has(memo.cmmId)) {
-      creates.push(memoActivity(memo, books))
-      continue
-    }
-
-    // 対応付け: cmmId 優先、次いで osmid。
-    // 既に別のメモが対応付け済みの Activity には対応付けない（先着順）。
-    let paired = null
-    if (isValidCmmId(memo.cmmId)) {
-      const byId = remoteById.get(memo.cmmId)
-      if (byId && !matchedActivityIds.has(byId.id)) {
-        paired = byId
-      } else if (byId) {
-        // cmmId 指向の Activity が既に別のメモに対応付け済み → stale 扱い
-        creates.push(memoActivity(memo, books))
+      // cmmId が削除セットに入っている（トンブストーン済み、または非同期メモが
+      // 所有している）場合は stale 扱い → 新規作成に降格する
+      if (isValidCmmId(memo.cmmId) && deleteSet.has(memo.cmmId)) {
+        planCreates.push(memoActivity(memo, books))
         continue
       }
-    } else {
-      const osmid = memochoKeyOf(memo)
-      const candidates = remoteByOsmid.get(osmid) ?? []
-      // 削除セット（トンブストーン等）に入っている Activity や、既に別のメモに
-      // 対応付け済みの Activity は除外する。
-      const usable = candidates.filter((a) => !deleteSet.has(a.id) && !matchedActivityIds.has(a.id))
-      // (Issue #76 W2) cmmId なしメモの対応付けは、book（冊子名）が一致する Activity
-      // だけに対応付ける。一致しない候補だけの場合は対応付けない（新規作成に降格）。
-      // 従来は未対応の Activity がちょうど1件だけなら対応付けていたが、他冊子の
-      // Activity を誤って取得・更新してしまうため、この推測対応（「第3」）を廃止する。
-      const memoBookName = bookNameOf(books, memo.bookId)
-      const byBook = usable.filter((a) => a.book === memoBookName)
-      if (byBook.length === 1) {
-        paired = byBook[0]
-      } else if (byBook.length > 1) {
-        // (Issue #76) 同名の候補が複数ある場合は先頭を推測で選ばない。
-        // 内容（name/memo/rating/book/座標）が一致する候補がちょうど 1 件のときだけ対応付ける。
-        const sameContent = byBook.filter((a) => !memoContentDiffers(memo, a, books))
-        if (sameContent.length === 1) {
-          paired = sameContent[0]
-        } else {
-          // 内容で特定できない場合は対応付けも新規作成もせず、保留として数える
-          result.unresolved += 1
+
+      // 対応付け: cmmId 優先、次いで osmid。
+      // 既に別のメモが対応付け済みの Activity には対応付けない（先着順）。
+      let paired = null
+      if (isValidCmmId(memo.cmmId)) {
+        const byId = remoteIdx.remoteById.get(memo.cmmId)
+        if (byId && !matchedActivityIds.has(byId.id)) {
+          paired = byId
+        } else if (byId) {
+          // cmmId 指向の Activity が既に別のメモに対応付け済み → stale 扱い
+          planCreates.push(memoActivity(memo, books))
           continue
         }
-      }
-    }
-
-    if (paired) {
-      matchedActivityIds.add(paired.id)
-      const action = pairAction(memo, paired, books)
-      if (action === 'import') {
-        result.imported.push(memoImportEntry(memo, paired, books))
-      } else if (action === 'update') {
-        updates.push(withId(memoActivity(memo, books), paired.id))
-      }
-      continue
-    }
-
-    if (!isValidCmmId(memo.cmmId)) {
-      creates.push(memoActivity(memo, books))
-      continue
-    }
-
-    // cmmId ありだが取得セットに無い（最後に同期して以来リモート変更なし）
-    // → 内容を比較できないため、ローカル内容を送る（冪等的）
-    updates.push(withId(memoActivity(memo, books), memo.cmmId))
-  }
-
-  // ② 取り込み: リモートにだけ存在する Activity を新規メモとして返す
-  for (const activity of remote) {
-    if (activity == null || typeof activity !== 'object') continue
-    if (typeof activity.id !== 'string' || activity.id === '') continue
-    if (matchedActivityIds.has(activity.id)) continue
-    if (deleteSet.has(activity.id)) continue
-    const osmid = typeof activity.osmid === 'string' ? activity.osmid : ''
-    // (Issue #77) ローカル施設（osmid = 'local/...'）は同期対象外なので取り込まない。
-    // リモートにローカル施設の Activity が残っている場合は削除候補で消すだけ（再取り込みはしない）
-    if (osmid.startsWith('local/')) continue
-    // ローカルに同じ osmid のメモ（非公開/ごみ箱含む）が在る場合は対応済み・
-    // 非同期対象なので、取り込まない。
-    // (Issue #76 V4) 冊子単位：同じ osmid でも冊子が違えば別登録として取り込む。
-    if (osmid !== '') {
-      const localMemos = memosByOsmid.get(osmid) ?? []
-      const bookResolution = resolveRemoteBook(activity.book, activity.book_key, books)
-      let skipImport = false
-      if (bookResolution.ambiguous) {
-        // (Issue #76) 同名のブックが複数ある場合は先頭を推測で選ばない。
-        // 同じ osmid のローカルメモが同名ブックにあれば対応付け段階で処理済み（または保留）なので
-        // 取り込まない。無い場合は取り込み先が特定できないため、取り込みをスキップして保留として数える。
-        const inSameNameBook = localMemos.some((memo) => bookNameOf(books, memo.bookId) === activity.book)
-        if (!inSameNameBook) result.unresolved += 1
-        skipImport = true
       } else {
-        const activityBookId = bookResolution.bookId
-        skipImport = activityBookId !== null && localMemos.some((memo) => normalizeBookId(memo.bookId) === activityBookId)
+        const osmid = memochoKeyOf(memo)
+        const candidates = remoteIdx.remoteByOsmid.get(osmid) ?? []
+        // 削除セット（トンブストーン等）に入っている Activity や、既に別のメモに
+        // 対応付け済みの Activity は除外する。
+        const usable = candidates.filter((a) => !deleteSet.has(a.id) && !matchedActivityIds.has(a.id))
+        // (Issue #76 W2) cmmId なしメモの対応付けは、book（冊子名）が一致する Activity
+        // だけに対応付ける。一致しない候補だけの場合は対応付けない（新規作成に降格）。
+        // 従来は未対応の Activity がちょうど1件だけなら対応付けていたが、他冊子の
+        // Activity を誤って取得・更新してしまうため、この推測対応（「第3」）を廃止する。
+        const memoBookName = bookNameOf(books, memo.bookId)
+        const byBook = usable.filter((a) => a.book === memoBookName)
+        if (byBook.length === 1) {
+          paired = byBook[0]
+        } else if (byBook.length > 1) {
+          // (Issue #76) 同名の候補が複数ある場合は先頭を推測で選ばない。
+          // 内容（name/memo/rating/book/座標）が一致する候補がちょうど 1 件のときだけ対応付ける。
+          const sameContent = byBook.filter((a) => !memoContentDiffers(memo, a, books))
+          if (sameContent.length === 1) {
+            paired = sameContent[0]
+          } else {
+            // 内容で特定できない場合は対応付けも新規作成もせず、保留として数える
+            planUnresolved += 1
+            continue
+          }
+        }
       }
-      if (skipImport) continue
+
+      if (paired) {
+        matchedActivityIds.add(paired.id)
+        const action = pairAction(memo, paired, books)
+        if (action === 'import') {
+          planImported.push(memoImportEntry(memo, paired, books))
+        } else if (action === 'update') {
+          planUpdates.push(withId(memoActivity(memo, books), paired.id))
+        }
+        continue
+      }
+
+      if (!isValidCmmId(memo.cmmId)) {
+        planCreates.push(memoActivity(memo, books))
+        continue
+      }
+
+      // cmmId ありだが取得セットに無い。
+      // - 増分取得で未確認（全件取得が済んでいない、または全件取得が失敗した）:
+      //   存在しないことの証拠にならないため、従来どおりローカル内容を送る（冪等）。
+      // - 全件確認済み: 「サーバーに存在しない」と判定できる。死んだIDでの更新送信は
+      //   一括保存全体をロールバックさせるためやめ、まず osmid＋冊子で再リンクを
+      //   試みる（Issue #76 の曖昧性ルールに従う）。再リンク先が無ければ新規作成として
+      //   送る（返ってきた新しい cmmId が従来通り書き戻される）。
+      if (!isVerified) {
+        planUpdates.push(withId(memoActivity(memo, books), memo.cmmId))
+        continue
+      }
+      const osmid = memochoKeyOf(memo)
+      const candidates = (remoteIdx.remoteByOsmid.get(osmid) ?? [])
+        .filter((a) => !deleteSet.has(a.id) && !matchedActivityIds.has(a.id))
+      const memoBookName = bookNameOf(books, memo.bookId)
+      const byBook = candidates.filter((a) => a.book === memoBookName)
+      let relinked = null
+      if (byBook.length === 1) {
+        relinked = byBook[0]
+      } else if (byBook.length > 1) {
+        // (Issue #76) 同名の候補が複数ある場合は先頭を推測で選ばない。
+        // 内容が一致する候補がちょうど 1 件のときだけ対応付ける。
+        const sameContent = byBook.filter((a) => !memoContentDiffers(memo, a, books))
+        if (sameContent.length === 1) relinked = sameContent[0]
+      }
+      if (relinked) {
+        matchedActivityIds.add(relinked.id)
+        const action = pairAction(memo, relinked, books)
+        if (action === 'import') {
+          planImported.push(memoImportEntry(memo, relinked, books))
+        } else if (action === 'update') {
+          planUpdates.push(withId(memoActivity(memo, books), relinked.id))
+        }
+        continue
+      }
+      if (byBook.length > 0) {
+        // 内容でも特定できない → 対応付けも新規作成もせず、保留として数える
+        planUnresolved += 1
+        continue
+      }
+      // 再リンク先が無い → 新規作成として送る（死んだIDは送らない）
+      planCreates.push(memoActivity(memo, books))
     }
-    result.imported.push(newMemoEntry(activity, books))
+
+    // ② 取り込み: リモートにだけ存在する Activity を新規メモとして返す
+    for (const activity of remoteList) {
+      if (activity == null || typeof activity !== 'object') continue
+      if (typeof activity.id !== 'string' || activity.id === '') continue
+      if (matchedActivityIds.has(activity.id)) continue
+      if (deleteSet.has(activity.id)) continue
+      const osmid = typeof activity.osmid === 'string' ? activity.osmid : ''
+      // (Issue #77) ローカル施設（osmid = 'local/...'）は同期対象外なので取り込まない。
+      // リモートにローカル施設の Activity が残っている場合は削除候補で消すだけ（再取り込みはしない）
+      if (osmid.startsWith('local/')) continue
+      // ローカルに同じ osmid のメモ（非公開/ごみ箱含む）が在る場合は対応済み・
+      // 非同期対象なので、取り込まない。
+      // (Issue #76 V4) 冊子単位：同じ osmid でも冊子が違えば別登録として取り込む。
+      if (osmid !== '') {
+        const localMemos = memosByOsmid.get(osmid) ?? []
+        const bookResolution = resolveRemoteBook(activity.book, activity.book_key, books)
+        let skipImport = false
+        if (bookResolution.ambiguous) {
+          // (Issue #76) 同名のブックが複数ある場合は先頭を推測で選ばない。
+          // 同じ osmid のローカルメモが同名ブックにあれば対応付け段階で処理済み（または保留）なので
+          // 取り込まない。無い場合は取り込み先が特定できないため、取り込みをスキップして保留として数える。
+          const inSameNameBook = localMemos.some((memo) => bookNameOf(books, memo.bookId) === activity.book)
+          if (!inSameNameBook) planUnresolved += 1
+          skipImport = true
+        } else {
+          const activityBookId = bookResolution.bookId
+          skipImport = activityBookId !== null && localMemos.some((memo) => normalizeBookId(memo.bookId) === activityBookId)
+        }
+        if (skipImport) continue
+      }
+      planImported.push(newMemoEntry(activity, books))
+    }
+
+    return { creates: planCreates, updates: planUpdates, imported: planImported, unresolved: planUnresolved }
   }
 
-  // ③④⑤ リモートへ書き込む
-  if (creates.length > 0 || updates.length > 0 || deleteSet.size > 0) {
-    const batch = await saveBatch({ creates, updates, deletes: [...deleteSet] }, session)
+  let plan = planChanges(remote, idx, verified)
+
+  // （死んだIDガード）計画した更新・削除に取得セット外 ID が1件でもあり、かつ
+  // 今回の同期で全件取得がまだなら、自分の投稿を全件取得し直して計画を組み直す。
+  // 増分セットに無いことは存在しない証拠にならないため、存在判定は全件でのみ行う。
+  const hasDeadIdCandidate =
+    plan.updates.some((a) => !idx.remoteById.has(a.id)) || [...deleteSet].some((id) => !idx.remoteById.has(id))
+  if (!verified && hasDeadIdCandidate) {
+    try {
+      remote = await fetchActivities({ since: null, userid: session.userid })
+      verified = true
+      idx = indexActivities(remote)
+      plan = planChanges(remote, idx, verified)
+    } catch (err) {
+      // 全件取得に失敗した場合は推測で何も落とさない: 元の計画をそのまま送り、
+      // 取得失敗はエラーとして表示する（lastSyncAt は null のままで変更しない）
+      result.errors.push(toErrorObject(err))
+    }
+  }
+
+  result.imported.push(...plan.imported)
+  result.unresolved += plan.unresolved
+
+  // ③④⑤ リモートへ書き込む。
+  // （死んだIDガード）全件確認で存在しないことが判明した削除は送らない
+  // （サーバー側で既に消えており目的は達成済み。削除できた件数にも数えない）。
+  const deletes = verified ? [...deleteSet].filter((id) => idx.remoteById.has(id)) : [...deleteSet]
+  if (plan.creates.length > 0 || plan.updates.length > 0 || deletes.length > 0) {
+    const batch = await saveBatch({ creates: plan.creates, updates: plan.updates, deletes }, session)
     // (Issue #76 W3) server 応答のエントリに送信元メモの bookId（localBookId）を
     // 付与する（API ペイロードには含めない。送信前に stripLocalBookId で除去済み）
-    result.created.push(...attachLocalBookId(batch.created, creates, updates))
-    result.updated.push(...attachLocalBookId(batch.updated, creates, updates))
+    result.created.push(...attachLocalBookId(batch.created, plan.creates, plan.updates))
+    result.updated.push(...attachLocalBookId(batch.updated, plan.creates, plan.updates))
     result.deleted.push(...batch.deleted)
     result.errors.push(...batch.errors)
   }
 
   // ⑥ 次の同期境界（取得済み Activity の最新 updated_at、無ければ現在時刻）
   if (result.errors.length === 0) {
-    result.lastSyncAt = cmmToRfc3339Z(maxRemoteMs ?? Date.now())
+    result.lastSyncAt = cmmToRfc3339Z(idx.maxRemoteMs ?? Date.now())
   }
   return result
 }

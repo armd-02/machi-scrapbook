@@ -13,7 +13,7 @@
  *
  * 検証内容:
  * - userid と book 指定 → カードと地図ピンが描画される（ピンは tags のアイコン）
- * - tags がアイコン・種別ラベルを決定する（cafe → カフェ・cafe.png）
+ * - tags がアイコン・種別ラベルを決定する（cafe → 喫茶店・cafe.png）
  * - userid のみ → 施設一覧・地図が出ず、そのユーザーの公開冊子一覧が出る
  * - userid のみでそのユーザーに公開冊子が無い → 案内文
  * - 探索モード（userid なし）→ 全件取得・集計・冊子カード・選択で詳細表示
@@ -192,7 +192,7 @@ describe('userid と book 指定（冊子単位の詳細表示）', () => {
     expect(iconImg.getAttribute('src')).toBe('/icons/cafe.png')
     // 種別ラベル（コンパクットモードでは「施設情報」セクション内に折りたたまれる）
     fireEvent.click(screen.getByRole('button', { name: /施設情報/ }))
-    expect(await screen.findByText('カフェ')).toBeTruthy()
+    expect(await screen.findByText('喫茶店')).toBeTruthy()
   })
 
   it('ピンタップで対応カードが選択される', async () => {
@@ -502,12 +502,12 @@ describe('探索モード（Issue #74: userid なし）', () => {
     const select = screen.getByRole('combobox', { name: /種別/ })
     const optionValues = Array.from(select.options).map((o) => o.value)
     // 取得データに存在する種別だけ（レストランはデータに無い）
-    expect(optionValues).toContain('カフェ')
+    expect(optionValues).toContain('喫茶店')
     expect(optionValues).toContain('公園')
     expect(optionValues).not.toContain('レストラン')
 
     // 「カフェ」で絞りむ → カフェ集のみ
-    fireEvent.change(select, { target: { value: 'カフェ' } })
+    fireEvent.change(select, { target: { value: '喫茶店' } })
     expect(screen.getByText('カフェ集')).toBeTruthy()
     expect(screen.queryByText('公園集')).toBeNull()
   })

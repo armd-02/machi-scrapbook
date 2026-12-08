@@ -7,12 +7,14 @@
  * 詳細部に退ける。
  *
  * 解決順序:
- *   1. 主要タグ（amenity > shop > tourism > leisure > healthcare > office >
- *      craft > sport > railway > aeroway）の値を辞書で日本語化
- *   2. 辞書未登録値 → 施設カテゴリ（CATEGORIES）との照合でラベル取得
+ *   1. iDプリセット由来の辞書（src/data/presetLabels.js、
+ *      @openstreetmap/id-tagging-schema から npm run gen:preset-labels で生成）で
+ *      日本語化（プリセットの日本語名をそのまま使う）。
+ *   2. プリセットで引けない値 → 施設カテゴリ（CATEGORIES）との照合でラベル取得
  *   3. それでもダメなら生の値をそのまま返す（稀）
  */
 import { CATEGORIES } from '../data/categories'
+import { PRESET_LABELS } from '../data/presetLabels'
 import { categoryMatchesElement } from './categoryMatch'
 
 /**
@@ -44,7 +46,7 @@ export function hasFacilityName(result) {
 
 /**
  * 施設名を取得（name → name:ja → 種別名 → フォールバック）
- * 名前の無い施設は、タグから導ける種別名（公共トイレ・レストラン等の
+ * 名前の無い施設は、タグから導ける種別名（トイレ・レストラン等の
  * 日本語ラベル）を返す。種別名が導けない場合（facilityTypeLabel が生値や
  * 「施設」に落ちるケース）はフォールバック（既定 NAME_FALLBACK＝（名称不明））。
  * データ側のセンチネル（名称なし）は「名前がない」として扱う。
@@ -240,156 +242,66 @@ export function preferredFacilityLink(tags) {
   return website ? { label: '公式サイト', url: website } : null
 }
 
-// ===== 日本語ラベル辞書 =====
+// ===== 日本語ラベル辞書（iDプリセット由来・src/data/presetLabels.js） =====
 
-const AMENITY_LABELS = {
-  cafe: 'カフェ', restaurant: 'レストラン', fast_food: 'ファストフード',
-  bar: 'バー', pub: 'パブ', izakaya: '居酒屋', food_court: 'フードコート',
-  pharmacy: '薬局', hospital: '病院', clinic: 'クリニック', dentist: '歯科',
-  veterinary: '動物病院', doctors: '診療所',
-  bank: '銀行', post_office: '郵便局', post_box: '郵便ポスト', police: '警察', fire_station: '消防署',
-  townhall: '役場・庁舎', library: '図書館', community_centre: '公民館',
-  place_of_worship: '寺院・神社', fountain: '飲水機', drinking_water: '飲料水',
-  toilets: '公共トイレ', shower: 'シャワー',
-  school: '学校', university: '大学', college: '大学・短大', kindergarten: '幼稚園',
-  daycare: '保育園', driving_school: '自動車教習所',
-  gym: 'スポーツジム', internet_cafe: 'ネットカフェ', taxi: 'タクシー乗り場', bus_station: 'バスターミナル', parking: '駐車場',
-  fuel: 'ガソリンスタンド', vending_machine: '自販機', water_point: '水場',
-  ambulance_station: '救急センター', courthouse: '裁判所',
-  recycling: 'リサイクル回収', waste_basket: 'ごみ箱',
-  money_transfer: '送金窓口', money_exchange: '為替所',
-  social_facility: '社会施設',
-  monastery: '寺院'
-}
-
-const SHOP_LABELS = {
-  convenience: 'コンビニエンスストア', supermarket: 'スーパーマーケット',
-  bakery: 'パン屋', butcher: '精肉店', chemist: 'ドラッグストア',
-  pharmacy: '薬局', florist: '花屋', clothes: 'アパレル', boutique: 'ブティック',
-  shoes: '靴屋', hardware: 'ホームセンター', garden: '園芸店',
-  garden_centre: 'ガーデンセンター', car: '自動車関連', car_repair: '車整備',
-  hairdresser: '美容室', beauty: '美容室', books: '書店', stationery: '文房具店',
-  tobacco: 'タバコ屋', bureau_de_tabac: 'タバコ屋', lottery: '宝くじ',
-  jewellery: 'ジュエリー', sweet_shop: '洋菓子店', tea: '茶葉店',
-  cafe: 'カフェ', restaurant: 'レストラン', fast_food: 'ファストフード',
-  pizza: 'ピザ屋', ice_cream: 'アイスクリーム', beverages: '飲料店',
-  liquor: '酒類店', wine: 'ワイン店', toys: 'おもちゃ屋',
-  sport_goods: 'スポーツ用品店', newsagent: '新聞屋', optician: '眼鏡店',
-  pet: 'ペットショップ', doityourself: 'DIY店', electronics: '電気店',
-  computer: 'パソコン店', video_games: 'ゲーム店', hifi: 'オーディオ店',
-  fairtrade: 'フェアトレード', farm: '農産物直売', fishmonger: '魚屋',
-  general: '雑貨店', laundry: 'クリーニング店', massage: 'マッサージ',
-  motorcycle: 'バイク店', music: '楽器店', office_supplies: 'オフィス用品',
-  outdoor: 'アウトドア用品', perfume: '香水店', securities: '証券会社',
-  interior: 'インテリア店', home: '住宅関連', taxi: 'タクシー',
-  travel_agency: '旅行代理店', copyshop: 'コピー店', compost: '堆肥店',
-  aquarium: '観魚用品店'
-}
-
-const TOURISM_LABELS = {
-  hotel: 'ホテル', hostel: 'ホステル', apartment: 'ゲストアパートメント',
-  guest_house: 'ゲストハウス', camp_site: 'キャンプ場',
-  museum: '博物館・美術館', gallery: 'ギャラリー', zoo: '動物園',
-  aquarium: '水族館', theme_park: 'テーマパーク', viewpoint: '展望スポット',
-  information: '観光案内所', picnic_site: 'ピクニック場',
-  art: '美術館', history: '歴史博物館', architecture: '建築博物館',
-  natural_history: '自然科学博物館', technology: '科学技術博物館',
-  science: '科学館', open_air: '野外博物館', military: '軍事博物館',
-  children: '子ども博物館', railway: '鉄道博物館',
-  heritage: '文化遺産', attraction: '観光スポット'
-}
-
-const LEISURE_LABELS = {
-  park: '公園', garden: '庭園', playground: '遊び場の広場',
-  sports_centre: 'スポーツセンター', gym: 'スポーツジム',
-  swimming_pool: 'プール', pitch: 'グラウンド', track: 'トラック',
-  common: '広場', slipway: 'ボート発着場', marina: 'マリーナ',
-  dance: 'ダンススタジオ', beach: 'ビーチ', nature_reserve: '自然保護区',
-  water_park: 'ウォーターパーク', stadium: 'スタジアム',
-  slide: 'スライダー', adventure_course: 'アスレチック'
-}
-
-const HEALTHCARE_LABELS = {
-  centre: '医療センター', clinic: 'クリニック', dentist: '歯科',
-  doctor: '診療所', gym: 'リハビリジム', laboratory: '検査ラボ',
-  pharmacy: '薬局', psychologist: '心理カウンセラー',
-  therapist: '療法士', alternative: '代替医療', podiatrist: '足専門医',
-  veterinary: '動物病院', hospital: '病院'
-}
-
-const OFFICE_LABELS = {
-  library: '図書館', government: '官公庁', townhall: '役場・庁舎',
-  post_office: '郵便局', police: '警察', fire_service: '消防',
-  water_board: '水道局', company: '企業', school: '学校', university: '大学',
-  engineer: '設計事務所', architect: '建築事務所', lawyer: '法律事務所',
-  accountant: '会計事務所', insurance: '保険会社', factory: '工場',
-  ngo: 'NGO・団体', education: '教育機関', religious: '宗教団',
-  employment_agency: 'ハローワーク・人材', survey: '測量事務所',
-  dentist: '歯科', doctor: '診療所',
-  notary: '公証役場', tax_advisor: '税理士'
-}
-
-const CRAFT_LABELS = {
-  baker: 'パン屋', butcher: '精肉店', carpenter: '大工・木工',
-  electrician: '電気工事店', plumber: '水道工事店', painter: '塗装店',
-  jeweller: '宝石店', tailor: '仕立て屋', shoemaker: '靴修理',
-  printer: '印刷店', mason: '石工', welder: '溶接店', tinker: '金物店',
-  beekeeper: '養蜂', blacksmith: '金物屋', locksmith: '鍵屋',
-  roofer: '屋根職人', signmaker: '看板屋', stonemason: '石工',
-  wheelmaker: '自転車工房', winemaker: 'ワイナリー',
-  sawmill: '製材所', potter: '陶芸家', wainwright: '車体工房',
-  wood_carver: '木工彫刻', wall_coverer: '壁紙店', glazier: 'ガラス店',
-  toolmaker: '工具製造', toymaker: '玩具工房', copyshop: 'コピー店'
-}
-
-const SPORT_LABELS = {
-  swimming: '水泳', football: 'サッカー', basketball: 'バスケットボール',
-  baseball: '野球', tennis: 'テニス', badminton: 'バドミントン',
-  volleyball: 'バレーボール', rugby: 'ラグビー', athletics: '陸上',
-  running: 'ランニング', cycling: 'サイクリング', horse: '馬',
-  golf: 'ゴルフ', ski: 'スキー', climbing: 'クライミング', yoga: 'ヨガ',
-  karate: '空手', judo: '柔道', taekwondo: 'テコンドー',
-  archery: '弓道', bowling: 'ボウリング', darts: 'ダーツ',
-  pingpong: '卓球', table_tennis: '卓球', squash: 'スクワッシュ',
-  handball: 'ハンドボール', hockey: 'ホッケー', surfing: 'サーフィン',
-  skateboarding: 'スケートボード', ice_skating: 'アイススケート',
-  martial_arts: '格闘武道', dance: 'ダンス', aerobics: 'エアロビクス',
-  tai_chi: '太極拳', weightlifting: 'ウエイトトレーニング',
-  strength: 'ストレングス', spinning: 'インドアサイクル',
-  futsal: 'フットサル'
-}
-
-const RAILWAY_LABELS = {
-  station: '駅', halt: '駅', platform: 'ホーム', tram_stop: '電停', subway_entry: '地下鉄出入口',
-  tram: '路面電車', subway: '地下鉄', light_rail: 'ライトレール',
-  monorail: 'モノレール', funicular: 'ケーブルカー式鉄道',
-  cable_car: 'ロープウェイ', aerial_way: '空中ロープウェイ',
-  trolleybus: 'トロリーバス'
-}
-
-const AEROWAY_LABELS = {
-  airport: '空港', aerodrome: '飛行場', helipad: 'ヘリポート',
-  heliport: 'ヘリポート', terminal: 'ターミナル'
-}
-
-const HIGHWAY_LABELS = {
-  bus_stop: 'バス停', platform: 'バス停', footway: '歩道'
-}
-
-// 解決順序（先に一致したタグの種類でラベルを確定）
-const TAG_SOURCES = [
-  ['amenity', AMENITY_LABELS],
-  ['shop', SHOP_LABELS],
-  ['tourism', TOURISM_LABELS],
-  ['leisure', LEISURE_LABELS],
-  ['healthcare', HEALTHCARE_LABELS],
-  ['office', OFFICE_LABELS],
-  ['craft', CRAFT_LABELS],
-  ['sport', SPORT_LABELS],
-  ['railway', RAILWAY_LABELS],
-  ['aeroway', AEROWAY_LABELS],
-  ['highway', HIGHWAY_LABELS]
+// 同点の候補を決定的に1つへ絞り込むための主要キー優先順
+// （旧手書き辞書の TAG_SOURCES の解決順と同じ）。
+const TAG_KEY_PRIORITY = [
+  'amenity', 'shop', 'tourism', 'leisure', 'healthcare', 'office',
+  'craft', 'sport', 'railway', 'aeroway', 'highway'
 ]
+
+/** 施設のタグが指定タグのすべてを含むか（iD の照合と同じ考え方） */
+function tagsContainAll(tags, required) {
+  for (const key of Object.keys(required)) {
+    if (tags[key] !== required[key]) return false
+  }
+  return true
+}
+
+/** プリセットタグのうち最も優先の高い主要キーの順位（無ければ Infinity） */
+function primaryTagRank(presetTags) {
+  let rank = Infinity
+  for (const key of Object.keys(presetTags)) {
+    const r = TAG_KEY_PRIORITY.indexOf(key.split(':')[0])
+    if (r !== -1 && r < rank) rank = r
+  }
+  return rank
+}
+
+/**
+ * iDプリセットのタグ → 日本語ラベルを引く（#2026-12 実装）。
+ * プリセットのタグがすべて施設のタグに含まれる候補の中から、
+ * 最もタグ数の多い（具体的な）ものを選ぶ。同点は主要キーの優先順
+ * （amenity > shop > tourism > …）、それでも同点ならタグのシグネチャ順で
+ * 決定的に1つへ定める（複数タグのプリセットも対象）。
+ * @param {object} tags - 施設のタグ
+ * @returns {string|null} 日本語ラベル（該当なしなら null）
+ */
+function resolvePresetLabel(tags) {
+  if (!tags) return null
+  let best = null
+  let bestCount = 0
+  let bestRank = Infinity
+  let bestSig = ''
+  for (const entry of PRESET_LABELS) {
+    if (!tagsContainAll(tags, entry.tags)) continue
+    const count = Object.keys(entry.tags).length
+    const rank = primaryTagRank(entry.tags)
+    const sig = JSON.stringify(entry.tags)
+    if (
+      count > bestCount ||
+      (count === bestCount &&
+        (rank < bestRank || (rank === bestRank && sig < bestSig)))
+    ) {
+      best = entry
+      bestCount = count
+      bestRank = rank
+      bestSig = sig
+    }
+  }
+  return best ? best.label : null
+}
 
 /**
  * 施設カテゴリの照合順（単一タイプ優先 → 合集合は後回し）
@@ -427,13 +339,9 @@ export function facilityCategoryId(result) {
 function derivedTypeLabel(result) {
   const tags = (result && result.tags) || {}
 
-  // 1. 主要タグ値を辞書で日本語化
-  for (const [key, dict] of TAG_SOURCES) {
-    const value = tags[key]
-    if (typeof value === 'string' && dict[value]) {
-      return dict[value]
-    }
-  }
+  // 1. iDプリセット由来の辞書で日本語化（最も具体的なプリセット）
+  const presetLabel = resolvePresetLabel(tags)
+  if (presetLabel) return presetLabel
 
   // 2. カテゴリ照合（例: leisure=marina → 「公園」に該当しなければ次へ…）
   for (const catId of CATEGORY_MATCH_ORDER) {
@@ -463,25 +371,13 @@ export function facilityTypeLabel(result) {
   return raw || '施設'
 }
 
-// TAG_SOURCES 辞書から導出できる日本語ラベルの全集。
+// PRESET_LABELS 辞書から導出できる日本語ラベルの全集。
 // 「検索語の末尾が施設種別名か」判定（Overpass 名前検索フォールバックの
 // 並び順、geo.js）に使う。
-const DICTIONARY_TYPE_LABELS = [
-  ...Object.values(AMENITY_LABELS),
-  ...Object.values(SHOP_LABELS),
-  ...Object.values(TOURISM_LABELS),
-  ...Object.values(LEISURE_LABELS),
-  ...Object.values(HEALTHCARE_LABELS),
-  ...Object.values(OFFICE_LABELS),
-  ...Object.values(CRAFT_LABELS),
-  ...Object.values(SPORT_LABELS),
-  ...Object.values(RAILWAY_LABELS),
-  ...Object.values(AEROWAY_LABELS),
-  ...Object.values(HIGHWAY_LABELS)
-]
+const DICTIONARY_TYPE_LABELS = [...new Set(PRESET_LABELS.map((e) => e.label))]
 
 /**
- * 検索語の末尾が施設種別名（TAG_SOURCES 辞書から導出できる日本語ラベル）
+ * 検索語の末尾が施設種別名（PRESET_LABELS 辞書から導出できる日本語ラベル）
  * の場合、その種別名を返す。複数一致する場合は最も長い（最も具体的な）
  * 方を返す。
  * 例: 「岡山大学」→「大学」（amenity=university 候補を優先）、「みらい公園」

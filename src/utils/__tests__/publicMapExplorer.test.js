@@ -149,18 +149,18 @@ describe('filterBookGroups', () => {
 
   it('種別絞り込みは該当種別を持つグループのみ残す', () => {
     // カフェを絞り込む → カフェ集のみ
-    expect(filterBookGroups(groups, { type: 'カフェ' }).length).toBe(1)
-    expect(filterBookGroups(groups, { type: 'カフェ' })[0].book).toBe('カフェ集')
+    expect(filterBookGroups(groups, { type: '喫茶店' }).length).toBe(1)
+    expect(filterBookGroups(groups, { type: '喫茶店' })[0].book).toBe('カフェ集')
     // 公園を絞り込む → 公園集のみ
     expect(filterBookGroups(groups, { type: '公園' }).length).toBe(1)
     expect(filterBookGroups(groups, { type: '公園' })[0].book).toBe('公園集')
     // 該当なし
-    expect(filterBookGroups(groups, { type: 'レストラン' }).length).toBe(0)
+    expect(filterBookGroups(groups, { type: 'レストラン全般' }).length).toBe(0)
   })
 
   it('キーワード＋種別は AND 結合', () => {
     // カフェ集 AND 「珈琲」→ カフェ集。公園集 AND 「珈琲」→ なし
-    expect(filterBookGroups(groups, { keyword: '珈琲', type: 'カフェ' }).length).toBe(1)
+    expect(filterBookGroups(groups, { keyword: '珈琲', type: '喫茶店' }).length).toBe(1)
     expect(filterBookGroups(groups, { keyword: '珈琲', type: '公園' }).length).toBe(0)
   })
 
@@ -177,7 +177,7 @@ describe('exploreTypeOptions', () => {
       { name: 'b', tags: { leisure: 'park' } },
       { name: 'c', tags: { amenity: 'cafe' } },
     ]
-    expect(exploreTypeOptions(items)).toEqual(['カフェ', '公園'])
+    expect(exploreTypeOptions(items)).toEqual(['公園', '喫茶店'])
   })
 
   it('空配列・null は空', () => {

@@ -930,8 +930,8 @@ describe('(#59) 施設カードと詳細ボトムシート', () => {
       return d
     }, { timeout: 3000 })
     expect(within(dialog).getByText(/大阪市 梅田 1-1/)).toBeTruthy()
-    // カテゴリチップ（amenity=cafe → カフェ。タグ一覧は廃止されたため生値は出ない）
-    expect(within(dialog).getByText('カフェ')).toBeTruthy()
+    // カテゴリチップ（amenity=cafe → 喫茶店。タグ一覧は廃止されたため生値は出ない）
+    expect(within(dialog).getByText('喫茶店')).toBeTruthy()
     // 固定高さシート（h-[85dvh]）は全項目を最初から表示するため、OSMリンク・
     // バリアフリー情報等は開いた時点で確認できる
     expect(within(dialog).getByText(/OSMで見る（node\/1001）/)).toBeTruthy()

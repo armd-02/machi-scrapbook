@@ -24,11 +24,11 @@ describe('CategorySelect', () => {
     fireEvent.click(button)
     const checks = within(screen.getByRole('group', { name: '種別の選択肢' })).getAllByRole('checkbox')
     expect(checks.every((c) => c.checked)).toBe(true)
-    expect(checks[0].parentElement.textContent).toBe('カフェ（2件）')
-    // null（全選択）からカフェを外すと「全ラベルからカフェを引いた配列」になる
+    expect(checks[0].parentElement.textContent).toBe('喫茶店（2件）')
+    // null（全選択）から喫茶店を外すと「全ラベルから喫茶店を引いた配列」になる
     fireEvent.click(checks[0])
     expect(screen.getByRole('status').textContent).toBe('3,4')
-    expect(button.textContent).toContain('カフェを除く')
+    expect(button.textContent).toContain('喫茶店を除く')
   })
 
   it('全て解除は空配列で0件・「種別: 選択なし」', () => {
@@ -50,9 +50,9 @@ describe('CategorySelect', () => {
     fireEvent.click(button)
     const checks = within(screen.getByRole('group', { name: '種別の選択肢' })).getAllByRole('checkbox')
     expect(checks.every((c) => !c.checked)).toBe(true)
-    fireEvent.click(checks[0]) // カフェ
+    fireEvent.click(checks[0]) // 喫茶店
     expect(screen.getByRole('status').textContent).toBe('1,2')
-    expect(button.textContent).toContain('カフェ')
+    expect(button.textContent).toContain('喫茶店')
   })
 
   it('全て選択は全ラベルの配列で「種別: すべて」', () => {
@@ -67,11 +67,11 @@ describe('CategorySelect', () => {
   })
 
   it('1つずつ外していくと空配列になり0件', () => {
-    render(<Harness initial={['カフェ', '公園', 'ホテル']} />)
+    render(<Harness initial={['喫茶店', '公園', 'ホテル']} />)
     const button = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(button)
     const checks = within(screen.getByRole('group', { name: '種別の選択肢' })).getAllByRole('checkbox')
-    fireEvent.click(checks[0]) // カフェ外
+    fireEvent.click(checks[0]) // 喫茶店外
     fireEvent.click(checks[1]) // 公園外
     fireEvent.click(checks[2]) // ホテル外
     expect(screen.getByRole('status').textContent).toBe('')
@@ -79,18 +79,18 @@ describe('CategorySelect', () => {
   })
 
   it('全て選択から1件だけ外している場合は除外側（「ホテルを除く」）を表示する', () => {
-    render(<Harness initial={['カフェ', '公園']} />)
+    render(<Harness initial={['喫茶店', '公園']} />)
     const button = screen.getByRole('button', { name: '種別で絞り込む' })
-    // 除外している方が少ないので、選択側（カフェ ほか1件）ではなく除外側を表示
+    // 除外している方が少ないので、選択側（喫茶店 ほか1件）ではなく除外側を表示
     expect(button.textContent).toContain('ホテルを除く')
     expect(button.textContent).not.toContain('ほか')
   })
 
   it('旧文字列を選択として表示し、外側タップ・再クリック・Escapeで閉じる', () => {
-    render(<Harness initial="カフェ" />)
+    render(<Harness initial="喫茶店" />)
     const button = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(button)
-    expect(screen.getByRole('checkbox', { name: 'カフェ（2件）' }).checked).toBe(true)
+    expect(screen.getByRole('checkbox', { name: '喫茶店（2件）' }).checked).toBe(true)
     fireEvent.pointerDown(document.body)
     expect(screen.queryByRole('group')).toBeNull()
     fireEvent.click(button)

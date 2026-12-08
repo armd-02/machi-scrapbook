@@ -41,7 +41,7 @@ describe('PoiDescription — 施設POI（タグあり）', () => {
     }
     render(<PoiDescription tappedPoi={poi} />)
     expect(screen.getByText('テストカフェ')).toBeTruthy()
-    expect(screen.getByText('カフェ')).toBeTruthy()
+    expect(screen.getByText('喫茶店')).toBeTruthy()
     expect(screen.getByText(/大阪市/)).toBeTruthy()
     expect(screen.getByText(/9:00〜18:00/)).toBeTruthy()
     expect(screen.getByText(/06-1234-5678/)).toBeTruthy()
@@ -80,7 +80,7 @@ describe('PoiDescription — 施設POI（タグ少ない）', () => {
     render(<PoiDescription tappedPoi={poi} />)
     // 名前の無いPOIは種別名で表示する（ヘッダーの名前とtypeLabelが一致）
     expect(screen.queryByText('（名称不明）')).toBeNull()
-    expect(screen.getAllByText('公共トイレ')).toHaveLength(2)
+    expect(screen.getAllByText('トイレ')).toHaveLength(2)
     // OSMリンクはある
     expect(screen.getByText(/OSMで見る/)).toBeTruthy()
     // 住所・電話等は出ない

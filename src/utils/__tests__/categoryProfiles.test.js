@@ -29,7 +29,7 @@ describe('keyInfoFor (A3)', () => {
     expect(ki.items).toEqual([])
   })
 
-  it('公共トイレ: 電話・Web・営業時間は意味がないため対象外', () => {
+  it('トイレ: 電話・Web・営業時間は意味がないため対象外', () => {
     const ki = keyInfoFor({
       type: 'node', id: 3,
       tags: {

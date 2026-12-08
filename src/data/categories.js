@@ -249,7 +249,7 @@ export const CATEGORIES = [
     label: 'トイレ',
     tags: [{ key: 'amenity', values: ['toilets'] }],
     logic: 'or',
-    description: '公共トイレ・トイレ'
+    description: 'トイレ'
   },
   {
     id: 'telephone',

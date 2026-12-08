@@ -707,7 +707,7 @@ describe('MobileFacilityDetail: 固定高さシート（h-[85dvh]）', () => {
     const dialog = screen.getByRole('dialog')
     // 基本項目
     expect(within(dialog).getByText('テスト珈琲店')).toBeTruthy()
-    expect(within(dialog).getByText('カフェ')).toBeTruthy()
+    expect(within(dialog).getByText('喫茶店')).toBeTruthy()
     expect(within(dialog).getByText(/大阪市 梅田 1-1/)).toBeTruthy()
     expect(within(dialog).getByRole('link', { name: /^電話/ })).toBeTruthy()
     expect(within(dialog).getByRole('link', { name: /^Webサイト/ })).toBeTruthy()
@@ -794,7 +794,7 @@ describe('MobileFacilityDetail: ローカル施設（#77 P1-3）', () => {
 
   it('ローカル施設でも種別ラベルは従来どおり tags から表示される', () => {
     renderDetail(LOCAL)
-    expect(screen.getByText('カフェ')).toBeTruthy()
+    expect(screen.getByText('喫茶店')).toBeTruthy()
   })
 })
 

@@ -41,8 +41,8 @@ describe('applyResultFilters: purposeFilter（目的スコープ）', () => {
   })
 
   it('catFilterとpurposeFilterはANDで効く', () => {
-    // cafe（食べる）のラベル「カフェ」をcatFilterで選択し、遊ぶ・巡るのpurposeFilterも設定 → 一致なし
-    const out = applyResultFilters(RESULTS, { ...BASE, catFilter: 'カフェ', purposeFilter: '遊ぶ・巡る' })
+    // cafe（食べる）のラベル「喫茶店」をcatFilterで選択し、遊ぶ・巡るのpurposeFilterも設定 → 一致なし
+    const out = applyResultFilters(RESULTS, { ...BASE, catFilter: '喫茶店', purposeFilter: '遊ぶ・巡る' })
     expect(out).toHaveLength(0)
   })
 
@@ -59,8 +59,8 @@ describe('applyResultFilters: purposeFilter（目的スコープ）', () => {
 
 describe('applyResultFilters: catFilter（施設タイプラベル）', () => {
   it('ラベルで選択するとその種別の施設だけが残る', () => {
-    // cafe のラベル「カフェ」を選べば id 1 のみ
-    const out = applyResultFilters(RESULTS, { ...BASE, catFilter: 'カフェ' })
+    // cafe のラベル「喫茶店」を選べば id 1 のみ
+    const out = applyResultFilters(RESULTS, { ...BASE, catFilter: '喫茶店' })
     expect(out.map(r => r.id)).toEqual([1])
   })
 
@@ -76,31 +76,31 @@ describe('applyResultFilters: catFilter（施設タイプラベル）', () => {
   })
 
   it('選択中のラベルは他のフィルタで0件になっても適用される', () => {
-    // catFilter='カフェ'（cafe のみ）かつ nameFilter で cafe を除外 → 0件
+    // catFilter='喫茶店'（cafe のみ）かつ nameFilter で cafe を除外 → 0件
     const named = [
       { type: 'node', id: 10, name: 'カフェA', tags: { amenity: 'cafe', name: 'カフェA' } },
       { type: 'node', id: 11, name: '公園X', tags: { leisure: 'park', name: '公園X' } }
     ]
-    const out = applyResultFilters(named, { ...BASE, catFilter: 'カフェ', nameFilter: '公園' })
+    const out = applyResultFilters(named, { ...BASE, catFilter: '喫茶店', nameFilter: '公園' })
     expect(out).toHaveLength(0)
   })
 
   it('ラベル集合は他のフィルタ適用前の全体結果から導出される', () => {
-    // nameFilter が cafe をすべて除外しても、'カフェ' は全体ラベル集合にあり適用される → 0件
+    // nameFilter が cafe をすべて除外しても、'喫茶店' は全体ラベル集合にあり適用される → 0件
     const named = [
       { type: 'node', id: 10, name: 'カフェA', tags: { amenity: 'cafe', name: 'カフェA' } },
       { type: 'node', id: 11, name: 'カフェB', tags: { amenity: 'cafe', name: 'カフェB' } }
     ]
-    const out = applyResultFilters(named, { ...BASE, catFilter: 'カフェ', nameFilter: '存在しない' })
+    const out = applyResultFilters(named, { ...BASE, catFilter: '喫茶店', nameFilter: '存在しない' })
     expect(out).toHaveLength(0)
   })
 })
 
 describe('initialCategoryFilterForPurpose / categoryTypeLabel (#xx)', () => {
   it('categoryTypeLabel: 代表タグから施設タイプラベルを返す', () => {
-    expect(categoryTypeLabel('vending_machine')).toBe('自販機')
+    expect(categoryTypeLabel('vending_machine')).toBe('自動販売機')
     expect(categoryTypeLabel('convenience')).toBe('コンビニエンスストア')
-    expect(categoryTypeLabel('cafe')).toBe('カフェ')
+    expect(categoryTypeLabel('cafe')).toBe('喫茶店')
     expect(categoryTypeLabel('unknown_id')).toBeNull()
   })
 
@@ -111,7 +111,7 @@ describe('initialCategoryFilterForPurpose / categoryTypeLabel (#xx)', () => {
 
   it('「買う」: 自販機以外も複数ある場合、それだけ残す', () => {
     const out = initialCategoryFilterForPurpose('買う', [cafe, conv, vending])
-    expect(out).toEqual(['カフェ', 'コンビニエンスストア'])
+    expect(out).toEqual(['喫茶店', 'コンビニエンスストア'])
   })
 
   it('「買う」: 自販機が結果に無い場合は null（フィルタ設定不要）', () => {
@@ -135,12 +135,12 @@ describe('initialCategoryFilterForPurpose / categoryTypeLabel (#xx)', () => {
   it('初期フィルタのcatFilterをapplyResultFiltersに渡すと自販機だけが非表示になる', () => {
     const results = [cafe, conv, vending]
     const initialCatFilter = initialCategoryFilterForPurpose('買う', results)
-    expect(initialCatFilter).toEqual(['カフェ', 'コンビニエンスストア'])
+    expect(initialCatFilter).toEqual(['喫茶店', 'コンビニエンスストア'])
     const out = applyResultFilters(results, { ...BASE, catFilter: initialCatFilter })
     // vending（id 5、自販機）は除外。cafe（1）/conv（4）は残る
     expect(out.map(r => r.id)).toEqual([1, 4])
     // ユーザーが自販機にチェックを入れる（catFilterに追加）と表示される
-    const withVending = applyResultFilters(results, { ...BASE, catFilter: [...initialCatFilter, '自販機'] })
+    const withVending = applyResultFilters(results, { ...BASE, catFilter: [...initialCatFilter, '自動販売機'] })
     expect(withVending.map(r => r.id)).toEqual([1, 4, 5])
   })
 })
@@ -580,7 +580,7 @@ describe('hasActiveFilters（共通キー拡張）', () => {
 
   it('共通キーが初期値から外れると true', () => {
     expect(hasActiveFilters({ ...base, nameFilter: 'カフェ' })).toBe(true)
-    expect(hasActiveFilters({ ...base, catFilter: 'カフェ' })).toBe(true)
+    expect(hasActiveFilters({ ...base, catFilter: '喫茶店' })).toBe(true)
     expect(hasActiveFilters({ ...base, cuisine: 'ramen' })).toBe(true)
     expect(hasActiveFilters({ ...base, wifi: 'yes' })).toBe(true)
     expect(hasActiveFilters({ ...base, wifi: 'no' })).toBe(true)
@@ -637,16 +637,16 @@ describe('normalizeWheelchair（後方互換: 旧形式を新しいしきい値�
 
 describe('種別の複数選択', () => {
   it('OR条件、空配列、旧文字列、未知ラベルの互換規則', () => {
-    expect(applyResultFilters(RESULTS, { catFilter: ['カフェ', '公園'] })).toEqual([cafe, park])
+    expect(applyResultFilters(RESULTS, { catFilter: ['喫茶店', '公園'] })).toEqual([cafe, park])
     // 空配列 = 明示的な空選択（0件）
     expect(applyResultFilters(RESULTS, { catFilter: [] })).toEqual([])
     // null = 未設定（絞り込みなし・全件）
     expect(applyResultFilters(RESULTS, { catFilter: null })).toEqual(RESULTS)
     expect(hasActiveFilters({ catFilter: [] })).toBe(true)
     expect(hasActiveFilters({ catFilter: null })).toBe(false)
-    expect(hasActiveFilters({ catFilter: ['カフェ'] })).toBe(true)
-    expect(applyResultFilters(RESULTS, { catFilter: 'カフェ' })).toEqual([cafe])
-    expect(applyResultFilters(RESULTS, { catFilter: ['未知', 'カフェ'] })).toEqual([cafe])
+    expect(hasActiveFilters({ catFilter: ['喫茶店'] })).toBe(true)
+    expect(applyResultFilters(RESULTS, { catFilter: '喫茶店' })).toEqual([cafe])
+    expect(applyResultFilters(RESULTS, { catFilter: ['未知', '喫茶店'] })).toEqual([cafe])
     expect(applyResultFilters(RESULTS, { catFilter: ['未知', '不存在'] })).toEqual(RESULTS)
   })
 })
