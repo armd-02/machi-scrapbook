@@ -20,6 +20,10 @@ import LocationSearchBlock from './LocationSearchBlock'
  * 「指定した場所と種別で検索」ボタンは出さず（fetchAllMode）、代わりに
  * 「この場所の施設を取得」ボタンで確定場所のbbox内全施設を種別で絞らずに
  * 取得する（店名→座標の照合プール）。検索タブ側は従来どおり。
+ *
+ * (2026-12-08) 画面は上下2分割をやめ、縦に1つだけスクロールする1カラムにした
+ * （場所指定ブロック → サブタブバー → サブタブ内容の上から順。実機で
+ * 場所ブロックとサブタブバーの間に大きな空白ができていた問題への対応）。
  */
 
 const SUBTABS = [
@@ -32,10 +36,14 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
   const loc = useLocationSearch('other')
 
   return (
-    <div className="h-full flex flex-col" data-testid="mobile-other-tab">
+    // (#xx) 縦1カラム・単一スクロール（2026-12-08）: 従来の上下2分割
+    // （場所ブロック／サブタブ内容がそれぞれ flex-1 のスクロール箱）をやめ、
+    // 外側1つのスクロール領域に上から順に積み、余白は従来どおり px-3 py-3 space-y-3。
+    <div className="h-full overflow-y-auto" data-testid="mobile-other-tab">
       {/* (#59) 場所指定ブロック（検索タブと共有の構造）。このタブ側は独立に
-          場所を設定して検索できる。地図は registerAsShared=false */}
-      <div className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3">
+          場所を設定して取得できる。地図は registerAsShared=false。
+          内容は内容なりの高さ（引き伸ばさない） */}
+      <div className="px-3 py-3 space-y-3">
         <LocationSearchBlock
           loc={loc}
           onMarkerClick={onMarkerClick}
@@ -45,7 +53,8 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
         />
       </div>
 
-      <div className="shrink-0 bg-white border-b border-slate-200 px-2 pt-2">
+      {/* サブタブのバー（場所ブロックの直下。画面の途中に固定しない） */}
+      <div className="bg-white border-b border-slate-200 px-2 pt-2">
         <div className="flex gap-1" role="tablist" aria-label="その他の機能">
           {SUBTABS.map((t) => (
             <button
@@ -66,14 +75,13 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        {sub === 'batch' && <MobileBatchMatch />}
-        {sub === 'about' && (
-          <div className="p-4">
-            <AboutPanel />
-          </div>
-        )}
-      </div>
+      {/* 選択中サブタブの内容（スクロール領域の一部として流れ続ける） */}
+      {sub === 'batch' && <MobileBatchMatch />}
+      {sub === 'about' && (
+        <div className="p-4">
+          <AboutPanel />
+        </div>
+      )}
     </div>
   )
 }

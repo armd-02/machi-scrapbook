@@ -151,7 +151,7 @@ export default function MobileBatchMatch() {
       {/* ① 入力 */}
       <section className="bg-white border-b border-slate-200 px-3 py-3">
         <p className="text-[11px] text-slate-600 mb-2">
-          ①「検索」タブで対象地域をOSM検索 → ②店名リストを貼り付け → ③照合 → ④候補を地図で確認し「確定」 → ⑤地図用CSVを保存
+          ①上で場所を決めて「この場所の施設を取得」 → ②店名リストを貼り付け → ③照合 → ④候補を地図で確認し「確定」 → ⑤地図用CSVを保存
         </p>
         <textarea
           value={inputText}
