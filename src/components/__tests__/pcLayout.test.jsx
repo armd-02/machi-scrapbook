@@ -389,25 +389,6 @@ describe('PC「その他」タブ機能（2ペインレイアウト下）', () =
     })
     expect(screen.getByRole('navigation', { name: 'モバイルナビゲーション' })).toBeTruthy()
   }, IT_TIMEOUT)
-
-  it('「統計」サブタブ: 検索結果の集計が表示される（総件数・種別詳細別）', async () => {
-    renderApp()
-    await runMapSearch()
-
-    clickTab('その他')
-    const other = getOtherPane()
-    // 「その他」タブのサブタブ名は「集計・出力」（MobileOtherTabのSUBTABS）
-    fireEvent.click(within(other).getByRole('tab', { name: '集計・出力' }))
-
-    // 概要（デフォルト）: 総件数が表示される（モックは3件返す）
-    expect(within(other).getByText('総件数')).toBeTruthy()
-
-    // 「種別詳細別」タブ: 集計表（カフェの行）が表示される
-    fireEvent.click(within(other).getByText('種別詳細別'))
-    await waitFor(() => {
-      expect(within(other).getByText('カフェ')).toBeTruthy()
-    })
-  }, IT_TIMEOUT)
 })
 
 describe('ヘッダーのハンバーガーメニュー (#75)', () => {

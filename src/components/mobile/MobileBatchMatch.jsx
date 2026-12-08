@@ -98,6 +98,13 @@ export default function MobileBatchMatch() {
     bmDispatch({ type: 'UNCONFIRM', payload: activeIndex })
   }, [activeIndex, bmDispatch])
 
+  // CSVテンプレートのダウンロード（Excel対応のため BOM 付き UTF-8）
+  // parseNameList の仕様（区切りがあれば1列目を施設名、ヘッダー行は読み飛ばし）に合わせている。
+  const handleDownloadTemplate = useCallback(() => {
+    const csv = '\uFEFF施設名,メモ\nラーメン屋 田中,\nカフェ 山本,\n'
+    downloadFile(csv, 'batch-match-template.csv', 'text/csv;charset=utf-8')
+  }, [])
+
   // CSV出力（PC版と同一）
   const handleDownload = useCallback(() => {
     if (!matchResults) return
@@ -156,7 +163,7 @@ export default function MobileBatchMatch() {
         />
         <div className="flex gap-2 mt-2">
           <label className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 px-3 bg-slate-100 text-slate-600 text-sm rounded-lg font-medium">
-            📁 CSV取込
+            📄 CSV取込
             <input type="file" accept=".csv,.txt" onChange={handleFileUpload} className="hidden" />
           </label>
           <button
@@ -165,6 +172,14 @@ export default function MobileBatchMatch() {
             className="flex-1 min-h-[44px] px-3 bg-primary-600 text-white text-sm rounded-lg font-medium disabled:bg-slate-300"
           >
             {processing ? '照合中…' : '照合実行'}
+          </button>
+        </div>
+        <div className="flex mt-1.5">
+          <button
+            onClick={handleDownloadTemplate}
+            className="text-xs px-2 py-1 text-slate-500 border border-slate-200 rounded-lg bg-white"
+          >
+            📄 テンプレートをダウンロード
           </button>
         </div>
       </section>

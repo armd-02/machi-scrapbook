@@ -96,6 +96,33 @@ beforeEach(() => {
   vi.spyOn(window, 'alert').mockImplementation(() => {})
 })
 
+describe('MobileBatchMatch: CSV取込アイコン・テンプレートダウンロード', () => {
+  it('CSV取込ボタンは 📄 アイコンを表示する', () => {
+    render(<Harness><MobileBatchMatch /></Harness>)
+    expect(screen.getByText(/📄 CSV取込/)).toBeTruthy()
+    expect(screen.queryByText(/📁/)).toBeNull()
+  })
+
+  it('テンプレートのボタンが表示され、クリックで batch-match-template.csv（BOM付きUTF-8）をダウンロードする', () => {
+    render(<Harness><MobileBatchMatch /></Harness>)
+    const btn = screen.getByRole('button', { name: /テンプレートをダウンロード/ })
+    expect(btn).toBeTruthy()
+    fireEvent.click(btn)
+    expect(downloadFile).toHaveBeenCalledTimes(1)
+    const [csv, filename, mime] = downloadFile.mock.calls[0]
+    expect(filename).toBe('batch-match-template.csv')
+    expect(mime).toBe('text/csv;charset=utf-8')
+    // BOM付きUTF-8（Excel対応）
+    expect(csv.startsWith('\uFEFF')).toBe(true)
+    // parseNameListの仕様に合わせた内容: ヘッダー行＋例2行（プレースホルダと同じ店名）
+    expect(csv.replace(/^\uFEFF/, '').trim().split('\n')).toEqual([
+      '施設名,メモ',
+      'ラーメン屋 田中,',
+      'カフェ 山本,'
+    ])
+  })
+})
+
 describe('MobileBatchMatch: 入力・照合', () => {
   it('textarea・CSV取込・照合ボタンを表示し、入力が空なら照合は無効', () => {
     render(<Harness><MobileBatchMatch /></Harness>)

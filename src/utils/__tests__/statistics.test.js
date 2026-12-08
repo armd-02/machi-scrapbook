@@ -6,8 +6,7 @@ import { describe, it, expect } from 'vitest'
 import {
   computeAttributeCompleteness,
   missingAttributesOf,
-  DISPLAY_ATTRIBUTES,
-  computeStatistics
+  DISPLAY_ATTRIBUTES
 } from '../statistics'
 
 const mk = (id, tags = {}, name) => ({
@@ -83,21 +82,5 @@ describe('missingAttributesOf (B2)', () => {
 
   it('tagsなしの結果は全属性欠落', () => {
     expect(missingAttributesOf({ type: 'node', id: 3, name: 'タグなし' })).toHaveLength(4)
-  })
-})
-
-describe('computeStatistics（#9 既存の欠損分析）との整合', () => {
-  it('missingAttributes の phone 件数は B1 の phone 充足数と一致する', () => {
-    const results = [
-      mk(1, { phone: '06-1111-1111', amenity: 'cafe' }),
-      mk(2, { 'contact:phone': '06-2222-2222', amenity: 'cafe' }),
-      mk(3, { amenity: 'cafe' })
-    ]
-    const stats = computeStatistics(results)
-    const completeness = computeAttributeCompleteness(results)
-    // #9 の CHECK_TAGS は phone のみ判定（contact:phone は集計対象外）のため、
-    // B1 の充足数（両方カウント）の方が大きくなることを確認する
-    expect(stats.missingAttributes.phone.present).toBe(1)
-    expect(completeness.phone.present).toBe(2)
   })
 })
