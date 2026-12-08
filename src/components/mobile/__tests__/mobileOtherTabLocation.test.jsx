@@ -6,12 +6,16 @@ import App from '../../../App'
 import { clearCache } from '../../../utils/overpass'
 
 /**
- * (#59) 「その他」タブにも場所指定＋検索ブロックが置かれていることの検証
+ * (#59) 「その他」タブにも場所指定ブロックが置かれていることの検証
+ * （2026-12-08 改订: 種別タイル・「指定した場所と種別で検索」ボタンは撤去済み）
  *
- * - その他タブには「場所の指定」セクション（3タブ）、地図、種別タイル、検索ボタン
- *   が表示される（検索タブと同一のブロック）
- * - その他タブで場所を確定して検索を実行すると、結果が appState.results に入り、
+ * - その他タブには「場所の指定」セクション（3タブ）と地図が表示されるが、
+ *   種別タイルと「指定した場所と種別で検索」ボタンは出ず、代わりに
+ *   「この場所の施設を取得」ボタンがある
+ * - 場所を確定して「この場所の施設を取得」を実行すると、種別で絞らない
+ *   クエリ（全種別詳細対象）が実行され、結果が appState.results に入り、
  *   店名→座標一括照合（MobileBatchMatch）で照合候補が使える
+ * - 場所未確定のまま取得すると、既存の場所未設定バリデーションが表示される
  * - 検索タブの従来挙動は変らない（別ファイルで検証済み）
  *
  * MapLibre GL は WebGL が必要で jsdom では初期化できないためモジュール全体を
@@ -113,11 +117,8 @@ function getOtherPlaceInput() {
 function getOtherGeocodeButton() {
   return within(within(otherTab()).getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '地名検索' })
 }
-function getOtherTile(name) {
-  return within(otherTab()).getByRole('button', { name })
-}
-function getOtherTopSearchButton() {
-  return within(within(otherTab()).getByRole('region', { name: '目的から探す' })).getByRole('button', { name: '指定した場所と種別で検索' })
+function getOtherFetchAllButton() {
+  return within(otherTab()).getByRole('button', { name: /この場所の施設を取得|取得中…/ })
 }
 
 // 自治体データ（loadMunicipalities）の読み込み完了を待つ
@@ -149,15 +150,15 @@ afterEach(() => {
   window.history.replaceState(null, '')
 })
 
-describe('#59 その他タブの場所指定＋検索ブロック', () => {
-  it('その他タブに場所指定ブロックが表示される（3タブ・地図・タイル・検索ボタン）', async () => {
+describe('#59 その他タブの場所指定＋施設取得ブロック', () => {
+  it('その他タブに場所指定ブロックと「この場所の施設を取得」がある（種別タイル・種別検索ボタンは出ない）', async () => {
     renderApp()
 
     // その他タブへ切替
     fireEvent.click(navButtons().getByRole('button', { name: 'その他' }))
     expect(tabIsCurrent('その他')).toBe(true)
 
-    // 「場所の指定」セクションの3タブがある
+    // 「場所の指定」セクションの3タブがある（場所決めは従来どおり）
     const section = within(otherTab()).getByRole('region', { name: '場所の指定' })
     expect(within(section).getByRole('tab', { name: '地名・施設から探す' })).toBeTruthy()
     expect(within(section).getByRole('tab', { name: '都道府県から探す' })).toBeTruthy()
@@ -170,15 +171,18 @@ describe('#59 その他タブの場所指定＋検索ブロック', () => {
     const mapBlock = within(otherTab()).getByTestId('map-block')
     expect(mapBlock.hasAttribute('hidden')).toBe(true)
 
-    // 種別タイルと検索ボタンがある
-    expect(getOtherTile('食べる')).toBeTruthy()
-    expect(getOtherTopSearchButton()).toBeTruthy()
+    // 種別タイルと「指定した場所と種別で検索」ボタンは出ない（2026-12-08）
+    expect(within(otherTab()).queryByRole('button', { name: '食べる' })).toBeNull()
+    expect(within(otherTab()).queryByRole('button', { name: '指定した場所と種別で検索' })).toBeNull()
+
+    // 「この場所の施設を取得」ボタンがある
+    expect(getOtherFetchAllButton()).toBeTruthy()
 
     // 検索サンプル（QuickSearchTemplates）は検索タブのみで、その他タブには出ない
     expect(within(otherTab()).queryByText(/検索サンプル/)).toBeNull()
   }, IT_TIMEOUT)
 
-  it('その他タブで場所を確定して検索すると結果が入り、店名→座標の候補が使える', async () => {
+  it('その他タブで場所を確定して取得すると全種別で結果が入り、店名→座標の候補が使える', async () => {
     renderApp()
     await waitForMuniDataLoaded()
 
@@ -194,13 +198,16 @@ describe('#59 その他タブの場所指定＋検索ブロック', () => {
     }, { timeout: 8000 })
     expect(getOtherPlaceInput().value).toBe('宇治市')
 
-    // 種別タイル選択＋検索
-    fireEvent.click(getOtherTile('食べる'))
-    fireEvent.click(getOtherTopSearchButton())
+    // 「この場所の施設を取得」を実行（種別で絞らない全種別クエリ）
+    fireEvent.click(getOtherFetchAllButton())
     await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
-    expect(overpassCalls[0]).toContain('amenity=cafe')
+    // 全種別詳細対象（POI対象タグのunion）で、特定種別（cafe等）の絞り込みはしない
+    expect(overpassCalls[0]).toContain('node[amenity]')
+    expect(overpassCalls[0]).toContain('way[shop]')
+    expect(overpassCalls[0]).toContain('craft')
+    expect(overpassCalls[0]).not.toContain('amenity=cafe')
 
-    // 検索成功で一覧タブへ自動切替し、結果が表示される
+    // 取得成功で一覧タブへ自動切替し、結果（件数）が表示される
     await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
 
@@ -223,5 +230,22 @@ describe('#59 その他タブの場所指定＋検索ブロック', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('button', { name: /確定|取消/ })).not.toHaveLength(0)
     }, { timeout: 8000 })
+  }, IT_TIMEOUT)
+
+  it('場所未確定のまま「この場所の施設を取得」を押すと、場所指定を促すバリデーションが出る（取得は実行されない）', async () => {
+    renderApp()
+    await waitForMuniDataLoaded()
+
+    fireEvent.click(navButtons().getByRole('button', { name: 'その他' }))
+    expect(tabIsCurrent('その他')).toBe(true)
+
+    // 場所を確定せずに取得ボタンを押す
+    fireEvent.click(getOtherFetchAllButton())
+    await waitFor(() => {
+      expect(within(otherTab()).getByRole('alert').textContent).toContain('場所がまだ設定されていません')
+    }, { timeout: 8000 })
+
+    // Overpass APIは呼ばれていない（場所未設定バリデーションで止まる）
+    expect(overpassCalls).toHaveLength(0)
   }, IT_TIMEOUT)
 })

@@ -15,6 +15,11 @@ import LocationSearchBlock from './LocationSearchBlock'
  * このタブ側は独立して場所を設定して検索し、appState.results に反映できる
  * （店名→座標一括対応の前提）。地図は registerAsShared=false で
  * 共有インスタンスを壊さない（検索タブ側の地図を保持）。
+ *
+ * (2026-12-08) 場所決めはそのまま（3モード）だが、種別タイルと
+ * 「指定した場所と種別で検索」ボタンは出さず（fetchAllMode）、代わりに
+ * 「この場所の施設を取得」ボタンで確定場所のbbox内全施設を種別で絞らずに
+ * 取得する（店名→座標の照合プール）。検索タブ側は従来どおり。
  */
 
 const SUBTABS = [
@@ -36,6 +41,7 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
           onMarkerClick={onMarkerClick}
           registerAsShared={false}
           idPrefix="other"
+          fetchAllMode
         />
       </div>
 

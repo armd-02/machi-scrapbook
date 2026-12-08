@@ -16,6 +16,8 @@ import { checkBboxSize } from '../../utils/geo'
  *   - 「場所の指定」セクション: 3つのタブ（地名・施設から探す／都道府県から探す／地図で検索）とそのパネル
  *   - トップ地図（MapView）
  *   - 種別タイルと「指定した場所と種別で検索」ボタン（検証エラーの表示位置などの既存挙動を含む）
+ *     ※ fetchAllMode（その他タブ）では種別タイル・種別検索ボタンの代わりに
+ *       「この場所の施設を取得」ボタンを1つ出す（場所決め部分は両モード共通）
  *
  * 状態・ハンドラーは useLocationSearch フック（loc prop）から受け取る。検索タブと
  * その他タブは独立したフックインスタンス（useState がタブごとに別）で、検索実行時に
@@ -29,8 +31,12 @@ import { checkBboxSize } from '../../utils/geo'
  * @param {object} props.loc useLocationSearch() の戻り値（状態・ハンドラー・派生値・mapRef）
  * @param {Function|null} [props.onMarkerClick] 地図上のマーカーのクリック（詳細シート開く）
  * @param {boolean} [props.registerAsShared=true] 地図を共有インスタンスに登録するか
+ * @param {boolean} [props.fetchAllMode=false] その他タブ用（2026-12-08）: 種別タイルと
+ *   「指定した場所と種別で検索」ボタンを撤去し、「この場所の施設を取得」ボタンを
+ *   1つ出す（確定場所のbbox内全施設を種別で絞らずに appState.results へ入れる。
+ *   検索タブ側は未指定（既定）で従来表示のまま）
  */
-export default function LocationSearchBlock({ loc, onMarkerClick = null, registerAsShared = true, idPrefix = 'search' }) {
+export default function LocationSearchBlock({ loc, onMarkerClick = null, registerAsShared = true, idPrefix = 'search', fetchAllMode = false }) {
   const {
     state, dispatch,
     // 地図
@@ -44,7 +50,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
     // POI説明
     tappedPoi, setTappedPoi,
     // タイル・検索
-    handleTileSelect, handleTopSearch, handleMapAreaSearch, selectedTile,
+    handleTileSelect, handleTopSearch, handleMapAreaSearch, handleFetchAll, selectedTile,
   } = loc
 
   // 地図ブロック（位置・表示範囲を保持するためマウントは維持）。
@@ -180,15 +186,37 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
       {/* POI説明枠（地図のPOIをタップしたときの詳細）。地図の下に表示する */}
       {tappedPoi && <PoiDescription tappedPoi={tappedPoi} />}
 
-      <QuickTopTiles
-        onTileTap={handleTileSelect}
-        onSearch={topAreaTab === 'mapArea' ? handleMapAreaSearch : handleTopSearch}
-        selectedTileId={selectedTemplate ? getPurposeOfCategory(selectedTemplate.category) : selectedTile?.id}
-        searching={state.status === 'loading'}
-        disabled={state.status === 'loading'}
-        searchLabel={topAreaTab === 'mapArea' ? 'この範囲で検索' : '指定した場所と種別で検索'}
-      >
-      </QuickTopTiles>
+      {fetchAllMode ? (
+        // (#xx) その他タブ用（2026-12-08）: 種別タイル・種別検索ボタンは出さず、
+        // 「この場所の施設を取得」ボタンを1つだけ出す。確定した場所のbbox内全施設を
+        // 種別で絞らず（全種別詳細対象）に appState.results に入れる（店名→座標の
+        // 照合プール）。取得中/完了（件数）/失敗の表示は既存の検索ボタンと同じ流儀
+        // （取得中「取得中…」・成功は StatusBanner の件数トースト・失敗はエラー表示）。
+        // 場所未確定時は handleFetchAll が既存の場所未設定バリデーションで場所指定を促す
+        <section className="bg-white rounded-xl p-3 shadow-sm" aria-label="施設の取得">
+          <p className="text-xs text-slate-500 mb-2">
+            確定した場所の範囲内にある施設を、種別で絞らずすべて取得します。取得した結果は「店名→座標」の照合に使われます。
+          </p>
+          <button
+            type="button"
+            onClick={handleFetchAll}
+            disabled={state.status === 'loading'}
+            className="w-full min-h-[44px] text-sm font-medium bg-primary-600 text-white rounded-lg disabled:opacity-50"
+          >
+            {state.status === 'loading' ? '取得中…' : 'この場所の施設を取得'}
+          </button>
+        </section>
+      ) : (
+        <QuickTopTiles
+          onTileTap={handleTileSelect}
+          onSearch={topAreaTab === 'mapArea' ? handleMapAreaSearch : handleTopSearch}
+          selectedTileId={selectedTemplate ? getPurposeOfCategory(selectedTemplate.category) : selectedTile?.id}
+          searching={state.status === 'loading'}
+          disabled={state.status === 'loading'}
+          searchLabel={topAreaTab === 'mapArea' ? 'この範囲で検索' : '指定した場所と種別で検索'}
+        >
+        </QuickTopTiles>
+      )}
       {/* (#xx) バリデーションエラー（場所未設定・種別未選択）は上部の StatusBanner ではなく、
           検索ボタンの直下にそのまま表示する（role="alert"）。改行は whitespace-pre-line で保持 */}
       {(state.errorKind === 'location' || state.errorKind === 'category') && (

@@ -269,7 +269,12 @@ export function useLocationSearch(idPrefix = 'search') {
     : { category: tile.category, cuisine: '', keyword: '', purpose: '' })
 
   // 通常の検索とサンプル検索で共用する。サンプルは選択直後の範囲・条件を渡す。
-  const runTopSearch = (selection, areaBbox, sample = null) => {
+  // (#xx) options.allFacilities: 種別で絞らず全種別詳細対象のPOIを取得する
+  // （「その他」タブ「この場所の施設を取得」。種別タイルを持たないため
+  //  ②の種別検証をスキップし、条件は空にする。場所検証・上限/エラー時の
+  //  挙動は同じ本体経由で既存検索と同一）
+  const runTopSearch = (selection, areaBbox, sample = null, options = {}) => {
+    const { allFacilities = false } = options
     if (state.status === 'loading') return
 
     if (!areaBbox || !isValidBbox(areaBbox)) {
@@ -287,8 +292,8 @@ export function useLocationSearch(idPrefix = 'search') {
       return
     }
 
-    // ② 種別（目的タイル）が未選択
-    if (!selection) {
+    // ② 種別（目的タイル）が未選択（全種別取得（allFacilities）では種別を要求しない）
+    if (!selection && !allFacilities) {
       dispatch({ type: 'SET_STATUS', payload: 'error' })
       dispatch({
         type: 'SET_ERROR',
@@ -301,7 +306,11 @@ export function useLocationSearch(idPrefix = 'search') {
 
     // ③ 施設検索（旧タイル即検索と同じ方式: 更新後の状態スナップショット
     //    → buildSearchCriteria → search）
-    const conditions = tileConditions(selection)
+    // (#xx) 全種別取得時は条件を空にする（buildSearchCriteria → buildSimpleQuery の
+    // カテゴリ・目的とも未指定分岐 = POI対象タグの全種別詳細対象になる）
+    const conditions = allFacilities
+      ? { category: '', cuisine: '', keyword: '', purpose: '' }
+      : tileConditions(selection)
 
     // 地図モードで検索する。自治体モード等なら先に地図モードへ切替
     // （目的タイル・フォーム経由のいずれの流れでも地図モードで検索する既存設計を維持）
@@ -321,7 +330,8 @@ export function useLocationSearch(idPrefix = 'search') {
     }
     const criteria = buildSearchCriteria(next, {
       bboxOverride: areaBbox,
-      wheelchairOnly: selection.wheelchairOnly,
+      // 全種別取得時は selection が null なので車椅子条件も付けない
+      wheelchairOnly: selection ? selection.wheelchairOnly : false,
     })
     // criteria が ok でない場合、壊れた criteria を search() に渡さない
     // （渡すと useSearch 側の検証エラーが発火し、通信エラーとして表示される）。
@@ -340,6 +350,13 @@ export function useLocationSearch(idPrefix = 'search') {
   }
 
   const handleTopSearch = () => runTopSearch(selectedTemplate ?? selectedTile, bbox)
+
+  // (#xx)「この場所の施設を取得」（その他タブ専用）: 確定した場所（state.bbox）の
+  // bbox 内全施設を種別で絞らず（全種別詳細対象）に取得する。
+  // 場所未確定時は runTopSearch の場所未設定エラー（errorKind='location'）で
+  // 場所指定を促す（「地名・施設から探す」タブへの切替・スクロール込み）。
+  // 上限・失敗時の挙動も「指定した場所と種別で検索」と同一。
+  const handleFetchAll = () => runTopSearch(null, bbox, null, { allFacilities: true })
 
   const handleSampleSearch = async (template) => {
     if (state.status === 'loading' || geocoding || locating) return
@@ -740,7 +757,7 @@ export function useLocationSearch(idPrefix = 'search') {
     showHistory, unifiedSuggest, candidatesHeading, onPlaceSelect, muniCriteria,
     // handlers
     handlePlaceFocus, handlePlaceBlur, confirmPlace, handleUseCurrentLocation,
-    tileConditions, runTopSearch, handleTopSearch, handleSampleSearch, handleGeocodePlace,
+    tileConditions, runTopSearch, handleTopSearch, handleFetchAll, handleSampleSearch, handleGeocodePlace,
     handleTileSelect, handleMuniSectionSearch, buildMapAreaCriteria, handleMapAreaSearch,
     handlePlaceQueryChange, handleCandidateSelect,
   }
