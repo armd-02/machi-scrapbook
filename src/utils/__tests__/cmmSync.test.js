@@ -1116,6 +1116,27 @@ describe('syncMemos（book_key による冊子解決）', () => {
     expect(result.imported).toHaveLength(1)
     expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'ACT-1', createBook: true, inheritBookKey: 'bk_new' })
   })
+
+  it('内容が同一でも Activity に book_key が無ければ、補完のために更新を送る', async () => {
+    const memo = makeMemo({ bookId: 'b-park', cmmId: 'ACT-1', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
+    const activity = makeActivity({ id: 'ACT-1', book: '公園', updated_at: '2026-11-01 00:00:00' })
+    const updated = makeActivity({ id: 'ACT-1', book_key: 'bk_park', book: '公園', updated_at: '2026-11-02 00:00:00' })
+    const { calls } = mockCmm({ activities: [activity], batchBody: { status: 'ok', created: [], updated: [updated], deleted: [] } })
+    const result = await syncMemos({ memos: [memo], books: BOOKKEY_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    const body = JSON.parse(batchCall(calls).options.body)
+    expect(body.updates).toEqual([{ ...memoToActivity(memo, BOOKKEY_BOOKS), id: 'ACT-1' }])
+    expect(body.updates[0].book_key).toBe('bk_park')
+    expect(result.updated).toHaveLength(1)
+  })
+
+  it('Activity の book_key がローカルブックと一致し内容も同一なら、書き込まない', async () => {
+    const memo = makeMemo({ bookId: 'b-park', cmmId: 'ACT-1', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
+    const activity = makeActivity({ id: 'ACT-1', book_key: 'bk_park', book: '公園', updated_at: '2026-11-01 00:00:00' })
+    const { calls } = mockCmm({ activities: [activity] })
+    const result = await syncMemos({ memos: [memo], books: BOOKKEY_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
+    expect(batchCall(calls)).toBeUndefined()
+    expect(result.updated).toEqual([])
+  })
 })
 
 /* ---------------------------------------------------------------------------

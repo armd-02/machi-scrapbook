@@ -445,7 +445,7 @@ function pairAction(memo, activity, books) {
   return memoContentDiffers(memo, activity, books) ? 'update' : 'none'
 }
 
-/** メモと Activity の内容（name/memo/rating/book/座標）に差があるかを判定する。 */
+/** メモと Activity の内容（name/memo/rating/book/book_key/座標）に差があるかを判定する。 */
 function memoContentDiffers(memo, activity, books) {
   const patch = activityToMemoPatch(activity)
   if (patch.name !== cmmNameOf(memo)) return true
@@ -458,6 +458,15 @@ function memoContentDiffers(memo, activity, books) {
   const mLat = finiteNumber(memo.lat)
   const mLon = finiteNumber(memo.lon)
   if (aLat !== mLat || aLon !== mLon) return true
+  // book_key の補完: ローカルブックに bookKey があり、Activity 側の book_key が
+  // それと異なる（未設定を含む）場合は差分ありとする。公開地図は book_key で
+  // 絞り込むため、book_key 導入前に登録された投稿は、この更新で補完しないと
+  // 地図に表示されない。
+  const book = findBook(books, memo.bookId)
+  if (book != null && typeof book.bookKey === 'string' && book.bookKey !== '') {
+    const remoteKey = typeof activity.book_key === 'string' ? activity.book_key : ''
+    if (remoteKey !== book.bookKey) return true
+  }
   return false
 }
 
