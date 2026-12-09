@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://machi-scrapbook.openacrossbase.net/sitemap.xml

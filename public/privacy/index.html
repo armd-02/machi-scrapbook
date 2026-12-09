@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="まちのスクラップブックのプライバシーポリシー（下書き）。データの保存場所、同期・公開時の送信内容、検索時の送信先、問い合わせ先について説明します。" />
+  <meta property="og:title" content="プライバシーポリシー | まちのスクラップブック" />
+  <meta property="og:description" content="まちのスクラップブックのプライバシーポリシー（下書き）。データの保存場所、同期・公開時の送信内容、検索時の送信先、問い合わせ先について説明します。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://machi-scrapbook.openacrossbase.net/privacy/" />
+  <meta property="og:image" content="https://machi-scrapbook.openacrossbase.net/ogp.png" />
+  <title>プライバシーポリシー | まちのスクラップブック</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+      color: #1e293b;
+      background: #f8fafc;
+      line-height: 1.8;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+    header.site { padding: 1rem 0 0; }
+    header.site a { color: #2563eb; text-decoration: none; font-size: 0.9rem; }
+    h1 { font-size: 1.5rem; line-height: 1.4; margin: 0.5rem 0 0.25rem; }
+    .lead { color: #475569; font-size: 0.95rem; margin-top: 0; }
+    .draft { background: #fef9c3; border: 1px solid #fde047; border-radius: 8px; padding: 0.6rem 0.9rem; font-size: 0.85rem; color: #713f12; margin-top: 1rem; }
+    section { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem 1.25rem; margin-top: 1.25rem; }
+    h2 { font-size: 1.1rem; margin: 0 0 0.75rem; padding-bottom: 0.4rem; border-bottom: 2px solid #dbeafe; }
+    p, ul { font-size: 0.92rem; margin: 0.4rem 0; }
+    ul { padding-left: 1.4em; }
+    li { margin: 0.25rem 0; }
+    a { color: #2563eb; }
+    footer { margin-top: 2rem; text-align: center; font-size: 0.85rem; color: #64748b; }
+    footer a { display: inline-block; margin: 0.25rem 0.5rem; }
+    .top-link { display: inline-block; margin-top: 0.5rem; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site"><a href="/">← まちのスクラップブック</a></header>
+    <h1>プライバシーポリシー</h1>
+    <p class="lead">まちのスクラップブックにおける、データの扱いについての方針です。</p>
+    <p class="draft">※ このページは下書きです。公開前に文言を確認してください。</p>
+
+    <section>
+      <h2>データの保存場所</h2>
+      <p>このアプリは、あなたが作成したメモ・冊子などのデータを、あなたのブラウザ内（localStorage）に保存します。データが送信されるのは、あなたが後述の「同期」を実行した場合など、下記で説明する操作をしたときだけです。</p>
+      <p>このアプリ自体のアカウント登録はありません。検索と端末内での保存は、ログインなしで利用できます。</p>
+    </section>
+
+    <section>
+      <h2>同期と公開（任意の操作）</h2>
+      <p>「公開地図へ反映」（同期）は任意の操作です。同期を実行すると、OpenStreetMapアカウントで認証し、メモの内容がCommunity Map Makerのサーバーに送信されます。</p>
+      <p>公開設定の冊子にあるメモは、公開マップで誰でも閲覧できる状態になります。公開マップのURLを知っている人は誰でも閲覧できますので、公開する内容をよく確認してください。</p>
+    </section>
+
+    <section>
+      <h2>手動で追加した施設情報の送信</h2>
+      <p>施設を手動で追加すると、施設名・座標・種別など施設に関する情報が、OSM Mappers Guildへ匿名で送信されます。メモの内容や個人情報は送信されません。</p>
+    </section>
+
+    <section>
+      <h2>検索時の送信先</h2>
+      <p>施設検索では、検索条件（場所やキーワード）がOverpass APIのサーバーとNominatimに送信されます。地図タイルはtile.openstreetmap.jpから取得します。</p>
+    </section>
+
+    <section>
+      <h2>Cookie・トラッキング</h2>
+      <p>このアプリは、アクセス解析や広告のためのCookie・トラッキングを使っていません。</p>
+    </section>
+
+    <section>
+      <h2>問い合わせ先</h2>
+      <p>お問い合わせは、GitHubリポジトリのIssueまでお願いします：<a href="https://github.com/armd-02/machi-scrapbook/issues">https://github.com/armd-02/machi-scrapbook/issues</a></p>
+    </section>
+
+    <footer>
+      <a class="top-link" href="/">まちのスクラップブック（アプリ本体を開く）</a><br />
+      <a href="/manual/">使い方</a>
+    </footer>
+  </div>
+</body>
+</html>

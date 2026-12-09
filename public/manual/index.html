@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="まちのスクラップブックの使い方マニュアル。施設を探す（3つの探し方）、まちメモ帳と冊子、公開地図で共有する方法、データの保存とバックアップについて説明します。" />
+  <meta property="og:title" content="使い方 | まちのスクラップブック" />
+  <meta property="og:description" content="まちのスクラップブックの使い方マニュアル。施設を探す（3つの探し方）、まちメモ帳と冊子、公開地図で共有する方法、データの保存とバックアップについて説明します。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://machi-scrapbook.openacrossbase.net/manual/" />
+  <meta property="og:image" content="https://machi-scrapbook.openacrossbase.net/ogp.png" />
+  <title>使い方 | まちのスクラップブック</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif;
+      color: #1e293b;
+      background: #f8fafc;
+      line-height: 1.8;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+    header.site { padding: 1rem 0 0; }
+    header.site a { color: #2563eb; text-decoration: none; font-size: 0.9rem; }
+    h1 { font-size: 1.5rem; line-height: 1.4; margin: 0.5rem 0 0.25rem; }
+    .lead { color: #475569; font-size: 0.95rem; margin-top: 0; }
+    section { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem 1.25rem; margin-top: 1.25rem; }
+    h2 { font-size: 1.1rem; margin: 0 0 0.75rem; padding-bottom: 0.4rem; border-bottom: 2px solid #dbeafe; }
+    h3 { font-size: 0.98rem; margin: 1rem 0 0.4rem; }
+    p, ul, ol { font-size: 0.92rem; margin: 0.4rem 0; }
+    ul, ol { padding-left: 1.4em; }
+    li { margin: 0.25rem 0; }
+    a { color: #2563eb; }
+    .note { background: #f1f5f9; border-radius: 8px; padding: 0.6rem 0.9rem; font-size: 0.85rem; color: #475569; }
+    footer { margin-top: 2rem; text-align: center; font-size: 0.85rem; color: #64748b; }
+    footer a { display: inline-block; margin: 0.25rem 0.5rem; }
+    .top-link { display: inline-block; margin-top: 0.5rem; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site"><a href="/">← まちのスクラップブック</a></header>
+    <h1>使い方</h1>
+    <p class="lead">まちのスクラップブックは、地域のお店や施設を探し、自分だけの地域情報帳（まちメモ帳）を作り、共有したい冊子は公開地図としてURLで配れるサービスです。検索と端末内での保存はログインなしで利用できます。</p>
+
+    <section>
+      <h2>このサービスでできること</h2>
+      <ul>
+        <li>地名・駅名・現在地・市区町村・地図の表示範囲など、いろんな場所で施設を検索する</li>
+        <li>見つけた施設を「まちメモ帳」に保存し、目的ごとの冊子にまとめてメモを付ける</li>
+        <li>共有したい冊子を「公開地図へ反映」して、URLで公開マップとして配る</li>
+        <li>検索結果やメモ帳をCSV・GeoJSON・JSONファイルとして書き出して保存する</li>
+      </ul>
+      <p class="note">施設情報はOpenStreetMap（OSM）の登録データに基づきます。表示されるのは取得時点のデータであり、実際の現地状態と異なる場合があります。検索結果が0件でも、OSMに未登録とは限りません（表記の違い・別名での登録・範囲が狭い・実際に未登録などの可能性があります）。</p>
+    </section>
+
+    <section>
+      <h2>施設を探す（3つの探し方）</h2>
+      <p>検索画面の「場所の指定」には3つのタブがあります。</p>
+      <h3>1. 地名・施設から探す</h3>
+      <p>地名や駅名を入力して候補から選びます。「現在地付近」ボタンを使うと、現在位置を中心とした場所を指定できます。</p>
+      <h3>2. 都道府県から探す</h3>
+      <p>都道府県を選んで、その範囲を検索対象にします。</p>
+      <h3>3. 地図で検索</h3>
+      <p>地図を表示して、その範囲（表示範囲）を検索対象にします。</p>
+      <p>場所を決めたら、種別（カフェ、薬局など）を選んで検索します。種別を選ぶと「指定した場所と種別で検索」ボタンが使えるようになります。「バリアフリー」を選ぶと、歩道・縁石などのバリアフリー情報に特化した検索ができます。</p>
+      <p>検索結果は一覧と地図で確認できます。施設をタップすると詳細が表示されます。</p>
+      <p>なお「その他」タブには「店名→座標」機能もあります。特定の場所の施設を一括で取得して、店名と座標を照合したいとき向けの機能です。</p>
+    </section>
+
+    <section>
+      <h2>まちメモ帳と冊子（カテゴリ）</h2>
+      <p>「まちメモ帳」は保存したメモの入れ物です。見つけた施設をメモ帳に保存すると、メモ・評価（★1〜5）を付けられます。</p>
+      <p>メモは「冊子」（ブック）に整理してまとめられます。「お出かけ用品」「よく使う店」など、目的別に冊子を作成して、メモを振り分けられます。後から別の冊子に付け替えることもできます。</p>
+      <p>OSMにまだ登録されていない店のうち、行きたい店などは手動で追加することもできます（「手動で施設を追加した場合」の項を参照）。</p>
+      <p>メモ帳の表示はキーワード検索や条件（WiFi・車椅子対応・評価など）での絞り込みに対応しています。</p>
+    </section>
+
+    <section>
+      <h2>公開地図で共有する（公開・非公開と反映）</h2>
+      <p>冊子を「公開」にすると、その冊子を公開マップとしてURLで共有できます。公開マップ（/map/ のページ）では、共有されたスクラップブックを誰でも地図で閲覧できます。</p>
+      <p><strong>公開設定を切り替えるだけでは公開されません。</strong>「公開地図へ反映」を実行すると、はじめて公開マップに反映されます。反映にはOpenStreetMapアカウントでの認証が必要です。</p>
+      <p>反映が済んだ冊子は「公開マップのURLをコピー」でURLをコピーできます。URLには公開用のユーザーIDと冊子が含まれます。</p>
+      <p>冊子を「非公開」にすると、その冊子は公開されません。すでにサーバーに公開済みのメモがある場合は、確認のあと公開マップから取り下げられます。</p>
+      <p>他人が公開している冊子は、URLを開くだけで読めます。自分の公開冊子を別の環境から取り戻す「公開冊子を復元」機能もあります（読み取り専用の復元）。</p>
+    </section>
+
+    <section>
+      <h2>同期について</h2>
+      <p>「公開地図へ反映」は、まちなかを同期する操作です。公開設定の冊子にあるメモの内容がサーバーに送信され、公開マップに反映されます。同期は任意の操作で、実行しないと何も公開されません。</p>
+      <p>同期では、OpenStreetMapアカウントで認証します。認証後の処理は端末内で管理され、このアプリ自体のアカウント登録はありません。</p>
+      <p>同期すると、最終同期時刻と公開用のユーザーIDが端末に記録されます。</p>
+    </section>
+
+    <section>
+      <h2>手動で施設を追加した場合</h2>
+      <p>地図上で位置を指定し、施設名と種別を入力して、まちメモ帳の冊子に施設を自分で追加できます。追加した施設は、検索で見つけた施設と同じようにメモを付けられます。</p>
+      <p>手動で追加した施設は、匿名でOSM Mappers Guildへ送信されることがあります（施設名・座標・種別など施設に関する情報のみ。メモの内容や個人情報は送信されません）。これは、地域の施設情報の登録につながる仕組みです。</p>
+    </section>
+
+    <section>
+      <h2>データの保存場所とバックアップ</h2>
+      <p>メモ・冊子などのデータは、利用者のブラウザ内（localStorage）に保存されます。ブラウザの履歴消去やデータ消去で失われるため、大切なメモは書き出しでのバックアップをおすすめします。</p>
+      <p>画面右上のメニュー（☰）から、次の操作ができます。</p>
+      <ul>
+        <li><strong>一覧を保存（CSV）</strong> / <strong>GeoJSON（高度な形式）</strong>: 検索結果をCSVまたはGeoJSONファイルとして保存します。ファイルには取得日時と出典表示（© OpenStreetMap contributors / ODbL）が含まれます。</li>
+        <li><strong>まちメモ帳をJSONで書き出し</strong>: メモ・冊子・ごみ箱・評価をすべて含むJSONファイルを書き出します。</li>
+        <li><strong>まちメモ帳をCSVで書き出し</strong>: 末尾にメモ・評価・冊子の列を追加したCSVファイルを書き出します。</li>
+        <li><strong>まちメモ帳を読み込む</strong>: 書き出したJSONファイルを読み込み、現在のメモ帳と合流します。</li>
+      </ul>
+      <p class="note">施設情報を再利用・再配布する際は、OpenStreetMapのライセンス（ODbL）の条件（帰属表示・シェアアルイク）に従ってください。</p>
+    </section>
+
+    <footer>
+      <a class="top-link" href="/">まちのスクラップブック（アプリ本体を開く）</a><br />
+      <a href="/privacy/">プライバシーポリシー</a>
+      <a href="https://github.com/armd-02/machi-scrapbook/issues">お問い合わせ（GitHub Issue）</a>
+      <p>このページは下書きです。文言は公開前に確認してください。</p>
+    </footer>
+  </div>
+</body>
+</html>

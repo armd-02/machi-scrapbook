@@ -129,6 +129,12 @@ function AboutPanel() {
           </>
         )}
 
+        {/* 静的ページへのリンク（使い方マニュアル・プライバシーポリシー）。告知・クローラ対応で追加 */}
+        <p className="pt-2 border-t border-slate-200 text-[11px]">
+          <a href="/manual/" className="text-primary-600 hover:underline">使い方</a>
+          <span className="mx-1.5 text-slate-300">|</span>
+          <a href="/privacy/" className="text-primary-600 hover:underline">プライバシーポリシー</a>
+        </p>
       </div>
     </div>
   )
