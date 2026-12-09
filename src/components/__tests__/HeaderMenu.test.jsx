@@ -36,7 +36,6 @@ import { restoreMemos } from '../../utils/cmmRestore'
 import { getCmmOsmSession, startCmmOsmLogin } from '../../utils/cmmOsmSession'
 import { MEMOCHO_STORAGE_KEY } from '../../utils/memocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../utils/scrapbooks'
-import { OVERPASS_PREFERENCE_KEY } from '../../utils/overpassPreference'
 
 // downloadCSV / downloadGeoJSON はモック（呼び出し検証用）。
 // toCSV / downloadFile は実物を使う（#79: まちメモ帳の書き出しで Blob 内容を
@@ -151,53 +150,15 @@ describe('HeaderMenu: メニューの開閉', () => {
   })
 })
 
-describe('HeaderMenu: Overpass API 切替', () => {
-  it('「標準」「海外」の2択がラジオとして表示され、既定は「標準」が選択済み', () => {
+describe('HeaderMenu: Overpass API 切替メニューは廃止済み', () => {
+  it('メニューに Overpass API のグループ・ラジオ項目が表示されない', () => {
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('radiogroup', { name: 'Overpass API' })).toBeTruthy()
-    expect(screen.getByRole('radio', { name: /標準/ }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('radio', { name: /海外/ }).getAttribute('aria-checked')).toBe('false')
-    // 接続先の固有名（armd-01 等）は表示しない。「標準」「海外」だけを示す
-    expect(screen.getByRole('radio', { name: /標準/ }).textContent).not.toContain('armd-01')
-    expect(screen.getByRole('radio', { name: /標準/ }).textContent).not.toContain('Overpass API')
-    expect(screen.getByRole('radio', { name: /海外/ }).textContent).not.toContain('Overpass API')
-  })
-
-  it('「海外」を押すと localStorage に "public" が保存され、チェックが移動する（メニューは開いたまま）', () => {
-    render(<Harness><HeaderMenu /></Harness>)
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('radio', { name: /海外/ }))
-
-    expect(localStorage.getItem(OVERPASS_PREFERENCE_KEY)).toBe('public')
-    expect(screen.getByRole('radio', { name: /海外/ }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('radio', { name: /標準/ }).getAttribute('aria-checked')).toBe('false')
-    // 設定変更なので実行後もメニューを閉じない（選択状態がそのまま見える）
+    expect(screen.queryByRole('radiogroup', { name: 'Overpass API' })).toBeNull()
+    expect(screen.queryAllByRole('radio')).toHaveLength(0)
+    expect(screen.queryByText('Overpass API')).toBeNull()
+    // 他の項目（menuitem 8つ）はそのまま
     expect(screen.queryAllByRole('menuitem')).toHaveLength(8)
-  })
-
-  it('「標準」に戻すと "custom" が保存される', () => {
-    localStorage.setItem(OVERPASS_PREFERENCE_KEY, 'public')
-    render(<Harness><HeaderMenu /></Harness>)
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('radio', { name: /標準/ }))
-    expect(localStorage.getItem(OVERPASS_PREFERENCE_KEY)).toBe('custom')
-    expect(screen.getByRole('radio', { name: /標準/ }).getAttribute('aria-checked')).toBe('true')
-  })
-
-  it('保存済みの "public" が新しいレンダリングで読み戻される（次回起動時の維持）', () => {
-    localStorage.setItem(OVERPASS_PREFERENCE_KEY, 'public')
-    render(<Harness><HeaderMenu /></Harness>)
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('radio', { name: /海外/ }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('radio', { name: /標準/ }).getAttribute('aria-checked')).toBe('false')
-  })
-
-  it('ラジオ項目は menuitem として数えられない（8項目の構成）', () => {
-    render(<Harness><HeaderMenu /></Harness>)
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.queryAllByRole('menuitem')).toHaveLength(8)
-    expect(screen.queryAllByRole('radio')).toHaveLength(2)
   })
 })
 

@@ -8,7 +8,7 @@ import {
   filterByKeyword,
   OverpassError
 } from '../utils/overpass'
-import { getOverpassPreference } from '../utils/overpassPreference'
+import { DEFAULT_ENDPOINT } from '../config'
 import { buildBarrierFreeQuery } from '../utils/barrierFree'
 import {
   parseBarrierFreeResponse,
@@ -154,9 +154,10 @@ export function useSearch() {
 
       const { results, meta } = await executeOverpassQuery(query, {
         signal: controller.signal,
-        // ユーザーがメニューで選択した Overpass エンドポイントを第一候補にする。
-        // 地名検索の名前検索補完（overpassNameSearch）は常に 'custom' 固定で、こことは無関係。
-        endpoint: getOverpassPreference(),
+        // 第一候補エンドポイントは常に既定値（DEFAULT_ENDPOINT = 'custom'）。
+        // 失敗時は executeOverpassQuery 側のフォールバック（FALLBACK_ENDPOINT_ORDER）が働く。
+        // 地名検索の名前検索補完（overpassNameSearch）も常に 'custom' 固定で無関係。
+        endpoint: DEFAULT_ENDPOINT,
         // (#62) バリアフリー検索: 要素をバリアフリー形式→共通結果形状にパース
         ...(queryKind === 'barrier_free'
           ? {

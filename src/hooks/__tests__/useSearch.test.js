@@ -50,7 +50,6 @@ vi.mock('../../utils/overpass', async (importOriginal) => {
 import { useSearch } from '../useSearch'
 import { parseBarrierFreeResponse } from '../../utils/barrierFreeResults'
 import { buildBarrierFreeQuery } from '../../utils/barrierFree'
-import { OVERPASS_PREFERENCE_KEY } from '../../utils/overpassPreference'
 
 const SMALL_BBOX = { south: 34.7, west: 135.5, north: 34.72, east: 135.52 }
 
@@ -256,8 +255,8 @@ describe('useSearch: バリアフリー検索 (#62)', () => {
   })
 })
 
-describe('useSearch: Overpass エンドポイント選択の伝播', () => {
-  it('未選択（既定）では "custom"（標準）が第一候補として渡される', async () => {
+describe('useSearch: Overpass エンドポイントの決定', () => {
+  it('検索は常に "custom"（標準）が第一候補として渡される', async () => {
     h.app.state = makeState()
     h.overpassResults = []
 
@@ -267,24 +266,14 @@ describe('useSearch: Overpass エンドポイント選択の伝播', () => {
     expect(h.overpassCalls[0].options.endpoint).toBe('custom')
   })
 
-  it('localStorage で "public"（海外）を選択していると、検索は "public" が第一候補になる', async () => {
-    localStorage.setItem(OVERPASS_PREFERENCE_KEY, 'public')
+  it('localStorage に旧設定キー（machi-overpass-endpoint）が残っていても影響しない', async () => {
+    localStorage.setItem('machi-overpass-endpoint', 'public')
     h.app.state = makeState()
     h.overpassResults = []
 
     await runSearch({ ok: true, bbox: SMALL_BBOX, searchSource: 'map', searchMode: 'simple', keyword: '', queryKind: 'poi', query: 'MOCK_QUERY' })
 
     expect(h.overpassCalls).toHaveLength(1)
-    expect(h.overpassCalls[0].options.endpoint).toBe('public')
-  })
-
-  it('不正な保存値の場合は既定 "custom" が使われる', async () => {
-    localStorage.setItem(OVERPASS_PREFERENCE_KEY, 'private_coffee')
-    h.app.state = makeState()
-    h.overpassResults = []
-
-    await runSearch({ ok: true, bbox: SMALL_BBOX, searchSource: 'map', searchMode: 'simple', keyword: '', queryKind: 'poi', query: 'MOCK_QUERY' })
-
     expect(h.overpassCalls[0].options.endpoint).toBe('custom')
   })
 })
