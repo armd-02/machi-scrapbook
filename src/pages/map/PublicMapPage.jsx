@@ -412,16 +412,6 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             ← 探索画面に戻る
           </button>
         )}
-        {/* (Issue #76 第2段階) このスクラップブックを複製する */}
-        {bookName && (
-          <button
-            type="button"
-            onClick={() => setShowCopyDialog(true)}
-            className="min-h-[44px] px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50"
-          >
-            このスクラップブックを複製する
-          </button>
-        )}
         {/* (Issue #76 第2段階) 複製の結果表示 */}
         {copyResult && (
           <div
@@ -463,6 +453,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             onClick={() => setFiltersOpen((open) => !open)}
             className="flex items-center gap-2 w-full text-left text-sm font-medium text-slate-700"
           >
+            <svg aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" /></svg>
             <span className="shrink-0">絞り込み <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span></span>
             {filterSummary && <span className="min-w-0 text-xs font-normal text-slate-500">{filterSummary}</span>}
           </button>
@@ -507,11 +498,24 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
           </>}
         </div>
 
-        <p className="text-xs text-slate-500">
-          {filtersActive
-            ? `全${listItems.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
-            : `${listItems.length}件`}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">
+            {filtersActive
+              ? `全${listItems.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
+              : `${listItems.length}件`}
+          </p>
+          {/* (Issue #76 第2段階) 複製は補助的な操作なので、独立した大きなボタンにせず
+              件数行の右端に小さく置く */}
+          {bookName && (
+            <button
+              type="button"
+              onClick={() => setShowCopyDialog(true)}
+              className="shrink-0 rounded-md border border-slate-200 bg-white/60 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+            >
+              このスクラップブックを複製する
+            </button>
+          )}
+        </div>
 
         {filtered.length === 0 ? (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-2">
