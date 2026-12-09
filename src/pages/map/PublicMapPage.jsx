@@ -15,7 +15,7 @@ import { activityToMapItem } from '../../utils/publicMapItems'
 import { memochoKeyOf, hasMemocho, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { memoViewUrl } from '../../utils/memoViewUrl'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
-import { cuisineFacetValues } from '../../utils/resultFilters'
+import { cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
 import BookCopyDialog from '../../components/BookCopyDialog'
 import {
   groupActivitiesByBook, filterBookGroups, exploreTypeOptions, totalExplorationItems
@@ -287,6 +287,18 @@ export default function PublicMapPage() {
 function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null }) {
   // (ピースG2) フィルタ状態はページローカル（メモ帳の memoFilters と同じ形状）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
+  // フィルタバーの開閉（メモ帳と同じく初期は閉じ、見出しボタンで開閉する）
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const selectedCategoryLabels = normalizeCategoryFilter(memoFilters.catFilter) || []
+  const filterSummary = [
+    memoFilters.nameFilter && `キーワード「${memoFilters.nameFilter}」`,
+    memoFilters.wifi !== 'all' && 'Wi-Fi',
+    memoFilters.power !== 'all' && '電源',
+    memoFilters.wheelchair !== 'all' && '車椅子',
+    /^(gte[1-4]|eq5)$/.test(memoFilters.rating) && `★${memoFilters.rating.slice(-1)}以上`,
+    selectedCategoryLabels.length > 0 && `種別: ${selectedCategoryLabels.join('、')}`,
+    memoFilters.cuisine && `料理: ${cuisineLabelOf(memoFilters.cuisine)}`,
+  ].filter(Boolean).join('・')
 
   // (Issue #76 第2段階) このスクラップブックを複製する
   const { items: memoItems, copyBookMemos } = useMemocho()
@@ -442,8 +454,19 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             </div>
           </div>
         )}
-        {/* (ピースG2) フィルタバー（メモ帳画面と同じ構成・部品を再利用） */}
+        {/* (ピースG2) フィルタバー（メモ帳画面と同じ構成・部品を再利用）。
+            見出しボタンで開閉でき、初期状態は閉じている（メモ帳と同じ） */}
         <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((open) => !open)}
+            className="flex items-center gap-2 w-full text-left text-sm font-medium text-slate-700"
+          >
+            <span className="shrink-0">絞り込み <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span></span>
+            {filterSummary && <span className="min-w-0 text-xs font-normal text-slate-500">{filterSummary}</span>}
+          </button>
+          {filtersOpen && <>
           <FilterInput
             label={KEYWORD_LABEL}
             value={memoFilters.nameFilter}
@@ -481,6 +504,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             value={memoFilters.cuisine || ''}
             onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
           />
+          </>}
         </div>
 
         <p className="text-xs text-slate-500">

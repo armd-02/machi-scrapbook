@@ -703,6 +703,17 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     resetRegistrationBookStore()
   })
 
+  it('フィルタは初期状態で閉じていて、見出しボタンで開ける', async () => {
+    mockFetch([makeBookActivity()])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
+    render(<PublicMapPage />)
+    await screen.findByText('テスト珈琲店')
+    // 初期は閉じている（キーワード入力欄が無い）
+    expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /絞り込み/ }))
+    expect(screen.getByRole('textbox', { name: '名前・メモで絞り込む' })).toBeTruthy()
+  })
+
   it('キーワード絞り込みでカード一覧と地図ピンの両方が絞られる', async () => {
     mockFetch([
       makeBookActivity({ tags: JSON.stringify({ amenity: 'cafe', name: 'テスト珈琲店', internet_access: 'yes' }) }),
@@ -721,7 +732,8 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     expect(screen.getByText('テスト図書館')).toBeTruthy()
 
-    // キーワード「珈琲」で絞り込む
+    // キーワード「珈琲」で絞り込む（フィルタを開いてから入力する）
+    fireEvent.click(screen.getByRole('button', { name: /絞り込み/ }))
     fireEvent.change(
       screen.getByRole('textbox', { name: '名前・メモで絞り込む' }),
       { target: { value: '珈琲' } },
@@ -746,6 +758,7 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
 
+    fireEvent.click(screen.getByRole('button', { name: /絞り込み/ }))
     fireEvent.change(
       screen.getByRole('textbox', { name: '名前・メモで絞り込む' }),
       { target: { value: '図書館' } },
@@ -1141,6 +1154,7 @@ it('公開冊子の種別チェックは複数選択でカードと地図ピン�
   setUrl('/map/?userid=testuser&book=' + encodeURIComponent(BOOK))
   render(<PublicMapPage />)
   await screen.findByText('テスト珈琲店')
+  fireEvent.click(screen.getByRole('button', { name: /絞り込み/ }))
   fireEvent.click(screen.getByRole('button', { name: '種別で絞り込む' }))
   // 未設定（全選択）なので、ホテルを外すとカフェ＋公園だけが残る（複数選択の即時反映）
   fireEvent.click(screen.getByRole('checkbox', { name: 'ホテル（1件）' }))
