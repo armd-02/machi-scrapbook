@@ -7,6 +7,7 @@ import PcShell from './components/mobile/PcShell'
 import { BatchMatchProvider } from './context/BatchMatchContext.jsx'
 import { appReducer, createInitialState } from './state/appReducer'
 import { sweepUnsentLocalFacilities } from './utils/guildIntake'
+import { sweepGuildResolutions } from './utils/guildResolve'
 
 /**
  * (#72) レイアウト切替: ビューポート幅ベース（useIsMobile = matchMedia）
@@ -54,6 +55,16 @@ function App() {
     if (intakeSweptRef.current) return
     intakeSweptRef.current = true
     void sweepUnsentLocalFacilities()
+  }, [])
+
+  // (Issue #77 第3段階-1) ギルド結果照会: 起動時に1回、確定済みの「UUID → OSM ID」
+  // 対応をローカル施設の付け替え（移行）に使う。送信スイープとは独立。
+  // 失敗してもアプリの起動を妨げない（catch で握りつぶす）
+  const resolveSweptRef = useRef(false)
+  useEffect(() => {
+    if (resolveSweptRef.current) return
+    resolveSweptRef.current = true
+    void sweepGuildResolutions().catch(() => {})
   }, [])
 
   // (#80) 画面 ↔ URL同期（ブックマーク・戻る／進む対応）

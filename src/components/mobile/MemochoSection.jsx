@@ -21,6 +21,7 @@ import { useCmmRestore } from '../../hooks/useCmmRestore'
 import { cmmToMs, isSyncableMemo } from '../../utils/cmmSync'
 import { getCmmOsmSession, startCmmOsmLogin, takeCmmOsmReturn } from '../../utils/cmmOsmSession'
 import { publicMapUrl } from '../../utils/publicMapUrl'
+import { loadMigrationNotices, dismissMigrationNotices } from '../../utils/migrationNotices'
 import CmmSyncResultPanel from '../CmmSyncResultPanel'
 
 /**
@@ -167,6 +168,13 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   } = useMemocho()
 
   const [memoDrafts, setMemoDrafts] = useState({}) // { [key]: 編集途中のメモ }
+  // (#77 第3段階-3) OSM 登録通知: 未表示の付け替え記録。開いた時に読み込み、
+  // 閉じたらストアから破棄して再表示しない
+  const [migrationNotices, setMigrationNotices] = useState(() => loadMigrationNotices())
+  const dismissMigrationBanner = useCallback(() => {
+    dismissMigrationNotices()
+    setMigrationNotices([])
+  }, [])
   // (まちメモ帳絞り込み) フィルタ状態はメモ帳ローカル。
   // アプリ全体の resultFilters（App reducer）とは混ぜない（検索一覧・書き出しに影響しない）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
@@ -617,6 +625,32 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           <option value="desc">名前逆順</option>
         </FilterSelect>
       </div>
+      {/* (#77 第3段階-3) OSM 登録の通知: 結果照会で付け替えた施設があるときだけ。
+          登録先そのものを指す場面なので OpenStreetMap と明記する（既存例外）。
+          閉じると記録は破棄され再表示しない */}
+      {migrationNotices.length > 0 && (
+        <div className="shrink-0 px-3 pt-3">
+          <div
+            role="status"
+            data-testid="migration-notice-banner"
+            className="flex items-start justify-between gap-2 bg-sky-50 border border-sky-200 rounded-xl p-3"
+          >
+            <p className="text-xs text-slate-700 leading-relaxed">
+              {migrationNotices.length === 1
+                ? `『${migrationNotices[0].name || '無名の施設'}』が OpenStreetMap に登録されました。メモは登録された施設に付け替えました。`
+                : `『${migrationNotices[0].name || '無名の施設'}』など${migrationNotices.length}件の施設が OpenStreetMap に登録されました。メモは登録された施設に付け替えました。`}
+            </p>
+            <button
+              type="button"
+              aria-label="閉じる"
+              onClick={dismissMigrationBanner}
+              className="text-slate-400 px-1 shrink-0 focus-visible:outline-primary-500"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
       {/* (スクラップブックバー) メモマップの上（スクロールしない固定領域）に置く。
           ブックの切り替え＋新規作成・名前変更・削除。
           ごみ箱ビューにはバーを出さない（view='trash' は上の早期 return） */}

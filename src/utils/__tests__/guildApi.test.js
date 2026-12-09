@@ -190,3 +190,83 @@ describe('validateSubmissionPayload', () => {
     expect(api.validateSubmissionPayload({ ...valid(), tags })).toEqual([])
   })
 })
+
+describe('resolveGuildMappings（結果照会・POST /submissions/resolve）', () => {
+  const ok = (mappings) => ({ ok: true, status: 200, headers: new Headers(), json: async () => ({ mappings }) })
+  const map = (external_id, extra = {}) => ({ external_id, osm_type: 'node', osm_id: '14465287286', version: '1', ...extra })
+
+  it('匿名 POST（Content-Type・credentials: omit・source_app・external_ids）で照会する', async () => {
+    fetchMock.mockResolvedValueOnce(ok([map('uuid-a')]))
+    const result = await api.resolveGuildMappings(['uuid-a'])
+    expect(result).toEqual([map('uuid-a')])
+    expect(fetchMock).toHaveBeenCalledWith(`${api.GUILD_API_BASE}/submissions/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit',
+      body: JSON.stringify({ source_app: 'machi-scrapbook', external_ids: ['uuid-a'] }),
+    })
+  })
+
+  it('重複を除いて初出順に保つ', async () => {
+    fetchMock.mockResolvedValueOnce(ok([]))
+    await api.resolveGuildMappings(['b', 'a', 'b', 'c', 'a'])
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body.external_ids).toEqual(['b', 'a', 'c'])
+  })
+
+  it('100件超は分割して順に POST する', async () => {
+    const ids = Array.from({ length: 150 }, (_, i) => `uuid-${i}`)
+    fetchMock.mockResolvedValueOnce(ok([])).mockResolvedValueOnce(ok([]))
+    await api.resolveGuildMappings(ids)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const first = JSON.parse(fetchMock.mock.calls[0][1].body).external_ids
+    const second = JSON.parse(fetchMock.mock.calls[1][1].body).external_ids
+    expect(first).toHaveLength(100)
+    expect(second).toHaveLength(50)
+    expect(second[0]).toBe('uuid-100')
+  })
+
+  it('空の外部IDリストではリクエストせず空配列を返す', async () => {
+    expect(await api.resolveGuildMappings([])).toEqual([])
+    expect(await api.resolveGuildMappings(['', 3, null])).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('mappings が空応答なら空配列（全件未確定）', async () => {
+    fetchMock.mockResolvedValueOnce(ok([]))
+    expect(await api.resolveGuildMappings(['uuid-a'])).toEqual([])
+  })
+
+  it('不正な項目を黙って捨てる（要求外 ID・不正な型・0や負数・版の形式不正）', async () => {
+    fetchMock.mockResolvedValueOnce(ok([
+      map('uuid-a'),                                        // 正常
+      map('uuid-other'),                                    // 今回要求していない ID
+      map('uuid-b', { osm_type: 'area' }),                  // 不正な osm_type
+      map('uuid-c', { osm_id: '0' }),                       // 0
+      map('uuid-d', { osm_id: '-5' }),                      // 負数
+      map('uuid-e', { osm_id: '012' }),                     // 先頭ゼロ
+      map('uuid-f', { osm_id: '1e9' }),                     // 指数記法
+      map('uuid-g', { osm_id: 123 }),                       // 文字列でない
+      map('uuid-h', { version: '0' }),                      // 版が 0
+      map('uuid-i', { version: '' }),                       // 版が空
+      map('uuid-j', { version: 2 }),                        // 版が文字列でない
+      null,                                                 // 非オブジェクト
+      { external_id: 'uuid-k', osm_type: 'way', osm_id: '1', version: '3' }, // 正常（way）
+    ]))
+    const result = await api.resolveGuildMappings(['uuid-a', 'uuid-b', 'uuid-c', 'uuid-d', 'uuid-e', 'uuid-f', 'uuid-g', 'uuid-h', 'uuid-i', 'uuid-j', 'uuid-k'])
+    expect(result).toEqual([
+      { external_id: 'uuid-a', osm_type: 'node', osm_id: '14465287286', version: '1' },
+      { external_id: 'uuid-k', osm_type: 'way', osm_id: '1', version: '3' },
+    ])
+  })
+
+  it.each([
+    ['HTTP エラー', () => fetchMock.mockResolvedValueOnce({ ok: false, status: 413, headers: new Headers(), json: async () => ({}) })],
+    ['ネットワーク失敗', () => fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+    ['JSON 不正', () => fetchMock.mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers(), json: async () => { throw new SyntaxError('bad json') } })],
+    ['mappings でない応答', () => fetchMock.mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers(), json: async () => ({ results: [] }) })],
+  ])('失敗時は null を返す（%s）', async (_label, setup) => {
+    setup()
+    expect(await api.resolveGuildMappings(['uuid-a'])).toBeNull()
+  })
+})

@@ -46,6 +46,7 @@ import {
   trashMemocho,
   restoreMemocho,
   addCopiedBookMemos,
+  migrateLocalFacility,
 } from '../memocho'
 
 /** localStorage のインメモリスタブ */
@@ -1415,5 +1416,118 @@ describe('rating（0〜5の評価、0＝未評価）', () => {
     const { items: round } = parseMemochoJSON(serializeMemocho(items))
     expect(round[0].rating).toBe(2)
     expect(round[0].mapImage).toBe('data:image/jpeg;base64,QUJD')
+  })
+})
+
+describe('migrateLocalFacility（Issue #77 第3段階-1）', () => {
+  // ストアに入っている形のローカル施設アイテム（addMemocho で正規化済み）
+  const makeLocalItem = (uuid, overrides = {}) =>
+    addMemocho(
+      [],
+      { type: 'local', id: uuid, name: 'テスト施設', lat: 34.8, lon: 135.5, tags: { name: 'テスト施設', amenity: 'cafe' } },
+      'sb_A',
+    )[0]
+
+  it('type/id を付け替え、name・memo・rating・bookId・createdAt・lat/lon・tags・cmmId などを保持する', () => {
+    const base = makeLocalItem('uuid-1')
+    const item = {
+      ...base,
+      memo: '备用メモ',
+      rating: 4,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      cmmId: 'cmm-xyz',
+      cmmUpdatedAt: '2026-12-02T00:00:00.000Z',
+    }
+    const { items, migratedCount, conflictCount } = migrateLocalFacility([item], 'uuid-1', 'node', '14465287286')
+    expect(migratedCount).toBe(1)
+    expect(conflictCount).toBe(0)
+    expect(items[0].type).toBe('node')
+    expect(items[0].id).toBe(14465287286)
+    expect(memochoKeyOf(items[0])).toBe('node/14465287286')
+    // 他の項目はそのまま
+    expect(items[0].name).toBe('テスト施設')
+    expect(items[0].memo).toBe('备用メモ')
+    expect(items[0].rating).toBe(4)
+    expect(items[0].bookId).toBe('sb_A')
+    expect(items[0].createdAt).toBe('2026-12-01T00:00:00.000Z')
+    expect(items[0].lat).toBe(34.8)
+    expect(items[0].lon).toBe(135.5)
+    expect(items[0].tags).toEqual({ name: 'テスト施設', amenity: 'cafe' })
+    expect(items[0].cmmId).toBe('cmm-xyz')
+    expect(items[0].cmmUpdatedAt).toBe('2026-12-02T00:00:00.000Z')
+  })
+
+  it('全冊子・ごみ箱込みで対象となる', () => {
+    const a = makeLocalItem('uuid-1')
+    const b = { ...a, bookId: 'sb_B' }
+    const inTrash = { ...a, bookId: 'sb_C', deletedAt: '2026-12-03T00:00:00.000Z' }
+    const { items, migratedCount } = migrateLocalFacility([a, b, inTrash], 'uuid-1', 'node', '100')
+    expect(migratedCount).toBe(3)
+    for (const item of items) {
+      expect(item.type).toBe('node')
+      expect(item.id).toBe(100)
+    }
+    // 付替え後でも deletedAt / bookId はそのまま
+    expect(items[2].deletedAt).toBe('2026-12-03T00:00:00.000Z')
+    expect(items[2].bookId).toBe('sb_C')
+  })
+
+  it('同じ冊子に付け替え先キーのアイテムがあれば競合として残す（他冊子は独立）', () => {
+    const local = makeLocalItem('uuid-1')
+    const existing = addMemocho([], { type: 'node', id: 100, name: '既存' }, 'sb_A')[0]
+    const otherBookCopy = { ...local, bookId: 'sb_B' } // sb_B には node/100 が無い
+    const { items, migratedCount, conflictCount } = migrateLocalFacility(
+      [local, existing, otherBookCopy],
+      'uuid-1',
+      'node',
+      '100',
+    )
+    expect(conflictCount).toBe(1) // sb_A の方は競合でそのまま
+    expect(migratedCount).toBe(1) // sb_B の方は独立して付替え
+    const inA = items.find((it) => it.bookId === 'sb_A')
+    const inB = items.find((it) => it.bookId === 'sb_B')
+    expect(memochoKeyOf(inA)).toBe('local/uuid-1') // 元のまま
+    expect(memochoKeyOf(inB)).toBe('node/100')
+  })
+
+  it('両方の冊子に付け替え先があれば付け替えず競合2件になる', () => {
+    const local = makeLocalItem('uuid-1')
+    const copyB = { ...local, bookId: 'sb_B' }
+    const existingA = addMemocho([], { type: 'node', id: 100, name: '既存A' }, 'sb_A')[0]
+    const existingB = addMemocho([], { type: 'node', id: 100, name: '既存B' }, 'sb_B')[0]
+    const { items, migratedCount, conflictCount } = migrateLocalFacility(
+      [local, copyB, existingA, existingB],
+      'uuid-1',
+      'node',
+      '100',
+    )
+    expect(conflictCount).toBe(2)
+    expect(migratedCount).toBe(0)
+    expect(items.filter((it) => memochoKeyOf(it) === 'local/uuid-1')).toHaveLength(2) // どちらも元のまま
+  })
+
+  it('対象が無ければ items は無変更（同じ参照）', () => {
+    const items = [makeLocalItem('uuid-1')]
+    const result = migrateLocalFacility(items, 'uuid-999', 'node', '100')
+    expect(result.items).toBe(items)
+    expect(result.migratedCount).toBe(0)
+    expect(result.conflictCount).toBe(0)
+  })
+
+  it('不正な引数（型・osmId 形式）では何もせず無変更', () => {
+    const items = [makeLocalItem('uuid-1')]
+    for (const [uuid, type, id] of [
+      ['', 'node', '100'],
+      ['uuid-1', 'local', '100'],
+      ['uuid-1', 'area', '100'],
+      ['uuid-1', 'node', '0'],
+      ['uuid-1', 'node', '-1'],
+      ['uuid-1', 'node', 100],
+      ['uuid-1', 'node', '012'],
+    ]) {
+      const result = migrateLocalFacility(items, uuid, type, id)
+      expect(result.items).toBe(items)
+      expect(result.migratedCount).toBe(0)
+    }
   })
 })

@@ -133,6 +133,80 @@ export async function submitLocalFacilityIntake(facility) {
   }
 }
 
+/**
+ * ギルド結果照会（POST /submissions/resolve、Issue #77 第3段階-1）。
+ *
+ * 手動追加施設の UUID（external_id）に対し、ギルド側で確定した
+ * 「UUID → 本物の OSM 型＋ID」の対応を引く。匿名（認証・Cookie・CSRF 不要）。
+ *
+ * - 重複を除いて初出順に並べ、100件ずつに分けて順に POST する
+ *   （上限は重複除去前の件数で判定されるため、送る前に除く）
+ * - 応答は検証し、正しい対応だけを返す:
+ *   external_id が今回要求した集合に含まれる／osm_type が node・way・relation の
+ *   いずれか／osm_id・version が正の十進文字列（/^[1-9][0-9]*$/）。不正な項目は黙って捨てる
+ * - mappings に含まれないことは「未確定」を意味するだけで、削除・巻き戻しの指示ではない
+ * - 失敗（HTTP エラー・ネットワーク・JSON 不正・想定外の応答）は null を返す
+ *   （空配列＝全件未確定とは区別する）
+ *
+ * @param {string[]} externalIds UUID の配列（'local/' を付けない生の値）
+ * @returns {Promise<Array<{external_id: string, osm_type: string, osm_id: string, version: string}>|null>}
+ */
+const RESOLVE_CHUNK_SIZE = 100
+const RESOLVE_OSM_TYPES = new Set(['node', 'way', 'relation'])
+const POSITIVE_DECIMAL = /^[1-9][0-9]*$/
+
+export async function resolveGuildMappings(externalIds) {
+  if (!Array.isArray(externalIds)) return null
+  // 重複を除いて初出順に保つ（上限は重複除去前の件数で判定される）
+  const seen = new Set()
+  const ids = []
+  for (const id of externalIds) {
+    if (typeof id !== 'string' || id === '') continue
+    if (seen.has(id)) continue
+    seen.add(id)
+    ids.push(id)
+  }
+  if (ids.length === 0) return []
+
+  const mappings = []
+  for (let i = 0; i < ids.length; i += RESOLVE_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + RESOLVE_CHUNK_SIZE)
+    let response
+    try {
+      response = await fetch(`${GUILD_API_BASE}/submissions/resolve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'omit',
+        body: JSON.stringify({ source_app: 'machi-scrapbook', external_ids: chunk }),
+      })
+    } catch {
+      return null
+    }
+    if (!response.ok) return null
+    let data
+    try {
+      data = await response.json()
+    } catch {
+      return null
+    }
+    if (data == null || typeof data !== 'object' || !Array.isArray(data.mappings)) return null
+    for (const entry of data.mappings) {
+      if (entry == null || typeof entry !== 'object') continue
+      if (!seen.has(entry.external_id)) continue // 今回要求しなかった ID は捨てる
+      if (!RESOLVE_OSM_TYPES.has(entry.osm_type)) continue
+      if (typeof entry.osm_id !== 'string' || !POSITIVE_DECIMAL.test(entry.osm_id)) continue
+      if (typeof entry.version !== 'string' || !POSITIVE_DECIMAL.test(entry.version)) continue
+      mappings.push({
+        external_id: entry.external_id,
+        osm_type: entry.osm_type,
+        osm_id: entry.osm_id,
+        version: entry.version,
+      })
+    }
+  }
+  return mappings
+}
+
 export async function createSubmission(payload) {
   const { data, status } = await mutate('/submissions', 'POST', payload)
   return { submission: data.submission, created: status === 201 }

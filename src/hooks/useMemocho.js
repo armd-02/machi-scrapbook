@@ -20,6 +20,7 @@ import {
   updateMemo,
   updateItemFields,
   updateLocalFacility,
+  migrateLocalFacility,
   addImportedMemo
 } from '../utils/memocho'
 import { addCmmTombstones, cmmIdsOf, isValidCmmId } from '../utils/cmmTombstones'
@@ -74,6 +75,25 @@ export function isLastSaveOk() {
 }
 
 /**
+ * モジュールストアの現在のアイテム配列を返す（#77 第3段階-1）。
+ * メモ帳アイテムの唯一の正は storeItems なので、起動時の照会スイープなど
+ * フックの外からアイテムを読むときもこちらを使う（loadMemocho() を直接読まない）。
+ */
+export function getMemochoStoreItems() {
+  return getStore()
+}
+
+/**
+ * モジュールストアを丸ごと置き換える（#77 第3段階-1）。
+ * localStorage への保存と購読者（全フックインスタンス）への通知を伴う。
+ * guildResolve の付け替えなど、フック外からアイテムを書き換えるときに使う。
+ * loadMemocho() で読んで saveMemocho() で書く方式は画面とずれるため不可。
+ */
+export function replaceMemochoStore(items) {
+  return setStore(items)
+}
+
+/**
  * テスト用のヘルパー。インメモリ状態を忘れ、
  * 次のアクセス時に localStorage から読み直させる。
  * テスト間で localStorage を clear した後に呼ぶこと。
@@ -97,6 +117,8 @@ export function resetMemochoStore() {
  *                                 ごみ箱からの復元は true）。Issue #77 第1段階-2
  *   updateLocal(key, patch)      ローカル施設の施設情報（name/lat/lon/tags）を更新する。
  *                                 キーを持つ全アイテム（冊子・ごみ箱状態を問わない）に反映。Issue #77 第1段階-4
+ *   migrateLocal(uuid, osmType, osmId) ローカル施設を確定 OSM ID へ付け替える。
+ *                                 戻り値: { migratedCount, conflictCount }。Issue #77 第3段階-2
  *   remove(key, bookId?)    キーのアイテムを完全に削除。削除できたら true（存在しなければ false）。
  *                           bookId を渡すとその冊子にのみ削除する（未指定なら全冊子）
  *                  削除したアイテムに cmmId がある場合、墓碑リスト（cmmTombstones.js）に記録する
@@ -172,6 +194,20 @@ export function useMemocho() {
       const changed = next !== current
       if (changed) setStore(next)
       return changed
+    },
+
+    // (#77 第3段階-2) ローカル施設を確定 OSM ID へ付け替える（migrateLocalFacility 経由・
+    // ストア保存＋購読者通知つき）。戻り値: { migratedCount, conflictCount }
+    migrateLocal: (uuid, osmType, osmId) => {
+      const current = getStore()
+      const { items: next, migratedCount, conflictCount } = migrateLocalFacility(
+        current,
+        uuid,
+        osmType,
+        osmId,
+      )
+      if (next !== current) setStore(next)
+      return { migratedCount, conflictCount }
     },
 
     // 完全削除（ハード削除）。ごみ箱の完全削除・全消去の内部で使う。

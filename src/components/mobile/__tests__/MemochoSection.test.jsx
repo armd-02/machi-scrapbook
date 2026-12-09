@@ -1580,3 +1580,51 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     expect(toggle.textContent.trim()).toBe('絞り込み ▾')
   })
 })
+
+describe('MemochoSection: OSM 登録の通知バナー（#77 第3段階-3）', () => {
+  const NOTICES_KEY = 'machi-migration-notices-v1'
+
+  function setNotices(notices) {
+    localStorage.setItem(NOTICES_KEY, JSON.stringify(notices))
+  }
+
+  it('未表示の記録があるときだけバナーが出る（1件）', () => {
+    setNotices([{ name: 'うおまん', key: 'node/14465287286', recordedAt: '2026-12-09T00:00:00.000Z' }])
+    renderSection()
+    const banner = screen.getByTestId('migration-notice-banner')
+    expect(banner).toBeTruthy()
+    expect(banner.textContent).toContain(
+      '『うおまん』が OpenStreetMap に登録されました。メモは登録された施設に付け替えました。'
+    )
+  })
+
+  it('記録が複数件ときは「など◯件」の形で出す', () => {
+    setNotices([
+      { name: 'うおまん', key: 'node/14465287286', recordedAt: '2026-12-09T00:00:00.000Z' },
+      { name: 'テスト喫茶店', key: 'way/123', recordedAt: '2026-12-09T00:01:00.000Z' },
+    ])
+    renderSection()
+    expect(screen.getByTestId('migration-notice-banner').textContent).toContain(
+      '『うおまん』など2件の施設が OpenStreetMap に登録されました。メモは登録された施設に付け替えました。'
+    )
+  })
+
+  it('閉じると消えて記録は破棄され、再表示しない', () => {
+    setNotices([{ name: 'うおまん', key: 'node/14465287286', recordedAt: '2026-12-09T00:00:00.000Z' }])
+    const { view } = renderSection()
+    const banner = screen.getByTestId('migration-notice-banner')
+    fireEvent.click(within(banner).getByRole('button', { name: '閉じる' }))
+    expect(screen.queryByTestId('migration-notice-banner')).toBeNull()
+    // 記録は破棄されている
+    expect(localStorage.getItem(NOTICES_KEY)).toBeNull()
+    // 再描画しても再表示しない
+    view.unmount()
+    renderSection()
+    expect(screen.queryByTestId('migration-notice-banner')).toBeNull()
+  })
+
+  it('記録がないときはバナーを出さない', () => {
+    renderSection()
+    expect(screen.queryByTestId('migration-notice-banner')).toBeNull()
+  })
+})

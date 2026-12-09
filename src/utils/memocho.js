@@ -137,6 +137,62 @@ export function updateLocalFacility(items, key, { name, lat, lon, tags } = {}) {
 }
 
 /**
+ * ギルド結果照会で確定した「UUID → 本物の OSM 型＋ID」に基づき、
+ * メモ帳アイテムの付け替え（移行）を行う純粋関数（Issue #77 第3段階-1）。
+ *
+ * - キーが 'local/<uuid>' の全アイテム（全冊子・ごみ箱含む）を対象に、
+ *   type / id を osmType / osmId へ付け替える
+ * - name・memo・rating・bookId・createdAt・lat・lon・tags・cmmId・cmmUpdatedAt
+ *   などの他の項目はそのまま保持する（spread で引き継ぐ）
+ * - 競合保護: 同じ冊子に付け替え先キー（'<osmType>/<osmId>'）のアイテムが既に
+ *   あるアイテムは、付け替えずにそのまま残し conflictCount に数える
+ *   （自動で統合・削除しない）。別冊子のアイテムは独立に付け替える
+ * - 対象が無ければ items は無変更（同じ参照を返す）
+ *
+ * @param {Array} items メモ帳アイテムの配列
+ * @param {string} uuid ローカル施設の UUID（'local/' を付けない生の値）
+ * @param {string} osmType OSM 型（'node' / 'way' / 'relation'）
+ * @param {string} osmId OSM ID（正の十進文字列）
+ * @returns {{items: Array, migratedCount: number, conflictCount: number}}
+ */
+export function migrateLocalFacility(items, uuid, osmType, osmId) {
+  const list = Array.isArray(items) ? items : []
+  if (
+    typeof uuid !== 'string' || uuid === '' ||
+    !VALID_TYPES.has(osmType) || osmType === 'local' ||
+    typeof osmId !== 'string' || !/^[1-9][0-9]*$/.test(osmId)
+  ) {
+    return { items, migratedCount: 0, conflictCount: 0 }
+  }
+  const localKey = `local/${uuid}`
+  const targetKey = `${osmType}/${osmId}`
+  if (!list.some((item) => item != null && memochoKeyOf(item) === localKey)) {
+    return { items, migratedCount: 0, conflictCount: 0 }
+  }
+  const numericId = Number(osmId)
+  let migratedCount = 0
+  let conflictCount = 0
+  const next = list.map((item) => {
+    if (item == null || memochoKeyOf(item) !== localKey) return item
+    // 競合保護: 同じ冊子に付け替え先キーのアイテムが既にある場合はそのまま残す
+    const targetBook = normalizeBookId(item.bookId)
+    const conflict = list.some(
+      (other) =>
+        other != null && other !== item &&
+        memochoKeyOf(other) === targetKey &&
+        normalizeBookId(other.bookId) === targetBook,
+    )
+    if (conflict) {
+      conflictCount += 1
+      return item
+    }
+    migratedCount += 1
+    return { ...item, type: osmType, id: numericId }
+  })
+  return { items: next, migratedCount, conflictCount }
+}
+
+/**
  * localStorage から読み、アイテムの配列を返す。
  * 未保存・壊れたJSON・配列でない・type/id が不正な要素は []（または除外）。
  */

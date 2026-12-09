@@ -21,6 +21,7 @@ import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
+import LocalOsmDetectedPanel from './LocalOsmDetectedPanel'
 import { isValidBbox } from '../../utils/searchBbox'
 import { searchCenterOf } from '../../utils/geo'
 import { haversineKm } from '../../utils/nearbyCandidates'
@@ -251,6 +252,10 @@ function PoiMobileList() {
                 {narrowing ? '（フィルタ適用中）' : ''}
               </span>
             </button>
+
+            {/* (#77 第3段階-2) 検索結果に対するローカル施設の登録済み検出
+                （一致があるときだけ件数表示の直下に出る） */}
+            <LocalOsmDetectedPanel results={results} />
 
             {/* (B1) 属性の充足率: 表示中結果を追従 */}
             {summaryExpanded && <AttributeCompleteness results={filtered} className="my-1" />}
