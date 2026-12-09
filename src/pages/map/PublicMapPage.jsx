@@ -11,6 +11,8 @@ import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useMemocho } from '../../hooks/useMemocho'
 import { useScrapbooks, isLastSaveOk as isScrapbooksLastSaveOk } from '../../hooks/useScrapbooks'
 import { fetchActivities, toErrorObject } from '../../utils/cmmSync'
+import { loadLastUserId } from '../../hooks/useCmmSync'
+import { getCmmOsmSession } from '../../utils/cmmOsmSession'
 import { activityToMapItem } from '../../utils/publicMapItems'
 import { memochoKeyOf, hasMemocho, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { memoViewUrl } from '../../utils/memoViewUrl'
@@ -80,6 +82,13 @@ export default function PublicMapPage() {
   // userid のみ・探索モード: 全 Activity を取得し (updated_by_userid, book_key) で集計して
   // 冊子一覧を表示する（探索モードと同じ集計・カードを、userid のみではユーザー分に絞る）。
   const showDirectDetail = !!(userid && (bookKey || book))
+  // 自分の冊子かどうか（複製ボタンの出し分け）: ログイン中セッションの userid、
+  // 無ければこの端末で最後に同期した userid と、対象の userid を比べる
+  // （アカウント変更ガードと同じ記録・同じ大文字小文字を区別しない比較）
+  const ownUserid = getCmmOsmSession()?.userid ?? loadLastUserId()
+  const isOwnBook = (uid) => !!(
+    uid && ownUserid && String(uid).toLowerCase() === String(ownUserid).toLowerCase()
+  )
 
   // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計し、
   // 選択した冊子の施設を既存の表示で見る。
@@ -228,7 +237,7 @@ export default function PublicMapPage() {
               </p>
             </div>
           ) : (
-            <PublicMapDetailView listItems={listItems} bookName={displayBookName} />
+            <PublicMapDetailView listItems={listItems} bookName={displayBookName} isOwnBook={isOwnBook(userid)} />
           )
         ) : error ? (
           <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
@@ -255,7 +264,7 @@ export default function PublicMapPage() {
             </div>
           </div>
         ) : selectedBook ? (
-          <PublicMapDetailView key={selectedBook.key} listItems={selectedBook.items} bookName={selectedBook.book} showBack onBack={() => setSelectedBookKey(null)} />
+          <PublicMapDetailView key={selectedBook.key} listItems={selectedBook.items} bookName={selectedBook.book} showBack onBack={() => setSelectedBookKey(null)} isOwnBook={isOwnBook(selectedBook.userid)} />
         ) : (
           <ExploreBookList
             groups={bookGroups}
@@ -284,7 +293,7 @@ export default function PublicMapPage() {
  * listItems が変化するたびに、地図・カード・フィルタをそのアイテムで表示する。
  * showBack が true のときは「探索画面に戻る」導線を置く。
  */
-function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null }) {
+function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null, isOwnBook = false }) {
   // (ピースG2) フィルタ状態はページローカル（メモ帳の memoFilters と同じ形状）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   // フィルタバーの開閉（メモ帳と同じく初期は閉じ、見出しボタンで開閉する）
@@ -506,7 +515,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
           </p>
           {/* (Issue #76 第2段階) 複製は補助的な操作なので、独立した大きなボタンにせず
               件数行の右端に小さく置く */}
-          {bookName && (
+          {bookName && !isOwnBook && (
             <button
               type="button"
               onClick={() => setShowCopyDialog(true)}
@@ -544,7 +553,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       </div>
 
       {/* (Issue #76 第2段階) 「このスクラップブックを複製する」確認ダイアログ */}
-      {showCopyDialog && (
+      {showCopyDialog && !isOwnBook && (
         <BookCopyDialog
           defaultBookName={`${bookName}のコピー`}
           totalToImport={listItems.length}

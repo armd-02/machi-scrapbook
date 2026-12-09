@@ -703,6 +703,16 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     resetRegistrationBookStore()
   })
 
+  it('自分の冊子では複製ボタンが出ない', async () => {
+    // この端末で最後に同期した userid がページの userid と同じ = 自分の冊子
+    localStorage.setItem('machi-cmm-last-userid-v1', JSON.stringify('testuser'))
+    mockFetch([makeBookActivity()])
+    setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
+    render(<PublicMapPage />)
+    await screen.findByText('テスト珈琲店')
+    expect(screen.queryByRole('button', { name: 'このスクラップブックを複製する' })).toBeNull()
+  })
+
   it('フィルタは初期状態で閉じていて、見出しボタンで開ける', async () => {
     mockFetch([makeBookActivity()])
     setUrl(`/map/?userid=testuser&book=${encodeURIComponent(BOOK)}`)
