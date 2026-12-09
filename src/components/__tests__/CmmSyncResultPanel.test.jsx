@@ -278,6 +278,29 @@ describe('公開地図URL（ピースJ）', () => {
     expect(link.href).toBe(urlOf('user 1/jp'))
   })
 
+  it('非公開の冊子を選択したときは表示されない', () => {
+    render(
+      <CmmSyncResultPanel
+        result={makeResult({ userId: 'user1' })}
+        book={{ name: 'ひみつの冊子', public: false, bookKey: 'key-private' }}
+        onClose={vi.fn()}
+      />
+    )
+    expect(screen.queryByText('公開地図')).toBeNull()
+  })
+
+  it('公開の冊子を選択したときは冊子のURLが表示される', () => {
+    render(
+      <CmmSyncResultPanel
+        result={makeResult({ userId: 'user1' })}
+        book={{ name: '公開冊子', public: true, bookKey: 'key-public' }}
+        onClose={vi.fn()}
+      />
+    )
+    const link = screen.getByRole('link')
+    expect(link.href).toBe(urlOf('user1') + '&book_key=key-public')
+  })
+
   it('userId が無い・空の場合は表示されない', () => {
     for (const userId of [undefined, null, '']) {
       cleanup()

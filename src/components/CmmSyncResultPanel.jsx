@@ -15,7 +15,9 @@ import { publicMapUrl } from '../utils/publicMapUrl'
  *   優先して表示する（他のエラーは従来どおりの表示のまま併記）
  * - （ピースJ）公開地図のURL表示: userId が空でなく「@」を含まず、かつ
  *   auth / permission のエラーが無いときに、banner の下に「公開地図」の
- *   リンク（別タブで開く）＋「リンクをコピー」ボタンを表示する
+ *   リンク（別タブで開く）＋「リンクをコピー」ボタンを表示する。
+ *   ただし非公開の冊子を選択して同期したときは表示しない（book が null の
+ *   「すべて」選択時は、公開冊子の一覧ページとして userid のみのURLを表示）
  *
  * banner の右端の ✕ ボタンで閉じる。
  *
@@ -32,7 +34,10 @@ export default function CmmSyncResultPanel({ result, book, onClose }) {
   const otherErrors = denied ? errors.filter((e) => !isProjectAccessDenied(e)) : errors
   // (ピースJ) 認証・権限のエラーがあるときは公開URLを表示しない
   const authOrPermission = errors.some((e) => e != null && (e.kind === 'auth' || e.kind === 'permission'))
-  const publicUrl = publicMapUrl(result.userId, book)
+  // 非公開の冊子が選択されているときは公開地図のURLを出さない
+  const publicUrl = book != null && book.public === false
+    ? null
+    : publicMapUrl(result.userId, book)
   // (Issue #76 W3) 所属冊子が特定できず書き戻しを保留した件数
   const unresolved = typeof result.unresolved === 'number' ? result.unresolved : 0
   // (Issue #77) 除外したローカル施設（表示名のリスト）。情報表示で案内する

@@ -1667,7 +1667,7 @@ function ScrapbookBar({
           エラーは kind 別の案内（role=alert）。✕ で閉じる */}
       {syncResult != null && (
         <div className="mt-1.5">
-          <CmmSyncResultPanel result={syncResult} book={selected?.public ? selected : null} onClose={onSyncClose} />
+          <CmmSyncResultPanel result={syncResult} book={selected} onClose={onSyncClose} />
         </div>
       )}
 
