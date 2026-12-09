@@ -166,7 +166,7 @@ export default function CollapsibleResultsMap({
         )}
       </div>
       {visible && (
-        <div className={`relative ${maximized ? 'flex-1 min-h-0' : undefined}`}>
+        <div className={`results-map-body relative ${maximized ? 'flex-1 min-h-0' : undefined}`}>
           <MobileResultsMap
             kind={kind}
             onMarkerClick={onMarkerClick}

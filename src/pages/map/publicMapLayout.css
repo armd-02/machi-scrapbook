@@ -9,10 +9,17 @@
     padding-bottom: 0.75rem;
   }
 
-  .public-map-pane .results-map-panel:has(> .results-map) {
+  .public-map-pane .results-map-panel:has(.results-map) {
     display: flex;
     flex-direction: column;
     height: 100%;
+  }
+
+  .public-map-pane .results-map-body {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    min-height: 0;
   }
 
   .public-map-pane .results-map {
