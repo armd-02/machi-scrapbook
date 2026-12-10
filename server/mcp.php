@@ -49,8 +49,20 @@ if (!is_array($request)) {
 }
 
 // CMM 認証トークン（add_to_book 用）
+// 共有ホスティング（CGI/FastCGI）では Authorization ヘッダーが
+// $_SERVER に入らないことがあるため、複数の経路を確認する
 $token = null;
-$auth = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+$auth = $_SERVER['HTTP_AUTHORIZATION']
+    ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+    ?? '';
+if ($auth === '' && function_exists('apache_request_headers')) {
+    $headers = apache_request_headers();
+    $auth = $headers['Authorization'] ?? $headers['authorization'] ?? '';
+}
+if ($auth === '' && function_exists('getallheaders')) {
+    $headers = getallheaders();
+    $auth = $headers['Authorization'] ?? $headers['authorization'] ?? '';
+}
 if ($auth !== '' && stripos($auth, 'Bearer ') === 0) {
     $token = trim(substr($auth, 7));
     if ($token === '') {
