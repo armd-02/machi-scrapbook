@@ -8,7 +8,7 @@ const FLOW_TIMEOUT_MS = 10 * 60 * 1000
 const SERVER_URL = 'https://armd-01.sakura.ne.jp/machi-scrapbook-server'
 const OSM_AUTHORIZE_URL = 'https://www.openstreetmap.org/oauth2/authorize'
 // OSM OAuth アプリ（公開クライアント・PKCE）の client_id。公開値。
-const OSM_CLIENT_ID = 'f3SzdvZQV3mqzlIukc9s1HKhR6407jy4pkwpzMA7pFw'
+const OSM_CLIENT_ID = 'ZSEckcZFmYKfjyugvmTDrnnG943g0FuMuhafaga6wOg'
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 const AUTH_EXPIRED = '認証を確認できませんでした。OpenStreetMap で再度ログインしてください。'
