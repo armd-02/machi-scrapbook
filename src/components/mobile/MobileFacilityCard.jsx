@@ -367,7 +367,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   )
   const osmIdRow = /^(node|way|relation)\/[1-9]\d*$/.test(osmId) ? (
     <p className="text-xs text-slate-600">
-      <span className="text-slate-400">OSM ID</span>
+      <span className="text-slate-400">OpenStreetMap ID</span>
       <a
         href={buildOsmElementUrl(result)}
         target="_blank"

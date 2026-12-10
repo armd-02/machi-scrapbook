@@ -38,7 +38,7 @@ function AboutPanel() {
             <h3 className="text-sm font-medium text-slate-800">まちのスクラップブックとは</h3>
             <p>
               地域のお店や施設を探し、自分だけの地域情報帳を作れるサービスです。
-              施設情報はOpenStreetMap（OSM）の登録データに基づきます。
+              施設情報はOpenStreetMapの登録データに基づきます。
             </p>
             <p>
               地名や駅名、現在地、市区町村を指定して施設を探せます。「地図で検索」では地図の表示範囲を指定できます。
@@ -58,7 +58,7 @@ function AboutPanel() {
               <div className="bg-amber-50 border border-amber-200 rounded p-2.5">
                 <p className="font-medium text-amber-800 mb-1">⏰ データの鮮度</p>
                 <p className="text-[11px]">
-                  OSMデータは常時更新されています。表示されるのは<b>取得時点のデータ</b>であり、
+                  OpenStreetMapデータは常時更新されています。表示されるのは<b>取得時点のデータ</b>であり、
                   実際の現地状態と異なる場合があります。
                 </p>
                 {state.fetchMeta?.fetchedAt && (
@@ -71,21 +71,21 @@ function AboutPanel() {
               <div className="bg-blue-50 border border-blue-200 rounded p-2.5">
                 <p className="font-medium text-blue-800 mb-1">🔍 「見つからない」の意味</p>
                 <p className="text-[11px]">
-                  検索結果が0件でも、<b>OSMに未登録とは限りません</b>。
+                  検索結果が0件でも、<b>OpenStreetMapに未登録とは限りません</b>。
                   以下の可能性があります：
                 </p>
                 <ul className="text-[11px] mt-1 list-disc list-inside space-y-0.5">
                   <li>表記の違い（例: 「薬局」vs「ドラッグストア」）</li>
                   <li>別名タグ（alt_name）でのみ登録されている</li>
                   <li>範囲が狭すぎる</li>
-                  <li>OSMに実際に未登録</li>
+                  <li>OpenStreetMapに実際に未登録</li>
                 </ul>
               </div>
 
               <div className="bg-purple-50 border border-purple-200 rounded p-2.5">
                 <p className="font-medium text-purple-800 mb-1">📊 属性の不完全性</p>
                 <p className="text-[11px]">
-                  OSMデータはボランティアによって維持されており、
+                  OpenStreetMapデータはボランティアによって維持されており、
                   電話番号・営業時間・ウェブサイト等の情報が欠けている場合があります。
                   「集計」タブで属性欠損率を確認できます。
                 </p>

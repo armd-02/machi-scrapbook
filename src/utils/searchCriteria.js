@@ -121,7 +121,7 @@ export function buildSearchCriteria(state, { mapBounds = null, bboxOverride = nu
       return fail(
         'no_conditions',
         '検索条件を指定してください。',
-        'OSMタグ条件を1つ以上追加するか、キーワードを入力してください。'
+        'OpenStreetMapタグ条件を1つ以上追加するか、キーワードを入力してください。'
       )
     }
     const { query } = buildAdvancedQuery(bbox, tags, keyword, useAnd)

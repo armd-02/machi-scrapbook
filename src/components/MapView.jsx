@@ -337,7 +337,7 @@ function buildPopupElement(result) {
   osmLink.target = '_blank'
   osmLink.rel = 'noopener'
   osmLink.className = 'map-popup-link'
-  osmLink.textContent = '🔗 OSMで開く'
+  osmLink.textContent = '🔗 OpenStreetMapで開く'
   linkRow.appendChild(osmLink)
   root.appendChild(linkRow)
 

@@ -144,7 +144,7 @@ export function useSearch() {
               type: 'SET_ERROR',
               payload: '検索条件を指定してください。',
               errorType: 'invalid_query',
-              errorSuggestion: 'OSMタグ条件を1つ以上追加するか、キーワードを入力してください。'
+              errorSuggestion: 'OpenStreetMapタグ条件を1つ以上追加するか、キーワードを入力してください。'
             })
             return
           }

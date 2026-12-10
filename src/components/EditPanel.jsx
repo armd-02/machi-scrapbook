@@ -45,8 +45,8 @@ function EditPanel() {
     : null
 
   const defaultNote = facilityName
-    ? `${facilityName}の情報がOSMに未登録であるか、不正確である可能性があります。現地確認のうえ、修正をお願いします。`
-    : 'この付近のOSMデータに誤りまたは不足がある可能性があります。現地確認のうえ、修正をお願いします。'
+    ? `${facilityName}の情報がOpenStreetMapに未登録であるか、不正確である可能性があります。現地確認のうえ、修正をお願いします。`
+    : 'この付近のOpenStreetMapデータに誤りまたは不足がある可能性があります。現地確認のうえ、修正をお願いします。'
 
   if (!expanded && !showPanel) return null
 
@@ -55,7 +55,7 @@ function EditPanel() {
       <div className="flex items-center gap-2 mb-2">
         {/* (A4) 0件は「失敗」ではなく「まだ登録がない地域」として伝える */}
         <span className="text-sm font-medium text-amber-800">
-          {showPanel ? '📝 この地域ではまだ登録がありません' : '📝 OSMデータの改善'}
+          {showPanel ? '📝 この地域ではまだ登録がありません' : '📝 OpenStreetMapデータの改善'}
         </span>
         <button
           onClick={() => setExpanded(!expanded)}
@@ -69,8 +69,8 @@ function EditPanel() {
         showPanel ? (
           <div className="space-y-2">
             <p className="text-xs text-amber-700">
-              検索結果が見つかりませんでした。この地域ではまだOSMにデータが登録されていない可能性があります。
-              新しい施設をOSMに追加するのは、あなたからかもしれません。
+              検索結果が見つかりませんでした。この地域ではまだOpenStreetMapにデータが登録されていない可能性があります。
+              新しい施設をOpenStreetMapに追加するのは、あなたからかもしれません。
             </p>
             {/* 展開前から Note へ移動できる。 */}
             <div className="flex flex-wrap items-center gap-2">
@@ -86,7 +86,7 @@ function EditPanel() {
           </div>
         ) : (
           <p className="text-xs text-amber-700">
-            検索結果が見つかりませんでした。OSMに未登録か、表記が異なる可能性があります。範囲を広げたり、カテゴリやキーワードを変えて再検索してください。
+            検索結果が見つかりませんでした。OpenStreetMapに未登録か、表記が異なる可能性があります。範囲を広げたり、カテゴリやキーワードを変えて再検索してください。
           </p>
         )
       ) : (
@@ -100,14 +100,14 @@ function EditPanel() {
               rel="noopener"
               className="inline-flex items-center gap-1 text-xs text-primary-600 hover:text-primary-800"
             >
-              🔍 OSM地図で周辺を確認
+              🔍 OpenStreetMap地図で周辺を確認
             </a>
             <p className="text-[10px] text-amber-700 mt-1">
               既存の同名施設や近くの類似施設がないか確認してください。
             </p>
           </div>
 
-          {/* OSM Note */}
+          {/* OpenStreetMap Note */}
           <div>
             <p className="text-[11px] font-medium text-amber-800 mb-1.5">② Noteで報告する（アカウント不要）</p>
             <textarea
@@ -126,11 +126,11 @@ function EditPanel() {
                 📌 Note作成画面を開く
               </a>
               <span className="text-[10px] text-amber-700">
-                ※ 上記文案はOSMのNote作成画面にコピーして使用できます
+                ※ 上記文案はOpenStreetMapのNote作成画面にコピーして使用できます
               </span>
             </div>
             <p className="text-[10px] text-amber-700 mt-1">
-              ・NoteはOSM地物の新規登録ではありません（報告・依頼です）
+              ・NoteはOpenStreetMap地物の新規登録ではありません（報告・依頼です）
               ・個人情報・宣伝・イベント限定情報は投稿しないでください
               ・近隣の既存Noteを確認し、重複報告を避けましょう
             </p>

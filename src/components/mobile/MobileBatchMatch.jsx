@@ -52,7 +52,7 @@ export default function MobileBatchMatch() {
   // 照合実行（PC版と同一ロジック）
   const handleMatch = useCallback(() => {
     if (!osmResults || osmResults.length === 0) {
-      alert('先に「検索」タブで地域を指定してOSMデータを検索してください。')
+      alert('先に「検索」タブで地域を指定してOpenStreetMapデータを検索してください。')
       return
     }
     const names = parseNameList(inputText)
@@ -277,10 +277,10 @@ export default function MobileBatchMatch() {
         </div>
       </section>
 
-      {/* ④ OSM候補 */}
+      {/* ④ OpenStreetMap候補 */}
       <section ref={candidatesRef} className="bg-white border-b border-slate-200">
         <div className="px-3 py-2 text-xs font-medium text-slate-500 scroll-mt-2">
-          {activeRow ? `「${activeRow.inputName}」のOSM候補` : 'OSM候補'}
+          {activeRow ? `「${activeRow.inputName}」のOpenStreetMap候補` : 'OpenStreetMap候補'}
         </div>
         <div className="px-3 pb-3">
           {!activeRow ? (
@@ -293,7 +293,7 @@ export default function MobileBatchMatch() {
                 「{activeRow.inputName}」に一致する候補が見つかりませんでした。
               </p>
               <p className="text-[10px] text-amber-600 mt-2">
-                ※ OSMに未登録とは限りません。表記の違いが原因の場合もあります。
+                ※ OpenStreetMapに未登録とは限りません。表記の違いが原因の場合もあります。
               </p>
             </div>
           ) : (

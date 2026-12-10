@@ -124,7 +124,7 @@ function LocalFacilityExclusionNotice({ names }) {
         role="status"
         className="px-3 py-2 bg-amber-50 border-b border-amber-200 text-sm text-amber-800"
       >
-        OSM未登録の施設（{names.join('、')}）は公開マップに反映されません。
+        OpenStreetMap未登録の施設（{names.join('、')}）は公開マップに反映されません。
       </div>
     )
   }
@@ -133,7 +133,7 @@ function LocalFacilityExclusionNotice({ names }) {
       role="status"
       className="px-3 py-2 bg-amber-50 border-b border-amber-200 text-sm text-amber-800"
     >
-      <p>OSM未登録の施設は公開マップに反映されません。</p>
+      <p>OpenStreetMap未登録の施設は公開マップに反映されません。</p>
       <ul className="ml-4 list-disc space-y-0.5">
         {names.map((name, index) => (
           <li key={index}>{name}</li>

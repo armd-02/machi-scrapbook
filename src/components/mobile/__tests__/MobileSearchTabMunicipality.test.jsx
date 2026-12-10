@@ -401,7 +401,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     // 地図の表示範囲（mockのbbox）内にはfixtureの施設がないため0件で、
     // 0件ガイダンス（EditPanel）が表示される
     await waitFor(() => {
-      expect(screen.getByText(/検索結果が見つかりませんでした。この地域ではまだOSMにデータが登録されていない可能性があります/)).toBeTruthy()
+      expect(screen.getByText(/検索結果が見つかりませんでした。この地域ではまだOpenStreetMapにデータが登録されていない可能性があります/)).toBeTruthy()
     }, { timeout: 8000 })
   }, IT_TIMEOUT)
 

@@ -653,14 +653,14 @@ describe('最終同期時刻', () => {
 })
 
 describe('最後のユーザーID', () => {
-  it('同期後に OSM 表示名を保存し、新規の利用者には旧公開マップ ID を割り当てない', async () => {
+  it('同期後に OSM 表示名を保存し、公開マップ ID も表示名になる', async () => {
     const { result } = renderHook(() => useCmmSync())
     await act(async () => {
       await result.current.runSync({ userid: 'user1', osm_id: 12 })
     })
 
     expect(JSON.parse(localStorage.getItem(CMM_LAST_USERID_KEY))).toBe('user1')
-    expect(result.current.lastUserId).toBeNull()
+    expect(result.current.lastUserId).toBe('user1')
   })
 
   it('公開ユーザーID が空なら保存されず lastUserId は null', async () => {
@@ -767,7 +767,7 @@ describe('状態管理', () => {
     expect(loadLastUserId()).toBe('user1')
   })
 
-  it('旧公開マップIDを保持し、同じ OSM ID の表示名変更は認める', async () => {
+  it('公開マップIDは表示名に追随し、同じ OSM ID の表示名変更は認める', async () => {
     saveLastUserId('saka')
     saveLastSyncAt('2026-01-01T00:00:00Z')
     const { result } = renderHook(() => useCmmSync())
@@ -778,6 +778,6 @@ describe('状態管理', () => {
     expect(syncMemos).toHaveBeenCalledTimes(2)
     expect(returned.userId).toBe('新しい表示名')
     expect(loadLastUserId()).toBe('新しい表示名')
-    expect(result.current.lastUserId).toBe('saka')
+    expect(result.current.lastUserId).toBe('新しい表示名')
   })
 })

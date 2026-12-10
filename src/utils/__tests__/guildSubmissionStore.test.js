@@ -20,7 +20,7 @@ describe('submissionStatusInfo', () => {
     ['returned', '差戻し', true, true],
     ['rejected', '却下', false, false],
     ['approved', '承認済み・マッピング待ち', false, false],
-    ['completed', 'OSM地物確認済み', false, false],
+    ['completed', 'OpenStreetMap地物確認済み', false, false],
     ['cancelled', '取消', false, false],
   ]
   it('6状態を定義する', () => expect(SUBMISSION_STATUSES).toEqual(cases.map(([status]) => status)))

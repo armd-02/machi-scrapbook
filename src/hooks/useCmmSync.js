@@ -15,9 +15,8 @@ const CMM_LAST_OSM_ID_KEY = 'machi-cmm-last-osm-id-v1'
 const CMM_LEGACY_MAP_USERID_KEY = 'machi-cmm-legacy-map-userid-v1'
 
 function loadLegacyMapUserId() {
-  return localStorage.getItem(CMM_LAST_OSM_ID_KEY)
-    ? localStorage.getItem(CMM_LEGACY_MAP_USERID_KEY)
-    : loadLastUserId()
+  // 公開マップの userid は現行サーバーの表示名（旧 CMM userid ではない）
+  return loadLastUserId()
 }
 
 /** localStorage から最終同期時刻（RFC3339 文字列）を読み出す。未保存・不正なら null */
@@ -121,10 +120,6 @@ export function useCmmSync() {
     }
     if (userId != null && session.osm_id != null && (syncResult.accountVerified || syncResult.lastSyncAt != null)) {
       if (!localStorage.getItem(CMM_LAST_OSM_ID_KEY)) {
-        const legacyUserId = loadLastUserId()
-        if (legacyUserId && !legacyUserId.includes('@')) {
-          localStorage.setItem(CMM_LEGACY_MAP_USERID_KEY, legacyUserId)
-        }
         localStorage.setItem(CMM_LAST_OSM_ID_KEY, String(session.osm_id))
       }
       saveLastUserId(userId)

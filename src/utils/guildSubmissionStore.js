@@ -13,8 +13,8 @@ const STATUS_TEXT = {
   pending: ['審査待ち', '申請を受け付け、審査を待っています。'],
   returned: ['差戻し', '内容を確認・修正して、再提出できます。'],
   rejected: ['却下', '審査の結果、申請は却下されました。'],
-  approved: ['承認済み・マッピング待ち', '申請が承認され、OSMへのマッピングを待っています。'],
-  completed: ['OSM地物確認済み', '申請に対応するOSMの地物が確認されました。'],
+  approved: ['承認済み・マッピング待ち', '申請が承認され、OpenStreetMapへのマッピングを待っています。'],
+  completed: ['OpenStreetMap地物確認済み', '申請に対応するOpenStreetMapの地物が確認されました。'],
   cancelled: ['取消', '申請は取り消されました。'],
 }
 

@@ -165,7 +165,7 @@ export const CATEGORIES = [
       { key: 'education', values: ['primary_school'] }
     ],
     logic: 'or',
-    description: 'school=primary等でタグ付けされた小学校（※OSMでは多くの小学校がschool=primary未タグ付けのため、件数が実際の数より少なくなる場合があります）'
+    description: 'school=primary等でタグ付けされた小学校（※OpenStreetMapでは多くの小学校がschool=primary未タグ付けのため、件数が実際の数より少なくなる場合があります）'
   },
   {
     id: 'university',
