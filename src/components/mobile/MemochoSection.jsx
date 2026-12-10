@@ -1778,7 +1778,7 @@ function ScrapbookBar({
               説明文を保存
             </button>
             <p className="text-[10px] leading-relaxed text-slate-400">
-              説明文は公開マップの冊子カードと詳細に表示されます。空のまま保存すると非表示になります。
+              説明文は公開マップの冊子カードと詳細に表示されます（Markdown 対応、画像は不可）。空のまま保存すると非表示になります。
             </p>
           </div>
 

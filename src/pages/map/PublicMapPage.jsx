@@ -3,6 +3,7 @@ import { AppContext } from '../../context/AppContext'
 import { appReducer, createInitialState } from '../../state/appReducer'
 import CollapsibleResultsMap from '../../components/mobile/CollapsibleResultsMap'
 import MobileFacilityCard from '../../components/mobile/MobileFacilityCard'
+import MarkdownText from '../../components/MarkdownText'
 import {
   FilterInput, WifiPowerRow, CategorySelect, CuisineChips,
   RatingStarsRow, PairedFilterRow, KEYWORD_LABEL
@@ -494,7 +495,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         {bookDescription && (
           <div className="bg-white border border-slate-200 rounded-xl p-3">
             <p className="text-[11px] font-semibold tracking-wider text-slate-400">説明文</p>
-            <p className="mt-1 text-sm text-slate-700 whitespace-pre-line break-words">{bookDescription}</p>
+            <MarkdownText text={bookDescription} className="mt-1 text-sm text-slate-700" />
           </div>
         )}
         {/* (Issue #74) 一覧画面からの戻り導線 */}
