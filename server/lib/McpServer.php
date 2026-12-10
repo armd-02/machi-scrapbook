@@ -9,7 +9,7 @@
  * 道具（tools）:
  * - list_categories   種別と種別詳細の一覧（id と label）
  * - search_facilities 範囲/近傍検索。引数は bbox または lat/lon/radius_m のどちらか必須
- * - add_to_book       CMM への書き込み（Authorization: Bearer トークンが必要）
+ * - add_to_book       SQLite への書き込み（Authorization: Bearer トークンが必要）
  */
 
 final class McpServer
@@ -31,11 +31,16 @@ final class McpServer
         'opening_hours', 'phone', 'email', 'website', 'operator',
     ];
 
+    private Closure $fetchOverpass;
+
     public function __construct(
         private array $taxonomy,
         private SearchService $search,
-        private CmmClient $cmm,
-    ) {}
+        private ScrapbookDb $db,
+        ?callable $fetchOverpass = null,
+    ) {
+        $this->fetchOverpass = Closure::fromCallable($fetchOverpass ?? self::fetchOverpass(...));
+    }
 
     /**
      * JSON-RPC リクエストを処理する。
@@ -190,56 +195,54 @@ final class McpServer
     private function executeListMemos(array $args): array
     {
         $userid = $args['userid'] ?? null;
-        if (!is_string($userid) || $userid === '') {
+        if ((!is_string($userid) && !is_int($userid)) || $userid === '') {
             return $this->toolError('userid を指定してください。');
         }
         $book = is_string($args['book'] ?? null) ? $args['book'] : null;
         $bookKey = is_string($args['book_key'] ?? null) ? $args['book_key'] : null;
         try {
-            $items = $this->cmm->fetchActivities($userid, $book, $bookKey);
-        } catch (CmmClientException $e) {
-            return $this->toolError('登録一覧の取得に失敗しました: ' . $e->getMessage());
+            $osmId = preg_match('/^[0-9]+$/D', (string) $userid)
+                ? filter_var(ltrim((string) $userid, '0'), FILTER_VALIDATE_INT)
+                : ($this->db->findUserByDisplayName($userid)['osm_id'] ?? null);
+            $items = $osmId ? $this->db->listMemosByOwner((int) $osmId) : [];
+        } catch (PDOException $e) {
+            return $this->toolError('登録一覧の取得に失敗しました。');
         }
 
         $books = [];
         $memos = [];
+        $total = 0;
         foreach ($items as $item) {
-            if (!is_array($item)) {
+            $bookName = $item['book_name'];
+            $key = $item['book_key'];
+            if (($book !== null && $book !== $bookName) || ($bookKey !== null && $bookKey !== $key)) {
                 continue;
             }
-            $bookName = is_string($item['book'] ?? null) ? $item['book'] : '';
-            $key = $bookName . "\0" . (is_string($item['book_key'] ?? null) ? $item['book_key'] : '');
             if (!isset($books[$key])) {
-                $books[$key] = ['book' => $bookName, 'book_key' => $item['book_key'] ?? null, 'count' => 0];
+                $books[$key] = ['book' => $bookName, 'book_key' => $key, 'count' => 0];
             }
             $books[$key]['count']++;
+            $total++;
 
             if (count($memos) < 200) {
-                $tags = [];
-                if (is_string($item['tags'] ?? null)) {
-                    $decoded = json_decode($item['tags'], true);
-                    $tags = is_array($decoded) ? $decoded : [];
-                } elseif (is_array($item['tags'] ?? null)) {
-                    $tags = $item['tags'];
-                }
                 $memo = [
-                    'name' => is_string($item['name'] ?? null) ? $item['name'] : '',
-                    'osmid' => is_string($item['osmid'] ?? null) ? $item['osmid'] : null,
+                    'name' => $item['name'],
+                    'osmid' => $item['osmid'],
                     'book' => $bookName,
-                    'memo' => is_string($item['memo'] ?? null) ? $item['memo'] : '',
-                    'lat' => is_numeric($item['latitude'] ?? null) ? (float) $item['latitude'] : null,
-                    'lon' => is_numeric($item['longitude'] ?? null) ? (float) $item['longitude'] : null,
+                    'memo' => $item['memo'],
+                    'lat' => isset($item['latitude']) ? (float) $item['latitude'] : null,
+                    'lon' => isset($item['longitude']) ? (float) $item['longitude'] : null,
                 ];
-                if (isset($tags['rating'])) {
-                    $memo['rating'] = $tags['rating'];
+                if (isset($item['rating'])) {
+                    $memo['rating'] = (string) $item['rating'];
                 }
                 $memos[] = $memo;
             }
         }
 
         return $this->toolResult([
-            'userid' => $userid,
-            'total' => count($items),
+            'userid' => (string) $userid,
+            'total' => $total,
             'books' => array_values($books),
             'memos' => $memos,
         ]);
@@ -252,32 +255,105 @@ final class McpServer
         if (!is_string($type) || !in_array($type, ['node', 'way', 'relation'], true)) {
             return $this->toolError('type は node / way / relation のいずれでなければなりません。');
         }
-        if (!is_numeric($id)) {
-            return $this->toolError('id は数値でなければなりません。');
+        if ((!is_int($id) && !is_string($id)) || filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+            return $this->toolError('id は正の整数でなければなりません。');
         }
         if ($token === null || $token === '') {
             return $this->toolError('認証が必要です。Authorization: Bearer <token> を付けてください。');
         }
 
-        // CMM Activity 作成値（フロントの memoToActivity と同じ流儀: 意味のない値は送らない）
-        $create = [
-            'osmid' => $type . '/' . (int) $id,
-            'memo' => is_string($args['memo'] ?? null) ? $args['memo'] : '',
-            'book' => is_string($args['book'] ?? null) ? $args['book'] : '',
-        ];
-        $rating = $args['rating'] ?? null;
-        if (is_numeric($rating) && (int) $rating === $rating && (int) $rating >= 1 && (int) $rating <= 5) {
-            $create['rating'] = (string) (int) $rating;
-        }
-
+        $osmid = $type . '/' . (int) $id;
+        $bookName = is_string($args['book'] ?? null) ? $args['book'] : '';
         try {
-            $resp = $this->cmm->writeBatch($token, ['creates' => [$create], 'updates' => [], 'deletes' => []]);
-        } catch (CmmClientException $e) {
-            return $this->toolError('CMM への書き込みに失敗しました: ' . $e->getMessage());
+            $user = $this->db->verifyAuthToken($token);
+            if ($user === null) {
+                return $this->toolError('認証が必要です。Bearer トークンが無効か期限切れです。');
+            }
+            $owner = (int) $user['osm_id'];
+            $facility = $this->lookupFacility($type, (int) $id);
+            $fields = $facility;
+            if (is_string($args['memo'] ?? null)) {
+                $fields['memo'] = $args['memo'];
+            }
+            $rating = $args['rating'] ?? null;
+            if (is_int($rating) && $rating >= 1 && $rating <= 5) {
+                $fields['rating'] = $rating;
+            }
+
+            $pdo = $this->db->pdo();
+            // 冊子の名前解決とメモ登録を同じ書き込みトランザクションで行う。
+            $pdo->exec('BEGIN IMMEDIATE');
+            try {
+                $book = null;
+                foreach ($this->db->listBooks($owner, false) as $candidate) {
+                    if ($candidate['name'] === $bookName) {
+                        $book = $candidate;
+                        break;
+                    }
+                }
+                if ($book === null) {
+                    $key = substr(sha1($owner . ':' . $bookName), 0, 12);
+                    // 同じキーの冊子が改名済みなら、その冊子を上書きしない。
+                    if ($this->db->getBook($owner, $key) !== null) {
+                        throw new RuntimeException('冊子キーが重複しています。');
+                    }
+                    $book = $this->db->upsertBook($owner, $key, ['name' => $bookName, 'is_public' => 1]);
+                }
+                $created = $this->db->upsertMemo((int) $book['id'], $osmid, $fields);
+                $pdo->exec('COMMIT');
+            } catch (Throwable $e) {
+                $pdo->exec('ROLLBACK');
+                throw $e;
+            }
+        } catch (RuntimeException $e) {
+            return $this->toolError('冊子への書き込みに失敗しました。');
         }
 
-        $created = (isset($resp['created'][0]) && is_array($resp['created'][0])) ? $resp['created'][0] : null;
-        return $this->toolResult(['osmid' => $create['osmid'], 'created' => $created]);
+        return $this->toolResult(['osmid' => $osmid, 'created' => $created, 'enriched' => $facility !== []]);
+    }
+
+    private function lookupFacility(string $type, int $id): array
+    {
+        try {
+            $response = ($this->fetchOverpass)("[out:json][timeout:15];{$type}({$id});out body center;");
+            $elements = $response['elements'] ?? null;
+            if (!is_array($elements)) {
+                return [];
+            }
+            foreach ($elements as $element) {
+                if (($element['type'] ?? null) !== $type || ($element['id'] ?? null) !== $id) {
+                    continue;
+                }
+                $position = $type === 'node' ? $element : ($element['center'] ?? []);
+                if (!is_numeric($position['lat'] ?? null) || !is_numeric($position['lon'] ?? null)) {
+                    return [];
+                }
+                $tags = is_array($element['tags'] ?? null) ? $element['tags'] : [];
+                return [
+                    'name' => is_string($tags['name'] ?? null) ? $tags['name'] : '',
+                    'latitude' => (float) $position['lat'],
+                    'longitude' => (float) $position['lon'],
+                    'tags_json' => json_encode((object) $tags, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ];
+            }
+        } catch (Exception $e) {
+            // 施設情報の取得に失敗してもメモは登録する。
+        }
+        return [];
+    }
+
+    private static function fetchOverpass(string $query): array
+    {
+        $context = stream_context_create(['http' => [
+            'method' => 'POST',
+            'header' => "Content-Type: application/x-www-form-urlencoded\r\nConnection: close\r\n",
+            'content' => http_build_query(['data' => $query]),
+            'timeout' => 20,
+            'follow_location' => 0,
+        ]]);
+        $body = @file_get_contents('https://armd-01.sakura.ne.jp/api/interpreter', false, $context);
+        $response = $body === false ? null : json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        return is_array($response) ? $response : [];
     }
 
     /* ---------------------------------------------------------------------
@@ -322,7 +398,7 @@ final class McpServer
             ],
             [
                 'name' => 'add_to_book',
-                'description' => 'OSM 施設（node/way/relation）をまちのスクラップブック（CMM）に追加する。CMM 認証トークン（Authorization: Bearer）が必要。',
+                'description' => 'OSM 施設（node/way/relation）をまちのスクラップブックの冊子に追加する。認証トークン（Authorization: Bearer）が必要。',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -337,11 +413,11 @@ final class McpServer
             ],
             [
                 'name' => 'list_memos',
-                'description' => '指定ユーザーの公開登録（冊子とメモ）一覧を取得する。userid 必須、book（冊子名）または book_key で絞り込める。公開冊子のみ（非公開・未同期の冊子は含まれない）。',
+                'description' => '指定ユーザーの公開登録（冊子とメモ）一覧を取得する。userid（OSM 表示名または ID）必須、book（冊子名）または book_key で絞り込める。公開冊子のみ（非公開・未同期の冊子は含まれない）。',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
-                        'userid' => ['type' => 'string'],
+                        'userid' => ['type' => ['string', 'integer']],
                         'book' => ['type' => 'string'],
                         'book_key' => ['type' => 'string'],
                     ],

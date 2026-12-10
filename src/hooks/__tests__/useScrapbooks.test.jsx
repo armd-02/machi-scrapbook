@@ -198,6 +198,54 @@ describe('useScrapbooks', () => {
     expect(JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))).toEqual(seed)
   })
 
+  it('setDescription: 説明文を設定でき、localStorage に保存される', () => {
+    seedBooks([{ id: 'sb_001', name: 'カフェ' }])
+    const { result } = renderHook(() => useScrapbooks())
+
+    let ok = false
+    act(() => {
+      ok = result.current.setDescription('sb_001', '  カフェ巡りの記録  ')
+    })
+    expect(ok).toBe(true)
+    // trim されて保存される
+    expect(result.current.books.find((b) => b.id === 'sb_001').description).toBe('カフェ巡りの記録')
+    const stored = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(stored.find((b) => b.id === 'sb_001').description).toBe('カフェ巡りの記録')
+  })
+
+  it('setDescription: 空文字列で説明文をクリアできる', () => {
+    seedBooks([{ id: 'sb_001', name: 'カフェ', description: '説明' }])
+    const { result } = renderHook(() => useScrapbooks())
+
+    let ok = false
+    act(() => {
+      ok = result.current.setDescription('sb_001', '')
+    })
+    expect(ok).toBe(true)
+    expect(result.current.books.find((b) => b.id === 'sb_001').description).toBe('')
+  })
+
+  it('setDescription: ID 不存在・非文字列は変更しない（false）', () => {
+    // bookKey 付きでシード（読み込み時の正規化保存と区別する）
+    const seed = [{ id: 'sb_001', name: 'カフェ', description: '既存説明', bookKey: 'bk_001' }]
+    seedBooks(seed)
+    const { result } = renderHook(() => useScrapbooks())
+    // 読み込み直後の正規化保存（デフォルトブック付与など）を基準にする
+    const afterLoad = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+
+    let ok = true
+    act(() => {
+      ok = result.current.setDescription('sb_404', '説明')
+    })
+    expect(ok).toBe(false)
+    act(() => {
+      ok = result.current.setDescription('sb_001', 42)
+    })
+    expect(ok).toBe(false)
+    // 変更がないので localStorage は書き直されない
+    expect(JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))).toEqual(afterLoad)
+  })
+
   it('複数フック間で状態が同期する', () => {
     const a = renderHook(() => useScrapbooks())
     const b = renderHook(() => useScrapbooks())

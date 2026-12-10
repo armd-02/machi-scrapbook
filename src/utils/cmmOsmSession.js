@@ -1,11 +1,16 @@
-import { CMM_APP_KEY, CMM_BASE_URL, CmmError } from './cmmSync.js'
+import { CmmError, parseCmmRating, parseCmmTags } from './cmmSync.js'
 
 const APP_ORIGIN = 'https://machi-scrapbook.openacrossbase.net'
 const CALLBACK_PATH = '/oauth/callback/'
 const REDIRECT_URI = APP_ORIGIN + CALLBACK_PATH
 const PENDING_KEY = 'machi-cmm-oauth-v1'
 const FLOW_TIMEOUT_MS = 10 * 60 * 1000
-const SYNC_SCOPES = ['batch:create', 'batch:update', 'batch:delete']
+const SERVER_URL = 'https://armd-01.sakura.ne.jp/machi-scrapbook-server'
+const OSM_AUTHORIZE_URL = 'https://www.openstreetmap.org/oauth2/authorize'
+// OSM OAuth アプリ（公開クライアント・PKCE）の client_id。公開値。
+const OSM_CLIENT_ID = 'f3SzdvZQV3mqzlIukc9s1HKhR6407jy4pkwpzMA7pFw'
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
 const AUTH_EXPIRED = '認証を確認できませんでした。OpenStreetMap で再度ログインしてください。'
 
 let returnedSession = null
@@ -49,11 +54,12 @@ export async function startCmmOsmLogin({ purpose = 'sync' } = {}) {
   const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
     .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 
-  const authorize = new URL('/external-authorize.php', CMM_BASE_URL)
+  const authorize = new URL(OSM_AUTHORIZE_URL)
   authorize.search = new URLSearchParams({
-    client_id: CMM_APP_KEY,
+    client_id: OSM_CLIENT_ID,
     redirect_uri: REDIRECT_URI,
     response_type: 'code',
+    scope: 'read_prefs',
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state,
@@ -69,7 +75,7 @@ async function apiRequest(path, options = {}) {
   let response
   let body
   try {
-    response = await fetch(new URL(path, CMM_BASE_URL).href, {
+    response = await fetch(SERVER_URL + path, {
       ...options,
       credentials: 'omit',
       cache: 'no-store',
@@ -78,19 +84,19 @@ async function apiRequest(path, options = {}) {
     })
     body = await response.json()
   } catch {
-    throw new CmmError({ message: 'コミュニティマップメーカーに接続できませんでした。再度お試しください。' })
+    throw new CmmError({ message: 'まちのスクラップブックのサーバーに接続できませんでした。再度お試しください。' })
   }
   if (response.ok) return body
 
   const code = body?.code ?? body?.error
-  const kind = { 401: 'auth', 403: 'permission', 422: 'validation' }[response.status] ?? 'network'
+  const kind = { 401: 'auth', 403: 'permission', 400: 'validation', 422: 'validation' }[response.status] ?? 'network'
   throw new CmmError({
     kind: code === 'invalid_grant' ? 'auth' : kind,
     status: response.status,
     code,
     message: code === 'invalid_grant' || kind === 'auth' ? AUTH_EXPIRED
-      : kind === 'permission' ? 'コミュニティマップメーカーでプロジェクトへの参加状況と連携設定を確認してください。'
-        : body?.message ?? '同期APIでエラーが発生しました。',
+      : kind === 'permission' ? '同期の操作が許可されていません。'
+        : body?.message ?? body?.error ?? '同期APIでエラーが発生しました。',
     details: body?.errors,
   })
 }
@@ -110,46 +116,87 @@ async function finishLogin(callback, pending) {
   if (!code || callback.getAll('code').length !== 1) throw authError()
 
   const requestedAt = Date.now()
-  const token = await apiRequest('/api/external-token.php', {
+  const profile = await apiRequest('/api/auth.php', {
     method: 'POST',
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      client_id: CMM_APP_KEY,
-      redirect_uri: REDIRECT_URI,
-      code,
-      code_verifier: pending.verifier,
-    }),
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ code, code_verifier: pending.verifier, redirect_uri: REDIRECT_URI }),
   })
-  if (token?.token_type !== 'Bearer' || !/^[a-f0-9]{64}$/.test(token.access_token ?? '')) throw authError()
-  const headers = { Authorization: `Bearer ${token.access_token}` }
-  const profile = await apiRequest('/api/external-me.php', { headers })
-  if (profile?.app_key !== CMM_APP_KEY || typeof profile.userid !== 'string'
-    || !profile.userid.trim() || profile.userid.includes('@')) throw authError()
-  if (!Array.isArray(profile.scopes) || !SYNC_SCOPES.every((scope) => profile.scopes.includes(scope))) {
-    throw new CmmError({ kind: 'permission', message: '一括同期に必要な操作が許可されていません。連携設定を確認してください。' })
+  if (!/^[a-f0-9]{64}$/.test(profile?.token ?? '') || typeof profile.userid !== 'string'
+    || !profile.userid.trim() || !Number.isSafeInteger(profile.osm_id) || profile.osm_id <= 0) {
+    throw authError()
   }
-
+  const request = (path, options = {}) => apiRequest(path, {
+    ...options,
+    headers: { ...options.headers, Authorization: `Bearer ${profile.token}` },
+  }).catch((error) => {
+    if (error.kind === 'auth' && activeSession?.session === session) activeSession = null
+    throw error
+  })
   const session = {
     userid: profile.userid,
-    async writeBatch(changes) {
-      const result = await apiRequest('/api/activities-batch.php', {
+    osm_id: profile.osm_id,
+    async readSnapshot() {
+      const result = await request('/api/memos.php')
+      if (!Array.isArray(result?.books) || !Array.isArray(result?.memos)
+        || !result.books.every((book) => typeof book?.book_key === 'string')
+        || !result.memos.every((memo) => Number.isSafeInteger(memo?.id) && memo.id > 0)) {
+        throw new CmmError({ message: '同期一覧の応答形式が不正です。' })
+      }
+      return {
+        books: result.books,
+        activities: result.memos.map(({ id, book_name, tags, ...memo }) => ({
+          ...memo, id: localSyncId(id), book: book_name,
+          tags: tags == null ? undefined : JSON.stringify(tags),
+        })),
+      }
+    },
+    async writeBatch({ books = [], creates, updates, deletes }) {
+      const result = await request('/api/sync.php', {
         method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...changes, app: CMM_APP_KEY }),
-      }).catch((error) => {
-        if (error.kind === 'auth' && activeSession?.session === session) activeSession = null
-        throw error
+        headers: JSON_HEADERS,
+        body: JSON.stringify({
+          books,
+          creates: creates.map(memoPayload),
+          updates: updates.map((entry) => ({ ...memoPayload(entry), id: serverSyncId(entry.id) })),
+          deletes: deletes.map(serverSyncId),
+        }),
       })
-      if (result?.status !== 'ok' || !Array.isArray(result.created) || !Array.isArray(result.updated)
-        || !Array.isArray(result.deleted)) {
+      if (!Array.isArray(result?.created) || !Array.isArray(result.updated) || !Array.isArray(result.deleted)) {
         throw new CmmError({ message: '一括同期の応答形式が不正です。' })
       }
-      return result
+      const normalize = ({ id, osmid, book_key }) => ({ id: localSyncId(id), osmid, book_key })
+      return {
+        created: result.created.map(normalize),
+        updated: result.updated.map(normalize),
+        deleted: result.deleted.map(localSyncId),
+      }
     },
   }
-  const ttl = Number.isFinite(token.expires_in) ? token.expires_in * 1000 : 0
-  activeSession = { session, expiresAt: requestedAt + ttl }
+  activeSession = { session, expiresAt: requestedAt + SESSION_TTL_MS }
   return session
+}
+
+// SQLite の ID を旧 CMM の投稿 ID と同じ保存欄で安全に区別する。
+function localSyncId(id) {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new CmmError({ message: '同期IDが不正です。' })
+  return `sqlite:${id}`
+}
+
+function serverSyncId(id) {
+  if (typeof id !== 'string' || !/^sqlite:[1-9][0-9]*$/.test(id)) {
+    throw new CmmError({ message: '同期IDが不正です。' })
+  }
+  const numericId = Number(id.slice('sqlite:'.length))
+  if (!Number.isSafeInteger(numericId)) throw new CmmError({ message: '同期IDが不正です。' })
+  return numericId
+}
+
+function memoPayload({ book_key, osmid, name, memo, rating, tags, latitude, longitude }) {
+  return {
+    book_key, osmid, name, memo, latitude, longitude,
+    rating: parseCmmRating(rating),
+    tags: parseCmmTags(tags),
+  }
 }
 
 /** Start exchanging the callback before React mounts, and immediately remove its parameters. */

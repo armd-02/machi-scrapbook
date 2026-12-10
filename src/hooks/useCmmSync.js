@@ -11,6 +11,14 @@ export const CMM_LAST_SYNC_KEY = 'machi-cmm-last-sync-v1'
 
 /** 同期で使った公開ユーザーIDの保存キー */
 export const CMM_LAST_USERID_KEY = 'machi-cmm-last-userid-v1'
+const CMM_LAST_OSM_ID_KEY = 'machi-cmm-last-osm-id-v1'
+const CMM_LEGACY_MAP_USERID_KEY = 'machi-cmm-legacy-map-userid-v1'
+
+function loadLegacyMapUserId() {
+  return localStorage.getItem(CMM_LAST_OSM_ID_KEY)
+    ? localStorage.getItem(CMM_LEGACY_MAP_USERID_KEY)
+    : loadLastUserId()
+}
 
 /** localStorage から最終同期時刻（RFC3339 文字列）を読み出す。未保存・不正なら null */
 export function loadLastSyncAt() {
@@ -80,7 +88,7 @@ export function useCmmSync() {
   const [status, setStatus] = useState('idle')
   const [result, setResult] = useState(null)
   const [lastSyncAt, setLastSyncAt] = useState(loadLastSyncAt)
-  const [lastUserId, setLastUserId] = useState(loadLastUserId)
+  const [lastUserId, setLastUserId] = useState(loadLegacyMapUserId)
 
   /** 同期を実行し、結果をローカル状態へ反映する。エラーを投げずに result を返す */
   async function runSync(session) {
@@ -88,9 +96,9 @@ export function useCmmSync() {
     const userId = session?.userid || null
     let syncResult
     try {
-      const previousUserId = loadLastUserId()
-      const sameAccount = userId != null && userId.toLowerCase() === previousUserId?.toLowerCase()
-      if (previousUserId && !previousUserId.includes('@') && loadLastSyncAt() && !sameAccount) {
+      const previousOsmId = localStorage.getItem(CMM_LAST_OSM_ID_KEY)
+      const osmId = session?.osm_id == null ? null : String(session.osm_id)
+      if (previousOsmId && previousOsmId !== osmId) {
         throw new CmmError({ kind: 'auth', code: 'osm_account_changed' })
       }
       syncResult = await syncMemos({
@@ -98,7 +106,6 @@ export function useCmmSync() {
         books: scrapbooks.books,
         tombstones: loadCmmTombstones(),
         session,
-        lastSyncAt: sameAccount ? loadLastSyncAt() : null,
       })
     } catch (error) {
       // 取得失敗・書き込み失敗などで syncMemos が CmmError を投げた場合:
@@ -112,9 +119,16 @@ export function useCmmSync() {
         lastSyncAt: null,
       }
     }
-    if (userId != null && !syncResult.errors.some(({ kind }) => kind === 'auth' || kind === 'permission')) {
+    if (userId != null && session.osm_id != null && (syncResult.accountVerified || syncResult.lastSyncAt != null)) {
+      if (!localStorage.getItem(CMM_LAST_OSM_ID_KEY)) {
+        const legacyUserId = loadLastUserId()
+        if (legacyUserId && !legacyUserId.includes('@')) {
+          localStorage.setItem(CMM_LEGACY_MAP_USERID_KEY, legacyUserId)
+        }
+        localStorage.setItem(CMM_LAST_OSM_ID_KEY, String(session.osm_id))
+      }
       saveLastUserId(userId)
-      setLastUserId(userId)
+      setLastUserId(loadLegacyMapUserId())
     }
     const { unresolved: writeBackUnresolved } = applySyncResult(syncResult, { memocho, scrapbooks })
     if (syncResult.lastSyncAt != null) {
@@ -142,6 +156,15 @@ export function useCmmSync() {
  * 純粋な syncMemos の戻り値と、ストア操作フックを引数に取る。
  */
 function applySyncResult(result, { memocho, scrapbooks }) {
+  for (const book of result.importedBooks ?? []) {
+    const existing = loadScrapbooks().find((entry) => entry.bookKey === book.bookKey || entry.id === book.id)
+    const target = existing ?? scrapbooks.create(book.name)
+    if (!target) continue
+    if (target.bookKey !== book.bookKey) scrapbooks.setBookKey(target.id, book.bookKey)
+    if (target.public !== book.public) scrapbooks.setPublic(target.id, book.public)
+    scrapbooks.setSyncMetadata(target.id, book)
+  }
+
   // ① 作成・更新された投稿 → 対応メモに cmmId と cmmUpdatedAt を保存
   // (Issue #76 W3) localBookId（送信元メモの bookId）を最優先で使う。localBookId が
   // 無い場合は冊子名で引き、名目で一意に決まる場合（一致が1冊だけ）だけ書き戻す。
@@ -266,7 +289,11 @@ function applyBookChanges(entry, scrapbooks) {
  */
 function resolveImportedBook(entry, scrapbooks) {
   if (entry.createBook === true) {
-    const existing = loadScrapbooks().find((b) => b.name === entry.bookName)
+    const books = loadScrapbooks()
+    const keyed = entry.inheritBookKey && books.find((b) => b.bookKey === entry.inheritBookKey)
+    if (keyed) return keyed.id
+    if (entry.bookFromSnapshot) return DEFAULT_BOOK_ID
+    const existing = books.find((b) => b.name === entry.bookName)
     if (existing) {
       if (entry.inheritBookKey) scrapbooks.setBookKey(existing.id, entry.inheritBookKey)
       return existing.id

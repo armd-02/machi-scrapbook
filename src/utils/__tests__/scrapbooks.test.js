@@ -29,6 +29,7 @@ import {
   mergeScrapbooks,
   setBookPublic,
   setBookKey,
+  setBookDescription,
 } from '../scrapbooks'
 
 /** localStorage のインメモリスタブ（memocho.test.js と同じ方式） */
@@ -53,6 +54,7 @@ function makeBook(overrides = {}) {
     createdAt: '2026-01-01T00:00:00.000Z',
     public: false,
     bookKey: 'bk_001',
+    description: '',
     ...overrides,
   }
 }
@@ -70,7 +72,7 @@ describe('scrapbooks', () => {
   describe('defaultBook / normalizeBookId', () => {
     it('defaultBook は固定ID・デフォルト名・createdAt: null・public: false を返す', () => {
       const book = defaultBook()
-      expect(book).toEqual({ id: 'default', name: 'デフォルト', createdAt: null, public: false })
+      expect(book).toEqual({ id: 'default', name: 'デフォルト', createdAt: null, public: false, description: '' })
       // 毎回新しいオブジェクト（呼び出し間で共有されない）
       expect(defaultBook()).not.toBe(book)
     })
@@ -198,7 +200,7 @@ describe('scrapbooks', () => {
     it('保存したリストが loadScrapbooks で読める（往復）', () => {
       // bookKey も保存されるため、固定の bookKey を持たせ往復で同一になることを確認する
       const books = [
-        { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: 'bk_default' },
+        { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: 'bk_default', description: '' },
         makeBook(),
       ]
       saveScrapbooks(books)
@@ -602,6 +604,73 @@ describe('scrapbooks', () => {
     it('books が配列でなければ何も起きない', () => {
       expect(setBookKey(undefined, 'sb_001', 'bk_new')).toBe(undefined)
       expect(setBookKey('nope', 'sb_001', 'bk_new')).toBe('nope')
+    })
+  })
+
+  describe('setBookDescription', () => {
+    const books = [
+      defaultBook(),
+      makeBook(), // description: ''
+      makeBook({ id: 'sb_002', name: '公園', description: ' Existing ' }),
+    ]
+
+    it('該当IDのブックの description を差し替える（他は不変）', () => {
+      const next = setBookDescription(books, 'sb_001', 'カフェ巡りの記録')
+      expect(next[1].description).toBe('カフェ巡りの記録')
+      expect(next[0]).toEqual(defaultBook()) // 他は不変
+      expect(next[2].description).toBe(' Existing ')
+      expect(next).not.toBe(books) // 新しい配列
+    })
+
+    it('前後の空白は trim して保存する（複数行はそのまま）', () => {
+      const next = setBookDescription(books, 'sb_001', '  1行目\n2行目  ')
+      expect(next[1].description).toBe('1行目\n2行目')
+    })
+
+    it('空文字列（または空白のみ）で説明文をクリアできる', () => {
+      const withDesc = setBookDescription(books, 'sb_001', '説明')
+      const cleared = setBookDescription(withDesc, 'sb_001', '   ')
+      expect(cleared[1].description).toBe('')
+      expect(cleared).not.toBe(withDesc)
+    })
+
+    it('同じ内容（trim 後）でも新しい配列を返す（変更可否の判定は useScrapbooks 側）', () => {
+      const set1 = setBookDescription(books, 'sb_001', '説明')
+      const set2 = setBookDescription(set1, 'sb_001', '  説明  ')
+      expect(set2[1].description).toBe('説明')
+      expect(set2).not.toBe(set1)
+    })
+
+    it('非文字列（欠落・null・数値）では変更しない（元の配列を返す）', () => {
+      expect(setBookDescription(books, 'sb_001', undefined)).toBe(books)
+      expect(setBookDescription(books, 'sb_001', null)).toBe(books)
+      expect(setBookDescription(books, 'sb_001', 42)).toBe(books)
+    })
+
+    it('ID が存在しなければ何も起きない（元の配列をそのまま返す）', () => {
+      expect(setBookDescription(books, 'sb_404', '説明')).toBe(books)
+      expect(setBookDescription(books, '', '説明')).toBe(books)
+      expect(setBookDescription(books, 42, '説明')).toBe(books)
+    })
+
+    it('books が配列でなければ何も起きない', () => {
+      expect(setBookDescription(undefined, 'sb_001', '説明')).toBe(undefined)
+      expect(setBookDescription('nope', 'sb_001', '説明')).toBe('nope')
+    })
+
+    it('createBook では description が空文字で作られる', () => {
+      const next = createBook(books, '新しい冊子')
+      expect(next[next.length - 1].description).toBe('')
+    })
+
+    it("保存データに description が無い・不正な場合は読み込み時に '' になる", () => {
+      localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+        { id: 'sb_001', name: 'カフェ', createdAt: null, description: 42 },
+        { id: 'sb_002', name: '公園', createdAt: null, description: '説明文' },
+      ]))
+      const loaded = loadScrapbooks()
+      expect(loaded.find((b) => b.id === 'sb_001').description).toBe('')
+      expect(loaded.find((b) => b.id === 'sb_002').description).toBe('説明文')
     })
   })
 })

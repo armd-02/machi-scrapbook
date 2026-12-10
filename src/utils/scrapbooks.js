@@ -6,12 +6,15 @@
  * デフォルトブック（ID 'default'）は常に存在し、削除できない。
  *
  * 仕様（machi-scrapbook-scrapbooks-data.md）:
- * - ブック: { id, name, createdAt, public, bookKey }
+ * - ブック: { id, name, createdAt, public, bookKey, description }
  * - public: CMM への公開設定（boolean）。既定は false（非公開）。
  *   保存データに無いブックは読み込み時に false として正規化する（一括移行しない）
  * - bookKey: 端末間で安定した識別子（crypto.randomUUID()）。createBook で付与し、
  *   読み込み・正規化時点で bookKey が無いブック（既存保存データ・デフォルトを含む）に
  *   生成して持たせ、保存し直す。同期ペイロードの book_key と取り込み時の冊子解決に使う。
+ * - description: 冊子の説明文（複数行可）。既定 ''。保存データに無い・不正な
+ *   ブックは読み込み時 '' に正規化する。公開マップの冊子カード・詳細表示で使い、
+ *   空なら表示しない。編集はメモ帳の「冊子管理」（ScrapbookBar）で行う。
  * - 名前が同じブックを複数持つことを許可（ID で区別）
  * - デフォルトブック: { id: 'default', name: 'デフォルト' }、常に先頭
  * - メモアイテムの bookId が欠落・不正な場合は 'default' として扱う（読み取り時に正規化）
@@ -32,10 +35,10 @@ export const MAX_BOOKS = 100
 
 /**
  * デフォルトブックを新しいオブジェクトとして返す。
- * @returns {{ id: string, name: string, createdAt: null, public: boolean }}
+ * @returns {{ id: string, name: string, createdAt: null, public: boolean, description: string }}
  */
 export function defaultBook() {
-  return { id: DEFAULT_BOOK_ID, name: DEFAULT_BOOK_NAME, createdAt: null, public: false }
+  return { id: DEFAULT_BOOK_ID, name: DEFAULT_BOOK_NAME, createdAt: null, public: false, description: '' }
 }
 
 /**
@@ -83,11 +86,12 @@ function isValidBookEntry(entry) {
 }
 
 /**
- * ブックエントリを正規化した形（{ id, name, createdAt, public, bookKey }）に変換する。
+ * ブックエントリを正規化した形（{ id, name, createdAt, public, bookKey, description }）に変換する。
  * public が true なら true、それ以外（欠落・false・型違い）は false。
  * bookKey が空でない文字列ならそのまま採用、それ以外（欠落・空文字・型違い）は生成する。
+ * description が文字列ならそのまま（複数行含む）、それ以外は ''。
  * @param {object} entry
- * @returns {{ id: string, name: string, createdAt: string|null, public: boolean, bookKey: string }}
+ * @returns {{ id: string, name: string, createdAt: string|null, public: boolean, bookKey: string, description: string }}
  */
 function canonicalBook(entry) {
   return {
@@ -95,7 +99,11 @@ function canonicalBook(entry) {
     name: entry.name,
     createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : null,
     public: entry.public === true,
+    ...(typeof entry.description === 'string' ? { description: entry.description } : {}),
+    ...(typeof entry.cmmDescription === 'string' ? { cmmDescription: entry.cmmDescription } : {}),
+    ...(typeof entry.cmmPublic === 'boolean' ? { cmmPublic: entry.cmmPublic } : {}),
     bookKey: typeof entry.bookKey === 'string' && entry.bookKey !== '' ? entry.bookKey : generateBookKey(),
+    description: typeof entry.description === 'string' ? entry.description : '',
   }
 }
 
@@ -107,7 +115,7 @@ function canonicalBook(entry) {
  * - id/name が空でない文字列のエントリだけ採用し、id で重複除去する（先頭が優先）。
  * - public が無い（または true 以外）ブックは false として正規化する
  * - bookKey が無いブック（既存保存データ・デフォルトを含む）に生成し、保存し直す（永続化）
- * @returns {Array<{ id: string, name: string, createdAt: string|null, public: boolean, bookKey: string }>}
+ * @returns {Array<{ id: string, name: string, createdAt: string|null, public: boolean, bookKey: string, description: string }>}
  */
 export function loadScrapbooks() {
   let stored = []
@@ -172,7 +180,7 @@ export function createBook(books, name) {
   if (!trimmed) return books
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）に達していれば作成しない
   if ((Array.isArray(books) ? books : []).length >= MAX_BOOKS) return books
-  const book = { id: generateBookId(), name: trimmed, createdAt: new Date().toISOString(), public: false, bookKey: generateBookKey() }
+  const book = { id: generateBookId(), name: trimmed, createdAt: new Date().toISOString(), public: false, bookKey: generateBookKey(), description: '' }
   return [...(Array.isArray(books) ? books : []), book]
 }
 
@@ -252,6 +260,25 @@ export function setBookKey(books, id, bookKey) {
 }
 
 /**
+ * 冊子の説明文（description）を設定する。
+ * 前後の空白は除く。空文字列可（説明文の消去。空なら公開マップで非表示）。
+ * description が文字列でない場合、または該当ブックがない場合は
+ * リストをそのまま返す（同じ参照）。
+ * @param {Array<object>} books
+ * @param {string} id
+ * @param {string} description
+ * @returns {Array<object>}
+ */
+export function setBookDescription(books, id, description) {
+  if (typeof id !== 'string' || id === '') return books
+  if (typeof description !== 'string') return books
+  const list = Array.isArray(books) ? books : []
+  // 該当ブックがなければ何もせず元の配列をそのまま返す（memocho.js と同じ流儀）
+  if (!list.some((book) => book != null && book.id === id)) return books
+  return list.map((book) => (book != null && book.id === id ? { ...book, description: description.trim() } : book))
+}
+
+/**
  * bookId に対応するブック名を解決する（書き出し用の表示名）。
  * bookId が欠落・不正ならデフォルトブック扱い。
  * 対応するブックがリストにない（例: 削除済み）場合もデフォルトブック名を返す。
@@ -270,7 +297,7 @@ export function bookNameOf(books, bookId) {
  * 対象でないエントリ（オブジェクトでない・id/name が空でない文字列でない）は落とす。
  * id が重複する場合は先頭のエントリを採用する。
  * @param {unknown} books
- * @returns {Array<{ id: string, name: string, createdAt: string|null, public: boolean, bookKey: string }>}
+ * @returns {Array<{ id: string, name: string, createdAt: string|null, public: boolean, bookKey: string, description: string }>}
  */
 export function normalizeBookEntries(books) {
   if (!Array.isArray(books)) return []

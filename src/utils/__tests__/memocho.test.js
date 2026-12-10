@@ -700,8 +700,8 @@ describe('memocho', () => {
       expect(items[0].bookId).toBe('sb_001')
       // ブックリストは ID・名前・bookKey で復元される（createdAt は書き出されない → null）
       expect(roundBooks).toEqual([
-        { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: 'bk_default' },
-        { id: 'sb_001', name: 'カフェ', createdAt: null, public: false, bookKey: 'bk_001' },
+        { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: 'bk_default', description: '' },
+        { id: 'sb_001', name: 'カフェ', createdAt: null, public: false, bookKey: 'bk_001', description: '' },
       ])
     })
 
@@ -713,21 +713,22 @@ describe('memocho', () => {
 
     it('公開フラグ（public）も往復で保持される（複数冊子）', () => {
       const books = [
-        { id: 'default', name: 'デフォルト', createdAt: null, public: true, bookKey: 'bk_default' },
+        { id: 'default', name: 'デフォルト', createdAt: null, public: true, bookKey: 'bk_default', description: '街のコーヒー巡り' },
         { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false, bookKey: 'bk_001' },
         { id: 'sb_002', name: '公園', createdAt: '2026-01-02T00:00:00.000Z', public: true, bookKey: 'bk_002' },
       ]
       const serialized = JSON.parse(serializeMemocho([{ ...makeItem(), bookId: 'sb_001' }], books))
       expect(serialized.books).toEqual([
-        { id: 'default', name: 'デフォルト', public: true, bookKey: 'bk_default' },
-        { id: 'sb_001', name: 'カフェ', public: false, bookKey: 'bk_001' },
-        { id: 'sb_002', name: '公園', public: true, bookKey: 'bk_002' },
+        { id: 'default', name: 'デフォルト', public: true, bookKey: 'bk_default', description: '街のコーヒー巡り' },
+        { id: 'sb_001', name: 'カフェ', public: false, bookKey: 'bk_001', description: '' },
+        { id: 'sb_002', name: '公園', public: true, bookKey: 'bk_002', description: '' },
       ])
       const { books: roundBooks } = parseMemochoJSON(serializeMemocho([{ ...makeItem(), bookId: 'sb_001' }], books))
       expect(roundBooks).toEqual([
-        { id: 'default', name: 'デフォルト', createdAt: null, public: true, bookKey: 'bk_default' },
-        { id: 'sb_001', name: 'カフェ', createdAt: null, public: false, bookKey: 'bk_001' },
-        { id: 'sb_002', name: '公園', createdAt: null, public: true, bookKey: 'bk_002' },
+        // 説明文（description）も往復で保持される（欠落は '' に 正規化）
+        { id: 'default', name: 'デフォルト', createdAt: null, public: true, bookKey: 'bk_default', description: '街のコーヒー巡り' },
+        { id: 'sb_001', name: 'カフェ', createdAt: null, public: false, bookKey: 'bk_001', description: '' },
+        { id: 'sb_002', name: '公園', createdAt: null, public: true, bookKey: 'bk_002', description: '' },
       ])
     })
   })

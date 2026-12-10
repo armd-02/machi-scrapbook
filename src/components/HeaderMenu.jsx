@@ -218,8 +218,8 @@ export default function HeaderMenu() {
     closeMenu()
   }
 
-  // (Issue #75) 「公開冊子を復元」: CMM の自分の公開 Activity を全件読み取り、
-  // ローカルへ復元する（読み取り専用・CMM への書き込みなし）。通常同期（双方向）とは別操作。
+  // (Issue #75) 「公開冊子を復元」: 専用サーバー上の自分の公開メモ を全件読み取り、
+  // ローカルへ復元する（読み取り専用・サーバーへの書き込みなし）。通常同期（双方向）とは別操作。
   const onRestoreClick = async () => {
     const session = getCmmOsmSession()
     if (session) {
@@ -334,10 +334,10 @@ export default function HeaderMenu() {
             onClick={onRestoreClick}
             disabled={cmmRestore.restoring}
             className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            title="自分の公開冊子を CMM から復元します（読み取り専用。CMM への書き込みなし）"
+            title="自分の公開冊子を サーバーから復元します（読み取り専用。サーバーへの書き込みなし）"
           >
             <span>公開冊子を復元</span>
-            <span className="text-[11px] text-slate-400">{cmmRestore.restoring ? '復元中…' : 'CMM から読み込み'}</span>
+            <span className="text-[11px] text-slate-400">{cmmRestore.restoring ? '復元中…' : 'サーバーから読み込み'}</span>
           </button>
           <button
             type="button"

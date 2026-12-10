@@ -7,6 +7,7 @@ import {
   saveScrapbooks,
   setBookPublic,
   setBookKey,
+  setBookDescription,
   DEFAULT_BOOK_ID
 } from '../utils/scrapbooks'
 
@@ -78,6 +79,8 @@ export function resetScrapbooksStore() {
  *                  「デフォルト」ブックも含め全ブックが対象（削除不可の制限とは無関係）
  *   setBookKey(id, bookKey)  ブックの bookKey を引き継ぐ。変更できたら true。
  *                  空文字・非文字列の bookKey は変更しない
+ *   setDescription(id, description)  ブックの説明文を設定。保存できたら true。
+ *                  空文字可（説明文の消去）。非文字列の description は変更しない
  */
 export function useScrapbooks() {
   const [books, setBooks] = useState(getStore)
@@ -90,6 +93,14 @@ export function useScrapbooks() {
 
   return {
     books,
+
+    setSyncMetadata: (id, { description, cmmDescription, cmmPublic }) => {
+      const current = getStore()
+      const book = current.find((entry) => entry.id === id)
+      if (!book || (book.description === description && book.cmmDescription === cmmDescription
+        && book.cmmPublic === cmmPublic)) return
+      setStore(current.map((entry) => entry.id === id ? { ...entry, description, cmmDescription, cmmPublic } : entry))
+    },
 
     /** 新規ブックを作成する。作成されたブックを返す（名前が空なら null） */
     create: (name) => {
@@ -140,6 +151,20 @@ export function useScrapbooks() {
     setBookKey: (id, bookKey) => {
       const current = getStore()
       const next = setBookKey(current, id, bookKey)
+      if (next === current) return false
+      setStore(next)
+      return true
+    },
+
+    /**
+     * ブックの説明文（description）を設定する。変更できたら true。
+     * 空文字列可（説明文の消去。空なら公開マップで非表示）。
+     * 非文字列の description・ID不存在は変更しない。
+     * 保存は即座に localStorage へ反映される。
+     */
+    setDescription: (id, description) => {
+      const current = getStore()
+      const next = setBookDescription(current, id, description)
       if (next === current) return false
       setStore(next)
       return true

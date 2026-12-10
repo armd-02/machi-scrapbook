@@ -1,9 +1,9 @@
 /**
- * CMM（community_mapmaker）公開冊子の復元（Issue #75）。
+ * 公開冊子の復元（Issue #75）。
  *
- * 自分の公開 Activity を CMM から全件読み取り（fetchActivities）、
+ * 専用サーバーから自分の公開冊子のメモを読み取り、
  * ローカルのまちメモ帳へ読み込みだけで復元する。読み取り専用で、
- * CMM への書き込み（作成・更新・削除）は一切行わない。
+ * 読み取り専用の処理。
  * 墓碑リスト（cmmTombstones）・最終同期日時（lastSyncAt）も変更しない。
  *
  * 対応付け（Activity 1件ずつ）:
@@ -34,13 +34,14 @@
  *  - defaultBookFallback: 冊子上限のためデフォルト冊子へ入れた件数
  */
 
-import { activityToMemoPatch, cmmToMs, cmmToRfc3339Z, CmmError, toErrorObject, fetchActivities } from './cmmSync.js'
+import { activityToMemoPatch, cmmToMs, cmmToRfc3339Z, CmmError, toErrorObject } from './cmmSync.js'
 import { addImportedMemo, isDeletedItem, memochoKeyOf, updateItemFields } from './memocho.js'
 import { createBook, renameBook, setBookKey, setBookPublic, DEFAULT_BOOK_ID, normalizeBookId } from './scrapbooks.js'
 
 /** CMM 公開ユーザーID（セッション）の有効性を検査する */
 function hasSession(session) {
-  return typeof session?.userid === 'string' && session.userid !== ''
+  return typeof session?.userid === 'string' && session.userid.trim() !== ''
+    && typeof session.readSnapshot === 'function'
 }
 
 function finiteNumber(value) {
@@ -130,7 +131,6 @@ function resolveBookId(bookName, bookKey, currentBooks, createNewBook) {
  * @param {Array}  options.memos        現在のメモ帳アイテム（ごみ箱分を含む）
  * @param {Array}  options.books        スクラップブック配列（public フィールド付き）
  * @param {{userid:string}|null} options.session   OSM 認証済みセッション
- * @param {Function} [options.fetchActivities]  Activity 取得関数（テスト用オーバーライド）
  * @param {Function} [options.createBook] (name) => book|null。ローカルブックに
  *          無い名前を新規作成する（作成できた場合は public: true）。未指定の場合は
  *          scrapbooks の createBook/setBookPublic を使う
@@ -143,7 +143,6 @@ function resolveBookId(bookName, bookKey, currentBooks, createNewBook) {
  */
 export async function restoreMemos({
   memos = [], books = [], session = null,
-  fetchActivities: fetchActivitiesFn = fetchActivities,
   createBook: createBookFn = null,
 } = {}) {
   const result = {
@@ -169,7 +168,9 @@ export async function restoreMemos({
   // 本人の公開 Activity を全件取得（差分取得は使わない）
   let activities
   try {
-    activities = await fetchActivitiesFn({ userid: session.userid })
+    const snapshot = await session.readSnapshot()
+    const publicKeys = new Set(snapshot.books.filter((book) => book.is_public === 1).map((book) => book.book_key))
+    activities = snapshot.activities.filter((activity) => publicKeys.has(activity.book_key))
   } catch (err) {
     result.errors.push(toErrorObject(err))
     return result
@@ -360,6 +361,6 @@ export function formatRestoreNotice(result) {
   if (result.defaultBookFallback > 0) {
     text += `（${result.defaultBookFallback}件は冊子上限のためデフォルト冊子に入れました。）`
   }
-  text += '非公開の冊子・まだ反映していない変更・空の冊子は CMM から復元できません。'
+  text += '非公開の冊子・まだ反映していない変更・空の冊子はこの操作では復元できません。'
   return { kind: 'ok', text }
 }

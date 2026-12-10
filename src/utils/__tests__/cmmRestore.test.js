@@ -13,18 +13,23 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { restoreMemos, formatRestoreNotice } from '../cmmRestore'
-import { fetchActivities } from '../cmmSync'
 import { MAX_BOOKS, DEFAULT_BOOK_ID } from '../scrapbooks.js'
 import { MEMOCHO_STORAGE_KEY } from '../memocho.js'
 import { CMM_LAST_SYNC_KEY } from '../../hooks/useCmmSync'
 import { CMM_TOMBSTONE_KEY } from '../cmmTombstones'
 
-vi.mock('../cmmSync', async (importOriginal) => {
-  const actual = await importOriginal()
-  return { ...actual, fetchActivities: vi.fn() }
-})
-
-const session = { userid: 'user1', writeBatch: vi.fn() }
+const fetchActivities = vi.fn()
+const session = {
+  userid: 'user1',
+  writeBatch: vi.fn(),
+  readSnapshot: async () => {
+    const activities = await fetchActivities()
+    return {
+      books: activities.map((activity) => ({ book_key: activity?.book_key, is_public: 1 })),
+      activities,
+    }
+  },
+}
 
 function makeActivity(overrides = {}) {
   return {
@@ -83,7 +88,7 @@ describe('restoreMemos', () => {
 
     // 本人の Activity を全件取得（差分取得は使わない）
     expect(fetchActivities).toHaveBeenCalledTimes(1)
-    expect(fetchActivities).toHaveBeenCalledWith({ userid: 'user1' })
+    expect(fetchActivities).toHaveBeenCalledWith()
 
     // CMM への書き込みは呼ばれない
     expect(session.writeBatch).not.toHaveBeenCalled()
@@ -441,7 +446,7 @@ describe('formatRestoreNotice', () => {
     expect(notice.text).toContain('追加3件')
     expect(notice.text).toContain('更新1件')
     expect(notice.text).toContain('スキップ0件')
-    expect(notice.text).toContain('非公開の冊子・まだ反映していない変更・空の冊子は CMM から復元できません。')
+    expect(notice.text).toContain('非公開の冊子・まだ反映していない変更・空の冊子はこの操作では復元できません。')
   })
 
   it('失敗時はエラーメッセージを含む', () => {

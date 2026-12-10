@@ -19,8 +19,16 @@ import {
 
 const SESSION = {
   userid: 'user1',
+  async readSnapshot() {
+    const response = await fetch('https://armd-01.sakura.ne.jp/machi-scrapbook-server/api/memos.php', {
+      headers: { Authorization: 'Bearer test-token' },
+    })
+    const body = JSON.parse(await response.text())
+    if (!response.ok) throw new CmmError({ status: response.status, code: body.code })
+    return { books: body.books, activities: body.memos }
+  },
   async writeBatch(changes) {
-    const response = await fetch('https://cmapmaker.openacrossbase.net/api/scrapbook-sync.php', {
+    const response = await fetch('https://armd-01.sakura.ne.jp/machi-scrapbook-server/api/sync.php', {
       method: 'POST',
       body: JSON.stringify(changes),
     })
@@ -86,8 +94,7 @@ function mockCmm({
   activities = [],
   listStatus = 200,
   listBody,
-  listStatuses = null, // 一覧取得ごとに異なるステータスを順に返したいとき（死んだIDガード用）
-  listBodies = null,
+  books = [],
   batchStatus = 200,
   batchBody,
   batchStatuses = null, // バッチごとに異なるステータスを順に返したいとき
@@ -95,30 +102,26 @@ function mockCmm({
   networkError = null,
 } = {}) {
   const calls = []
-  let listCallIndex = 0
   let batchCallIndex = 0
   const mock = vi.fn(async (url, options = {}) => {
     calls.push({ url: String(url), options })
     if (networkError) throw networkError
     const u = String(url)
-    if (u.includes('/api/scrapbook-sync.php')) {
+    if (u.includes('/api/sync.php')) {
       const status = batchStatuses ? batchStatuses[Math.min(batchCallIndex, batchStatuses.length - 1)] : batchStatus
-      const body =
-        batchBodies && batchBodies[batchCallIndex] !== undefined
-          ? batchBodies[batchCallIndex]
-          : (batchBody ??
-            (status === 200 ? { status: 'ok', created: [], updated: [], deleted: [] } : { status: 'error', code: 'validation_failed' }))
+      const body = batchBodies?.[batchCallIndex] ?? batchBody
+        ?? (status === 200
+          ? { created: [], updated: [], deleted: JSON.parse(options.body).deletes }
+          : { code: 'validation_failed' })
       batchCallIndex += 1
       return makeResponse(status, body)
     }
+    if (u.endsWith('/api/memos.php')) {
+      return makeResponse(listStatus, listStatus === 200 ? { books, memos: activities }
+        : (listBody ?? { code: 'project_not_found' }))
+    }
     if (u.includes('/api/activities.php')) {
-      const status = listStatuses ? listStatuses[Math.min(listCallIndex, listStatuses.length - 1)] : listStatus
-      const body =
-        listBodies && listBodies[listCallIndex] !== undefined
-          ? listBodies[listCallIndex]
-          : (listBody ?? (status === 200 ? activities : { status: 'error', code: 'project_not_found' }))
-      listCallIndex += 1
-      return makeResponse(status, body)
+      return makeResponse(listStatus, listBody ?? (listStatus === 200 ? activities : { code: 'project_not_found' }))
     }
     throw new Error(`unexpected url: ${u}`)
   })
@@ -128,7 +131,7 @@ function mockCmm({
 
 /** activities.php への取得呼び出しのみ */
 function listCallsOf(calls) {
-  return calls.filter((c) => c.url.includes('/api/activities.php'))
+  return calls.filter((c) => c.url.endsWith('/api/memos.php'))
 }
 
 /** 呼び出しの URL 配列 */
@@ -139,7 +142,7 @@ function urlsOf(calls) {
 /** scrapbook-sync.php への POST ボディ配列 */
 function batchBodiesOf(calls) {
   return calls
-    .filter((c) => c.url.includes('/api/scrapbook-sync.php'))
+    .filter((c) => c.url.includes('/api/sync.php'))
     .map((c) => JSON.parse(c.options.body))
 }
 
@@ -432,7 +435,7 @@ describe('saveBatch', () => {
     const { calls } = mockCmm()
     await saveBatch({ creates: [makeActivity()] }, SESSION)
     const post = calls[0]
-    expect(post.url).toBe('https://cmapmaker.openacrossbase.net/api/scrapbook-sync.php')
+    expect(post.url).toBe('https://armd-01.sakura.ne.jp/machi-scrapbook-server/api/sync.php')
     expect(post.options.method).toBe('POST')
     expect(JSON.parse(post.options.body)).toEqual({
       creates: [makeActivity()],
@@ -523,7 +526,7 @@ describe('saveBatch', () => {
 const SYNC_DEFAULTS = { books: BOOKS, tombstones: [], session: SESSION, lastSyncAt: null }
 
 function batchCall(calls) {
-  return calls.find((c) => c.url.includes('/api/scrapbook-sync.php'))
+  return calls.find((c) => c.url.includes('/api/sync.php'))
 }
 
 describe('syncMemos', () => {
@@ -644,17 +647,14 @@ describe('syncMemos', () => {
     expect(body.updates[0].latitude).toBe(35.0)
   })
 
-  it('増分取得で取得セットに無い cmmId は全件取得で実在確認し、実在なら更新を送る（死んだIDガード）', async () => {
-    // 増分取得には出ないが、全件取得では存在する（＝サーバーには実在する）
+  it('前回同期時刻があっても、全件取得で実在する cmmId は更新できる', async () => {
     const memo = makeMemo({ cmmId: 'ACT-1', cmmUpdatedAt: '2026-11-01T00:00:00Z', memo: 'ローカル新メモ' })
     const activity = makeActivity({ id: 'ACT-1' })
-    const { calls } = mockCmm({ listBodies: [[], [activity]] })
+    const { calls } = mockCmm({ activities: [activity] })
     await syncMemos({ memos: [memo], books: BOOKS, tombstones: [], session: SESSION, lastSyncAt: '2026-11-01T00:00:00Z' })
-    // 1回目は増分取得、疑わしい ID が含まれるため 2回目に全件取得する
     const list = listCallsOf(calls)
-    expect(list).toHaveLength(2)
-    expect(list[0].url).toContain('updated_since=2026-11-01T00%3A00%3A00Z')
-    expect(list[1].url).not.toContain('updated_since')
+    expect(list).toHaveLength(1)
+    expect(list[0].url).toMatch(/\/api\/memos\.php$/)
     const body = JSON.parse(batchCall(calls).options.body)
     expect(body.updates).toEqual([{ ...memoToActivity(memo, BOOKS), id: 'ACT-1' }])
   })
@@ -908,12 +908,10 @@ describe('syncMemos', () => {
     expect(result.lastSyncAt).toBe('2026-11-03T00:00:00Z')
   })
 
-  it('増分同期では updated_since と userid を付けて取得する', async () => {
+  it('同期時刻が渡されても認証済みの全件を取得する', async () => {
     const { calls } = mockCmm({ activities: [] })
     await syncMemos({ memos: [], books: BOOKS, tombstones: [], session: SESSION, lastSyncAt: '2026-11-01T00:00:00Z' })
-    expect(calls[0].url).toBe(
-      'https://cmapmaker.openacrossbase.net/api/activities.php?app=machi-scrapbook&updated_since=2026-11-01T00%3A00%3A00Z&userid=user1'
-    )
+    expect(calls[0].url).toBe('https://armd-01.sakura.ne.jp/machi-scrapbook-server/api/memos.php')
   })
 
   it('多数の変更でバッチが分割され、成功/失敗が区別されて返る', async () => {
@@ -1080,7 +1078,15 @@ describe('syncMemos（book_key による冊子解決）', () => {
   it('book_key がローカルブックと一致し、名前が異なる場合、そのブックを参照し改名情報を付ける', async () => {
     const memo = makeMemo({ bookId: 'b-park', cmmId: 'ACT-1', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
     const activity = makeActivity({ id: 'ACT-1', book_key: 'bk_park', book: '公園（改名）', updated_at: '2026-11-05 00:00:00' })
-    const { calls } = mockCmm({ activities: [activity] })
+    const { calls } = mockCmm({
+      activities: [activity],
+      books: BOOKKEY_BOOKS.map((book) => ({
+        book_key: book.bookKey,
+        name: book.bookKey === activity.book_key ? activity.book : book.name,
+        description: '',
+        is_public: Number(book.public),
+      })),
+    })
     const result = await syncMemos({ memos: [memo], books: BOOKKEY_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
     expect(batchCall(calls)).toBeUndefined()
     expect(result.imported).toHaveLength(1)
@@ -1132,7 +1138,15 @@ describe('syncMemos（book_key による冊子解決）', () => {
   it('Activity の book_key がローカルブックと一致し内容も同一なら、書き込まない', async () => {
     const memo = makeMemo({ bookId: 'b-park', cmmId: 'ACT-1', cmmUpdatedAt: '2026-11-01T00:00:00Z' })
     const activity = makeActivity({ id: 'ACT-1', book_key: 'bk_park', book: '公園', updated_at: '2026-11-01 00:00:00' })
-    const { calls } = mockCmm({ activities: [activity] })
+    const { calls } = mockCmm({
+      activities: [activity],
+      books: BOOKKEY_BOOKS.map((book) => ({
+        book_key: book.bookKey,
+        name: book.bookKey === activity.book_key ? activity.book : book.name,
+        description: '',
+        is_public: Number(book.public),
+      })),
+    })
     const result = await syncMemos({ memos: [memo], books: BOOKKEY_BOOKS, tombstones: [], session: SESSION, lastSyncAt: null })
     expect(batchCall(calls)).toBeUndefined()
     expect(result.updated).toEqual([])
@@ -1247,25 +1261,13 @@ describe('syncMemos（Issue #76: 同名冊子の安全性）', () => {
 
 describe('syncMemos（マルチユーザー: 所有判定）', () => {
 
-  /** 一覧取得リクエスト（activities.php）のクエリパラメータを返す。 */
-  function listParams(calls) {
-    const call = calls.find((c) => c.url.includes('/api/activities.php'))
-    return new URLSearchParams(call.url.split('?')[1])
-  }
-
-  describe('通常経路（サーバ側 userid フィルタ）', () => {
-    it('取得リクエストに userid パラメータ（ログインID）が付く', async () => {
-      const { calls } = mockCmm({ activities: [] })
-      await syncMemos({ memos: [], ...SYNC_DEFAULTS })
-      expect(listParams(calls).get('userid')).toBe('user1')
-    })
-
-    it('userid は増分取得（updated_since）と併用される', async () => {
-      const { calls } = mockCmm({ activities: [] })
-      await syncMemos({ memos: [], ...SYNC_DEFAULTS, lastSyncAt: '2026-11-01T00:00:00Z' })
-      const params = listParams(calls)
-      expect(params.get('userid')).toBe('user1')
-      expect(params.get('updated_since')).toBe('2026-11-01T00:00:00Z')
+  describe('Bearer で認証された本人の全件取得', () => {
+    it('取得リクエストは Bearer 認証を使う', async () => {
+      const { calls } = mockCmm()
+      await syncMemos({ ...SYNC_DEFAULTS })
+      expect(listCallsOf(calls)).toEqual([expect.objectContaining({
+        options: { headers: { Authorization: 'Bearer test-token' } },
+      })])
     })
 
     it('作成者が自分だが最終更新者が別人の投稿も取り込む（new-memo）', async () => {
@@ -1331,7 +1333,7 @@ describe('syncMemos（マルチユーザー: 所有判定）', () => {
     })
   })
 
-  it.each([null, { ...SESSION, userid: 'user1@example.com' }])(
+  it.each([null, { ...SESSION, userid: '' }])(
     '有効な公開ユーザーIDのないセッションでは取得・書き込みを行わない',
     async (session) => {
       const { calls } = mockCmm()
@@ -1368,7 +1370,7 @@ describe('syncMemos（Issue #77: ローカル施設を同期対象から除外�
     expect(result.deleted).toEqual([])
     expect(result.imported).toEqual([])
     // ローカル施設を送らないためバッチ書き込みは呼ばれない
-    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+    expect(calls.filter((c) => c.url.includes('/api/sync.php'))).toEqual([])
   })
 
   it('公開冊子にローカル施設があっても、送信バッチには含まれず excludedLocal に含まれる', async () => {
@@ -1376,7 +1378,7 @@ describe('syncMemos（Issue #77: ローカル施設を同期対象から除外�
     const result = await syncMemos({ memos: [makeLocalFacility()], ...SYNC_DEFAULTS })
     // 送信する変更が無くても、公開冊子にローカル施設あれば案内表示用リストが詰まる
     expect(result.excludedLocal).toEqual(['ローカルカフェ'])
-    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+    expect(calls.filter((c) => c.url.includes('/api/sync.php'))).toEqual([])
   })
 
   it('ローカル施設と OSM メモの同時同期では、OSM メモのみが送信される', async () => {
@@ -1446,7 +1448,7 @@ describe('syncMemos（Issue #77: ローカル施設を同期対象から除外�
     expect(result.created).toEqual([])
     expect(result.deleted).toEqual([])
     expect(result.excludedLocal).toEqual(['ローカルカフェ'])
-    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+    expect(calls.filter((c) => c.url.includes('/api/sync.php'))).toEqual([])
   })
 
   it('公開ブックにローカル施設が無く OSM メモのみなら excludedLocal は空', async () => {
@@ -1469,7 +1471,7 @@ describe('syncMemos（Issue #77: ローカル施設を同期対象から除外�
     expect(result.errors).toEqual([])
     expect(result.created).toEqual([])
     expect(result.excludedLocal).toEqual(['カフェA', 'カフェB'])
-    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+    expect(calls.filter((c) => c.url.includes('/api/sync.php'))).toEqual([])
   })
 
   it('削除された（ごみ箱の）ローカル施設は excludedLocal に含まれない', async () => {
@@ -1481,7 +1483,7 @@ describe('syncMemos（Issue #77: ローカル施設を同期対象から除外�
     expect(result.errors).toEqual([])
     expect(result.deleted).toEqual([])
     expect(result.excludedLocal).toEqual([])
-    expect(calls.filter((c) => c.url.includes('/api/scrapbook-sync.php'))).toEqual([])
+    expect(calls.filter((c) => c.url.includes('/api/sync.php'))).toEqual([])
   })
 
   it('osmid が local/... の Activity は取り込まれない（ローカル施設は同期対象外）', async () => {
@@ -1529,13 +1531,12 @@ describe('syncMemos（死んだIDガード: 実在しない activity_key への�
     const memoCreate = makeMemo()
     const memoUpdate = makeMemo({ cmmId: 'ACT-OK', cmmUpdatedAt: SINCE, memo: 'ローカル更新' })
     const { calls } = mockCmm({
-      listBodies: [[], [makeActivity({ id: 'ACT-OK', osmid: 'node/200' })]],
+      activities: [makeActivity({ id: 'ACT-OK', osmid: 'node/200' })],
     })
     const result = await syncMemos({
       memos: [memoCreate, memoUpdate], books: BOOKS, tombstones: ['DEAD-1'], session: SESSION, lastSyncAt: SINCE,
     })
-    // 1回目は増分取得、疑わしい ID（墓標 DEAD-1）が含まれるため全件取得し直す
-    expect(listCallsOf(calls)).toHaveLength(2)
+    expect(listCallsOf(calls)).toHaveLength(1)
     const body = JSON.parse(batchCall(calls).options.body)
     // 死んだID（墓標）の削除は送らない（削除できた件数にも数えない）
     expect(body.deletes).toEqual([])
@@ -1549,8 +1550,7 @@ describe('syncMemos（死んだIDガード: 実在しない activity_key への�
   it('死んだIDの更新は osmid＋冊子で全件セット内の投稿に再リンクされ、新しいIDで更新される', async () => {
     const memo = makeMemo({ cmmId: 'DEAD-1', cmmUpdatedAt: SINCE, memo: 'ローカル新メモ' })
     const { calls } = mockCmm({
-      // 増分には出ず、全件取得では新しい activity_key で存在する
-      listBodies: [[], [makeActivity({ id: 'NEW-KEY', osmid: 'node/100' })]],
+      activities: [makeActivity({ id: 'NEW-KEY', osmid: 'node/100' })],
     })
     await syncMemos({ memos: [memo], books: BOOKS, tombstones: [], session: SESSION, lastSyncAt: SINCE })
     const body = JSON.parse(batchCall(calls).options.body)
@@ -1565,7 +1565,6 @@ describe('syncMemos（死んだIDガード: 実在しない activity_key への�
     const created = makeActivity({ id: 'NEW-1', osmid: 'node/100' })
     const { calls } = mockCmm({
       // 全件取得でも同じ osmid の投稿は存在しない
-      listBodies: [[], []],
       batchBody: { status: 'ok', created: [created], updated: [], deleted: [] },
     })
     const result = await syncMemos({ memos: [memo], books: BOOKS, tombstones: [], session: SESSION, lastSyncAt: SINCE })
@@ -1585,12 +1584,9 @@ describe('syncMemos（死んだIDガード: 実在しない activity_key への�
     const memo = makeMemo({ bookId: 'b-a', cmmId: 'DEAD-1', cmmUpdatedAt: SINCE, memo: 'ローカル新メモ' })
     // 同一 osmid・同一冊子名の候補が複数あり、内容の一致では特定できない
     const { calls } = mockCmm({
-      listBodies: [
-        [],
-        [
+      activities: [
           makeActivity({ id: 'ACT-X', osmid: 'node/100', book: '冊子A', memo: 'リモートX' }),
           makeActivity({ id: 'ACT-Y', osmid: 'node/100', book: '冊子A', memo: 'リモートY' }),
-        ],
       ],
     })
     const result = await syncMemos({ memos: [memo], books: AMBIG_BOOKS, tombstones: [], session: SESSION, lastSyncAt: SINCE })
@@ -1601,29 +1597,25 @@ describe('syncMemos（死んだIDガード: 実在しない activity_key への�
     expect(result.updated).toEqual([])
   })
 
-  it('全件取得が失敗したら、従来通り計画がそのまま送られる（何も落とさない）', async () => {
+  it('全件取得が失敗したら、存在を確認できない ID を送らない', async () => {
     const memo = makeMemo({ cmmId: 'DEAD-1', cmmUpdatedAt: SINCE, memo: 'ローカル新メモ' })
-    const { calls } = mockCmm({ listStatuses: [200, 500] })
+    const { calls } = mockCmm({ listStatus: 500 })
     const result = await syncMemos({
       memos: [memo], books: BOOKS, tombstones: ['DEAD-T'], session: SESSION, lastSyncAt: SINCE,
     })
     // 全件取得の失敗はエラーとして表示し、lastSyncAt は変更しない
     expect(result.errors).toHaveLength(1)
     expect(result.lastSyncAt).toBeNull()
-    // 推測で何も落とさない: 元の計画（死んだIDの更新・削除含む）がそのまま送られる
-    const body = JSON.parse(batchCall(calls).options.body)
-    expect(body.updates).toEqual([{ ...memoToActivity(memo, BOOKS), id: 'DEAD-1' }])
-    expect(body.deletes).toEqual(['DEAD-T'])
+    expect(batchCall(calls)).toBeUndefined()
   })
 
-  it('疑わしいIDが無い通常の増分同期では、全件取得が呼ばれない', async () => {
+  it('全件取得は一度で済み、取り込みだけの場合は書き込まない', async () => {
     // リモートが新しく取り込みのみの計画（更新・削除なし）
     const { calls } = mockCmm({ activities: [makeActivity({ id: 'ACT-NEW', updated_at: '2026-11-05 00:00:00', name: 'リモート名' })] })
     const result = await syncMemos({ memos: [], books: BOOKS, tombstones: [], session: SESSION, lastSyncAt: SINCE })
-    // 増分取得1回のみ（全件取得の再取得は行わない）
     const list = listCallsOf(calls)
     expect(list).toHaveLength(1)
-    expect(list[0].url).toContain('updated_since=2026-11-01T00%3A00%3A00Z')
+    expect(list[0].url).toMatch(/\/api\/memos\.php$/)
     expect(result.imported).toHaveLength(1)
     expect(batchCall(calls)).toBeUndefined()
     expect(result.errors).toEqual([])
@@ -1636,12 +1628,9 @@ describe('syncMemos（死んだIDガード: 実在しない activity_key への�
     const { calls } = mockCmm({
       // 増分取得では旧IDは出ない。全件取得では 2026-12-07 の再作成で新しい activity_key になった
       // 投稿が返る（memo1/memo2 は osmid＋冊子が一致 → 再リンク、memo3 は存在しない → 新規作成）
-      listBodies: [
-        [],
-        [
+      activities: [
           makeActivity({ id: 'ACT-NEW-1', osmid: 'node/100', book: '公園' }),
           makeActivity({ id: 'ACT-NEW-2', osmid: 'node/200', book: '公園' }),
-        ],
       ],
       batchBody: {
         status: 'ok',
@@ -1663,5 +1652,59 @@ describe('syncMemos（死んだIDガード: 実在しない activity_key への�
     expect(result.created).toEqual([{ ...makeActivity({ id: 'NEW-3', osmid: 'node/300' }), localBookId: 'b-park' }])
     expect(result.updated).toHaveLength(2)
     expect(result.updated.map((a) => a.localBookId)).toEqual(['b-park', 'b-park'])
+  })
+})
+
+describe('専用サーバーの冊子メタ情報', () => {
+  const localBook = { id: 'b-park', bookKey: 'park', name: '公園', public: true }
+  const remoteBook = { book_key: 'park', name: '公園', is_public: 1, description: 'サーバーの説明' }
+
+  it('メモの差分がなくても冊子の説明文を送る', async () => {
+    const { calls } = mockCmm({ books: [remoteBook] })
+    const result = await syncMemos({
+      session: SESSION,
+      books: [{ ...localBook, description: 'ローカルの編集', cmmDescription: '以前の説明' }],
+    })
+    expect(batchBodiesOf(calls)).toEqual([{
+      books: [{ ...remoteBook, is_public: true, description: 'ローカルの編集' }],
+      creates: [], updates: [], deletes: [],
+    }])
+    expect(result.importedBooks[0]).toMatchObject({ cmmDescription: 'ローカルの編集' })
+  })
+
+  it('未編集の説明文を取り込み、同じキーの非公開冊子を自動公開しない', async () => {
+    const { calls } = mockCmm({
+      books: [{ ...remoteBook, is_public: 0 }],
+      activities: [makeActivity({ id: 'sqlite:17', book_key: 'park' })],
+    })
+    const result = await syncMemos({
+      session: SESSION,
+      books: [{ ...localBook, description: '以前の説明', cmmDescription: '以前の説明' }],
+      memos: [makeMemo({ cmmId: 'sqlite:17' })],
+    })
+    expect(batchCall(calls)).toBeUndefined()
+    expect(result.importedBooks[0]).toMatchObject({ id: localBook.id, public: false, description: 'サーバーの説明' })
+    expect(result.imported[0]).toMatchObject({ type: 'update-memo', cmmId: 'sqlite:17' })
+  })
+
+  it('冊子の移動を、移動先への更新と旧行の削除として一緒に送る', async () => {
+    const oldBook = { book_key: 'old', name: '移動元', is_public: 1, description: '' }
+    const { calls } = mockCmm({
+      books: [oldBook, remoteBook],
+      activities: [makeActivity({ id: 'sqlite:17', book_key: 'old', book: '移動元' })],
+      batchBody: { created: [], updated: [{ id: 'sqlite:18', osmid: 'node/100', book_key: 'park' }],
+        deleted: ['sqlite:17'] },
+    })
+    const result = await syncMemos({
+      session: SESSION,
+      books: [localBook, { id: 'b-old', bookKey: 'old', name: '移動元', public: true }],
+      memos: [makeMemo({ cmmId: 'sqlite:17' })],
+    })
+    expect(batchBodiesOf(calls)[0]).toMatchObject({
+      updates: [{ id: 'sqlite:17', osmid: 'node/100', book_key: 'park' }],
+      deletes: ['sqlite:17'],
+    })
+    expect(result.updated[0]).toMatchObject({ id: 'sqlite:18', localBookId: localBook.id })
+    expect(result.deleted).toEqual(['sqlite:17'])
   })
 })

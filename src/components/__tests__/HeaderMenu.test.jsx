@@ -316,7 +316,7 @@ describe('HeaderMenu: まちメモ帳の書き出し (#79)', () => {
       app: 'machi-memocho',
       version: 1,
       items: [{ ...makeMemoItem({ memo: '訪問済み', rating: 2 }), bookId: 'default' }],
-      books: [{ id: 'default', name: 'デフォルト', public: false, bookKey: expect.any(String) }],
+      books: [{ id: 'default', name: 'デフォルト', public: false, bookKey: expect.any(String), description: '' }],
     })
     expect(screen.getByRole('status').textContent).toContain('JSONとして書き出しました')
     // 実行後はメニューが閉じる
@@ -412,9 +412,9 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
     // ブックリストが復元される: 同一IDは既存を優先し、新規は末尾に追加される
     // （正規化で public: false が付く）
     expect(JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))).toEqual([
-      { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: expect.any(String) },
-      { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false, bookKey: expect.any(String) },
-      { id: 'sb_002', name: '公園', createdAt: null, public: false, bookKey: expect.any(String) },
+      { id: 'default', name: 'デフォルト', createdAt: null, public: false, bookKey: expect.any(String), description: '' },
+      { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z', public: false, bookKey: expect.any(String), description: '' },
+      { id: 'sb_002', name: '公園', createdAt: null, public: false, bookKey: expect.any(String), description: '' },
     ])
   })
 
@@ -707,7 +707,7 @@ describe('HeaderMenu: 公開冊子の復元 (#75)', () => {
     await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull())
     const notice = screen.getByRole('status')
     expect(notice.textContent).toContain('公開冊子を1冊分復元しました')
-    expect(notice.textContent).toContain('非公開の冊子・まだ反映していない変更・空の冊子は CMM から復元できません。')
+    expect(notice.textContent).toContain('非公開の冊子・まだ反映していない変更・空の冊子はこの操作では復元できません。')
   })
 
   it('セッションが無いときは OSM ログインを開始し（purpose: "restore"）、復元は行わない', async () => {

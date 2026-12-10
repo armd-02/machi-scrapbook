@@ -6,3 +6,8 @@ dist/
 *.log
 
 .codex-attachments/
+
+# サーバー側の実設定と DB（リポジトリ管理外）
+server/private/config.php
+server/private/*.sqlite3
+server/private/backups/

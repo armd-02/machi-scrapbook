@@ -77,7 +77,7 @@ function renderSection(overrides = {}) {
 }
 
 function returnFromLogin() {
-  takeCmmOsmReturn.mockReturnValueOnce(Promise.resolve({ session: { userid: 'user1' } }))
+  takeCmmOsmReturn.mockReturnValueOnce(Promise.resolve({ session: { userid: 'user1', osm_id: 12 } }))
   renderSection()
 }
 
@@ -159,6 +159,7 @@ describe('公開マップのURLをコピー', () => {
 
   it('同期を実行したら使ったユーザーIDが保存され、URLがコピーできる', async () => {
     const writeText = mockClipboard()
+    localStorage.setItem(CMM_LAST_USERID_KEY, JSON.stringify('user1'))
     returnFromLogin()
 
     await waitFor(() => expect(JSON.parse(localStorage.getItem(CMM_LAST_USERID_KEY))).toBe('user1'))
@@ -390,6 +391,7 @@ describe('同期実行', () => {
 
   it('同期結果を閉じても、公開マップのURLを直接コピーできる', async () => {
     const writeText = mockClipboard()
+    localStorage.setItem(CMM_LAST_USERID_KEY, JSON.stringify('user1'))
     returnFromLogin()
 
     const defaultBookKey = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))

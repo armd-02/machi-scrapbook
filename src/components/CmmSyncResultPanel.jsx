@@ -26,7 +26,7 @@ import { publicMapUrl } from '../utils/publicMapUrl'
  *            deleted, imported, errors, lastSyncAt, userId }）
  *   onClose  閉じるコールバック
  */
-export default function CmmSyncResultPanel({ result, book, onClose }) {
+export default function CmmSyncResultPanel({ result, book, onClose, publicMapUserId = result?.userId }) {
   if (result == null) return null
 
   const errors = Array.isArray(result.errors) ? result.errors : []
@@ -37,7 +37,7 @@ export default function CmmSyncResultPanel({ result, book, onClose }) {
   // 非公開の冊子が選択されているときは公開地図のURLを出さない
   const publicUrl = book != null && book.public === false
     ? null
-    : publicMapUrl(result.userId, book)
+    : publicMapUrl(publicMapUserId, book)
   // (Issue #76 W3) 所属冊子が特定できず書き戻しを保留した件数
   const unresolved = typeof result.unresolved === 'number' ? result.unresolved : 0
   // (Issue #77) 除外したローカル施設（表示名のリスト）。情報表示で案内する

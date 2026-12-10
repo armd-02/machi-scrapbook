@@ -5,7 +5,7 @@
  * ネットワーク・DOM は使わない。
  */
 import { describe, it, expect } from 'vitest'
-import { osmidToTypeAndId, activityToMapItem } from '../publicMapItems'
+import { osmidToTypeAndId, activityToMapItem, memoToMapItem } from '../publicMapItems'
 
 describe('osmidToTypeAndId', () => {
   it('node/way/relation の osmid を分割する', () => {
@@ -136,5 +136,73 @@ describe('activityToMapItem', () => {
   it('名前センチネル「名称なし」はそのまま渡す（表示側で種別名に置き換わる）', () => {
     const item = activityToMapItem({ ...base, name: '名称なし' })
     expect(item.name).toBe('名称なし')
+  })
+})
+
+describe('memoToMapItem（専用サーバーの memoView → 表示アイテム）', () => {
+  const base = {
+    id: 10,
+    osmid: 'node/1001',
+    name: 'テスト珈琲店',
+    memo: '静かなお店',
+    rating: 4,
+    tags: { amenity: 'cafe', name: 'テスト珈琲店' },
+    latitude: 34.85,
+    longitude: 135.5,
+    book_key: 'bk_001',
+    book_name: 'お気に入り',
+  }
+
+  it('メモ表示（memoView）を表示アイテムに変換する', () => {
+    expect(memoToMapItem(base)).toEqual({
+      type: 'node',
+      id: 1001,
+      name: 'テスト珈琲店',
+      lat: 34.85,
+      lon: 135.5,
+      tags: { amenity: 'cafe', name: 'テスト珈琲店' },
+      memo: '静かなお店',
+      rating: 4,
+      book: 'お気に入り',
+    })
+  })
+
+  it('osmid が不正だと null を返す', () => {
+    expect(memoToMapItem({ ...base, osmid: 'building/1' })).toBeNull()
+    expect(memoToMapItem({ ...base, osmid: undefined })).toBeNull()
+    expect(memoToMapItem(null)).toBeNull()
+  })
+
+  it('tags はオブジェクトのまま使う（不正は null）', () => {
+    expect(memoToMapItem({ ...base, tags: { amenity: 'cafe' } }).tags).toEqual({ amenity: 'cafe' })
+    expect(memoToMapItem({ ...base, tags: null }).tags).toBeNull()
+    expect(memoToMapItem({ ...base, tags: 'not-object' }).tags).toBeNull()
+    expect(memoToMapItem({ ...base, tags: ['array'] }).tags).toBeNull()
+    expect(memoToMapItem({ ...base, tags: {} }).tags).toBeNull()
+  })
+
+  it('座標が欠落している場合 lat/lon は null（カードは出る・ピンは出ない）', () => {
+    const item = memoToMapItem({ ...base, latitude: undefined, longitude: undefined })
+    expect(item.lat).toBeNull()
+    expect(item.lon).toBeNull()
+    // 文字列の座標は数値化しない
+    const item2 = memoToMapItem({ ...base, latitude: '34.85', longitude: '135.5' })
+    expect(item2.lat).toBeNull()
+    expect(item2.lon).toBeNull()
+  })
+
+  it('rating を正規化する（範囲外・不正 → 0）', () => {
+    expect(memoToMapItem({ ...base, rating: 5 }).rating).toBe(5)
+    expect(memoToMapItem({ ...base, rating: '3' }).rating).toBe(3)
+    expect(memoToMapItem({ ...base, rating: '9' }).rating).toBe(0)
+    expect(memoToMapItem({ ...base, rating: 'abc' }).rating).toBe(0)
+    expect(memoToMapItem({ ...base, rating: null }).rating).toBe(0)
+  })
+
+  it('name/memo/book_name を正規化する（欠落・空 → null / 空文字）', () => {
+    const item = memoToMapItem({ ...base, name: '', memo: undefined, book_name: '' })
+    expect(item.name).toBeNull()
+    expect(item.memo).toBe('')
+    expect(item.book).toBeNull()
   })
 })

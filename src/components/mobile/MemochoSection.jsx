@@ -201,7 +201,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   }, [addToast])
 
   // (スクラップブック) ブック管理（モジュールレベルストア・他コンポーネントと共有）
-  const { books, create: createBook, rename: renameBook, remove: removeBook, setPublic: setBookPublic } = useScrapbooks()
+  const { books, create: createBook, rename: renameBook, remove: removeBook, setPublic: setBookPublic, setDescription: setBookDescription } = useScrapbooks()
 
   const cmmSync = useCmmSync()
   // (Issue #75) 公開冊子の復元（読み取り専用）。認証復帰時、種別が 'restore' なら
@@ -661,6 +661,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           onSelectBook={selectBook}
           onCreate={createBook}
           onRename={renameBook}
+          onSetDescription={setBookDescription}
           onSetPublic={handleSetPublic}
           onDelete={handleDeleteBook}
           bookCount={selectedBookCount}
@@ -1367,9 +1368,11 @@ function MemochoCard({
  *   選択は localStorage（BOOK_FILTER_STORAGE_KEY）に保存され次回も維持される。
  *   見た目はメモ帳の絞り込みセレクト（FilterSelect）と同じ
  * - 「冊子管理」ボタン（文字ラベルに「▾」を付けたドロップダウン）:
- *   新規作成・名前を変更・公開設定・削除のメニュー。
+ *   新規作成・名前を変更・説明文・公開設定・削除のメニュー。
  *   - 新規作成: 名前を入力して作成し、作ったらそのブックを選択状態にする
  *   - 名前を変更: 選択中のブックの名前を変更する（「すべて」選択中は不可）
+ *   - 説明文: 選択中のブックの説明文（複数行）を設定する（「すべて」選択中は不可）。
+ *     空保存で説明文を消せる。公開マップの冊子カード・詳細に表示される
  *   - 公開設定: 選択中のブックの公開（public）を切り替える（「すべて」選択中は不可）。
  *     「デフォルト」ブックも対象。ボタンラベルが現在状態を示す（公開なら
  *     「非公開にする」、非公開なら「公開にする」）。タップで即座に保存される
@@ -1393,6 +1396,7 @@ function MemochoCard({
  * @param {(id: string) => void} onSelectBook 選択の切替（'all' も可）
  * @param {(name: string) => object|null} onCreate 新規作成。作ったブックを返す
  * @param {(id: string, name: string) => boolean} onRename 名前変更
+ * @param {(id: string, description: string) => boolean} onSetDescription 説明文の設定（空文字可）
  * @param {(id: string, isPublic: boolean) => boolean} onSetPublic 公開設定の切替
  * @param {(id: string) => boolean} onDelete 削除（メモは「デフォルト」へ移動済みであること）
  * @param {number} bookCount 選択中ブックのメモ件数（削除確認の案内に使う）
@@ -1406,13 +1410,14 @@ function MemochoCard({
  * @param {() => void} onSyncClose 同期結果パネルを閉じる
  */
 function ScrapbookBar({
-  books, bookFilter, onSelectBook, onCreate, onRename, onSetPublic, onDelete,
+  books, bookFilter, onSelectBook, onCreate, onRename, onSetDescription, onSetPublic, onDelete,
   bookCount,
   onSyncClick, onTakedownClick, loginError, syncing, lastSyncAt, syncResult, onSyncClose, lastUserId
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [renameName, setRenameName] = useState('')
+  const [renameDesc, setRenameDesc] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [copyFeedback, setCopyFeedback] = useState('')
   const rootRef = useRef(null)
@@ -1439,6 +1444,7 @@ function ScrapbookBar({
     setMenuOpen(false)
     setNewName('')
     setRenameName('')
+    setRenameDesc('')
   }
 
   const toggleMenu = () => {
@@ -1449,6 +1455,7 @@ function ScrapbookBar({
     setConfirmDelete(false)
     setNewName('')
     setRenameName(selected ? selected.name : '')
+    setRenameDesc(selected && typeof selected.description === 'string' ? selected.description : '')
     setMenuOpen(true)
   }
 
@@ -1477,6 +1484,12 @@ function ScrapbookBar({
     const name = renameName.trim()
     if (!name) return
     if (onRename(selected.id, name)) closeMenu()
+  }
+
+  // 説明文の保存（空文字可＝説明文の消去）。保存できたらメニューを閉じる
+  const handleSaveDescription = () => {
+    if (!selected) return
+    if (onSetDescription(selected.id, renameDesc)) closeMenu()
   }
 
   // 公開設定の切替。現在状態がボタンラベルに出ている（公開なら非公開へ、逆もまた然り）。
@@ -1521,7 +1534,9 @@ function ScrapbookBar({
   const handleCopyClick = () => {
     setCopyFeedback('')
     if (lastUserId == null || lastUserId === '') {
-      setCopyFeedback('公開マップのURLは、『公開地図へ反映』をした後にコピーできます')
+      setCopyFeedback(lastSyncAt
+        ? '公開マップのURLは、公開マップの切り替え後にコピーできます'
+        : '公開マップのURLは、『公開地図へ反映』をした後にコピーできます')
       return
     }
     const url = publicMapUrl(lastUserId, selected)
@@ -1667,7 +1682,7 @@ function ScrapbookBar({
           エラーは kind 別の案内（role=alert）。✕ で閉じる */}
       {syncResult != null && (
         <div className="mt-1.5">
-          <CmmSyncResultPanel result={syncResult} book={selected} onClose={onSyncClose} />
+          <CmmSyncResultPanel result={syncResult} book={selected} publicMapUserId={lastUserId} onClose={onSyncClose} />
         </div>
       )}
 
@@ -1737,6 +1752,34 @@ function ScrapbookBar({
             {!canRename && (
               <p className="text-[10px] text-slate-400">変更するブックを選択してください。</p>
             )}
+          </div>
+
+          <div className="border-t border-slate-200" />
+
+          {/* 説明文（複数行）。公開マップの冊子カード・詳細に表示される。空保存で消去 */}
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold tracking-wider text-slate-400">説明文</p>
+            <textarea
+              value={renameDesc}
+              onChange={(e) => setRenameDesc(e.target.value)}
+              placeholder="冊子の説明（複数行入力できます）"
+              aria-label="冊子の説明文"
+              rows={3}
+              disabled={!canRename}
+              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-40 resize-y"
+            />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={handleSaveDescription}
+              disabled={!canRename}
+              className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              説明文を保存
+            </button>
+            <p className="text-[10px] leading-relaxed text-slate-400">
+              説明文は公開マップの冊子カードと詳細に表示されます。空のまま保存すると非表示になります。
+            </p>
           </div>
 
           <div className="border-t border-slate-200" />

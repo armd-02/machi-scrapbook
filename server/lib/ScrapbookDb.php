@@ -1,0 +1,378 @@
+<?php
+/**
+ * まちのスクラップブック 専用 SQLite DB の接続・スキーマ・リポジトリ層。
+ *
+ * - PDO SQLite。接続時に PRAGMA とスキーマ（CREATE TABLE IF NOT EXISTS）を
+ *   冪等に準備する。
+ * - 日時は UTC の ISO8601 文字列（例: 2026-12-11T00:00:00Z）で保存する。
+ *   生成は now() に集約する。
+ * - API エンドポイントや認証フローは後続ピースで実装する（ここは DB 層のみ）。
+ */
+
+declare(strict_types=1);
+
+class ScrapbookDb
+{
+    private PDO $pdo;
+
+    public function __construct(?string $path = null)
+    {
+        if ($path === null) {
+            $path = getenv('SCRAPBOOK_DB_PATH') ?: (__DIR__ . '/../private/scrapbook.sqlite3');
+        }
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        $this->pdo = new PDO('sqlite:' . $path);
+        $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        $this->pdo->exec('PRAGMA journal_mode=WAL');
+        $this->pdo->exec('PRAGMA foreign_keys=ON');
+        $this->pdo->exec('PRAGMA busy_timeout=5000');
+        $this->pdo->exec('PRAGMA synchronous=NORMAL');
+        $this->createSchema();
+    }
+
+    /** 後続ピースや移行スクリプト用に PDO を公開する */
+    public function pdo(): PDO
+    {
+        return $this->pdo;
+    }
+
+    /** 現在の UTC 時刻を ISO8601 文字列（2026-12-11T00:00:00Z 形式）で返す */
+    public static function now(): string
+    {
+        return gmdate('Y-m-d\TH:i:s\Z');
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* スキーマ                                                            */
+    /* ------------------------------------------------------------------ */
+
+    private function createSchema(): void
+    {
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS users (
+    osm_id       INTEGER PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+)
+SQL);
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS books (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_osm_id INTEGER NOT NULL REFERENCES users(osm_id),
+    book_key     TEXT NOT NULL,
+    name         TEXT NOT NULL DEFAULT '',
+    description  TEXT NOT NULL DEFAULT '',
+    is_public    INTEGER NOT NULL DEFAULT 1,
+    created_at   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL,
+    UNIQUE(owner_osm_id, book_key)
+)
+SQL);
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS memos (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id    INTEGER NOT NULL REFERENCES books(id),
+    osmid      TEXT NOT NULL,
+    name       TEXT NOT NULL DEFAULT '',
+    memo       TEXT NOT NULL DEFAULT '',
+    rating     INTEGER NULL,
+    tags_json  TEXT NULL,
+    latitude   REAL NULL,
+    longitude  REAL NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT NULL,
+    UNIQUE(book_id, osmid)
+)
+SQL);
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    token_hash TEXT PRIMARY KEY,
+    osm_id     INTEGER NOT NULL REFERENCES users(osm_id),
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+)
+SQL);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* users                                                              */
+    /* ------------------------------------------------------------------ */
+
+    /** OSM ユーザーを upsert する。既存なら display_name と updated_at を更新し、ユーザー行を返す */
+    public function upsertUser(int $osmId, string $displayName): array
+    {
+        $now = self::now();
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO users (osm_id, display_name, created_at, updated_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT(osm_id) DO UPDATE SET display_name = excluded.display_name, updated_at = excluded.updated_at'
+        );
+        $stmt->execute([$osmId, $displayName, $now, $now]);
+        return $this->findUser($osmId);
+    }
+
+    /** 表示名でユーザーを検索する（大文字小文字を区別しない）。無ければ null */
+    public function findUserByDisplayName(string $displayName): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM users WHERE LOWER(display_name) = LOWER(?)');
+        $stmt->execute([$displayName]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    private function findUser(int $osmId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM users WHERE osm_id = ?');
+        $stmt->execute([$osmId]);
+        $row = $stmt->fetch();
+        if ($row === false) {
+            throw new RuntimeException("user not found: osm_id=$osmId");
+        }
+        return $row;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* books                                                              */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * 冊子を upsert する。$fields は name/description/is_public の部分指定可。
+     * 未指定項目は既存値を保持する（新規時は既定値）。冊子行を返す。
+     */
+    public function upsertBook(int $ownerOsmId, string $bookKey, array $fields): array
+    {
+        $existing = $this->getBook($ownerOsmId, $bookKey);
+        $now = self::now();
+        if ($existing === null) {
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO books (owner_osm_id, book_key, name, description, is_public, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([
+                $ownerOsmId,
+                $bookKey,
+                (string) ($fields['name'] ?? ''),
+                (string) ($fields['description'] ?? ''),
+                isset($fields['is_public']) ? (int) (bool) $fields['is_public'] : 1,
+                $now,
+                $now,
+            ]);
+        } else {
+            $name = array_key_exists('name', $fields) ? (string) $fields['name'] : $existing['name'];
+            $desc = array_key_exists('description', $fields) ? (string) $fields['description'] : $existing['description'];
+            $pub = array_key_exists('is_public', $fields) ? (int) (bool) $fields['is_public'] : (int) $existing['is_public'];
+            $stmt = $this->pdo->prepare(
+                'UPDATE books SET name = ?, description = ?, is_public = ?, updated_at = ?
+                 WHERE owner_osm_id = ? AND book_key = ?'
+            );
+            $stmt->execute([$name, $desc, $pub, $now, $ownerOsmId, $bookKey]);
+        }
+        $book = $this->getBook($ownerOsmId, $bookKey);
+        if ($book === null) {
+            throw new RuntimeException("book not found after upsert: $bookKey");
+        }
+        return $book;
+    }
+
+    /** 冊子を 1 件取得する。無ければ null */
+    public function getBook(int $ownerOsmId, string $bookKey): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM books WHERE owner_osm_id = ? AND book_key = ?');
+        $stmt->execute([$ownerOsmId, $bookKey]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * 冊子一覧を返す（updated_at 降順）。
+     * 各行に memo_count（deleted_at IS NULL の件数）と owner_display_name を含める。
+     */
+    public function listBooks(?int $ownerOsmId = null, bool $publicOnly = true): array
+    {
+        $sql = 'SELECT b.*, u.display_name AS owner_display_name,
+                       (SELECT COUNT(*) FROM memos m WHERE m.book_id = b.id AND m.deleted_at IS NULL) AS memo_count
+                FROM books b JOIN users u ON u.osm_id = b.owner_osm_id';
+        $where = [];
+        $params = [];
+        if ($ownerOsmId !== null) {
+            $where[] = 'b.owner_osm_id = ?';
+            $params[] = $ownerOsmId;
+        }
+        if ($publicOnly) {
+            $where[] = 'b.is_public = 1';
+        }
+        if ($where !== []) {
+            $sql .= ' WHERE ' . implode(' AND ', $where);
+        }
+        $sql .= ' ORDER BY b.updated_at DESC';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* memos                                                              */
+    /* ------------------------------------------------------------------ */
+
+    private const MEMO_FIELDS = ['name', 'memo', 'rating', 'tags_json', 'latitude', 'longitude'];
+
+    /**
+     * メモを upsert する。$fields は name/memo/rating/tags_json/latitude/longitude
+     * の部分指定可。削除済み（deleted_at あり）の再登録では deleted_at を NULL に戻す。
+     * メモ行を返す。
+     */
+    public function upsertMemo(int $bookId, string $osmid, array $fields): array
+    {
+        $now = self::now();
+        $stmt = $this->pdo->prepare('SELECT * FROM memos WHERE book_id = ? AND osmid = ?');
+        $stmt->execute([$bookId, $osmid]);
+        $existing = $stmt->fetch();
+        if ($existing === false) {
+            $row = [
+                'name' => (string) ($fields['name'] ?? ''),
+                'memo' => (string) ($fields['memo'] ?? ''),
+                'rating' => $fields['rating'] ?? null,
+                'tags_json' => $fields['tags_json'] ?? null,
+                'latitude' => isset($fields['latitude']) ? (float) $fields['latitude'] : null,
+                'longitude' => isset($fields['longitude']) ? (float) $fields['longitude'] : null,
+            ];
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO memos (book_id, osmid, name, memo, rating, tags_json, latitude, longitude, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([
+                $bookId, $osmid, $row['name'], $row['memo'], $row['rating'],
+                $row['tags_json'], $row['latitude'], $row['longitude'], $now, $now,
+            ]);
+        } else {
+            $name = array_key_exists('name', $fields) ? (string) $fields['name'] : $existing['name'];
+            $memo = array_key_exists('memo', $fields) ? (string) $fields['memo'] : $existing['memo'];
+            $rating = array_key_exists('rating', $fields) ? $fields['rating'] : $existing['rating'];
+            $tags = array_key_exists('tags_json', $fields) ? $fields['tags_json'] : $existing['tags_json'];
+            $lat = array_key_exists('latitude', $fields) ? $fields['latitude'] : $existing['latitude'];
+            $lon = array_key_exists('longitude', $fields) ? $fields['longitude'] : $existing['longitude'];
+            $stmt = $this->pdo->prepare(
+                'UPDATE memos SET name = ?, memo = ?, rating = ?, tags_json = ?, latitude = ?, longitude = ?,
+                        updated_at = ?, deleted_at = NULL
+                 WHERE id = ?'
+            );
+            $stmt->execute([
+                $name, $memo,
+                $rating === null ? null : (int) $rating,
+                $tags === null ? null : (string) $tags,
+                $lat === null ? null : (float) $lat,
+                $lon === null ? null : (float) $lon,
+                $now,
+                $existing['id'],
+            ]);
+        }
+        return $this->getMemo($this->lastMemoId($bookId, $osmid));
+    }
+
+    private function lastMemoId(int $bookId, string $osmid): int
+    {
+        $stmt = $this->pdo->prepare('SELECT id FROM memos WHERE book_id = ? AND osmid = ?');
+        $stmt->execute([$bookId, $osmid]);
+        $row = $stmt->fetch();
+        if ($row === false) {
+            throw new RuntimeException("memo not found after upsert: $osmid");
+        }
+        return (int) $row['id'];
+    }
+
+    private function getMemo(int $memoId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM memos WHERE id = ?');
+        $stmt->execute([$memoId]);
+        $row = $stmt->fetch();
+        if ($row === false) {
+            throw new RuntimeException("memo not found: id=$memoId");
+        }
+        return $row;
+    }
+
+    /** メモを論理削除する。成功時 true（既に削除済みなら false） */
+    public function softDeleteMemo(int $memoId): bool
+    {
+        $stmt = $this->pdo->prepare('UPDATE memos SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL');
+        $stmt->execute([self::now(), self::now(), $memoId]);
+        return $stmt->rowCount() === 1;
+    }
+
+    /** 冊子のメモ一覧を返す。既定は削除済みを除く */
+    public function listMemosByBook(int $bookId, bool $includeDeleted = false): array
+    {
+        $sql = 'SELECT * FROM memos WHERE book_id = ?';
+        if (!$includeDeleted) {
+            $sql .= ' AND deleted_at IS NULL';
+        }
+        $sql .= ' ORDER BY id';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$bookId]);
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * ユーザー所有の冊子のメモ一覧を返す。各行に book_key と book_name を含める。
+     * $publicOnly=true では公開冊子のメモだけを対象にする。
+     */
+    public function listMemosByOwner(int $ownerOsmId, bool $publicOnly = true, bool $includeDeleted = false): array
+    {
+        $sql = 'SELECT m.*, b.book_key AS book_key, b.name AS book_name
+                FROM memos m JOIN books b ON b.id = m.book_id
+                WHERE b.owner_osm_id = ?';
+        $params = [$ownerOsmId];
+        if ($publicOnly) {
+            $sql .= ' AND b.is_public = 1';
+        }
+        if (!$includeDeleted) {
+            $sql .= ' AND m.deleted_at IS NULL';
+        }
+        $sql .= ' ORDER BY m.id';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* auth_tokens                                                        */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * 認証トークンを発行し、64桁hexの平文トークンを返す。
+     * DB には sha256 ハッシュのみ保存する。
+     */
+    public function createAuthToken(int $osmId, int $ttlSeconds = 2592000): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO auth_tokens (token_hash, osm_id, expires_at, created_at) VALUES (?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            hash('sha256', $token),
+            $osmId,
+            gmdate('Y-m-d\TH:i:s\Z', time() + $ttlSeconds),
+            self::now(),
+        ]);
+        return $token;
+    }
+
+    /** トークンを検証する。有効なら users の行、無効・期限切れなら null を返す */
+    public function verifyAuthToken(string $token): ?array
+    {
+        $now = self::now();
+        $stmt = $this->pdo->prepare(
+            'SELECT u.* FROM users u
+             JOIN auth_tokens t ON t.osm_id = u.osm_id
+             WHERE t.token_hash = ? AND t.expires_at > ?'
+        );
+        $stmt->execute([hash('sha256', $token), $now]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+}

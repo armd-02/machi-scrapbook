@@ -6,7 +6,7 @@
  * 最終同期時刻の保存」を検証する。ネットワークにはアクセスしない。
  *
  * 検証内容:
- * - runSync は 現在のメモ・ブック・墓碑・認証情報・lastSyncAt を syncMemos に渡す
+ * - runSync は 現在のメモ・冊子・墓碑・認証情報を syncMemos に渡す
  * - created/updated → 対応するメモに cmmId と cmmUpdatedAt が保存される
  * - deleted → 墓碑リストから除去され、その cmmId を持つメモの cmmId もクリアされる
  * - imported update-memo → 既存メモにリモートの新しい内容が反映される
@@ -91,7 +91,7 @@ afterEach(() => {
 })
 
 describe('runSync の引数', () => {
-  it('現在のメモ・ブック・墓碑・認証情報・lastSyncAt を syncMemos に渡す', async () => {
+  it('現在のメモ・冊子・墓碑・認証情報を syncMemos に渡す', async () => {
     seedMemos([makeMemo()])
     seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true }])
     seedTombstones(['act/9'])
@@ -107,24 +107,38 @@ describe('runSync の引数', () => {
       books: expect.arrayContaining([expect.objectContaining({ id: 'default', public: true })]),
       tombstones: ['act/9'],
       session: { userid: 'user' },
-      lastSyncAt: null,
     })
   })
 
-  it('localStorage に保存済みの最終同期時刻を lastSyncAt として渡す', async () => {
-    saveLastUserId('u')
-    localStorage.setItem(CMM_LAST_SYNC_KEY, JSON.stringify('2026-01-01T00:00:00Z'))
+  it('最終同期時刻は表示に使い、全件取得するエンジンへの条件に使わない', async () => {
+    const lastSyncAt = '2026-01-01T00:00:00Z'
+    localStorage.setItem(CMM_LAST_SYNC_KEY, JSON.stringify(lastSyncAt))
     const { result } = renderHook(() => useCmmSync())
+    expect(result.current.lastSyncAt).toBe(lastSyncAt)
     await act(async () => {
-      await result.current.runSync({ userid: 'u' })
+      await result.current.runSync({ userid: 'u', osm_id: 12 })
     })
-    expect(syncMemos).toHaveBeenCalledWith(
-      expect.objectContaining({ lastSyncAt: '2026-01-01T00:00:00Z' })
-    )
+    expect(syncMemos.mock.calls[0][0]).not.toHaveProperty('lastSyncAt')
   })
 })
 
 describe('同期結果の適用', () => {
+  it('取得した空の非公開冊子と説明文をローカルへ保存する', async () => {
+    syncMemos.mockResolvedValue(okResult({
+      importedBooks: [{
+        bookKey: 'private', name: '非公開の空冊子', public: false,
+        description: '保存した説明', cmmDescription: '保存した説明', cmmPublic: false,
+      }],
+    }))
+    const { result } = renderHook(() => useCmmSync())
+    await act(async () => {
+      await result.current.runSync({ userid: '表示名', osm_id: 12 })
+    })
+    expect(loadScrapbooks()).toContainEqual(expect.objectContaining({
+      bookKey: 'private', name: '非公開の空冊子', public: false, description: '保存した説明',
+    }))
+  })
+
   it('created → 対応するメモに cmmId と cmmUpdatedAt が保存される', async () => {
     seedMemos([makeMemo()])
     const { result } = renderHook(() => useCmmSync())
@@ -639,14 +653,14 @@ describe('最終同期時刻', () => {
 })
 
 describe('最後のユーザーID', () => {
-  it('同期を実行したら 公開ユーザーID が localStorage（machi-cmm-last-userid-v1）に保存され state へ反映される', async () => {
+  it('同期後に OSM 表示名を保存し、新規の利用者には旧公開マップ ID を割り当てない', async () => {
     const { result } = renderHook(() => useCmmSync())
     await act(async () => {
-      await result.current.runSync({ userid: 'user1' })
+      await result.current.runSync({ userid: 'user1', osm_id: 12 })
     })
 
     expect(JSON.parse(localStorage.getItem(CMM_LAST_USERID_KEY))).toBe('user1')
-    expect(result.current.lastUserId).toBe('user1')
+    expect(result.current.lastUserId).toBeNull()
   })
 
   it('公開ユーザーID が空なら保存されず lastUserId は null', async () => {
@@ -742,8 +756,8 @@ describe('状態管理', () => {
   it('前回と別のアカウントでは同期せず、公開ユーザーIDを維持する', async () => {
     const { result } = renderHook(() => useCmmSync())
     await act(async () => {
-      await result.current.runSync({ userid: 'user1' })
-      await result.current.runSync({ userid: 'other' })
+      await result.current.runSync({ userid: 'user1', osm_id: 12 })
+      await result.current.runSync({ userid: 'user1', osm_id: 13 })
     })
 
     expect(syncMemos).toHaveBeenCalledTimes(1)
@@ -753,11 +767,17 @@ describe('状態管理', () => {
     expect(loadLastUserId()).toBe('user1')
   })
 
-  it('同期結果と公開マップのURLにコミュニティマップメーカーの公開ユーザーIDを使う', async () => {
+  it('旧公開マップIDを保持し、同じ OSM ID の表示名変更は認める', async () => {
+    saveLastUserId('saka')
+    saveLastSyncAt('2026-01-01T00:00:00Z')
     const { result } = renderHook(() => useCmmSync())
-    const returned = await act(async () => result.current.runSync({ userid: 'user1' }))
-    expect(result.current.result.userId).toBe('user1')
-    expect(returned.userId).toBe('user1')
-    expect(loadLastUserId()).toBe('user1')
+    await act(async () => {
+      await result.current.runSync({ userid: '表示名', osm_id: 12 })
+    })
+    const returned = await act(async () => result.current.runSync({ userid: '新しい表示名', osm_id: 12 }))
+    expect(syncMemos).toHaveBeenCalledTimes(2)
+    expect(returned.userId).toBe('新しい表示名')
+    expect(loadLastUserId()).toBe('新しい表示名')
+    expect(result.current.lastUserId).toBe('saka')
   })
 })

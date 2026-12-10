@@ -739,7 +739,10 @@ export function serializeMemocho(items, books = [], guildSubmissions = null) {
     app: MEMOCHO_APP_ID,
     version: MEMOCHO_VERSION,
     items: normalizedItems,
-    books: normalizeBookEntries(books).map((book) => ({ id: book.id, name: book.name, public: book.public, bookKey: book.bookKey })),
+    // description（冊子の説明文）も往復で持たせる
+    books: normalizeBookEntries(books).map(({ id, name, public: isPublic, bookKey, description }) => ({
+      id, name, public: isPublic, bookKey, ...(description !== undefined ? { description } : {}),
+    })),
   }
   if (guildSubmissions != null && typeof guildSubmissions === 'object' && !Array.isArray(guildSubmissions)
     && Object.keys(guildSubmissions).length > 0) {

@@ -1,5 +1,9 @@
 /**
- * (ピースG1) 公開マップページ（/map/）: CMM Activity → 表示アイテムの変換
+ * (ピースG1) 公開マップページ（/map/）: Activity / メモ行 → 表示アイテムの変換
+ *
+ * 専用 SQLite サーバー（machi-scrapbook-server）への切り替えに伴い、
+ * memos.php のメモ行（memoToMapItem）と CMM Activity（activityToMapItem）
+ * の両方から表示アイテムを生成する。公開マップはメモ行側を使う。
  *
  * 公開マップページは URL の `userid` パラメータで指定されたユーザーの
  * Activity 一覧（CMM 後端・GET activities.php、認証不要・userid でサーバー
@@ -69,5 +73,35 @@ export function activityToMapItem(activity) {
     memo: typeof a.memo === 'string' ? a.memo : '',
     rating: parseCmmRating(a.rating),
     book: typeof a.book === 'string' && a.book !== '' ? a.book : null,
+  }
+}
+
+/** メモ行の tags をそのまま表示用 tags へ（オブジェクトでなければ null）。 */
+function objectTags(value) {
+  if (value == null || typeof value !== 'object' || Array.isArray(value)) return null
+  return Object.keys(value).length > 0 ? value : null
+}
+
+/**
+ * memos.php のメモ表示（memoView）を表示アイテムに変換する。
+ * osmid が有効でないメモは null を返す。
+ * - tags: サーバーはオブジェクトで返す（null 可）。不正な形は null。
+ * - rating: 1..5 の整数（0・null は未評価 0）。
+ * - book: 所属冊子名（book_name）。
+ */
+export function memoToMapItem(memo) {
+  const tid = osmidToTypeAndId(memo && memo.osmid)
+  if (!tid) return null
+  const m = memo || {}
+  return {
+    type: tid.type,
+    id: tid.id,
+    name: typeof m.name === 'string' && m.name !== '' ? m.name : null,
+    lat: finiteNumber(m.latitude),
+    lon: finiteNumber(m.longitude),
+    tags: objectTags(m.tags),
+    memo: typeof m.memo === 'string' ? m.memo : '',
+    rating: parseCmmRating(m.rating),
+    book: typeof m.book_name === 'string' && m.book_name !== '' ? m.book_name : null,
   }
 }

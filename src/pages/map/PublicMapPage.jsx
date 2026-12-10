@@ -5,41 +5,44 @@ import CollapsibleResultsMap from '../../components/mobile/CollapsibleResultsMap
 import MobileFacilityCard from '../../components/mobile/MobileFacilityCard'
 import {
   FilterInput, WifiPowerRow, CategorySelect, CuisineChips,
-  RatingStarsRow, PairedFilterRow, FilterSelect, KEYWORD_LABEL
+  RatingStarsRow, PairedFilterRow, KEYWORD_LABEL
 } from '../../components/ResultFilterBar'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useMemocho } from '../../hooks/useMemocho'
 import { useScrapbooks, isLastSaveOk as isScrapbooksLastSaveOk } from '../../hooks/useScrapbooks'
-import { fetchActivities, toErrorObject } from '../../utils/cmmSync'
+import { fetchPublicBooks, fetchPublicBookMemos, fetchPublicOwnerMemos } from '../../utils/scrapbookApi'
 import { loadLastUserId } from '../../hooks/useCmmSync'
 import { getCmmOsmSession } from '../../utils/cmmOsmSession'
-import { activityToMapItem } from '../../utils/publicMapItems'
+import { memoToMapItem } from '../../utils/publicMapItems'
 import { memochoKeyOf, hasMemocho, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { memoViewUrl } from '../../utils/memoViewUrl'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import { cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
 import BookCopyDialog from '../../components/BookCopyDialog'
-import {
-  groupActivitiesByBook, filterBookGroups, exploreTypeOptions, totalExplorationItems
-} from '../../utils/publicMapExplorer'
+import { booksToGroups, filterBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
 import './publicMapLayout.css'
 
 /**
  * (ピースG1) 公開マップページ（/map/）
  *
- * URL の `userid` パラメータで指定されたユーザーの CMM 同期済み
- * スクラップブックを、地図＋カード一覧で表示する独立ページ。
+ * URL の `userid` パラメータで指定されたユーザーの公開スクラップブックを、
+ * 地図＋カード一覧で表示する独立ページ。
  *
- * URL 形: /map/?userid=<ユーザーID>&book=<冊子名>
- *   - book あり: その冊子の詳細表示（地図＋カード一覧）
- *   - book なし: そのユーザーの公開冊子の一覧（冊子カード）。冊子を選ぶと
- *     その冊子の詳細表示へ（探索モードと同じ集計・カードをユーザー分だけ使い、
- *     公開冊子が無い場合は案内文を表示）
+ * URL 形: /map/?userid=<ユーザーID>&book_key=<冊子キー>（または &book=<冊子名>・旧リンク互換）
+ *   - book_key / book あり: その冊子の詳細表示（地図＋カード一覧）
+ *   - book_key / book なし: そのユーザーの公開冊子の一覧（冊子カード）。冊子を選ぶと
+ *     その冊子の詳細表示へ（公開冊子が無い場合は案内文を表示）
  *
- * - データソースは CMM 後端の Activity 一覧（fetchActivities・認証不要・
- *   userid でサーバー側フィルタ）。Overpass には一切アクセスしない。
- * - 各 Activity をまちメモ帳アイテムと同じ形の表示アイテムに変換する
- *   （publicMapItems.js）。
+ * - データソースは専用サーバー API（scrapbookApi.js・認証不要の GET）:
+ *     GET /api/books.php?user=<userid>  公開冊子一覧（userid 無しが全公開冊子）
+ *     GET /api/memos.php?user=<userid>&book_key=<key>  冊子のメモ
+ *     GET /api/memos.php?user=<userid>  ユーザーの全公開メモ（book 旧リンク用）
+ *   userid は OSM 表示名。Overpass には一切アクセスしない。
+ * - 各メモをまちメモ帳アイテムと同じ形の表示アイテムに変換する
+ *   （publicMapItems.js の memoToMapItem）。
+ * - 冊子カード・冊子詳細には説明文（description）を表示する（空なら非表示）。
+ *   所有者は books.php が解決した表示名（owner_display_name）を「所有者」として
+ *   表示する（CMM 時代の「最終更新者」の概念は廃止）。
  * - PCの横長画面は左に地図、右にフィルタとカード一覧を表示する。
  *   それ以外は地図を上部に固定する。カード一覧側は独立してスクロールする。
  * - 地図のピンタップは対応するカードへスクロールして選択状態にする
@@ -57,11 +60,10 @@ import './publicMapLayout.css'
  *   からの追加と同一（useMemocho の addMemocho を再利用）。投稿の
  *   tags もそのまま保存される。
  *
- * (Issue #74) userid が無い場合: 案内文ではなく、全公開 Activity を
- * fetchActivities({}) で全件取得し、(updated_by_userid, book) で集計した
- * 探索画面（冊子カード＋キーワード検索＋種別絞り込み）を表示する。
- * 冊子を選ぶと、取得済みのその冊子の施設を既存の公開マップ表示
- * （地図＋カード一覧＋既存フィルタ）で閲覧できる。
+ * (Issue #74) userid が無い場合: 案内文ではなく、全公開冊子を
+ * fetchPublicBooks(null) で取得し、冊子カード一覧（探索画面・キーワード検索）を
+ * 表示する。冊子を選ぶと、その冊子のメモを遅延取得（memos.php?user&book_key）し、
+ * 既存の公開マップ表示（地図＋カード一覧＋既存フィルタ）で閲覧できる。
  *
  * このページは独立した Vite エントリ（map/index.html）で、メインアプリの
  * AppProvider がない。MobileResultsMap が useApp() を呼ぶため、空の
@@ -77,10 +79,10 @@ export default function PublicMapPage() {
       bookKey: params.get('book_key') || null,
     }
   }, [])
-  // userid と book_key（または book）のいずれかあり: その冊子単位の詳細表示（items で取得）。
+  // userid と book_key（または book）のいずれかあり: その冊子単位の詳細表示。
   // book_key を優先して読む（book は旧リンク互換として book_key が無い場合のみ使う）。
-  // userid のみ・探索モード: 全 Activity を取得し (updated_by_userid, book_key) で集計して
-  // 冊子一覧を表示する（探索モードと同じ集計・カードを、userid のみではユーザー分に絞る）。
+  // userid のみ・探索モード: 公開冊子一覧（books.php）を表示し、冊子を選ぶと
+  // その冊子のメモを遅延取得して詳細表示する。
   const showDirectDetail = !!(userid && (bookKey || book))
   // 自分の冊子かどうか（複製ボタンの出し分け）: ログイン中セッションの userid、
   // 無ければこの端末で最後に同期した userid と、対象の userid を比べる
@@ -90,95 +92,126 @@ export default function PublicMapPage() {
     uid && ownUserid && String(uid).toLowerCase() === String(ownUserid).toLowerCase()
   )
 
-  // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book) で集計し、
-  // 選択した冊子の施設を既存の表示で見る。
-  const [allActivities, setAllActivities] = useState(null) // null = 読み込み中、[] = 完了
+  // 一覧モード（userid のみ・探索）: 公開冊子一覧（books.php）
+  const [bookList, setBookList] = useState(null) // null = 読み込み中、[] = 完了
   const [selectedBookKey, setSelectedBookKey] = useState(null)
+  // 選択中冊子のメモの遅延取得結果（memos.php?user&book_key）
+  const [bookDetail, setBookDetail] = useState(null) // { key, items, error }
   const [exploreKeyword, setExploreKeyword] = useState('')
-  const [exploreType, setExploreType] = useState('all')
   // 再取得用のリフレッシュキー
   const [refreshKey, setRefreshKey] = useState(0)
 
   const [state, dispatch] = useReducer(appReducer, createInitialState())
-  // null = 読み込み中、[] = 読み込み完了（0件の場合を含む）
+  // 直接詳細モード（userid + book_key/book）: 冊子のメモと冊子メタ
   const [items, setItems] = useState(null)
+  const [bookMeta, setBookMeta] = useState(null)
+  // null = エラーなし、文字列 = エラーメッセージ
   const [error, setError] = useState(null)
 
   useEffect(() => {
     setError(null)
-    if (showDirectDetail) setItems(null)
-    else setAllActivities(null)
+    if (showDirectDetail) {
+      setItems(null)
+      setBookMeta(null)
+    } else {
+      setBookList(null)
+      setSelectedBookKey(null)
+      setBookDetail(null)
+    }
     let cancelled = false
     ;(async () => {
       try {
         if (showDirectDetail) {
-          // book_key が指定があればそれを優先して取得・絞り込む（book は旧リンク互換）
-          const activities = await fetchActivities(bookKey ? { userid, bookKey } : { userid, book })
-          if (cancelled) return
-          setItems(activities
-            .filter((activity) => bookKey ? activity?.book_key === bookKey : activity?.book === book)
-            .map(activityToMapItem)
-            .filter(Boolean))
-        } else if (userid) {
-          // userid のみ: そのユーザーの公開 Activity を全件取得（後でそのユーザー分に絞って集計）
-          const activities = await fetchActivities({ userid })
-          if (cancelled) return
-          setAllActivities(activities)
+          if (bookKey) {
+            // book_key 指定（新サーバーの正式キー）: その冊子のメモと冊子メタを並行取得
+            const [memos, books] = await Promise.all([
+              fetchPublicBookMemos(userid, bookKey),
+              fetchPublicBooks(userid).catch(() => []),
+            ])
+            if (cancelled) return
+            setBookMeta((books ?? []).find((b) => b?.book_key === bookKey) ?? null)
+            setItems(memos.map(memoToMapItem).filter(Boolean))
+          } else {
+            // book 指定（旧リンク互換）: 所有者の全公開メモから冊子名で絞り込む
+            const [memos, books] = await Promise.all([
+              fetchPublicOwnerMemos(userid),
+              fetchPublicBooks(userid).catch(() => []),
+            ])
+            if (cancelled) return
+            setBookMeta((books ?? []).find((b) => b?.name === book) ?? null)
+            setItems(memos.filter((m) => m?.book_name === book).map(memoToMapItem).filter(Boolean))
+          }
         } else {
-          const activities = await fetchActivities({})
+          // userid のみ: そのユーザーの公開冊子。userid 無し（探索モード）: 全公開冊子
+          const books = await fetchPublicBooks(userid)
           if (cancelled) return
-          setAllActivities(activities)
+          setBookList(books)
         }
       } catch (err) {
-        if (!cancelled) setError(toErrorObject(err))
+        if (!cancelled) setError(err?.message ?? '公開マップの読み取りに失敗しました')
       }
     })()
     return () => { cancelled = true }
   }, [userid, book, bookKey, showDirectDetail, refreshKey])
 
-  // (Issue #74) 探索モード: 全公開 Activity を (updated_by_userid, book_key) で集計。
-  // userid のみ: サーバーは既に作成者（指定 userid）で絞っているため、
-  // updated_by_userid（最終更新者）による追加の絞り込みは行わない。
-  // 他人が最後に編集した分も欠落しないよう、全グループを表示する。
-  const bookGroups = useMemo(() => {
-    if (showDirectDetail) return []
-    return groupActivitiesByBook(allActivities ?? [])
-  }, [showDirectDetail, allActivities])
+  const bookGroups = useMemo(() => booksToGroups(bookList ?? []), [bookList])
   const selectedBook = useMemo(
-    () => (showDirectDetail ? null : (selectedBookKey != null ? bookGroups.find((g) => g.key === selectedBookKey) ?? null : null)),
-    [showDirectDetail, selectedBookKey, bookGroups]
+    () => (selectedBookKey != null ? bookGroups.find((g) => g.key === selectedBookKey) ?? null : null),
+    [selectedBookKey, bookGroups]
   )
 
-  // (Issue #74) 探索モードの詳細タイトル: 最終更新者を所有者と誤認させない。
-  // Activity には作成者フィールドがないため、最終更新者は「最終更新者」と明記し、
-  // 作成者と断定する「{userid}さんのメモ帳」表示はしない。最終更新者が判定できない
-  // グループは「暫定グループ」と明記する。
+  // 一覧モードで冊子を選択したときのメモの遅延取得。
+  // userid は OSM 表示名で解決される（books.php / memos.php の resolveUser）
+  useEffect(() => {
+    if (showDirectDetail || selectedBookKey == null) return
+    const owner = userid ?? selectedBook?.userid
+    if (!owner) return
+    setBookDetail({ key: selectedBookKey, items: null, error: null })
+    let cancelled = false
+    ;(async () => {
+      try {
+        const memos = await fetchPublicBookMemos(owner, selectedBookKey)
+        if (cancelled) return
+        setBookDetail({ key: selectedBookKey, items: memos.map(memoToMapItem).filter(Boolean), error: null })
+      } catch (err) {
+        if (!cancelled) setBookDetail({ key: selectedBookKey, items: null, error: err?.message ?? '公開マップの読み取りに失敗しました' })
+      }
+    })()
+    return () => { cancelled = true }
+  }, [showDirectDetail, selectedBookKey, selectedBook, userid])
+
+  // 詳細タイトル: 所有者は books.php が解決した表示名（owner_display_name）。
+  // 「最終更新者」の概念は廃止済みで、所有者表示に寄せる。
   const exploreDetailTitle = selectedBook
     ? (selectedBook.book
-      ? (selectedBook.userid
-        ? `${selectedBook.book}（最終更新者: ${selectedBook.userid}）`
-        : `${selectedBook.book}（最終更新者不明）`)
-      : (selectedBook.userid
-        ? `最終更新者 ${selectedBook.userid}（冊子なし）`
-        : '暫定グループ（最終更新者不明）'))
+      ? (selectedBook.userid ? `${selectedBook.book}（所有者: ${selectedBook.userid}）` : selectedBook.book)
+      : '冊子')
     : 'まちのスクラップブック メモ帳'
 
-  // book_key 指定では URL に名前が含まれないため、投稿の book（現在の名前）を詳細見出しに使う。
+  // 直接詳細モードの見出し: 冊子メタの現在の名前を優先し、次いで URL の book、
+  // 最後にメモの book フィールド
   const displayBookName = useMemo(() => {
     if (!showDirectDetail) return null
+    if (bookMeta?.name) return bookMeta.name
     if (book) return book
     if (items && items.length > 0) {
       const found = items.find((i) => i.book != null)
       if (found) return found.book
     }
     return null
-  }, [showDirectDetail, book, items])
+  }, [showDirectDetail, bookMeta, book, items])
+
+  // 直接詳細モードの説明文（冊子メタの description。空なら非表示）
+  const displayBookDescription = useMemo(() => {
+    if (!showDirectDetail) return null
+    return typeof bookMeta?.description === 'string' && bookMeta.description !== '' ? bookMeta.description : null
+  }, [showDirectDetail, bookMeta])
 
   // タイトル（h1 と document.title）:
-  // - userid と book の両方: {userid}さんのメモ帳（{book}）
-  //   （この userid は URL の指定者＝作成者フィルタであり、最終更新者ではない）
+  // - userid と book_key/book の両方: {userid}さんのメモ帳（{book}）
+  //   （この userid は URL の指定者＝所有者であり、books.php が表示名に解決する）
   // - userid のみ（冊子一覧）: {userid}さんのメモ帳
-  // - 探索モードで冊子選択: 最終更新者を所有者と誤認させない表示（exploreDetailTitle）
+  // - 探索モードで冊子選択: 所有者表示（exploreDetailTitle）
   // - 探索モードの先頭（冊子未選択）: まちのスクラップブック メモ帳
   const title = showDirectDetail
     ? (displayBookName ? `${userid}さんのメモ帳（${displayBookName}）` : `${userid}さんのメモ帳`)
@@ -188,27 +221,33 @@ export default function PublicMapPage() {
 
   // 詳細表示（地図＋カード一覧）で使うアイテム:
   //  - userid と book_key（または book）: 取得した items
-  //  - 探索モード / userid のみ: 選択した冊子の施設
+  //  - 一覧モードで冊子選択中: 遅延取得したその冊子のメモ
   const listItems = useMemo(() => {
     if (showDirectDetail) return items ?? []
-    return selectedBook ? selectedBook.items : []
-  }, [showDirectDetail, selectedBook, items])
+    return bookDetail?.items ?? []
+  }, [showDirectDetail, items, bookDetail])
 
-  // (Issue #74) 探索画面の絞り込み（冊子カード一覧）
-  // 取得データに存在する種別（全冊子の施設から集計）
-  const exploreTypes = useMemo(() => exploreTypeOptions(bookGroups.flatMap((g) => g.items)), [bookGroups])
+  // 探索画面の絞り込み（冊子カード一覧）: キーワードのみ。
+  // 冊子単位のメタデータ（名前・説明文・所有者）で絞るため、
+  // 施設単位の種別絞り込みは一覧画面では行わない（詳細表示内のフィルタは従来どおり）
   const filteredBookGroups = useMemo(
-    () => filterBookGroups(bookGroups, { keyword: exploreKeyword, type: exploreType }),
-    [bookGroups, exploreKeyword, exploreType]
+    () => filterBookGroups(bookGroups, { keyword: exploreKeyword }),
+    [bookGroups, exploreKeyword]
   )
-  const exploreFiltersActive = exploreKeyword.trim() !== '' || exploreType !== 'all'
-  const resetExploreFilters = () => { setExploreKeyword(''); setExploreType('all') }
+  const exploreFiltersActive = exploreKeyword.trim() !== ''
+  const resetExploreFilters = () => { setExploreKeyword('') }
   const filteredTotalItems = totalExplorationItems(filteredBookGroups)
 
   // タブタイトルもページタイトルに合わせる
   useEffect(() => {
     document.title = title
   }, [title])
+
+  // 一覧モードで詳細から一覧へ戻る（遅延取得結果も破棄）
+  const handleBackToList = useCallback(() => {
+    setSelectedBookKey(null)
+    setBookDetail(null)
+  }, [])
 
   return (
     <AppContext.Provider value={{ state, dispatch }}>
@@ -223,7 +262,7 @@ export default function PublicMapPage() {
           error ? (
             <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
               <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
-                公開スクラップブックを読み込めませんでした: {error.message}
+                公開スクラップブックを読み込めませんでした: {error}
               </div>
             </div>
           ) : items === null ? (
@@ -237,12 +276,12 @@ export default function PublicMapPage() {
               </p>
             </div>
           ) : (
-            <PublicMapDetailView listItems={listItems} bookName={displayBookName} isOwnBook={isOwnBook(userid)} />
+            <PublicMapDetailView listItems={listItems} bookName={displayBookName} bookDescription={displayBookDescription} isOwnBook={isOwnBook(userid)} />
           )
         ) : error ? (
           <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
             <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700 space-y-2">
-              <p>公開マップを読み込めませんでした: {error.message}</p>
+              <p>公開マップを読み込めませんでした: {error}</p>
               <button
                 type="button"
                 onClick={() => setRefreshKey((k) => k + 1)}
@@ -252,7 +291,7 @@ export default function PublicMapPage() {
               </button>
             </div>
           </div>
-        ) : allActivities === null ? (
+        ) : bookList === null ? (
           <div className="flex-1 min-h-0 grid place-items-center">
             <p className="text-sm text-slate-500">読み込み中…</p>
           </div>
@@ -264,7 +303,49 @@ export default function PublicMapPage() {
             </div>
           </div>
         ) : selectedBook ? (
-          <PublicMapDetailView key={selectedBook.key} listItems={selectedBook.items} bookName={selectedBook.book} showBack onBack={() => setSelectedBookKey(null)} isOwnBook={isOwnBook(selectedBook.userid)} />
+          selectedBookKey != null && bookDetail?.key === selectedBookKey ? (
+            bookDetail.items === null ? (
+              <div className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3">
+                <button
+                  type="button"
+                  onClick={handleBackToList}
+                  className="min-h-[44px] px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50"
+                >
+                  ← 一覧に戻る
+                </button>
+                <div className="flex-1 min-h-0 grid place-items-center">
+                  <p className="text-sm text-slate-500">読み込み中…</p>
+                </div>
+              </div>
+            ) : bookDetail.error ? (
+              <div className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3" role="alert">
+                <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700 space-y-2">
+                  <p>公開スクラップブックを読み込めませんでした: {bookDetail.error}</p>
+                  <button
+                    type="button"
+                    onClick={handleBackToList}
+                    className="min-h-[44px] px-3 py-2 bg-white border border-red-200 text-sm text-red-700 hover:bg-red-100 rounded-lg"
+                  >
+                    ← 一覧に戻る
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <PublicMapDetailView
+                key={selectedBook.key}
+                listItems={bookDetail.items}
+                bookName={selectedBook.book}
+                bookDescription={selectedBook.description}
+                showBack
+                onBack={handleBackToList}
+                isOwnBook={isOwnBook(selectedBook.userid)}
+              />
+            )
+          ) : (
+            <div className="flex-1 min-h-0 grid place-items-center">
+              <p className="text-sm text-slate-500">読み込み中…</p>
+            </div>
+          )
         ) : (
           <ExploreBookList
             groups={bookGroups}
@@ -272,11 +353,8 @@ export default function PublicMapPage() {
             totalItems={totalExplorationItems(bookGroups)}
             filteredTotalItems={filteredTotalItems}
             filtersActive={exploreFiltersActive}
-            typeOptions={exploreTypes}
             keyword={exploreKeyword}
             onKeywordChange={setExploreKeyword}
-            type={exploreType}
-            onTypeChange={setExploreType}
             onResetFilters={resetExploreFilters}
             onSelectBook={setSelectedBookKey}
           />
@@ -289,11 +367,12 @@ export default function PublicMapPage() {
 /**
  * (Issue #74) 公開マップの詳細表示（地図＋カード一覧＋既存フィルタ）。
  *
- * userid 指定モードと探索モードの「冊子選択後」で共有する。
+ * userid 指定モードと一覧モードの「冊子選択後」で共有する。
  * listItems が変化するたびに、地図・カード・フィルタをそのアイテムで表示する。
- * showBack が true のときは「探索画面に戻る」導線を置く。
+ * showBack が true のときは「一覧に戻る」導線を置く。
+ * bookDescription があるときは先頭に説明文を表示する（空なら非表示）。
  */
-function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null, isOwnBook = false }) {
+function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null, bookDescription = null, isOwnBook = false }) {
   // (ピースG2) フィルタ状態はページローカル（メモ帳の memoFilters と同じ形状）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   // フィルタバーの開閉（メモ帳と同じく初期は閉じ、見出しボタンで開閉する）
@@ -411,14 +490,21 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       )}
 
       <div className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]">
-        {/* (Issue #74) 探索画面からの戻り導線 */}
+        {/* 冊子の説明文（空なら非表示） */}
+        {bookDescription && (
+          <div className="bg-white border border-slate-200 rounded-xl p-3">
+            <p className="text-[11px] font-semibold tracking-wider text-slate-400">説明文</p>
+            <p className="mt-1 text-sm text-slate-700 whitespace-pre-line break-words">{bookDescription}</p>
+          </div>
+        )}
+        {/* (Issue #74) 一覧画面からの戻り導線 */}
         {showBack && (
           <button
             type="button"
             onClick={onBack}
             className="min-h-[44px] px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 hover:bg-slate-50"
           >
-            ← 探索画面に戻る
+            ← 一覧に戻る
           </button>
         )}
         {/* (Issue #76 第2段階) 複製の結果表示 */}
@@ -568,22 +654,23 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
 }
 
 /**
- * (Issue #74) 探索画面: 全公開冊子のカード一覧＋キーワード検索＋種別絞り込み。
+ * (Issue #74) 探索画面: 全公開冊子のカード一覧＋キーワード検索。
  *
- * - 各カード: 冊子名、ユーザーID（「最終更新者」）、施設数、最終更新日時。
- *   Activity には作成者フィールドがないため、最終更新者ベースであることを
- *   「最終更新者」と表記する（作成者と断定しない）。最終更新者が判定できない
- *   グループは「暫定グループ」と表示する。
+ * - 各カード: 冊子名、説明文（空なら非表示）、所有者（books.php が解決した
+ *   OSM 表示名・owner_display_name）、「最終更新者」の概念は廃止済みで
+ *   所有者表示に寄せる。施設数（メモ件数）と最終更新日時も表示する。
+ * - 絞り込みはキーワードのみ（冊子の名前・説明文・所有者に部分一致）。
+ *   施設単位の種別絞り込みは一覧画面では行わない（詳細表示内のフィルタは従来どおり）。
  * - 件数表示: 「公開中の全○冊子・○件を表示」（全件取得である旨を明示）。
  *   フィルタ適用中は絞り込み件数も表示する。
  */
 function ExploreBookList({
   groups, filteredGroups, totalItems, filteredTotalItems, filtersActive,
-  typeOptions, keyword, onKeywordChange, type, onTypeChange, onResetFilters, onSelectBook
+  keyword, onKeywordChange, onResetFilters, onSelectBook
 }) {
   return (
     <main className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3 [container-type:inline-size]">
-      {/* フィルタバー（キーワード＋種別） */}
+      {/* フィルタバー（キーワード） */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
         <FilterInput
           label={KEYWORD_LABEL}
@@ -594,17 +681,6 @@ function ExploreBookList({
           showClearAll={filtersActive}
           onClearAll={onResetFilters}
         />
-        <FilterSelect
-          label="種別で絞り込む"
-          value={type}
-          onChange={(e) => onTypeChange(e.target.value)}
-          filter="category"
-        >
-          <option value="all">すべて</option>
-          {typeOptions.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </FilterSelect>
       </div>
 
       <p className="text-xs text-slate-500">
@@ -646,22 +722,36 @@ function ExploreBookCard({ group, onSelect }) {
     <button
       type="button"
       onClick={onSelect}
-      className="w-full text-left bg-white border rounded-xl shadow-sm p-3 space-y-1 transition hover:border-primary-400"
+      className="group w-full text-left flex overflow-hidden rounded-r-xl rounded-l-md bg-amber-50 border border-amber-200/80 shadow-[2px_2px_0_0_rgba(180,140,60,0.18),4px_4px_0_0_rgba(180,140,60,0.10)] transition hover:border-amber-400 hover:shadow-[2px_2px_0_0_rgba(180,140,60,0.30),4px_4px_0_0_rgba(180,140,60,0.16)]"
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="font-semibold text-slate-800 break-words">
-          {group.book ?? '冊子なし'}
+      {/* 背表紙（リング綴じ） */}
+      <span aria-hidden="true" className="relative w-4 shrink-0 bg-gradient-to-b from-primary-500 to-primary-700">
+        <span className="absolute left-1/2 top-3 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-amber-50 shadow-inner" />
+        <span className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-50 shadow-inner" />
+        <span className="absolute bottom-3 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-amber-50 shadow-inner" />
+      </span>
+      {/* 表紙 */}
+      <span className="min-w-0 flex-1 space-y-1 px-3 py-3">
+        <span className="flex items-start justify-between gap-2">
+          <span className="text-base font-bold leading-snug text-slate-800 break-words">
+            {group.book ?? '冊子なし'}
+          </span>
+          <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-amber-200">
+            {group.count.toLocaleString()}件
+          </span>
         </span>
-        <span className="shrink-0 text-xs text-slate-500">{group.count.toLocaleString()}件</span>
-      </div>
-      <p className="text-xs text-slate-500">
-        <span className="text-slate-400">最終更新者</span>
-        <span className="ml-1">{group.userid ?? '暫定グループ'}</span>
-      </p>
-      <p className="text-xs text-slate-400">
-        <span className="text-slate-400">最終更新</span>
-        <span className="ml-1">{formatUpdatedAt(group.lastUpdatedAt)}</span>
-      </p>
+        {group.description && (
+          <span className="block text-xs text-slate-600 whitespace-pre-line break-words">{group.description}</span>
+        )}
+        <span className="block text-xs text-slate-500">
+          <span className="text-slate-400">所有者</span>
+          <span className="ml-1">{group.userid ?? '不明'}</span>
+        </span>
+        <span className="block text-xs text-slate-400">
+          <span className="text-slate-400">最終更新</span>
+          <span className="ml-1">{formatUpdatedAt(group.lastUpdatedAt)}</span>
+        </span>
+      </span>
     </button>
   )
 }

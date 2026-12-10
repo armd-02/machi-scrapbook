@@ -3,7 +3,6 @@
 import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getCmmOsmSession, resumeCmmOsmSync, startCmmOsmLogin, takeCmmOsmReturn } from '../cmmOsmSession.js'
-import { CMM_BASE_URL } from '../cmmSync.js'
 
 const origin = 'https://machi-scrapbook.openacrossbase.net'
 const callbackPath = '/oauth/callback/'
@@ -11,7 +10,8 @@ const storageKey = 'machi-cmm-oauth-v1'
 const verifier = '1'.repeat(64)
 const state = '2'.repeat(48)
 const token = '3'.repeat(64)
-const scopes = ['batch:create', 'batch:update', 'batch:delete']
+const profile = { token, userid: 'OSM 表示名 @ 地図', osm_id: 789 }
+const server = 'https://armd-01.sakura.ne.jp/machi-scrapbook-server'
 
 beforeEach(() => {
   vi.stubGlobal('crypto', webcrypto)
@@ -41,11 +41,12 @@ it('PKCE と state を作ってから登録済みの認可開始ページへ遷�
   const url = new URL(assign.mock.calls[0][0])
   const hash = await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(pending.verifier))
 
-  expect(url.origin + url.pathname).toBe(CMM_BASE_URL + '/external-authorize.php')
+  expect(url.origin + url.pathname).toBe('https://www.openstreetmap.org/oauth2/authorize')
   expect(Object.fromEntries(url.searchParams)).toEqual({
-    client_id: 'machi-scrapbook',
+    client_id: expect.stringMatching(/\S/),
     redirect_uri: origin + callbackPath,
     response_type: 'code',
+    scope: 'read_prefs',
     code_challenge: Buffer.from(hash).toString('base64url'),
     code_challenge_method: 'S256',
     state: pending.state,
@@ -56,11 +57,17 @@ it('PKCE と state を作ってから登録済みの認可開始ページへ遷�
 })
 
 it('認可コードを一度だけ交換し、取得と一括保存に Bearer トークンを使う', async () => {
-  const batch = { status: 'ok', created: [{ id: 'machi-scrapbook/test' }], updated: [], deleted: [] }
+  const book = { book_key: 'park', name: '公園', is_public: 0, description: '説明' }
+  const point = { osmid: 'node/20', book_key: 'park' }
   const fetch = vi.fn()
-    .mockResolvedValueOnce(Response.json({ access_token: token, token_type: 'Bearer', expires_in: 900 }))
-    .mockResolvedValueOnce(Response.json({ userid: 'public-id', app_key: 'machi-scrapbook', scopes }))
-    .mockResolvedValueOnce(Response.json(batch))
+    .mockResolvedValueOnce(Response.json(profile))
+    .mockResolvedValueOnce(Response.json({
+      books: [book],
+      memos: [{ id: 12, ...point, book_name: '公園', tags: { leisure: 'park' } }],
+    }))
+    .mockResolvedValueOnce(Response.json({
+      created: [{ ...point, id: 13 }], updated: [{ ...point, id: 12 }], deleted: [11],
+    }))
   vi.stubGlobal('fetch', fetch)
 
   const pending = setCallback({ code: 'valid-code', state })
@@ -69,27 +76,42 @@ it('認可コードを一度だけ交換し、取得と一括保存に Bearer �
   expect(takeCmmOsmReturn()).toBeNull()
 
   const { session } = await pending
-  expect(session.userid).toBe('public-id')
+  expect(session).toMatchObject({ userid: profile.userid, osm_id: profile.osm_id })
   expect(getCmmOsmSession()).toBe(session)
-  const changes = { creates: [{ name: 'テスト施設' }], updates: [], deletes: [] }
-  await expect(session.writeBatch(changes)).resolves.toEqual(batch)
+  await expect(session.readSnapshot()).resolves.toEqual({
+    books: [book], activities: [{ id: 'sqlite:12', ...point, book: '公園', tags: '{"leisure":"park"}' }],
+  })
+  const changes = {
+    books: [book],
+    creates: [{ ...point, name: 'テスト施設', rating: '3', tags: '{"leisure":"park"}' }],
+    updates: [{ ...point, id: 'sqlite:12' }],
+    deletes: ['sqlite:11'],
+  }
+  await expect(session.writeBatch(changes)).resolves.toEqual({
+    created: [{ ...point, id: 'sqlite:13' }], updated: [{ ...point, id: 'sqlite:12' }], deleted: ['sqlite:11'],
+  })
 
-  const [[exchange, options], [me, meOptions], [write, writeOptions]] = fetch.mock.calls
-  expect(exchange).toBe(CMM_BASE_URL + '/api/external-token.php')
-  expect(options.credentials).toBe('omit')
-  expect(Object.fromEntries(options.body)).toEqual({
-    grant_type: 'authorization_code',
-    client_id: 'machi-scrapbook',
+  const [[exchange, options], [read, readOptions], [write, writeOptions]] = fetch.mock.calls
+  expect(exchange).toBe(server + '/api/auth.php')
+  expect(options).toMatchObject({
+    method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
+  })
+  expect(JSON.parse(options.body)).toEqual({
     redirect_uri: origin + callbackPath,
     code: 'valid-code',
     code_verifier: verifier,
   })
-  expect(me).toBe(CMM_BASE_URL + '/api/external-me.php')
-  expect(write).toBe(CMM_BASE_URL + '/api/activities-batch.php')
-  expect([meOptions, writeOptions]).toEqual(Array(2).fill(expect.objectContaining({
+  expect(read).toBe(server + '/api/memos.php')
+  expect(write).toBe(server + '/api/sync.php')
+  expect([readOptions, writeOptions]).toEqual(Array(2).fill(expect.objectContaining({
     credentials: 'omit', headers: expect.objectContaining({ Authorization: 'Bearer ' + token }),
   })))
-  expect(JSON.parse(writeOptions.body)).toEqual({ ...changes, app: 'machi-scrapbook' })
+  expect(JSON.parse(writeOptions.body)).toEqual({
+    books: [book],
+    creates: [{ ...point, name: 'テスト施設', rating: 3, tags: { leisure: 'park' } }],
+    updates: [{ ...point, id: 12, rating: 0 }],
+    deletes: [11],
+  })
   expect(localStorage.length).toBe(0)
   expect(sessionStorage.length).toBe(0)
 })
@@ -97,20 +119,19 @@ it('認可コードを一度だけ交換し、取得と一括保存に Bearer �
 it('アクセストークンの期限後はセッションを再利用しない', async () => {
   const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
   vi.stubGlobal('fetch', vi.fn()
-    .mockResolvedValueOnce(Response.json({ access_token: token, token_type: 'Bearer', expires_in: 900 }))
-    .mockResolvedValueOnce(Response.json({ userid: 'public-id', app_key: 'machi-scrapbook', scopes })))
+    .mockResolvedValueOnce(Response.json(profile)))
   const { session } = await setCallback({ code: 'valid-code', state })
 
-  now.mockReturnValue(900999)
+  const expiresAt = 1000 + 30 * 24 * 60 * 60 * 1000
+  now.mockReturnValue(expiresAt - 1)
   expect(getCmmOsmSession()).toBe(session)
-  now.mockReturnValue(901000)
+  now.mockReturnValue(expiresAt)
   expect(getCmmOsmSession()).toBeNull()
 })
 
 it('書き込みAPIが認証を拒否したセッションを再利用しない', async () => {
   vi.stubGlobal('fetch', vi.fn()
-    .mockResolvedValueOnce(Response.json({ access_token: token, token_type: 'Bearer', expires_in: 900 }))
-    .mockResolvedValueOnce(Response.json({ userid: 'public-id', app_key: 'machi-scrapbook', scopes }))
+    .mockResolvedValueOnce(Response.json(profile))
     .mockResolvedValueOnce(Response.json({ code: 'invalid_token' }, { status: 401 })))
   const { session } = await setCallback({ code: 'valid-code', state })
 
@@ -159,18 +180,16 @@ describe('目的パラメータ（#75 公開冊子復元）', () => {
 
   it('takeCmmOsmReturn の解決値は purpose を含む（既定は sync）', async () => {
     vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(Response.json({ access_token: token, token_type: 'Bearer', expires_in: 900 }))
-      .mockResolvedValueOnce(Response.json({ userid: 'public-id', app_key: 'machi-scrapbook', scopes })))
+      .mockResolvedValueOnce(Response.json(profile)))
     const pending = setCallback({ code: 'valid-code', state })
     const { session, purpose } = await pending
-    expect(session.userid).toBe('public-id')
+    expect(session.userid).toBe(profile.userid)
     expect(purpose).toBe('sync')
   })
 
   it('保存済みレコードが purpose "restore" の場合は restore が返る', async () => {
     vi.stubGlobal('fetch', vi.fn()
-      .mockResolvedValueOnce(Response.json({ access_token: token, token_type: 'Bearer', expires_in: 900 }))
-      .mockResolvedValueOnce(Response.json({ userid: 'public-id', app_key: 'machi-scrapbook', scopes })))
+      .mockResolvedValueOnce(Response.json(profile)))
     const pending = setCallback(
       { code: 'valid-code', state },
       { verifier, state, startedAt: Date.now(), search: '?keyword=park', purpose: 'restore' },
