@@ -14,6 +14,7 @@ import MobileListTab from '../MobileListTab'
 import { facilityIconUrl, getFacilityIcon } from '../../../utils/facilityIcon'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
+import { resetRegistrationBookStore, REGISTRATION_BOOK_STORAGE_KEY } from '../../../hooks/useRegistrationBook'
 import { MEMOCHO_STORAGE_KEY, loadMemocho } from '../../../utils/memocho'
 import * as memocho from '../../../utils/memocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
@@ -1658,6 +1659,100 @@ describe('MobileListTab: メモ帳の登録先', () => {
     expect(trashed.id).toBe(1)
     expect(trashed.memo).toBe('保存したメモ')
     expect(trashed.deletedAt).toBeTypeOf('string')
+  })
+})
+
+describe('MobileListTab: 一括追加・一括削除（「全て追加」「全て削除」）', () => {
+  const bulkPreActions = [
+    { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
+    { type: 'SET_STATUS', payload: 'success' },
+  ]
+
+  beforeEach(() => {
+    localStorage.removeItem(MEMOCHO_STORAGE_KEY)
+    localStorage.removeItem(REGISTRATION_BOOK_STORAGE_KEY)
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([{ id: 'outing', name: '遊ぶ・巡る' }]))
+    resetMemochoStore()
+    resetScrapbooksStore()
+    resetRegistrationBookStore()
+  })
+
+  afterEach(() => {
+    localStorage.removeItem(MEMOCHO_STORAGE_KEY)
+    localStorage.removeItem(SCRAPBOOKS_STORAGE_KEY)
+    localStorage.removeItem(REGISTRATION_BOOK_STORAGE_KEY)
+    resetMemochoStore()
+    resetScrapbooksStore()
+    resetRegistrationBookStore()
+  })
+
+  it('「全て追加」は未登録の施設だけが対象冊子に入り、登録済みは二重登録されず、件数のトーストが出る', () => {
+    // node/1（カフェA）は outing に登録済み、node/2（中央公園）は未登録
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      { ...cafeWithWeb, bookId: 'outing', memo: '既存のメモ' },
+    ]))
+    render(<Harness preActions={bulkPreActions} />)
+    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), { target: { value: 'outing' } })
+
+    fireEvent.click(screen.getByRole('button', { name: '全て追加' }))
+    expect(screen.getByText('1件を『遊ぶ・巡る』に追加しました')).toBeTruthy()
+
+    const items = loadMemocho()
+    expect(items).toHaveLength(2)
+    // 登録済みの node/1 は二重登録されない（元のメモもそのまま）
+    expect(items.filter((it) => it.id === 1)).toHaveLength(1)
+    expect(items.find((it) => it.id === 1).memo).toBe('既存のメモ')
+    // 未登録だった node/2 が追加される（メモは空・アクティブ）
+    expect(items.find((it) => it.id === 2)).toMatchObject({ bookId: 'outing', memo: '' })
+  })
+
+  it('「全て削除」は確認を経てから対象冊子の登録だけがごみ箱へ移り、他の冊子の登録は残る', () => {
+    // outing: node/1・node/2 がアクティブ / default: node/1 がアクティブ（触られない）
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      { ...cafeWithWeb, bookId: 'outing', memo: '' },
+      { ...park, bookId: 'outing', memo: '' },
+      { ...cafeWithWeb, bookId: 'default', memo: '他冊子のメモ' },
+    ]))
+    render(<Harness preActions={bulkPreActions} />)
+    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), { target: { value: 'outing' } })
+
+    fireEvent.click(screen.getByRole('button', { name: '全て削除' }))
+    // 確認表示の段階ではまだ何も削除されない（確認文に件数と冊子名が含まれる）
+    expect(screen.getByText(/表示中の2件を『遊ぶ・巡る』から削除しますか？/)).toBeTruthy()
+    expect(loadMemocho().filter((it) => !it.deletedAt)).toHaveLength(3)
+
+    fireEvent.click(screen.getByRole('button', { name: '削除する' }))
+    expect(screen.getByText('2件を『遊ぶ・巡る』から削除しました')).toBeTruthy()
+
+    const items = loadMemocho()
+    // outing の2件はごみ箱へ（完全削除ではない）
+    const outingItems = items.filter((it) => it.bookId === 'outing')
+    expect(outingItems).toHaveLength(2)
+    for (const it of outingItems) expect(it.deletedAt).toBeTypeOf('string')
+    // 他冊子（default）の登録はそのまま残る
+    const defaultItem = items.find((it) => it.bookId === 'default')
+    expect(defaultItem).toBeTruthy()
+    expect(defaultItem.deletedAt).toBeUndefined()
+    expect(defaultItem.memo).toBe('他冊子のメモ')
+  })
+
+  it('対象が無いときボタンが disabled になる', () => {
+    // 初期（未検索・登録なし）: 全て削除だけ無効、全て追加は有効
+    render(<Harness preActions={bulkPreActions} />)
+    expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: '全て追加' }).disabled).toBe(false)
+
+    // 全件追加すると: 全て追加が無効・全て削除が有効に反転する
+    fireEvent.click(screen.getByRole('button', { name: '全て追加' }))
+    expect(screen.getByRole('button', { name: '全て追加' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(false)
+
+    // 他の冊子（outing）には登録済みだが、現在の登録先（default）には未登録 → 全て削除は無効のまま
+    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), { target: { value: 'outing' } })
+    expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(true)
+    // 登録先を default に戻すと、追加済み2件がアクティブなので全て削除が有効になる
+    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), { target: { value: 'default' } })
+    expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(false)
   })
 })
 

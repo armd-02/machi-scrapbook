@@ -1,0 +1,971 @@
+{
+  "categories": [
+    {
+      "id": "cafe",
+      "label": "カフェ",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "cafe"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "コーヒーショップ・カフェ"
+    },
+    {
+      "id": "restaurant",
+      "label": "レストラン",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "restaurant"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "レストラン・食堂"
+    },
+    {
+      "id": "food_drink",
+      "label": "飲食店（すべて）",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "cafe",
+            "restaurant",
+            "fast_food",
+            "bar",
+            "pub",
+            "izakaya",
+            "sushi",
+            "food_court"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "カフェ・レストラン・ファストフード・バー・居酒屋など（以下4種の合集合）"
+    },
+    {
+      "id": "fast_food",
+      "label": "ファストフード",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "fast_food"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "ファストフード・バーガーショップ等"
+    },
+    {
+      "id": "bar_izakaya",
+      "label": "バー・居酒屋",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "bar",
+            "pub",
+            "izakaya"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "バー・パブ・居酒屋"
+    },
+    {
+      "id": "convenience",
+      "label": "コンビニ・スーパー",
+      "tags": [
+        {
+          "key": "shop",
+          "values": [
+            "convenience",
+            "supermarket"
+          ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "convenience"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "コンビニエンスストア・スーパーマーケット"
+    },
+    {
+      "id": "retail",
+      "label": "小売店",
+      "tags": [
+        {
+          "key": "shop",
+          "values": [
+            "clothes",
+            "shoes",
+            "department_store",
+            "gift",
+            "stationery",
+            "convenience",
+            "supermarket",
+            "bakery",
+            "confectionery",
+            "butcher",
+            "greengrocer",
+            "florist",
+            "jewelry",
+            "hairdresser",
+            "beauty",
+            "car",
+            "motorcycle",
+            "bicycle",
+            "sports",
+            "toys",
+            "books",
+            "music",
+            "newsagent",
+            "alcohol",
+            "tobacco",
+            "variety_store",
+            "hardware",
+            "furniture",
+            "carpet",
+            "diary",
+            "leather",
+            "optician",
+            "tattoo",
+            "car_repair",
+            "pet",
+            "office_supplies",
+            "outdoor",
+            "computer",
+            "hifi",
+            "charity",
+            "composite",
+            "covered_market",
+            "dry_cleaning",
+            "laundry",
+            "electronics",
+            "mobile_phone",
+            "doityourself",
+            "mall",
+            "second_hand",
+            "chemist",
+            "storage_rental"
+          ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "marketplace"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "各種小売店舗"
+    },
+    {
+      "id": "pharmacy",
+      "label": "薬局・ドラッグストア",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "pharmacy"
+          ]
+        },
+        {
+          "key": "shop",
+          "values": [
+            "drugstore"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "薬局・ドラッグストア"
+    },
+    {
+      "id": "hospital",
+      "label": "病院・クリニック",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "hospital",
+            "clinic",
+            "doctors",
+            "dentist"
+          ]
+        },
+        {
+          "key": "shop",
+          "values": [
+            "massage"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "病院・クリニック・歯科"
+    },
+    {
+      "id": "public_facility",
+      "label": "役所・公共機関",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "townhall",
+            "post_office",
+            "police",
+            "fire_station",
+            "recycling",
+            "shelter",
+            "courthouse",
+            "public_building"
+          ]
+        },
+        {
+          "key": "office",
+          "values": [
+            "government",
+            "municipality"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "役所・郵便局・警察・消防など"
+    },
+    {
+      "id": "company_office",
+      "label": "会社・事務所",
+      "tags": [
+        {
+          "key": "office",
+          "values": [
+            "company",
+            "lawyer",
+            "financial",
+            "it",
+            "research",
+            "accounting",
+            "marketing",
+            "telecommunication",
+            "accountant",
+            "advertising_agency",
+            "airline",
+            "architect",
+            "association",
+            "broadcaster",
+            "charity",
+            "construction_company",
+            "consulting",
+            "courier",
+            "employment_agency",
+            "energy_supplier",
+            "engineer",
+            "estate_agent",
+            "event_management",
+            "financial_advisor",
+            "foundation",
+            "graphic_design",
+            "insurance",
+            "logistics",
+            "moving_company",
+            "newspaper",
+            "ngo",
+            "notary",
+            "publisher",
+            "property_management",
+            "security",
+            "surveyor",
+            "tax_advisor",
+            "transport",
+            "travel_agent",
+            "union",
+            "visa",
+            "water_utility",
+            "yes"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "民間の会社・専門事務所・団体（役所系・教育系を除く）"
+    },
+    {
+      "id": "park",
+      "label": "公園・広場",
+      "tags": [
+        {
+          "key": "leisure",
+          "values": [
+            "park",
+            "playground",
+            "garden",
+            "pitch"
+          ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "plaza"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "公園・遊具・庭園・広場"
+    },
+    {
+      "id": "kindergarten",
+      "label": "幼稚園・保育園",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "kindergarten",
+            "childcare"
+          ]
+        },
+        {
+          "key": "education",
+          "values": [
+            "kindergarten"
+          ]
+        },
+        {
+          "key": "school",
+          "values": [
+            "kindergarten"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "幼稚園・保育園（public・private）"
+    },
+    {
+      "id": "primary_school",
+      "label": "小学校",
+      "tags": [
+        {
+          "key": "school",
+          "values": [
+            "primary"
+          ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "primary_school"
+          ]
+        },
+        {
+          "key": "education",
+          "values": [
+            "primary_school"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "school=primary等でタグ付けされた小学校（※OSMでは多くの小学校がschool=primary未タグ付けのため、件数が実際の数より少なくなる場合があります）"
+    },
+    {
+      "id": "university",
+      "label": "大学・短大",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "university",
+            "college"
+          ]
+        },
+        {
+          "key": "education",
+          "values": [
+            "university",
+            "college"
+          ]
+        },
+        {
+          "key": "university",
+          "values": [
+            "yes",
+            "faculty"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "大学・短期大学・学部・学群"
+    },
+    {
+      "id": "prep_school",
+      "label": "予備校・塾",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "prep_school",
+            "language_school"
+          ]
+        },
+        {
+          "key": "education",
+          "values": [
+            "prep_school",
+            "language_school"
+          ]
+        },
+        {
+          "key": "office",
+          "values": [
+            "educational_institution"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "進学予備校・塾・語学学校"
+    },
+    {
+      "id": "school",
+      "label": "学校・教育施設",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "school"
+          ]
+        },
+        {
+          "key": "education",
+          "values": [
+            "school"
+          ]
+        },
+        {
+          "key": "school",
+          "values": [
+            "middle",
+            "high",
+            "yes"
+          ]
+        },
+        {
+          "key": "leisure",
+          "values": [
+            "common"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "中学校・高校・その他学校（幼稚園・大学等は個別カテゴリ参照）"
+    },
+    {
+      "id": "library",
+      "label": "図書館",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "library"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "図書館"
+    },
+    {
+      "id": "transport",
+      "label": "交通・駅",
+      "tags": [
+        {
+          "key": "railway",
+          "values": [
+            "station",
+            "subway_entry",
+            "tram_stop"
+          ]
+        },
+        {
+          "key": "highway",
+          "values": [
+            "bus_stop",
+            "platform"
+          ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "fuel",
+            "parking",
+            "bicycle_rental",
+            "bicycle_parking",
+            "taxi",
+            "bus_station",
+            "ferry_terminal",
+            "car_rental",
+            "charging_station",
+            "car_wash"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "駅・バス停・ガソリンスタンド・駐車場・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車"
+    },
+    {
+      "id": "accommodation",
+      "label": "宿泊施設",
+      "tags": [
+        {
+          "key": "tourism",
+          "values": [
+            "hotel",
+            "hostel",
+            "motel",
+            "guest_house",
+            "apartment",
+            "camp_site"
+          ]
+        },
+        {
+          "key": "building",
+          "values": [
+            "hotel"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "ホテル・ゲストハウス・旅館・キャンプ場"
+    },
+    {
+      "id": "bank",
+      "label": "銀行・金融",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "bank",
+            "atm",
+            "money_lending",
+            "post_office"
+          ]
+        },
+        {
+          "key": "shop",
+          "values": [
+            "pawnbroker"
+          ]
+        },
+        {
+          "key": "office",
+          "values": [
+            "financial"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "銀行・ATM・質屋・金貸し・郵便局・証券会社"
+    },
+    {
+      "id": "toilets",
+      "label": "トイレ",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "toilets"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "トイレ"
+    },
+    {
+      "id": "telephone",
+      "label": "公衆電話",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "telephone"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "公衆電話"
+    },
+    {
+      "id": "drinking_water",
+      "label": "水飲み場",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "drinking_water"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "水飲み場"
+    },
+    {
+      "id": "aed",
+      "label": "AED",
+      "tags": [
+        {
+          "key": "emergency",
+          "values": [
+            "defibrillator"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "AED（自動体外式除細動器）"
+    },
+    {
+      "id": "post_box",
+      "label": "郵便ポスト",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "post_box"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "郵便ポスト"
+    },
+    {
+      "id": "worship",
+      "label": "寺院・神社",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "place_of_worship"
+          ]
+        },
+        {
+          "key": "building",
+          "values": [
+            "temple",
+            "shrine",
+            "church"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "寺・神社・教会"
+    },
+    {
+      "id": "sports",
+      "label": "スポーツ施設",
+      "tags": [
+        {
+          "key": "leisure",
+          "values": [
+            "sports_centre",
+            "stadium",
+            "swimming_pool",
+            "pitch",
+            "golf_course",
+            "tennis_court",
+            "basketball_court",
+            "volleyball_court",
+            "dance",
+            "fitness_centre",
+            "sports_hall"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "スポーツセンター・プール・球場・コート・ダンススタジオ・フィットネス・体育館"
+    },
+    {
+      "id": "barrier_free",
+      "label": "バリアフリー",
+      "tags": [],
+      "logic": "or",
+      "description": "バリアフリー関連のインフラ（歩道・縁石・音声案内信号）"
+    },
+    {
+      "id": "museum",
+      "label": "美術館・博物館",
+      "tags": [
+        {
+          "key": "tourism",
+          "values": [
+            "museum",
+            "art_gallery",
+            "viewpoint"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "博物館・美術館・展望台"
+    },
+    {
+      "id": "funeral",
+      "label": "葬儀",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "funeral_hall"
+          ]
+        },
+        {
+          "key": "shop",
+          "values": [
+            "funeral_directors"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "葬儀場・葬儀社"
+    },
+    {
+      "id": "vending_machine",
+      "label": "自動販売機",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "vending_machine"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "自販機"
+    },
+    {
+      "id": "coworking",
+      "label": "コワーキング",
+      "tags": [
+        {
+          "key": "office",
+          "values": [
+            "coworking"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "コワーキングスペース"
+    },
+    {
+      "id": "community_centre",
+      "label": "公民館・コミュニティ",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "community_centre"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "公民館・コミュニティセンター"
+    },
+    {
+      "id": "lessons",
+      "label": "習い事・教習",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "driving_school",
+            "music_school",
+            "dojo"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "自動車学校・音楽教室・道場"
+    },
+    {
+      "id": "entertainment",
+      "label": "映画・娯楽",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "cinema",
+            "theatre",
+            "karaoke_box"
+          ]
+        },
+        {
+          "key": "leisure",
+          "values": [
+            "amusement_arcade",
+            "adult_gaming_centre"
+          ]
+        },
+        {
+          "key": "tourism",
+          "values": [
+            "zoo",
+            "theme_park"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "映画・劇場・カラオケ・ゲームセンター・パチンコ・動物園・テーマパーク"
+    },
+    {
+      "id": "bath",
+      "label": "銭湯・サウナ",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "public_bath"
+          ]
+        },
+        {
+          "key": "leisure",
+          "values": [
+            "sauna"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "銭湯・サウナ"
+    },
+    {
+      "id": "veterinary",
+      "label": "動物病院",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "veterinary"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "動物病院"
+    },
+    {
+      "id": "welfare",
+      "label": "福祉施設",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "social_facility",
+            "nursing_home"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "社会福祉施設・老人ホーム"
+    }
+  ],
+  "groups": [
+    {
+      "label": "食べる",
+      "icon": "🍜",
+      "ids": [
+        "food_drink",
+        "cafe",
+        "restaurant",
+        "fast_food",
+        "bar_izakaya"
+      ]
+    },
+    {
+      "label": "買う",
+      "icon": "🛍️",
+      "ids": [
+        "retail",
+        "convenience",
+        "funeral",
+        "vending_machine"
+      ]
+    },
+    {
+      "label": "遊ぶ・巡る",
+      "icon": "🎠",
+      "ids": [
+        "park",
+        "sports",
+        "museum",
+        "worship",
+        "accommodation",
+        "entertainment",
+        "bath"
+      ]
+    },
+    {
+      "label": "学ぶ・仕事",
+      "icon": "📚",
+      "ids": [
+        "kindergarten",
+        "primary_school",
+        "university",
+        "prep_school",
+        "school",
+        "library",
+        "coworking",
+        "community_centre",
+        "lessons"
+      ]
+    },
+    {
+      "label": "病院・薬局",
+      "icon": "🏥",
+      "ids": [
+        "hospital",
+        "pharmacy",
+        "veterinary",
+        "welfare"
+      ]
+    },
+    {
+      "label": "公共施設",
+      "icon": "🏛️",
+      "ids": [
+        "toilets",
+        "telephone",
+        "drinking_water",
+        "aed",
+        "post_box",
+        "public_facility"
+      ]
+    },
+    {
+      "label": "銀行・金融",
+      "icon": "🏦",
+      "ids": [
+        "bank"
+      ]
+    },
+    {
+      "label": "会社・事務所",
+      "icon": "🏢",
+      "ids": [
+        "company_office"
+      ]
+    },
+    {
+      "label": "移動・交通",
+      "icon": "🚉",
+      "ids": [
+        "transport"
+      ]
+    },
+    {
+      "label": "バリアフリー",
+      "icon": "♿",
+      "ids": [
+        "barrier_free"
+      ]
+    }
+  ]
+}

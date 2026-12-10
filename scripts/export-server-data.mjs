@@ -1,0 +1,85 @@
+/**
+ * サーバー用データ書き出し — 種別・ラベル定義の JSON 化
+ *
+ * PHP サーバー側（検索 API と MCP）の土台として、フロント側（JS）の定義データを
+ * JSON に書き出す。定義の正は引き続きフロント側（src/data/*.js）にあり、
+ * この JSON（server/data/ 配下）は生成物。手編集しないこと。
+ *
+ * 入力:
+ *   - src/data/categories.js の CATEGORIES / CATEGORY_GROUPS
+ *   - src/data/presetLabels.js の PRESET_LABELS（自動生成ファイル。読み取りのみ）
+ * 出力:
+ *   - server/data/taxonomy.json
+ *     { categories: [ { id, label, tags: [ { key, values } ], logic, description? } ],
+ *       groups: [ { label, icon, ids } ] }
+ *     ※ groups は JS 側が id をもたないため id は出さず、表示名の name を
+ *        サーバー契約の label として書き出す。description は無いカテゴリでは省略。
+ *        （id / label / tags / logic は全カテゴリで必須）
+ *   - server/data/labels.json
+ *     [ { tags: { key: value, ... }, label: "..." } ]（PRESET_LABELS と同じ並び・同じ内容）
+ *
+ * 実行: npm run export:server-data
+ * 整合性テスト: scripts/__tests__/export-server-data.test.js
+ *   （テスト実行時に再生成した内容とリポジトリ内の JSON の一致を検査する）
+ */
+
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { CATEGORIES, CATEGORY_GROUPS } from '../src/data/categories.js'
+import { PRESET_LABELS } from '../src/data/presetLabels.js'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const OUT_DIR = join(ROOT, 'server', 'data')
+
+/**
+ * カテゴリ定義をサーバー契約の taxonomy オブジェクトにする。
+ * @param {Array} categories CATEGORIES
+ * @param {Array} groups CATEGORY_GROUPS
+ * @returns {{ categories: Array, groups: Array }}
+ */
+export function buildTaxonomy(categories = CATEGORIES, groups = CATEGORY_GROUPS) {
+  return {
+    categories: categories.map((c) => {
+      const entry = {
+        id: c.id,
+        label: c.label,
+        tags: c.tags.map((t) => ({ key: t.key, values: [...t.values] })),
+        logic: c.logic,
+      }
+      // description は任意項目。無いカテゴリでは出さない
+      if (c.description !== undefined) entry.description = c.description
+      return entry
+    }),
+    groups: groups.map((g) => ({ label: g.name, icon: g.icon, ids: [...g.ids] })),
+  }
+}
+
+/**
+ * プリセットラベルをサーバー契約の labels 配列にする。
+ * PRESET_LABELS と同じ並び・同じ内容（ディープコピーで切り離す）。
+ * @param {Array} presetLabels PRESET_LABELS
+ * @returns {Array<{ tags: Object, label: string }>}
+ */
+export function buildLabels(presetLabels = PRESET_LABELS) {
+  return presetLabels.map((p) => ({ tags: { ...p.tags }, label: p.label }))
+}
+
+/** 生成物の JSON 文字列（末尾改行付き・2スペースインデント）を作る */
+export function serialize(value) {
+  return `${JSON.stringify(value, null, 2)}\n`
+}
+
+/** server/data/ に2ファイルを書き出す（スクリプト実行時に使う） */
+export async function writeServerData(outDir = OUT_DIR) {
+  await mkdir(outDir, { recursive: true })
+  await writeFile(join(outDir, 'taxonomy.json'), serialize(buildTaxonomy()), 'utf8')
+  await writeFile(join(outDir, 'labels.json'), serialize(buildLabels()), 'utf8')
+}
+
+// 直接実行されたときだけ書き出す（テストからの import では書かない）
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  await writeServerData()
+  console.log('server/data/taxonomy.json と server/data/labels.json を書き出しました')
+}

@@ -410,6 +410,50 @@ export function trashMemocho(items, key, bookId) {
 }
 
 /**
+ * （一括操作）複数ソースを addMemocho で1件ずつ畳み込み、新しい配列と
+ * 実際:addMemocho の戻り値が元の配列と違う（追加または復元が起きた）件数を返す。
+ * 追加・復元・スキップ（登録済み）・復元安全条件は addMemocho と同じ。
+ * 呼び出し側はこれを1回のストア更新にまとめられる（useMemocho.addMany）。
+ *
+ * @returns {{ items: Array, added: number }}
+ */
+export function addMemochoBulk(items, sources, bookId) {
+  let next = items
+  let added = 0
+  if (!Array.isArray(sources)) return { items: next, added }
+  for (const source of sources) {
+    const result = addMemocho(next, source, bookId)
+    if (result !== next) {
+      next = result
+      added += 1
+    }
+  }
+  return { items: next, added }
+}
+
+/**
+ * （一括操作）複数のキーを trashMemocho で1件ずつ畳み込み、新しい配列と
+ * ごみ箱へ移動した件数を返す。対象は「キー一致かつ冊子スコープ内」の
+ * アクティブアイテムのみ（ごみ箱内のものは数えない）。trashMemocho と同じ
+ * 論理削除なので完全削除はしない。useMemocho.trashMany から使う。
+ *
+ * @returns {{ items: Array, trashed: number }}
+ */
+export function trashMemochoBulk(items, keys, bookId) {
+  let next = items
+  let trashed = 0
+  if (!Array.isArray(keys)) return { items: next, trashed }
+  for (const key of keys) {
+    const result = trashMemocho(next, key, bookId)
+    if (result !== next) {
+      next = result
+      trashed += 1
+    }
+  }
+  return { items: next, trashed }
+}
+
+/**
  * そのキーのごみ箱アイテムを deletedAt を除去して復元した新しい配列を
  * 返す。該当キーのごみ箱アイテムが無い場合は配列をそのまま返す。
  *

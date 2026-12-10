@@ -1,0 +1,5 @@
+[
+  {"tags":{"amenity":"cafe"},"label":"カフェ"},
+  {"tags":{"office":"coworking"},"label":"コワーキングスペース"},
+  {"tags":{"amenity":"cafe","cuisine":"coffee_shop"},"label":"コーヒーショップ"}
+]

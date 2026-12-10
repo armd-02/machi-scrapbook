@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "gen:preset-labels": "node scripts/generate-preset-labels.mjs",
+    "export:server-data": "node scripts/export-server-data.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },

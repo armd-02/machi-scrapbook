@@ -26,9 +26,11 @@ import { isValidBbox } from '../../utils/searchBbox'
 import { searchCenterOf } from '../../utils/geo'
 import { haversineKm } from '../../utils/nearbyCandidates'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
+import { useMemocho } from '../../hooks/useMemocho'
+import { memochoKeyOf } from '../../utils/memocho'
 import { useSearch } from '../../hooks/useSearch'
 import { buildSearchCriteria } from '../../utils/searchCriteria'
-import { DEFAULT_BOOK_ID } from '../../utils/scrapbooks'
+import { DEFAULT_BOOK_ID, DEFAULT_BOOK_NAME } from '../../utils/scrapbooks'
 
 /**
  * (#59) モバイル「一覧」タブ
@@ -95,7 +97,6 @@ function PoiMobileList() {
   const targetBookId = books.some((book) => book.id === registrationBookId)
     ? registrationBookId
     : DEFAULT_BOOK_ID
-
   // (#77 第1段階-2) ローカル施設追加フローの開閉状態。
   // 入口ボタン（一覧上部の固定領域）から開く。
   const [addLocalOpen, setAddLocalOpen] = useState(false)
@@ -156,6 +157,36 @@ function PoiMobileList() {
 
   const hasResults = status === 'success' && (results || []).length > 0
   const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
+  // 一括追加・一括削除のトースト/確認文で使う登録先冊子名
+  const targetBookName = books.find((book) => book.id === targetBookId)?.name || DEFAULT_BOOK_NAME
+
+  // 表示中の一覧を登録先冊子へ一括で追加/削除する（「全て追加」「全て削除」）。
+  // 対象は絞り込み後の visible（＝表示中の施設。非表示の施設には触れない）
+  const memocho = useMemocho()
+  const bulkStats = useMemo(() => {
+    let registered = 0
+    for (const v of visible) {
+      if (memocho.has(memochoKeyOf(v), targetBookId)) registered += 1
+    }
+    return { registered, unregistered: visible.length - registered }
+    // memocho.items: 登録状態の変化を追跡する（has は閉じ変数を参照するため）
+  }, [visible, memocho.items, targetBookId])
+  // 「全て削除」の誤操作防止確認（画面内完結の確認表示。カード側の確認帯と同じ方式）
+  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false)
+
+  const handleBulkAdd = () => {
+    const added = memocho.addMany(visible, targetBookId)
+    setMemoToast(added > 0
+      ? { kind: 'success', message: `${added}件を『${targetBookName}』に追加しました` }
+      : { kind: 'success', message: '表示中の施設はすべて登録済みです' })
+  }
+
+  // 削除は個別カードと同じ「ごみ箱へ移動」（trashMemocho。完全削除はしない）
+  const handleBulkRemove = () => {
+    const trashed = memocho.trashMany(visible.map(memochoKeyOf), targetBookId)
+    setBulkDeleteConfirm(false)
+    setMemoToast({ kind: 'success', message: `${trashed}件を『${targetBookName}』から削除しました` })
+  }
 
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(visible, results)
   const listRef = useRef(null)
@@ -335,16 +366,62 @@ function PoiMobileList() {
         )}
 
         {visible.length > 0 && (
-          <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-            <span className="shrink-0">メモ帳の登録先：</span>
-            <select
-              value={targetBookId}
-              onChange={(event) => setRegistrationBookId(event.target.value)}
-              className="min-h-[44px] min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-            >
-              {books.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <span className="shrink-0">メモ帳の登録先：</span>
+              <select
+                value={targetBookId}
+                onChange={(event) => {
+                  setRegistrationBookId(event.target.value)
+                  // 登録先が変わったら一括削除の確認は取り消す（前の冊子の確認文を残さない）
+                  setBulkDeleteConfirm(false)
+                }}
+                className="min-h-[44px] min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+              >
+                {books.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
+              </select>
+            </label>
+            {bulkDeleteConfirm ? (
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="一括削除の確認">
+                <span className="text-xs font-bold text-rose-700">
+                  表示中の{bulkStats.registered}件を『{targetBookName}』から削除しますか？
+                </span>
+                <button
+                  type="button"
+                  onClick={handleBulkRemove}
+                  className="min-h-[36px] rounded-lg border border-rose-600 bg-rose-600 px-2.5 text-xs font-bold text-white hover:bg-rose-700 focus-visible:outline-primary-500"
+                >
+                  削除する
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkDeleteConfirm(false)}
+                  className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 focus-visible:outline-primary-500"
+                >
+                  キャンセル
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleBulkAdd}
+                  disabled={bulkStats.unregistered === 0}
+                  className="min-h-[36px] rounded-lg border border-primary-600 bg-primary-600 px-2.5 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  全て追加
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkDeleteConfirm(true)}
+                  disabled={bulkStats.registered === 0}
+                  className="min-h-[36px] rounded-lg border border-rose-300 bg-white px-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  全て削除
+                </button>
+              </div>
+            )}
+          </div>
         )}
         <div className="card-grid">
           {visible.map((r) => (

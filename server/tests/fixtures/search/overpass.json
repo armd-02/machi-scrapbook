@@ -1,0 +1,9 @@
+{
+  "osm3s": {"timestamp_osm_base":"2026-01-01T00:00:00Z"},
+  "elements":[
+    {"type":"node","id":1,"lat":34.701,"lon":135.495,"tags":{"amenity":"cafe","name":"ABC カフェ","internet_access":"wlan","power_supply":"yes","wheelchair":"limited"}},
+    {"type":"way","id":2,"center":{"lat":34.702,"lon":135.496},"tags":{"amenity":"cafe","cuisine":"coffee_shop","internet_access":"yes","socket:typea":"2","wheelchair":"designated","toilets:wheelchair":"yes"}},
+    {"type":"relation","id":3,"center":{"lat":34.703,"lon":135.497},"tags":{"office":"coworking","name:ja":"貸しスペース","alt_name":"ＡＢＣ","internet_access":"no","socket":"no","wheelchair":"no"}},
+    {"type":"way","id":4,"tags":{"amenity":"cafe","name":"ABC"}}
+  ]
+}

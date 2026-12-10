@@ -1,0 +1,7 @@
+{
+  "categories": [
+    {"id":"cafe","label":"カフェ","tags":[{"key":"amenity","values":["cafe","internet_cafe"]},{"key":"office","values":["coworking"]}],"logic":"or"},
+    {"id":"accessible_cafe","label":"車椅子対応カフェ","tags":[{"key":"amenity","values":["cafe"]},{"key":"toilets:wheelchair","values":[]}],"logic":"and"}
+  ],
+  "groups":[{"id":"workspace","label":"作業場所","ids":["cafe","accessible_cafe"]}]
+}

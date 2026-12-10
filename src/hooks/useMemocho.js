@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   addMemocho,
+  addMemochoBulk,
   addCopiedBookMemos,
   activeItems,
   hasMemocho,
@@ -13,6 +14,7 @@ import {
   saveMemocho,
   trashItems,
   trashMemocho,
+  trashMemochoBulk,
   moveBookItems,
   updateBook,
   updateMapImage,
@@ -129,6 +131,10 @@ export function resetMemochoStore() {
  *   toggle(result, bookId?) 未登録なら追加、ごみ箱なら復元して指定冊子に入れる（'added'）。
  *                           登録済みならごみ箱へ（'removed'）。bookId 未指定なら既定冊子（'default'）。
  *                           指定冊子単位で動作し、他冊子の登録には影響しない（Issue #76 第3段階）
+ *   addMany(sources, bookId) （一括）検索結果を複数冊子へ追加（addMemocho を畳み込み・
+ *                           ストア更新は1回）。実際に追加/復元した件数を返す
+ *   trashMany(keys, bookId)  （一括）複数キーを指定冊子の範囲でごみ箱へ（trashMemocho を畳み込み・
+ *                           ストア更新は1回）。実際にごみ箱へ移った件数を返す
  *   setMemo(key, text, bookId?)  そのキーのメモ文字列を差し替える（bookId 指定ならその冊子のみ）
  *   setMapImage(key, dataUrl, bookId?)  そのキーのアイテムに地図サムネイル（dataURL）を保存する
  *                                     （bookId 指定ならその冊子のみ）
@@ -247,6 +253,24 @@ export function useMemocho() {
       const restored = next !== current
       if (restored) setStore(next)
       return restored
+    },
+
+    // 「全て追加」など、複数施設を一括で追加する（addMemocho を1件ずつ畳み込み、
+    // ストア更新は1回）。実際に追加/復元された件数を返す
+    addMany: (sources, bookId) => {
+      const current = getStore()
+      const { items: next, added } = addMemochoBulk(current, sources, bookId)
+      if (added > 0) setStore(next)
+      return added
+    },
+
+    // 「全て削除」など、複数キーを一括でごみ箱へ移す（trashMemocho を畳み込み、
+    // ストア更新は1回）。bookId を渡すとその冊子のみ。実際にごみ箱へ移った件数を返す
+    trashMany: (keys, bookId) => {
+      const current = getStore()
+      const { items: next, trashed } = trashMemochoBulk(current, keys, bookId)
+      if (trashed > 0) setStore(next)
+      return trashed
     },
 
     // 「メモ帳に追加」トグル。指定冊子単位（bookId 未指定なら既定冊子 'default'）。

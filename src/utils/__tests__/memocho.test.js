@@ -47,6 +47,8 @@ import {
   restoreMemocho,
   addCopiedBookMemos,
   migrateLocalFacility,
+  addMemochoBulk,
+  trashMemochoBulk,
 } from '../memocho'
 
 /** localStorage のインメモリスタブ */
@@ -153,6 +155,47 @@ describe('memocho', () => {
       expect(hasMemocho(items, 'node/456')).toBe(false)
       expect(hasMemocho(items, 'way/999')).toBe(false)
       expect(hasMemocho([], 'way/456')).toBe(false)
+    })
+  })
+
+  describe('addMemochoBulk / trashMemochoBulk（一括操作）', () => {
+    it('addMemochoBulk: 未登録分だけ追加し、登録済みはスキップした件数を返す', () => {
+      const a = makeResult({ id: 1, tags: { name: 'A', amenity: 'cafe' } })
+      const b = makeResult({ id: 2, tags: { name: 'B', amenity: 'cafe' } })
+      const registered = addMemocho([], a, 'sb_A')
+
+      const { items, added } = addMemochoBulk(registered, [a, b], 'sb_A')
+      expect(items).toHaveLength(2)
+      expect(added).toBe(1) // A は登録済みでスキップ、B のみ追加
+    })
+
+    it('addMemochoBulk: 対象冊子のごみ箱にある施設は復元され、他の冊子には影響しない', () => {
+      const a = makeResult({ id: 1, tags: { name: 'A' } })
+      let items = addMemocho([], a, 'sb_A')
+      items = trashMemocho(items, 'node/1', 'sb_A')
+      items = addMemocho(items, a, 'sb_B')
+
+      const { items: next, added } = addMemochoBulk(items, [a], 'sb_A')
+      expect(added).toBe(1)
+      // sb_A のごみ箱は復元済み・アクティブ
+      expect(hasMemochoInBook(next, 'node/1', 'sb_A')).toBe(true)
+      // sb_B の登録はそのまま残る
+      expect(hasMemochoInBook(next, 'node/1', 'sb_B')).toBe(true)
+    })
+
+    it('trashMemochoBulk: 指定冊子のアクティブ分だけごみ箱へ移り、件数を返す', () => {
+      const a = makeResult({ id: 1, tags: { name: 'A' } })
+      const b = makeResult({ id: 2, tags: { name: 'B' } })
+      let items = addMemocho([], a, 'sb_A')
+      items = addMemocho(items, b, 'sb_A')
+      items = addMemocho(items, b, 'sb_B') // 他冊子にも同じキーを登録
+      items = trashMemocho(items, 'node/2', 'sb_A') // sb_A では既にごみ箱
+
+      const { items: next, trashed } = trashMemochoBulk(items, ['node/1', 'node/2', 'node/999'], 'sb_A')
+      expect(trashed).toBe(1) // node/1 のみ。node/2 は既にごみ箱、node/999 は不存在なので数えない
+      expect(hasMemochoInBook(next, 'node/1', 'sb_A')).toBe(false)
+      // 他冊子（sb_B）の node/2 はアクティブのまま残る
+      expect(hasMemochoInBook(next, 'node/2', 'sb_B')).toBe(true)
     })
   })
 
