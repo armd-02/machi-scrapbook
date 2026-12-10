@@ -12,7 +12,6 @@ export const CMM_LAST_SYNC_KEY = 'machi-cmm-last-sync-v1'
 /** 同期で使った公開ユーザーIDの保存キー */
 export const CMM_LAST_USERID_KEY = 'machi-cmm-last-userid-v1'
 const CMM_LAST_OSM_ID_KEY = 'machi-cmm-last-osm-id-v1'
-const CMM_LEGACY_MAP_USERID_KEY = 'machi-cmm-legacy-map-userid-v1'
 
 function loadLegacyMapUserId() {
   // 公開マップの userid は現行サーバーの表示名（旧 CMM userid ではない）
