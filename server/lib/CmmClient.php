@@ -40,6 +40,10 @@ class CmmClient
                 'Content-Type: application/json',
                 'Accept: application/json',
                 'Authorization: Bearer ' . $token,
+                // CMM のトークンはアプリの Origin に紐付いて検証されるため、
+                // サーバー側から転送する場合はその Origin を明示する。
+                // 本来は MCP サーバー自身を CMM の外部アプリとして登録するのが正道。
+                'Origin: https://machi-scrapbook.openacrossbase.net',
                 'Content-Length: ' . strlen($body),
             ]),
             'content' => $body,
