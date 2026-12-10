@@ -93,7 +93,7 @@ final class McpServer
     private function handleToolsCall(array $params, ?string $token): array
     {
         $name = $params['name'] ?? null;
-        if (!is_string($name) || !in_array($name, ['list_categories', 'search_facilities', 'add_to_book'], true)) {
+        if (!is_string($name) || !in_array($name, ['list_categories', 'search_facilities', 'add_to_book', 'list_memos'], true)) {
             return $this->toolError('未知の道具です: ' . var_export($name, true));
         }
         $args = $params['arguments'] ?? [];
@@ -104,6 +104,7 @@ final class McpServer
             'list_categories' => $this->executeListCategories(),
             'search_facilities' => $this->executeSearchFacilities($args),
             'add_to_book' => $this->executeAddToBook($args, $token),
+            'list_memos' => $this->executeListMemos($args),
         };
     }
 
@@ -184,6 +185,64 @@ final class McpServer
             'lon' => is_numeric($f['lon'] ?? null) ? (float) $f['lon'] : null,
             'attributes' => $attributes,
         ];
+    }
+
+    private function executeListMemos(array $args): array
+    {
+        $userid = $args['userid'] ?? null;
+        if (!is_string($userid) || $userid === '') {
+            return $this->toolError('userid を指定してください。');
+        }
+        $book = is_string($args['book'] ?? null) ? $args['book'] : null;
+        $bookKey = is_string($args['book_key'] ?? null) ? $args['book_key'] : null;
+        try {
+            $items = $this->cmm->fetchActivities($userid, $book, $bookKey);
+        } catch (CmmClientException $e) {
+            return $this->toolError('登録一覧の取得に失敗しました: ' . $e->getMessage());
+        }
+
+        $books = [];
+        $memos = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $bookName = is_string($item['book'] ?? null) ? $item['book'] : '';
+            $key = $bookName . "\0" . (is_string($item['book_key'] ?? null) ? $item['book_key'] : '');
+            if (!isset($books[$key])) {
+                $books[$key] = ['book' => $bookName, 'book_key' => $item['book_key'] ?? null, 'count' => 0];
+            }
+            $books[$key]['count']++;
+
+            if (count($memos) < 200) {
+                $tags = [];
+                if (is_string($item['tags'] ?? null)) {
+                    $decoded = json_decode($item['tags'], true);
+                    $tags = is_array($decoded) ? $decoded : [];
+                } elseif (is_array($item['tags'] ?? null)) {
+                    $tags = $item['tags'];
+                }
+                $memo = [
+                    'name' => is_string($item['name'] ?? null) ? $item['name'] : '',
+                    'osmid' => is_string($item['osmid'] ?? null) ? $item['osmid'] : null,
+                    'book' => $bookName,
+                    'memo' => is_string($item['memo'] ?? null) ? $item['memo'] : '',
+                    'lat' => is_numeric($item['latitude'] ?? null) ? (float) $item['latitude'] : null,
+                    'lon' => is_numeric($item['longitude'] ?? null) ? (float) $item['longitude'] : null,
+                ];
+                if (isset($tags['rating'])) {
+                    $memo['rating'] = $tags['rating'];
+                }
+                $memos[] = $memo;
+            }
+        }
+
+        return $this->toolResult([
+            'userid' => $userid,
+            'total' => count($items),
+            'books' => array_values($books),
+            'memos' => $memos,
+        ]);
     }
 
     private function executeAddToBook(array $args, ?string $token): array
@@ -274,6 +333,19 @@ final class McpServer
                         'book' => ['type' => 'string'],
                     ],
                     'required' => ['type', 'id'],
+                ],
+            ],
+            [
+                'name' => 'list_memos',
+                'description' => '指定ユーザーの公開登録（冊子とメモ）一覧を取得する。userid 必須、book（冊子名）または book_key で絞り込める。公開冊子のみ（非公開・未同期の冊子は含まれない）。',
+                'inputSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'userid' => ['type' => 'string'],
+                        'book' => ['type' => 'string'],
+                        'book_key' => ['type' => 'string'],
+                    ],
+                    'required' => ['userid'],
                 ],
             ],
         ];

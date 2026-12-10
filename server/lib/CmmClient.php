@@ -64,6 +64,42 @@ class CmmClient
         return $decoded;
     }
 
+    /**
+     * 公開メモ一覧を取得する（認証不要）。
+     * GET {baseUrl}/api/activities.php?app=machi-scrapbook&userid=...
+     * @return array 投稿配列（各要素は id/osmid/name/book/book_key/memo/latitude/longitude/tags 等）
+     * @throws CmmClientException
+     */
+    public function fetchActivities(string $userid, ?string $book = null, ?string $bookKey = null): array
+    {
+        $query = ['app' => self::APP_KEY, 'userid' => $userid];
+        if (is_string($book) && $book !== '') {
+            $query['filter[book]'] = $book;
+        }
+        if (is_string($bookKey) && $bookKey !== '') {
+            $query['filter[book_key]'] = $bookKey;
+        }
+        $url = $this->baseUrl . '/api/activities.php?' . http_build_query($query);
+        $context = stream_context_create(['http' => [
+            'method' => 'GET',
+            'header' => 'Accept: application/json',
+            'ignore_errors' => true,
+            'timeout' => 30,
+        ]]);
+        $response = @file_get_contents($url, false, $context);
+        $headers = function_exists('http_get_last_response_headers')
+            ? http_get_last_response_headers() : ($http_response_header ?? []);
+        $status = 0;
+        if (isset($headers[0]) && preg_match('#^HTTP/\S+\s(\d+)#', $headers[0], $m)) {
+            $status = (int) $m[1];
+        }
+        $decoded = ($response === false) ? null : json_decode((string) $response, true);
+        if ($response === false || $status < 200 || $status >= 300 || !is_array($decoded)) {
+            throw new CmmClientException('公開メモ一覧の取得に失敗しました。', 'network', $status);
+        }
+        return $decoded;
+    }
+
     private static function kindFor(int $status): string
     {
         return match ($status) {

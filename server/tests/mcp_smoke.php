@@ -33,6 +33,22 @@ $mockCmm = new class extends CmmClient {
             'deleted' => [],
         ];
     }
+    public function fetchActivities(string $userid, ?string $book = null, ?string $bookKey = null): array
+    {
+        $items = [
+            ['osmid' => 'node/1001', 'name' => 'カフェA', 'book' => 'テスト冊子', 'book_key' => 'key-1',
+             'memo' => 'メモ1', 'latitude' => 35.678, 'longitude' => 139.755,
+             'tags' => '{"name":"カフェA","amenity":"cafe","rating":"4"}'],
+            ['osmid' => 'node/1002', 'name' => '店B', 'book' => 'テスト冊子', 'book_key' => 'key-1',
+             'memo' => '', 'latitude' => 35.679, 'longitude' => 139.756, 'tags' => '{}'],
+            ['osmid' => 'way/2001', 'name' => '店C', 'book' => '別の冊子', 'book_key' => 'key-2',
+             'memo' => '', 'latitude' => 35.68, 'longitude' => 139.757, 'tags' => '{}'],
+        ];
+        if ($book !== null) {
+            $items = array_values(array_filter($items, fn ($i) => $i['book'] === $book));
+        }
+        return $items;
+    }
 };
 
 $server = new McpServer($taxonomy, new SearchService(), $mockCmm);
@@ -75,10 +91,10 @@ check('通知（id なし）は応答しない（null）', $server->handle(['jso
 /* 3. tools/list ----------------------------------------------------------- */
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list']);
 $tools = $resp['result']['tools'] ?? [];
-check('tools/list: 3 道具', count($tools) === 3);
+check('tools/list: 4 道具', count($tools) === 4);
 $names = array_column($tools, 'name');
 sort($names);
-check('tools/list: 道具名が一致', $names === ['add_to_book', 'list_categories', 'search_facilities']);
+check('tools/list: 道具名が一致', $names === ['add_to_book', 'list_categories', 'list_memos', 'search_facilities']);
 check('tools/list: 各道具に description と inputSchema', array_reduce($tools, function ($ok, $t) {
     return $ok && is_string($t['description'] ?? null) && isset($t['inputSchema']['type']);
 }, true));
@@ -153,5 +169,17 @@ $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 15, 'method' => 'tools/call
 check('未知の道具はツールエラー（isError）', ($resp['result']['isError'] ?? null) === true);
 
 /* 結果 -------------------------------------------------------------------- */
+/* 7. list_memos ----------------------------------------------------------- */
+$resp = $server->handle(['jsonrpc' => '2.0', 'id' => 20, 'method' => 'tools/call', 'params' => ['name' => 'list_memos', 'arguments' => ['userid' => 'testuser']]]);
+$data = toolText($resp);
+check('list_memos: total 3 件', ($data['total'] ?? null) === 3);
+check('list_memos: 冊子集計 2 冊', count($data['books'] ?? []) === 2);
+check('list_memos: rating が tags から拾える', ($data['memos'][0]['rating'] ?? null) === '4');
+$resp = $server->handle(['jsonrpc' => '2.0', 'id' => 21, 'method' => 'tools/call', 'params' => ['name' => 'list_memos', 'arguments' => ['userid' => 'testuser', 'book' => '別の冊子']]]);
+$data = toolText($resp);
+check('list_memos(book): 1 件に絞れる', ($data['total'] ?? null) === 1);
+$resp = $server->handle(['jsonrpc' => '2.0', 'id' => 22, 'method' => 'tools/call', 'params' => ['name' => 'list_memos', 'arguments' => []]]);
+check('list_memos: userid 無しは isError', ($resp['result']['isError'] ?? null) === true);
+
 echo $failures === 0 ? "ALL PASS\n" : "$failures FAILED\n";
 exit($failures === 0 ? 0 : 1);
