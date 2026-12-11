@@ -74,7 +74,7 @@ final class McpServer
         }
 
         $method = $request['method'];
-        if ($method === 'resources/read' && ($params['uri'] ?? null) !== MapView::URI) {
+        if ($method === 'resources/read' && !in_array($params['uri'] ?? null, MapView::URIS, true)) {
             return $this->errorResponse($id, -32002, 'ResourceNotFound');
         }
         if (!in_array($method, ['initialize', 'ping', 'tools/list', 'tools/call', 'resources/list', 'resources/read'], true)) {
