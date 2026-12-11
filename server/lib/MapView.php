@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class MapView
 {
-    public const URI = 'ui://machi-scrapbook/facility-map';
+    public const URI = 'ui://machi-scrapbook/facility-map-v2';
     public const MIME_TYPE = 'text/html;profile=mcp-app';
 
     public static function resource(): array
