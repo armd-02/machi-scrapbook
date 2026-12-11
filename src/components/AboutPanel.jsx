@@ -31,6 +31,23 @@ function AboutPanel() {
         ))}
       </div>
 
+      {/* 静的ページへのリンク（使い方マニュアル・プライバシーポリシー）。
+          概要の末尾の小さなリンクでは見つけにくいため、常時表示のボタンにする */}
+      <div className="flex gap-2 px-3 py-2 shrink-0">
+        <a
+          href="/manual/"
+          className="flex-1 flex items-center justify-center min-h-[44px] px-3 text-sm font-semibold rounded-lg border border-primary-200 bg-white text-primary-700 hover:bg-primary-50"
+        >
+          📖 使い方マニュアル
+        </a>
+        <a
+          href="/privacy/"
+          className="flex-1 flex items-center justify-center min-h-[44px] px-3 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+        >
+          プライバシーポリシー
+        </a>
+      </div>
+
       {/* コンテンツ */}
       <div className="flex-1 overflow-y-auto p-4 text-xs text-slate-700 space-y-3">
         {section === 'overview' && (
@@ -129,12 +146,6 @@ function AboutPanel() {
           </>
         )}
 
-        {/* 静的ページへのリンク（使い方マニュアル・プライバシーポリシー）。告知・クローラ対応で追加 */}
-        <p className="pt-2 border-t border-slate-200 text-[11px]">
-          <a href="/manual/" className="text-primary-600 hover:underline">使い方</a>
-          <span className="mx-1.5 text-slate-300">|</span>
-          <a href="/privacy/" className="text-primary-600 hover:underline">プライバシーポリシー</a>
-        </p>
       </div>
     </div>
   )
