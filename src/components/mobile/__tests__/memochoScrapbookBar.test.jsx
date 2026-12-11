@@ -822,7 +822,7 @@ describe('冊子編集モード（ピース3・カード側のブック変更）
 })
 
 describe('冊子バーの操作行と注記行', () => {
-  it('反映・コピーを44pxのアイコンボタンにまとめ、公開状態は注記行に表示する', () => {
+  it('反映・コピー・公開マップを開くを44pxのアイコンボタンにまとめ、公開状態は注記行に表示する', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: true }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
@@ -831,9 +831,10 @@ describe('冊子バーの操作行と注記行', () => {
     const select = screen.getByRole('combobox', { name: 'スクラップブック' })
     const sync = screen.getByRole('button', { name: '公開地図へ反映' })
     const copy = screen.getByRole('button', { name: '公開マップのURLをコピー' })
+    const open = screen.getByRole('button', { name: '自分の公開マップを開く' })
     const manage = screen.getByRole('button', { name: '冊子管理' })
-    expect(Array.from(select.parentElement.children)).toEqual([select, sync, copy, manage])
-    for (const button of [sync, copy]) {
+    expect(Array.from(select.parentElement.children)).toEqual([select, sync, copy, open, manage])
+    for (const button of [sync, copy, open]) {
       expect(button.textContent).toBe('')
       expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'))
       expect(button.querySelector('svg')).toBeTruthy()

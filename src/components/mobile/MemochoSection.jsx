@@ -1547,6 +1547,25 @@ function ScrapbookBar({
     copyPublicMap(url)
   }
 
+  // 自分の公開マップを開く。一度も同期されていなければ、その旨を出す
+  const handleOpenPublicMapClick = () => {
+    setCopyFeedback('')
+    if (lastSyncAt == null) {
+      setCopyFeedback('まだ一度も同期されていないため、公開マップはまだありません。『公開地図へ反映』を実行してください')
+      return
+    }
+    if (lastUserId == null || lastUserId === '') {
+      setCopyFeedback('公開マップは、『公開地図へ反映』をした後に開けます')
+      return
+    }
+    const url = publicMapUrl(lastUserId, selected)
+    if (url == null) {
+      setCopyFeedback('メールアドレス形式のIDでは公開マップのURLを作れません')
+      return
+    }
+    window.open(url, '_blank', 'noopener')
+  }
+
   return (
     <div ref={rootRef} className="relative">
       {/* 操作を1行にまとめ、その下に公開状態・同期時刻などの注記を置く */}
@@ -1613,6 +1632,29 @@ function ScrapbookBar({
             >
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenPublicMapClick}
+            aria-label="自分の公開マップを開く"
+            title="自分の公開マップを開く"
+            disabled={publishDisabled}
+            className="shrink-0 flex items-center justify-center min-w-[44px] min-h-[44px] text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+              <path d="M15 3h6v6" />
+              <path d="M10 14L21 3" />
             </svg>
           </button>
           <button
