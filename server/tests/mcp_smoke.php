@@ -82,7 +82,11 @@ function toolText(array $resp): mixed
 /* 1. initialize ---------------------------------------------------------- */
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => ['protocolVersion' => '2025-06-18']]);
 check('initialize: クライアントの protocolVersion を返す', ($resp['result']['protocolVersion'] ?? null) === '2025-06-18');
-check('initialize: capabilities.tools が {}', json_encode($resp['result']['capabilities'] ?? null) === '{"tools":{}}');
+$capabilities = $resp['result']['capabilities'] ?? [];
+check('initialize: capabilities.tools と resources が {}',
+    json_encode($capabilities['tools'] ?? null) === '{}' && json_encode($capabilities['resources'] ?? null) === '{}');
+check('initialize: MCP Apps 拡張の MIME type',
+    ($capabilities['extensions']['io.modelcontextprotocol/ui']['mimeTypes'] ?? null) === ['text/html;profile=mcp-app']);
 check('initialize: serverInfo', ($resp['result']['serverInfo'] ?? null) === ['name' => 'machi-scrapbook', 'version' => McpServer::SERVER_VERSION]);
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => []]);
 check('initialize: 未指定時はデフォルト protocolVersion', ($resp['result']['protocolVersion'] ?? null) === '2025-03-26');
@@ -92,6 +96,21 @@ $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ping']);
 check('ping: result が {}', json_encode($resp['result'] ?? null) === '{}');
 check('通知（id なし）は応答しない（null）', $server->handle(['jsonrpc' => '2.0', 'method' => 'notifications/initialized']) === null);
 
+$mapUri = 'ui://machi-scrapbook/facility-map';
+$resp = $server->handle(['jsonrpc' => '2.0', 'id' => 21, 'method' => 'resources/list']);
+$resources = $resp['result']['resources'] ?? [];
+check('resources/list: 地図リソースが 1 件', array_column($resources, 'uri') === [$mapUri]);
+$resp = $server->handle(['jsonrpc' => '2.0', 'id' => 22, 'method' => 'resources/read', 'params' => ['uri' => $mapUri]]);
+$view = $resp['result']['contents'][0] ?? [];
+check('resources/read: MCP Apps の MIME type と完全な HTML',
+    ($view['mimeType'] ?? null) === 'text/html;profile=mcp-app'
+    && str_starts_with($view['text'] ?? '', '<!DOCTYPE html>')
+    && str_ends_with($view['text'] ?? '', '</html>'));
+check('resources/read: タイルオリジンを CSP に指定',
+    ($view['_meta']['ui']['csp']['resourceDomains'] ?? null) === ['https://tile.openstreetmap.org']);
+$resp = $server->handle(['jsonrpc' => '2.0', 'id' => 23, 'method' => 'resources/read', 'params' => ['uri' => 'ui://unknown']]);
+check('resources/read: 未知の URI はエラー', ($resp['error']['code'] ?? null) === -32002);
+
 /* 3. tools/list ----------------------------------------------------------- */
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 3, 'method' => 'tools/list']);
 $tools = $resp['result']['tools'] ?? [];
@@ -99,6 +118,13 @@ check('tools/list: 4 道具', count($tools) === 4);
 $names = array_column($tools, 'name');
 sort($names);
 check('tools/list: 道具名が一致', $names === ['add_to_book', 'list_categories', 'list_memos', 'search_facilities']);
+$byName = array_column($tools, null, 'name');
+$meta = $byName['search_facilities']['_meta'] ?? [];
+check('tools/list: search_facilities に新旧の UI URI',
+    ($meta['ui']['resourceUri'] ?? null) === $mapUri && ($meta['ui/resourceUri'] ?? null) === $mapUri);
+foreach (['list_categories', 'search_facilities', 'list_memos'] as $readTool) {
+    check("tools/list: $readTool に readOnlyHint", ($byName[$readTool]['annotations']['readOnlyHint'] ?? null) === true);
+}
 check('tools/list: 各道具に description と inputSchema', array_reduce($tools, function ($ok, $t) {
     return $ok && is_string($t['description'] ?? null) && isset($t['inputSchema']['type']);
 }, true));
@@ -116,8 +142,10 @@ $bbox = ['south' => 35.676, 'west' => 139.754, 'north' => 35.68, 'east' => 139.7
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 5, 'method' => 'tools/call', 'params' => ['name' => 'search_facilities', 'arguments' => ['bbox' => $bbox]]]);
 $data = toolText($resp);
 check('search(bbox): 6 件', ($data['total'] ?? null) === 6 && ($data['returned'] ?? null) === 6);
+check('search: structuredContent が従来のテキスト JSON と一致',
+    ($resp['result']['structuredContent'] ?? null) === $data);
 $first = $data['facilities'][0] ?? [];
-check('search: 施設は name/label/lat/lon/attributes のみ', array_keys($first) === ['name', 'label', 'lat', 'lon', 'attributes']);
+check('search: 施設は name/label/lat/lon/distance_m/attributes のみ', array_keys($first) === ['name', 'label', 'lat', 'lon', 'distance_m', 'attributes']);
 check('search: attributes に osmid が含まれる', ($first['attributes']['osmid'] ?? null) === 'node/1001');
 check('search: attributes に tags 丸ごとではない（amenity 無し）', !array_key_exists('amenity', $first['attributes'] ?? []));
 

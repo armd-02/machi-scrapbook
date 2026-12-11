@@ -1,8 +1,10 @@
 <?php
+require_once __DIR__ . '/MapView.php';
+
 /**
  * MCP (Model Context Protocol) Streamable HTTP のステートレスな最小実装（プロトコル処理本体）。
  *
- * - POST で JSON-RPC 2.0 を受ける。対応メソッド: initialize / ping / tools/list / tools/call
+ * - POST で JSON-RPC 2.0 を受ける。initialize、ping、tools と resources に対応
  * - 通知（id の無いメッセージ）は応答を返さない（null を返す。入口が 202 空応答にする）
  * - セッションを持たない（ステートレス）。Mcp-Session-Id を発行しない
  *
@@ -69,7 +71,10 @@ final class McpServer
         }
 
         $method = $request['method'];
-        if (!in_array($method, ['initialize', 'ping', 'tools/list', 'tools/call'], true)) {
+        if ($method === 'resources/read' && ($params['uri'] ?? null) !== MapView::URI) {
+            return $this->errorResponse($id, -32002, 'ResourceNotFound');
+        }
+        if (!in_array($method, ['initialize', 'ping', 'tools/list', 'tools/call', 'resources/list', 'resources/read'], true)) {
             return $this->errorResponse($id, -32601, 'MethodNotFound');
         }
 
@@ -78,6 +83,8 @@ final class McpServer
             'ping' => new stdClass(), // {}
             'tools/list' => ['tools' => $this->toolDefinitions()],
             'tools/call' => $this->handleToolsCall(is_array($params) ? $params : [], $token),
+            'resources/list' => ['resources' => [MapView::resource()]],
+            'resources/read' => ['contents' => [MapView::resource() + ['text' => MapView::HTML]]],
         };
         return $this->successResponse($id, $result);
     }
@@ -91,7 +98,11 @@ final class McpServer
         $pv = $params['protocolVersion'] ?? null;
         return [
             'protocolVersion' => (is_string($pv) && $pv !== '') ? $pv : self::PROTOCOL_VERSION_DEFAULT,
-            'capabilities' => ['tools' => new stdClass()], // {"tools": {}}
+            'capabilities' => [
+                'tools' => new stdClass(),
+                'resources' => new stdClass(),
+                'extensions' => ['io.modelcontextprotocol/ui' => ['mimeTypes' => [MapView::MIME_TYPE]]],
+            ],
             'serverInfo' => ['name' => self::SERVER_NAME, 'version' => self::SERVER_VERSION],
         ];
     }
@@ -164,11 +175,12 @@ final class McpServer
 
         $total = count($results);
         $facilities = array_map(fn ($f) => $this->formatFacility(is_array($f) ? $f : []), array_slice($results, 0, self::MAX_RESULTS));
-        return $this->toolResult([
+        $data = [
             'total' => $total,
             'returned' => count($facilities),
             'facilities' => $facilities,
-        ]);
+        ];
+        return $this->toolResult($data) + ['structuredContent' => $data];
     }
 
     /** 施設を AI が読む形に整える: name / label / lat / lon / attributes のみ */
@@ -191,6 +203,7 @@ final class McpServer
             'label' => is_string($f['label'] ?? null) ? $f['label'] : '',
             'lat' => is_numeric($f['lat'] ?? null) ? (float) $f['lat'] : null,
             'lon' => is_numeric($f['lon'] ?? null) ? (float) $f['lon'] : null,
+            'distance_m' => is_numeric($f['distance_m'] ?? null) ? (int) $f['distance_m'] : null,
             'attributes' => $attributes,
         ];
     }
@@ -371,14 +384,20 @@ final class McpServer
         return [
             [
                 'name' => 'list_categories',
+                'annotations' => ['readOnlyHint' => true],
                 'securitySchemes' => [['type' => 'noauth']],
                 'description' => '施設種別と種別詳細の一覧（id と label）を取得する。',
                 'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
             ],
             [
                 'name' => 'search_facilities',
+                'annotations' => ['readOnlyHint' => true],
+                '_meta' => [
+                    'ui' => ['resourceUri' => MapView::URI],
+                    'ui/resourceUri' => MapView::URI,
+                ],
                 'securitySchemes' => [['type' => 'noauth']],
-                'description' => '施設を検索する。bbox（{south, west, north, east}）または lat/lon/radius_m のどちらかを指定し、category_id・keyword・wifi/power/wheelchair（bool）で絞り込める。最大 50 件を返す（総件数は total に含まれる）。',
+                'description' => '施設を検索する。bbox（{south, west, north, east}）または lat/lon/radius_m のどちらかを指定し、category_id・keyword・wifi/power/wheelchair（bool）で絞り込める。結果は中心（lat/lon、bbox の場合はその中心）から近い順で、各施設に distance_m（中心からの直線距離m）が付く。最大 50 件を返す（総件数は total に含まれる）。',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -422,6 +441,7 @@ final class McpServer
             ],
             [
                 'name' => 'list_memos',
+                'annotations' => ['readOnlyHint' => true],
                 'securitySchemes' => [['type' => 'noauth']],
                 'description' => '指定ユーザーの公開登録（冊子とメモ）一覧を取得する。userid（OSM 表示名または ID）必須、book（冊子名）または book_key で絞り込める。公開冊子のみ（非公開・未同期の冊子は含まれない）。',
                 'inputSchema' => [

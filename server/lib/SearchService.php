@@ -62,8 +62,13 @@ final class SearchService
                 $filters[$key] = true;
             }
         }
+        $center = null;
+        if (is_numeric($args['lat'] ?? null) && is_numeric($args['lon'] ?? null)) {
+            $center = ['lat' => (float) $args['lat'], 'lon' => (float) $args['lon']];
+        }
         $result = $this->search([
             'bbox' => $bbox,
+            'center' => $center,
             'categoryId' => $categoryId,
             'keyword' => is_string($args['keyword'] ?? null) ? $args['keyword'] : '',
             'filters' => $filters,
@@ -89,13 +94,25 @@ final class SearchService
             }
         }
 
+        $center = $params['center'] ?? null;
+        if (!is_array($center) || !is_numeric($center['lat'] ?? null) || !is_numeric($center['lon'] ?? null)) {
+            $b = is_array($params['bbox'] ?? null) ? $params['bbox'] : [];
+            $center = (isset($b['south'], $b['north'], $b['west'], $b['east']))
+                ? ['lat' => ((float) $b['south'] + (float) $b['north']) / 2,
+                   'lon' => ((float) $b['west'] + (float) $b['east']) / 2]
+                : null;
+        }
         $taxonomy = $this->readData('taxonomy.json');
         $categories = array_column($taxonomy['categories'], null, 'id');
         if (!isset($categories[$categoryId])) {
             throw new InvalidArgumentException('指定されたカテゴリが見つかりません。');
         }
         $labels = $this->readData('labels.json');
-        $response = ($this->fetch)(self::buildQuery($bbox, $categories[$categoryId]));
+        $isBarrierFree = $categoryId === 'barrier_free';
+        $query = $isBarrierFree
+            ? self::buildBarrierFreeQuery($bbox)
+            : self::buildQuery($bbox, $categories[$categoryId]);
+        $response = ($this->fetch)($query);
         if (!isset($response['elements']) || !is_array($response['elements'])
             || !empty($response['remark'])) {
             throw new RuntimeException('Overpass から完全な検索結果を取得できませんでした。');
@@ -115,7 +132,7 @@ final class SearchService
                 continue;
             }
             $tags = (array) ($element['tags'] ?? []);
-            if (($type === 'node' && !$tags) || self::isSmallUnnamedGarden($element, $tags)) {
+            if (($type === 'node' && !$tags) || (!$isBarrierFree && self::isSmallUnnamedGarden($element, $tags))) {
                 continue;
             }
             $attributes = self::attributes($tags);
@@ -126,10 +143,13 @@ final class SearchService
                 continue;
             }
             $match = $keyword === '' ? 1 : self::nameMatch($tags, $normalizedKeyword);
-            if ($match === 0 || ($match === 1 && count($partial) >= self::LIMIT)) {
+            if ($match === 0) {
                 continue;
             }
             $derivedLabel = self::derivedLabel($tags, $labels, $categories);
+            if ($isBarrierFree) {
+                $derivedLabel = self::barrierFreeLabel($type, $tags, $derivedLabel ?? self::rawLabel($tags));
+            }
             $name = $tags['name'] ?? '';
             if ($name === '' || $name === '名称なし') {
                 $name = ($tags['name:ja'] ?? '') ?: $derivedLabel;
@@ -144,27 +164,41 @@ final class SearchService
                 'tags' => (object) $tags,
                 'attributes' => $attributes,
             ];
+            if ($center !== null) {
+                $facility['distance_m'] = (int) round(self::distanceM(
+                    (float) $center['lat'], (float) $center['lon'],
+                    $facility['lat'], $facility['lon']));
+            }
             if ($match === 2) {
                 $exact[] = $facility;
-                if (count($exact) === self::LIMIT) {
-                    break;
-                }
             } else {
                 $partial[] = $facility;
-                if ($keyword === '' && count($partial) === self::LIMIT) {
-                    break;
-                }
             }
         }
 
+        $byDistance = static fn (array $a, array $b): int =>
+            ($a['distance_m'] ?? PHP_INT_MAX) <=> ($b['distance_m'] ?? PHP_INT_MAX);
+        usort($exact, $byDistance);
+        usort($partial, $byDistance);
+        $total = count($exact) + count($partial);
         $facilities = array_slice(array_merge($exact, $partial), 0, self::LIMIT);
         return [
             'facilities' => $facilities,
             'meta' => [
                 'count' => count($facilities),
+                'total' => $total,
                 'timestamp_osm_base' => $response['osm3s']['timestamp_osm_base'] ?? null,
             ],
         ];
+    }
+
+    private static function distanceM(float $lat1, float $lon1, float $lat2, float $lon2): float
+    {
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLon = deg2rad($lon2 - $lon1);
+        $a = sin($dLat / 2) ** 2
+            + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLon / 2) ** 2;
+        return 6371000.0 * 2 * asin(min(1.0, sqrt($a)));
     }
 
     private static function bbox(mixed $bbox): string
@@ -225,6 +259,58 @@ final class SearchService
             }
         }
         return "[out:json][timeout:25];(\n" . implode("\n", $body) . "\n);\nout body bb center;\n";
+    }
+
+    private static function buildBarrierFreeQuery(string $bbox): string
+    {
+        // src/utils/barrierFree.js の buildBarrierFreeQuery と同じ検索対象。
+        return <<<QL
+        [out:json][timeout:25];
+        (
+          way[highway~"^(footway|path|steps)$"]($bbox);
+          node[highway=crossing]($bbox);
+          node[barrier=kerb]($bbox);
+          node[kerb]($bbox);
+          node["traffic_signals:sound"]($bbox);
+          node["traffic_signals:vibration"]($bbox);
+          nw[highway=elevator]($bbox);
+          nw[amenity=toilets]($bbox);
+          nw[parking_space=disabled]($bbox);
+          nw["ramp:wheelchair"]($bbox);
+          nwr[wheelchair~"^(yes|limited|no|designated)$"]($bbox);
+          nwr["toilets:wheelchair"]($bbox);
+        );
+        out body bb center;
+
+        QL;
+    }
+
+    private static function barrierFreeLabel(string $type, array $tags, string $fallback): string
+    {
+        $highway = $tags['highway'] ?? null;
+        $sound = $type === 'node' && ($tags['traffic_signals:sound'] ?? null) === 'yes';
+        $vibration = $type === 'node' && ($tags['traffic_signals:vibration'] ?? null) === 'yes';
+        $base = match (true) {
+            $type === 'node' && $highway === 'crossing' => '横断歩道',
+            $sound && $vibration => '音・振動案内信号',
+            $sound => '音声案内信号',
+            $vibration => '振動案内信号',
+            $type === 'node' && (($tags['barrier'] ?? null) === 'kerb' || isset($tags['kerb'])) => '縁石',
+            $highway === 'elevator' => 'エレベーター',
+            $highway === 'steps' => '階段',
+            ($tags['amenity'] ?? null) === 'toilets' => 'トイレ',
+            ($tags['parking_space'] ?? null) === 'disabled' => '車椅子用駐車場',
+            ($tags['ramp:wheelchair'] ?? null) === 'yes' => 'スロープ',
+            $type === 'way' && $highway === 'footway' => '歩道',
+            $type === 'way' && $highway === 'path' => '歩行者用通路',
+            default => $fallback,
+        };
+        $tactile = match ($tags['tactile_paving'] ?? null) {
+            'yes' => 'あり',
+            'no' => 'なし',
+            default => '未記録',
+        };
+        return $base . '（点字ブロック' . $tactile . '）';
     }
 
     private static function quote(string $text): string
