@@ -1204,8 +1204,8 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
     expect(screen.getByText('2件中、2件を表示')).toBeTruthy()
 
-    // 検索タブ・その他タブ・一覧タブの3つで凡例が描画される（hiddenタブはDOMに残る）
-    expect(screen.getAllByText('凡例')).toHaveLength(3)
+    // 検索タブ・一覧タブの2つで凡例が描画される（その他タブの場所ブロックは店名→座標サブタブ表示時のみ）
+    expect(screen.getAllByText('凡例')).toHaveLength(2)
   }, IT_TIMEOUT)
 
   it('地図モード: バリアフリーカードの「詳細」ボタンで詳細ボトムシートが開く（#70 Y4）', async () => {

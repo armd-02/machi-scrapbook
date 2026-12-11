@@ -28,12 +28,13 @@ import LocationSearchBlock from './LocationSearchBlock'
  */
 
 const SUBTABS = [
+  { id: 'achievements', label: '実績' },
   { id: 'batch', label: '店名→座標' },
   { id: 'about', label: '使い方' },
 ]
 
 export default function MobileOtherTab({ onMarkerClick = null }) {
-  const [sub, setSub] = useState('batch')
+  const [sub, setSub] = useState('achievements')
   const loc = useLocationSearch('other')
 
   return (
@@ -44,20 +45,7 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
       {/* (#59) 場所指定ブロック（検索タブと共有の構造）。このタブ側は独立に
           場所を設定して取得できる。地図は registerAsShared=false。
           内容は内容なりの高さ（引き伸ばさない） */}
-      <div className="px-3 py-3 space-y-3">
-        {/* 実績セクション（タブの先頭）: 解放済みは紙風カード、
-            未解放の固定実績はグレーで名前と条件を表示 */}
-        <AchievementsSection />
-        <LocationSearchBlock
-          loc={loc}
-          onMarkerClick={onMarkerClick}
-          registerAsShared={false}
-          idPrefix="other"
-          fetchAllMode
-        />
-      </div>
-
-      {/* サブタブのバー（場所ブロックの直下。画面の途中に固定しない） */}
+      {/* サブタブのバー（実績が左端でデフォルト表示） */}
       <div className="bg-white border-b border-slate-200 px-2 pt-2">
         <div className="flex gap-1" role="tablist" aria-label="その他の機能">
           {SUBTABS.map((t) => (
@@ -80,7 +68,25 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
       </div>
 
       {/* 選択中サブタブの内容（スクロール領域の一部として流れ続ける） */}
-      {sub === 'batch' && <MobileBatchMatch />}
+      {sub === 'achievements' && (
+        <div className="px-3 py-3">
+          <AchievementsSection />
+        </div>
+      )}
+      {sub === 'batch' && (
+        <>
+          <div className="px-3 py-3">
+            <LocationSearchBlock
+              loc={loc}
+              onMarkerClick={onMarkerClick}
+              registerAsShared={false}
+              idPrefix="other"
+              fetchAllMode
+            />
+          </div>
+          <MobileBatchMatch />
+        </>
+      )}
       {sub === 'about' && (
         <div className="p-4">
           <AboutPanel />

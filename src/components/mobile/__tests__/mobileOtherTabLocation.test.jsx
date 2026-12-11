@@ -156,6 +156,8 @@ describe('#59 その他タブの場所指定＋施設取得ブロック', () => 
 
     // その他タブへ切替
     fireEvent.click(navButtons().getByRole('button', { name: 'その他' }))
+    // 実績がデフォルト表示のため、店名→座標サブタブへ切り替える
+    fireEvent.click(screen.getByRole('tab', { name: '店名→座標' }))
     expect(tabIsCurrent('その他')).toBe(true)
 
     // 「場所の指定」セクションの3タブがある（場所決めは従来どおり）
@@ -188,6 +190,8 @@ describe('#59 その他タブの場所指定＋施設取得ブロック', () => 
 
     // その他タブへ切替
     fireEvent.click(navButtons().getByRole('button', { name: 'その他' }))
+    // 実績がデフォルト表示のため、店名→座標サブタブへ切り替える
+    fireEvent.click(screen.getByRole('tab', { name: '店名→座標' }))
     expect(tabIsCurrent('その他')).toBe(true)
 
     // その他タブのブロックで場所を指定（宇治市で地名検索、自治体の完全一致で確定）
@@ -213,6 +217,8 @@ describe('#59 その他タブの場所指定＋施設取得ブロック', () => 
 
     // その他タブへ戻り、店名→座標の一括照合を行う
     fireEvent.click(navButtons().getByRole('button', { name: 'その他' }))
+    // 実績がデフォルト表示のため、店名→座標サブタブへ切り替える
+    fireEvent.click(screen.getByRole('tab', { name: '店名→座標' }))
     expect(tabIsCurrent('その他')).toBe(true)
 
     // 店名リストに入力して照合実行（osmResults が空でないため alert は出ない）
@@ -237,6 +243,8 @@ describe('#59 その他タブの場所指定＋施設取得ブロック', () => 
     await waitForMuniDataLoaded()
 
     fireEvent.click(navButtons().getByRole('button', { name: 'その他' }))
+    // 実績がデフォルト表示のため、店名→座標サブタブへ切り替える
+    fireEvent.click(screen.getByRole('tab', { name: '店名→座標' }))
     expect(tabIsCurrent('その他')).toBe(true)
 
     // 場所を確定せずに取得ボタンを押す

@@ -361,6 +361,7 @@ describe('PC「その他」タブ機能（2ペインレイアウト下）', () =
     await runMapSearch()
 
     clickTab('その他')
+    fireEvent.click(screen.getByRole('tab', { name: '店名→座標' }))
     const other = getOtherPane()
     expect(other.hasAttribute('hidden')).toBe(false)
     expect(tabIsCurrent('その他')).toBe(true)
