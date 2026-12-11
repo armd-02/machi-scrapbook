@@ -173,8 +173,11 @@ final class McpServer
             return $this->toolError('検索サービスが不正な返り値を返しました。');
         }
 
+        $limit = is_numeric($args['limit'] ?? null)
+            ? (int) max(1, min(self::MAX_RESULTS, (float) $args['limit']))
+            : self::MAX_RESULTS;
         $total = count($results);
-        $facilities = array_map(fn ($f) => $this->formatFacility(is_array($f) ? $f : []), array_slice($results, 0, self::MAX_RESULTS));
+        $facilities = array_map(fn ($f) => $this->formatFacility(is_array($f) ? $f : []), array_slice($results, 0, $limit));
         $data = [
             'total' => $total,
             'returned' => count($facilities),
@@ -398,7 +401,7 @@ final class McpServer
                     'ui/resourceUri' => MapView::URI,
                 ],
                 'securitySchemes' => [['type' => 'noauth']],
-                'description' => '施設を検索する。bbox（{south, west, north, east}）または lat/lon/radius_m のどちらかを指定し、category_id・keyword・wifi/power/wheelchair（bool）で絞り込める。点字ブロックのある場所を探す場合は必ず tactile_paving: true を指定すること（指定しないと未記録の歩道が大量に混ざる）。barrier_only: true でバリアフリー要素のある施設に絞り込める。結果は中心（lat/lon、bbox の場合はその中心）から近い順で、各施設に distance_m（中心からの直線距離m）が付く。最大 50 件を返す（総件数は total に含まれる）。利用者への説明では way 番号などのIDをそのまま出さず、中心からの方角（direction）と距離（distance_m）、近くの目印で場所を伝え。',
+                'description' => '施設を検索する。bbox（{south, west, north, east}）または lat/lon/radius_m のどちらかを指定し、category_id・keyword・wifi/power/wheelchair（bool）で絞り込める。点字ブロックのある場所を探す場合は必ず tactile_paving: true を指定すること（指定しないと未記録の歩道が大量に混ざる）。barrier_only: true でバリアフリー要素のある施設に絞り込める。結果は中心（lat/lon、bbox の場合はその中心）から近い順で、各施設に distance_m（中心からの直線距離m）が付く。limit は返却件数の上限（整数 1〜50、省略時 50）。利用者が「5軒」と指定した場合は limit: 5 を指定する。総件数は total、実際の返却件数は returned に含まれる。利用者への説明では way 番号などのIDをそのまま出さず、中心からの方角（direction）と距離（distance_m）、近くの目印で場所を伝え。',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -416,6 +419,8 @@ final class McpServer
                         'lat' => ['type' => 'number'],
                         'lon' => ['type' => 'number'],
                         'radius_m' => ['type' => 'number'],
+                        'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => self::MAX_RESULTS, 'default' => self::MAX_RESULTS,
+                            'description' => '返却件数の上限。利用者が「5軒」と指定した場合は 5。'],
                         'category_id' => ['type' => 'string'],
                         'keyword' => ['type' => 'string'],
                         'wifi' => ['type' => 'boolean'],

@@ -35,7 +35,10 @@ final class MapView
   body { margin: 0; }
   main { padding: 8px; }
   p { margin: 0 0 8px; }
-  #map { position: relative; height: 300px; overflow: hidden; border-radius: 8px; background: #dbe7e8; }
+  #map { position: relative; height: 300px; overflow: hidden; border-radius: 8px; background: #dbe7e8; touch-action: none; cursor: grab; user-select: none; }
+  #map:active { cursor: grabbing; }
+  .zoom-controls { position: absolute; z-index: 2; top: 8px; left: 8px; display: grid; gap: 2px; }
+  .zoom-controls button { width: 36px; height: 36px; cursor: pointer; font: bold 20px system-ui; }
   #tiles img, .pin { position: absolute; }
   .pin, .number {
     display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 24px;
@@ -61,9 +64,13 @@ final class MapView
 <body>
 <main>
   <p id="status" role="status">検索結果を待っています…</p>
-  <div id="map" role="img" aria-label="施設の位置を示す地図" hidden>
+  <div id="map" role="region" aria-label="施設の位置を示す地図" hidden>
     <div id="tiles"></div>
     <div id="pins"></div>
+    <div class="zoom-controls">
+      <button type="button" id="zoom-in" aria-label="拡大">＋</button>
+      <button type="button" id="zoom-out" aria-label="縮小">−</button>
+    </div>
     <span class="attribution">© OpenStreetMap contributors</span>
   </div>
   <ul id="results" aria-label="施設一覧"></ul>
@@ -79,6 +86,14 @@ const tiles = document.querySelector('#tiles');
 const pins = document.querySelector('#pins');
 const results = document.querySelector('#results');
 const tileSize = 256;
+const maxZoom = 19;
+const zoomIn = document.querySelector('#zoom-in');
+const zoomOut = document.querySelector('#zoom-out');
+const pointers = new Map();
+let visibleTiles = new Map();
+let camera = null;
+let adjusted = false;
+let frame = 0;
 let hostOrigin = '*';
 let initialized = false;
 let lastHeight = 0;
@@ -106,11 +121,10 @@ function project({lat, lon}) {
   };
 }
 
-function drawMap() {
+function fitMap() {
   const width = map.clientWidth;
   const height = map.clientHeight;
   if (!points.length || !width || !height) return;
-  lastMapWidth = width;
 
   // Start just after the largest longitude gap so points across ±180° stay together.
   const longitudes = points.map(point => point.x).sort((a, b) => a - b);
@@ -130,39 +144,131 @@ function drawMap() {
   const minY = Math.min(...ys);
   const maxY = Math.max(...ys);
   const fitWidth = Math.max(1, width - 48);
-  const fitHeight = height - 48;
-  let zoom = 18;
-  while (zoom > 0) {
-    const scale = tileSize * 2 ** zoom;
-    if ((maxX - minX) * scale <= fitWidth && (maxY - minY) * scale <= fitHeight) break;
-    zoom--;
-  }
-  const tileCount = 2 ** zoom;
-  const scale = Math.min(tileSize * tileCount, fitWidth / (maxX - minX), fitHeight / (maxY - minY));
-  const tilePixels = scale / tileCount;
-  const left = (minX + maxX) * scale / 2 - width / 2;
-  const top = (minY + maxY) * scale / 2 - height / 2;
+  const fitHeight = Math.max(1, height - 48);
+  const fitScale = Math.min(tileSize * 2 ** 18, fitWidth / (maxX - minX), fitHeight / (maxY - minY));
+  const zoom = Math.floor(Math.log2(fitScale / tileSize));
+  camera = {
+    x: (minX + maxX) / 2,
+    y: (minY + maxY) / 2,
+    scale: zoom < 0 ? fitScale : tileSize * 2 ** zoom,
+    minScale: Math.min(tileSize, fitScale),
+  };
+}
 
-  const images = document.createDocumentFragment();
+function drawMap() {
+  if (!camera || map.hidden) return;
+  const width = map.clientWidth;
+  const height = map.clientHeight;
+  if (!width || !height) return;
+  lastMapWidth = width;
+  const {x: centerX, y: centerY, scale, minScale} = camera;
+  const zoom = Math.max(0, Math.min(maxZoom, Math.floor(Math.log2(scale / tileSize))));
+  const tileCount = 2 ** zoom;
+  const tilePixels = scale / tileCount;
+  const left = centerX * scale - width / 2;
+  const top = centerY * scale - height / 2;
+
+  const nextTiles = new Map();
   for (let y = Math.max(0, Math.floor(top / tilePixels)); y < tileCount && y * tilePixels < top + height; y++) {
     for (let x = Math.floor(left / tilePixels); x * tilePixels < left + width; x++) {
-      const image = document.createElement('img');
-      image.alt = '';
-      image.style.width = image.style.height = tilePixels + 'px';
-      image.style.left = (x * tilePixels - left) + 'px';
-      image.style.top = (y * tilePixels - top) + 'px';
-      const wrappedX = ((x % tileCount) + tileCount) % tileCount;
-      image.src = 'https://tile.openstreetmap.org/' + zoom + '/' + wrappedX + '/' + y + '.png';
-      images.append(image);
+      const key = zoom + '/' + x + '/' + y;
+      let tile = visibleTiles.get(key);
+      if (!tile) {
+        tile = document.createElement('img');
+        tile.alt = '';
+        tile.draggable = false;
+        const wrappedX = ((x % tileCount) + tileCount) % tileCount;
+        tile.src = 'https://tile.openstreetmap.org/' + zoom + '/' + wrappedX + '/' + y + '.png';
+        tiles.append(tile);
+      }
+      tile.style.width = tile.style.height = tilePixels + 'px';
+      tile.style.left = (x * tilePixels - left) + 'px';
+      tile.style.top = (y * tilePixels - top) + 'px';
+      nextTiles.set(key, tile);
     }
   }
-  tiles.replaceChildren(images);
+  for (const [key, tile] of visibleTiles) {
+    if (!nextTiles.has(key)) tile.remove();
+  }
+  visibleTiles = nextTiles;
 
-  pins.replaceChildren(...points.map(({pin}, i) => {
-    pin.style.left = (xs[i] * scale - left) + 'px';
-    pin.style.top = (ys[i] * scale - top) + 'px';
-    return pin;
-  }));
+  for (const {x, y, pin} of points) {
+    const wrappedX = x + Math.round(centerX - x);
+    pin.style.left = (wrappedX * scale - left) + 'px';
+    pin.style.top = (y * scale - top) + 'px';
+  }
+  zoomIn.disabled = scale >= tileSize * 2 ** maxZoom;
+  zoomOut.disabled = scale <= minScale;
+}
+
+function scheduleDraw() {
+  if (frame) return;
+  frame = requestAnimationFrame(() => {
+    frame = 0;
+    drawMap();
+  });
+}
+
+function moveMap(from, to, factor = 1) {
+  if (!camera) return;
+  const width = map.clientWidth;
+  const height = map.clientHeight;
+  const scale = Math.max(camera.minScale, Math.min(tileSize * 2 ** maxZoom, camera.scale * factor));
+  camera.x += (from.x - width / 2) / camera.scale - (to.x - width / 2) / scale;
+  camera.y += (from.y - height / 2) / camera.scale - (to.y - height / 2) / scale;
+  camera.x = ((camera.x % 1) + 1) % 1;
+  camera.y = Math.max(0, Math.min(1, camera.y));
+  camera.scale = scale;
+  adjusted = true;
+  scheduleDraw();
+}
+
+function zoomAt(point, factor) {
+  moveMap(point, point, factor);
+}
+
+function center() {
+  return {x: map.clientWidth / 2, y: map.clientHeight / 2};
+}
+
+function eventPosition(event) {
+  const bounds = map.getBoundingClientRect();
+  return {x: event.clientX - bounds.left, y: event.clientY - bounds.top};
+}
+
+function gesture() {
+  const [first, second] = pointers.values();
+  if (!second) return {...first, distance: 0};
+  return {
+    x: (first.x + second.x) / 2,
+    y: (first.y + second.y) / 2,
+    distance: Math.hypot(first.x - second.x, first.y - second.y),
+  };
+}
+
+zoomIn.addEventListener('click', () => zoomAt(center(), 2));
+zoomOut.addEventListener('click', () => zoomAt(center(), 0.5));
+map.addEventListener('wheel', event => {
+  if (!camera || !event.deltaY || event.target.closest('.zoom-controls')) return;
+  event.preventDefault();
+  zoomAt(eventPosition(event), event.deltaY < 0 ? 2 : 0.5);
+}, {passive: false});
+
+map.addEventListener('pointerdown', event => {
+  if (!camera || event.button !== 0 || pointers.size >= 2 || event.target.closest('button')) return;
+  map.setPointerCapture(event.pointerId);
+  pointers.set(event.pointerId, eventPosition(event));
+});
+map.addEventListener('pointermove', event => {
+  if (!pointers.has(event.pointerId)) return;
+  const before = gesture();
+  pointers.set(event.pointerId, eventPosition(event));
+  const after = gesture();
+  const factor = before.distance && after.distance ? after.distance / before.distance : 1;
+  moveMap(before, after, factor);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  map.addEventListener(type, event => pointers.delete(event.pointerId));
 }
 
 function render(result) {
@@ -170,6 +276,10 @@ function render(result) {
   const rows = [];
   points = [];
   selected = null;
+  camera = null;
+  adjusted = false;
+  pointers.clear();
+  visibleTiles.clear();
   tiles.replaceChildren();
   pins.replaceChildren();
 
@@ -226,12 +336,17 @@ function render(result) {
 
   results.replaceChildren(...rows);
   map.hidden = points.length === 0;
+  pins.append(...points.map(({pin}) => pin));
+  fitMap();
   drawMap();
   reportSize();
 }
 
 const observer = new ResizeObserver(() => {
-  if (map.clientWidth !== lastMapWidth) drawMap();
+  if (points.length && (!camera || map.clientWidth !== lastMapWidth)) {
+    if (!adjusted) fitMap();
+    drawMap();
+  }
   reportSize();
 });
 observer.observe(layout);
@@ -250,6 +365,7 @@ function receive(event) {
     render(message.params ?? {});
   } else if (initialized && message.method === 'ui/resource-teardown' && message.id != null) {
     observer.disconnect();
+    cancelAnimationFrame(frame);
     window.removeEventListener('message', receive);
     send({id: message.id, result: {}});
   }

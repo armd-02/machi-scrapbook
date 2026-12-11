@@ -144,6 +144,15 @@ $data = toolText($resp);
 check('search(bbox): 6 件', ($data['total'] ?? null) === 6 && ($data['returned'] ?? null) === 6);
 check('search: structuredContent が従来のテキスト JSON と一致',
     ($resp['result']['structuredContent'] ?? null) === $data);
+foreach ([2 => 2, 0 => 1] as $limit => $returned) {
+    $limited = $server->handle(['jsonrpc' => '2.0', 'id' => 5, 'method' => 'tools/call',
+        'params' => ['name' => 'search_facilities', 'arguments' => ['bbox' => $bbox, 'limit' => $limit]]]);
+    $limitedData = $limited['result']['structuredContent'] ?? [];
+    check("search(limit=$limit): total=6、returned=$returned",
+        ($limitedData['total'] ?? null) === 6 && ($limitedData['returned'] ?? null) === $returned
+        && ($limitedData['facilities'] ?? null) === array_slice($data['facilities'], 0, $returned));
+}
+
 $first = $data['facilities'][0] ?? [];
 check('search: 施設は name/label/lat/lon/distance_m/direction/attributes のみ', array_keys($first) === ['name', 'label', 'lat', 'lon', 'distance_m', 'direction', 'attributes']);
 check('search: attributes に osmid が含まれる', ($first['attributes']['osmid'] ?? null) === 'node/1001');
@@ -168,13 +177,18 @@ $searchProperties = $byName['search_facilities']['inputSchema']['properties'] ??
 foreach (['tactile_paving', 'barrier_only'] as $filter) {
     check("tools/list: $filter は boolean", ($searchProperties[$filter]['type'] ?? null) === 'boolean');
 }
+$limitSchema = $searchProperties['limit'] ?? [];
+check('tools/list: limit は整数、1〜50、省略時50',
+    ($limitSchema['type'] ?? null) === 'integer' && ($limitSchema['minimum'] ?? null) === 1
+    && ($limitSchema['maximum'] ?? null) === 50 && ($limitSchema['default'] ?? null) === 50);
 $searchSpy = new class extends SearchService {
     public array $arguments = [];
+    public array $facilities = [];
 
     public function searchFacilities(array $params): array
     {
         $this->arguments = $params;
-        return [];
+        return $this->facilities;
     }
 };
 $filterServer = new McpServer($taxonomy, $searchSpy, $db);
@@ -184,7 +198,6 @@ $resp = $filterServer->handle(['jsonrpc' => '2.0', 'id' => 30, 'method' => 'tool
 check('search: カフェとバリアフリーの絞り込み引数を検索サービスに渡す',
     $searchSpy->arguments === $filterArgs && (toolText($resp)['total'] ?? null) === 0);
 
-/* 6. add_to_book ---------------------------------------------------------- */
 function callTool(McpServer $server, string $name, array $arguments, ?string $token = null): array
 {
     return $server->handle(['jsonrpc' => '2.0', 'id' => 10, 'method' => 'tools/call', 'params' => [
@@ -192,6 +205,17 @@ function callTool(McpServer $server, string $name, array $arguments, ?string $to
     ]], $token);
 }
 
+$searchSpy->facilities = array_fill(0, 55, $first);
+foreach ([[], ['limit' => 51]] as $limitArgs) {
+    $limited = callTool($filterServer, 'search_facilities', ['bbox' => $bbox] + $limitArgs);
+    $limitedData = $limited['result']['structuredContent'] ?? [];
+    $label = $limitArgs['limit'] ?? '省略';
+    check("search(limit=$label): total=55、returned=50",
+        ($limitedData['total'] ?? null) === 55 && ($limitedData['returned'] ?? null) === 50
+        && count($limitedData['facilities'] ?? []) === 50);
+}
+
+/* 6. add_to_book ---------------------------------------------------------- */
 $addArgs = ['type' => 'node', 'id' => 1001, 'memo' => 'コーヒーが美味しい', 'rating' => 4, 'book' => 'まちの本'];
 foreach ([null, 'invalid-token', $db->createAuthToken(42, -1)] as $invalidToken) {
     $resp = callTool($server, 'add_to_book', $addArgs, $invalidToken);
