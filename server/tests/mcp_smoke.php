@@ -96,7 +96,7 @@ $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ping']);
 check('ping: result が {}', json_encode($resp['result'] ?? null) === '{}');
 check('通知（id なし）は応答しない（null）', $server->handle(['jsonrpc' => '2.0', 'method' => 'notifications/initialized']) === null);
 
-$mapUri = 'ui://machi-scrapbook/facility-map-v3';
+$mapUri = 'ui://machi-scrapbook/facility-map-v5';
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 21, 'method' => 'resources/list']);
 $resources = $resp['result']['resources'] ?? [];
 check('resources/list: 地図リソースが 1 件', array_column($resources, 'uri') === [$mapUri]);

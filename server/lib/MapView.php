@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class MapView
 {
-    public const URI = 'ui://machi-scrapbook/facility-map-v3';
+    public const URI = 'ui://machi-scrapbook/facility-map-v5';
     public const MIME_TYPE = 'text/html;profile=mcp-app';
 
     public static function resource(): array
@@ -270,9 +270,18 @@ const vectorStyle = {
       "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["==", "class", "rail"]]
     },
     {
-      "id": "building", "type": "fill", "source": "openmaptiles", "source-layer": "building", "minzoom": 13,
+      "id": "building", "type": "fill", "source": "openmaptiles", "source-layer": "building", "minzoom": 13, "maxzoom": 14,
       "layout": {"visibility": "visible"},
       "paint": {"fill-color": "rgba(189, 185, 181, 0.3)", "fill-outline-color": {"base": 1, "stops": [[13, "hsla(35, 6%, 79%, 0.32)"], [14, "hsl(35, 6%, 79%)"]]}}
+    },
+    {
+      "id": "building-3d", "type": "fill-extrusion", "source": "openmaptiles", "source-layer": "building", "minzoom": 14,
+      "filter": ["!", ["has", "hide_3d"]],
+      "paint": {
+        "fill-extrusion-color": "#bdb9b5",
+        "fill-extrusion-base": ["number", ["get", "render_min_height"], 0],
+        "fill-extrusion-height": ["number", ["get", "render_height"], 8]
+      }
     },
     {
       "id": "road_label-ja", "type": "symbol", "source": "openmaptiles", "source-layer": "transportation_name", "minzoom": 12,
@@ -345,7 +354,7 @@ function fitVectorMap() {
   vectorMap.fitBounds([
     [minX * 360 - 180, Math.min(...latitudes)],
     [maxX * 360 - 180, Math.max(...latitudes)],
-  ], {padding: 24, maxZoom: 17, duration: 0});
+  ], {padding: 24, maxZoom: 17, duration: 0, pitch: 15});
   lastMapWidth = map.clientWidth;
 }
 
@@ -384,9 +393,9 @@ function showMap() {
       container: vectorContainer,
       style: vectorStyle,
       maxZoom,
-      maxPitch: 0,
+      maxPitch: 60,
       dragRotate: false,
-      pitchWithRotate: false,
+      pitchWithRotate: true,
       attributionControl: false,
     });
     vectorMap.on('error', useRasterMap);
