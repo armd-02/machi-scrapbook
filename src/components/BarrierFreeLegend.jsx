@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useApp } from '../context/AppContext'
 import {
   PASSABILITY_COLORS,
@@ -45,12 +45,22 @@ const FACILITY_ITEMS = [
 
 export default function BarrierFreeLegend({ twoColumns = false }) {
   const { state } = useApp()
+  const [open, setOpen] = useState(true)
   const results = state.results || []
   if (state.resultKind !== 'barrier_free' || results.length === 0) return null
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-md">
-      <div className="mb-1 text-xs font-semibold text-slate-700">凡例</div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="mb-1 flex w-full items-center justify-between text-xs font-semibold text-slate-700"
+      >
+        凡例
+        <span aria-hidden="true" className="text-slate-400">{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
       <div className={`space-y-2 ${twoColumns ? 'grid grid-flow-col grid-cols-2 gap-x-3' : ''}`}>
         {/* (#xx) グループ1: 通りやすさ（車椅子） */}
         <div>
@@ -99,6 +109,7 @@ export default function BarrierFreeLegend({ twoColumns = false }) {
           </ul>
         </div>
       </div>
+      )}
     </div>
   )
 }
