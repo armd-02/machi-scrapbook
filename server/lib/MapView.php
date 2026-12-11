@@ -283,9 +283,11 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   map.addEventListener(type, event => pointers.delete(event.pointerId));
 }
 
+let toolInput;
+
 function render(result) {
   const facilities = result.structuredContent?.facilities;
-  const searchCenter = result.structuredContent?.center;
+  const searchCenter = result.structuredContent?.center ?? toolInput;
   const rows = [];
   points = [];
   selected = null;
@@ -385,6 +387,8 @@ function receive(event) {
     initialized = true;
     send({method: 'ui/notifications/initialized'});
     reportSize();
+  } else if (initialized && message.method === 'ui/notifications/tool-input') {
+    toolInput = message.params?.arguments;
   } else if (initialized && message.method === 'ui/notifications/tool-result') {
     render(message.params ?? {});
   } else if (initialized && message.method === 'ui/resource-teardown' && message.id != null) {
@@ -393,7 +397,6 @@ function receive(event) {
     window.removeEventListener('message', receive);
     send({id: message.id, result: {}});
   }
-  // tool-input is accepted, but this view only needs the tool result.
 }
 
 window.addEventListener('message', receive);

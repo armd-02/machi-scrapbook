@@ -10,7 +10,7 @@ require_once __DIR__ . '/MapView.php';
  *
  * 道具（tools）:
  * - list_categories   種別と種別詳細の一覧（id と label）
- * - search_facilities 範囲/近傍検索。引数は bbox または lat/lon/radius_m のどちらか必須
+ * - search_facilities 範囲/近傍検索。引数は place、bbox、lat/lon/radius_m のいずれか必須
  * - add_to_book       SQLite への書き込み（Authorization: Bearer トークンが必要）
  */
 
@@ -35,14 +35,17 @@ final class McpServer
     ];
 
     private Closure $fetchOverpass;
+    private Closure $fetchNominatim;
 
     public function __construct(
         private array $taxonomy,
         private SearchService $search,
         private ScrapbookDb $db,
         ?callable $fetchOverpass = null,
+        ?callable $fetchNominatim = null,
     ) {
         $this->fetchOverpass = Closure::fromCallable($fetchOverpass ?? self::fetchOverpass(...));
+        $this->fetchNominatim = Closure::fromCallable($fetchNominatim ?? self::fetchNominatim(...));
     }
 
     /**
@@ -155,13 +158,32 @@ final class McpServer
 
     private function executeSearchFacilities(array $args): array
     {
+        $placeName = null;
+        if (array_key_exists('place', $args)) {
+            if (!is_string($args['place'])) {
+                return $this->toolError('place には地名を文字列で指定してください。');
+            }
+            $place = trim($args['place']);
+            $match = $place === '' ? null : ($this->fetchNominatim)($place)[0] ?? null;
+            if (!is_numeric($match['lat'] ?? null) || !is_numeric($match['lon'] ?? null)
+                || abs((float) $match['lat']) > 90 || abs((float) $match['lon']) > 180
+                || !is_string($match['display_name'] ?? null)) {
+                return $this->toolError('地名が見つかりません: ' . $place);
+            }
+            $placeName = $match['display_name'];
+            $args['lat'] = (float) $match['lat'];
+            $args['lon'] = (float) $match['lon'];
+            $args['radius_m'] ??= 1000;
+            unset($args['bbox'], $args['place']);
+        }
+
         $bbox = $args['bbox'] ?? null;
         $hasBbox = is_array($bbox)
             && array_reduce(['south', 'west', 'north', 'east'], fn ($ok, $k) => $ok && is_numeric($bbox[$k] ?? null), true);
         $hasCenter = is_numeric($args['lat'] ?? null) && is_numeric($args['lon'] ?? null);
         $hasRadius = is_numeric($args['radius_m'] ?? null) && (float) $args['radius_m'] > 0;
         if (!$hasBbox && !($hasCenter && $hasRadius)) {
-            return $this->toolError('bbox または lat/lon/radius_m のいずれかを指定してください。');
+            return $this->toolError('place、bbox、lat/lon/radius_m のいずれかを指定してください。');
         }
 
         try {
@@ -187,7 +209,22 @@ final class McpServer
             'returned' => count($facilities),
             'facilities' => $facilities,
         ];
+        if ($placeName !== null) {
+            $data['place_name'] = $placeName;
+        }
         return $this->toolResult($data) + ['structuredContent' => $data];
+    }
+
+    private static function fetchNominatim(string $place): array
+    {
+        $url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' . rawurlencode($place);
+        $context = stream_context_create(['http' => [
+            'user_agent' => 'machi-scrapbook-mcp/0.1',
+            'timeout' => 5,
+        ]]);
+        $body = @file_get_contents($url, false, $context);
+        $matches = $body === false ? null : json_decode($body, true);
+        return is_array($matches) ? $matches : [];
     }
 
     /** 施設を AI が読む形に整える: name / label / lat / lon / attributes のみ */
@@ -405,10 +442,11 @@ final class McpServer
                     'ui/resourceUri' => MapView::URI,
                 ],
                 'securitySchemes' => [['type' => 'noauth']],
-                'description' => '施設を検索する。bbox（{south, west, north, east}）または lat/lon/radius_m のどちらかを指定し、category_id・keyword・wifi/power/wheelchair（bool）で絞り込める。点字ブロックのある場所を探す場合は必ず tactile_paving: true を指定すること（指定しないと未記録の歩道が大量に混ざる）。barrier_only: true でバリアフリー要素のある施設に絞り込める。結果は中心（lat/lon、bbox の場合はその中心）から近い順で、各施設に distance_m（中心からの直線距離m）が付く。limit は返却件数の上限（整数 1〜50、省略時 50）。利用者が「5軒」と指定した場合は limit: 5 を指定する。総件数は total、実際の返却件数は returned に含まれる。利用者への説明では way 番号などのIDをそのまま出さず、中心からの方角（direction）と距離（distance_m）、近くの目印で場所を伝え。',
+                'description' => '施設を検索する。駅名・地名の周辺を探す場合は座標を推測せず place に地名を渡すこと。place は bbox と lat/lon より優先され、radius_m の省略時は1000m。bbox（{south, west, north, east}）または lat/lon/radius_m でも範囲を指定でき、category_id・keyword・wifi/power/wheelchair（bool）で絞り込める。点字ブロックのある場所を探す場合は必ず tactile_paving: true を指定すること（指定しないと未記録の歩道が大量に混ざる）。barrier_only: true でバリアフリー要素のある施設に絞り込める。結果は中心（lat/lon、bbox の場合はその中心）から近い順で、各施設に distance_m（中心からの直線距離m）が付く。limit は返却件数の上限（整数 1〜50、省略時 50）。利用者が「5軒」と指定した場合は limit: 5 を指定する。総件数は total、実際の返却件数は returned に含まれる。利用者への説明では way 番号などのIDをそのまま出さず、中心からの方角（direction）と距離（distance_m）、近くの目印で場所を伝え。',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
+                        'place' => ['type' => 'string'],
                         'bbox' => [
                             'type' => 'object',
                             'properties' => [

@@ -3,7 +3,7 @@
  * MCP サーバーのスモークテスト。
  *
  * HTTP を経由させず、McpServer::handle() を直接呼び出して検証する。
- * ネットワークに依存しない（一時 DB と Overpass モックを使う）。
+ * ネットワークに依存しない（一時 DB と Overpass・Nominatim モックを使う）。
  *
  * 実行: php -n server/tests/mcp_smoke.php
  * 全項目 PASS で exit 0、1 件でも FAIL で exit 1。
@@ -184,6 +184,9 @@ $searchProperties = $byName['search_facilities']['inputSchema']['properties'] ??
 foreach (['tactile_paving', 'barrier_only'] as $filter) {
     check("tools/list: $filter は boolean", ($searchProperties[$filter]['type'] ?? null) === 'boolean');
 }
+check('tools/list: place は文字列で案内文に地名指定を明記',
+    ($searchProperties['place']['type'] ?? null) === 'string'
+    && str_contains($byName['search_facilities']['description'], '駅名・地名の周辺を探す場合は座標を推測せず place に地名を渡すこと'));
 $limitSchema = $searchProperties['limit'] ?? [];
 check('tools/list: limit は整数、1〜50、省略時50',
     ($limitSchema['type'] ?? null) === 'integer' && ($limitSchema['minimum'] ?? null) === 1
@@ -211,6 +214,31 @@ function callTool(McpServer $server, string $name, array $arguments, ?string $to
         'name' => $name, 'arguments' => $arguments,
     ]], $token);
 }
+
+$placeCenter = ['lat' => 34.837, 'lon' => 135.593];
+$placeName = '摂津富田駅, 高槻市, 大阪府, 日本';
+$placeServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchNominatim: static fn (string $place): array => $place === '摂津富田駅'
+        ? [['lat' => '34.837', 'lon' => '135.593', 'display_name' => $placeName]]
+        : []);
+$placeArgs = ['place' => '摂津富田駅', 'category_id' => 'cafe'];
+$resolved = callTool($placeServer, 'search_facilities', $placeArgs);
+$resolvedData = $resolved['result']['structuredContent'] ?? [];
+check('search(place): 解決した中心と display_name を返す',
+    ($resolvedData['center'] ?? null) === $placeCenter && ($resolvedData['place_name'] ?? null) === $placeName);
+check('search(place): 解決した座標と既定の半径1000mを検索に渡す',
+    $searchSpy->arguments == $placeCenter + ['category_id' => 'cafe', 'radius_m' => 1000]);
+
+callTool($placeServer, 'search_facilities', $placeArgs + ['lat' => 35, 'lon' => 139, 'bbox' => $bbox, 'radius_m' => 250]);
+check('search(place): bbox と lat/lon より地名を優先し、指定の半径を渡す',
+    $searchSpy->arguments == $placeCenter + ['category_id' => 'cafe', 'radius_m' => 250]);
+
+$searchSpy->arguments = [];
+$missing = callTool($placeServer, 'search_facilities', ['place' => '不明な駅', 'bbox' => $bbox]);
+check('search(place): 解決できなければ検索せず isError と地名を返す',
+    ($missing['result']['isError'] ?? null) === true
+    && ($missing['result']['content'][0]['text'] ?? null) === '地名が見つかりません: 不明な駅'
+    && $searchSpy->arguments === []);
 
 $searchSpy->facilities = array_fill(0, 55, $first);
 foreach ([[], ['limit' => 51]] as $limitArgs) {
