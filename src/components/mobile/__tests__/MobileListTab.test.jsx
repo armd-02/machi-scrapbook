@@ -55,10 +55,17 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
+// (折りたたみフィルタバー) フィルタコントロールは初期状態で折りたたまれているため、
+// 操作前に「絞り込み ▸」見出しボタンでパネルを開く
+function openFilters() {
+  fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
+}
+
 describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
   it('ドロップダウンで種別ラベルを選ぶとSET_RESULT_FILTERSにdispatchされ対象外が隠れる', () => {
     const log = []
     render(<Harness preActions={[{ type: 'SET_SEARCH_SOURCE', payload: 'map' }, { type: 'SET_RESULTS', payload: [cafeWithWeb, park] }, { type: 'SET_STATUS', payload: 'success' }]} log={log} />)
+    openFilters()
 
     expect(screen.getByText('中央公園')).toBeTruthy()
     const select = screen.getByRole('button', { name: '種別で絞り込む' })
@@ -82,6 +89,7 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
       ]}
       log={log}
     />)
+    openFilters()
     const select = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(select)
     // 未設定（全選択）なので、対象外のカフェを外すと公園だけが残る
@@ -188,6 +196,7 @@ describe('MobileListTab: 属性の充足率表示 (B1)', () => {
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
 
+    openFilters()
     const select = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(select)
     // 未設定（全選択）なので、対象外の公園を外すとカフェ2件だけが残る
@@ -215,6 +224,7 @@ describe('MobileListTab: 種別選択肢は取得データに基づいて絞り�
       { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
+    openFilters()
     const select = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(select)
     const optTexts = screen.getAllByRole('checkbox').map((o) => o.parentElement.textContent)
@@ -364,6 +374,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
 
   it('タイプフィルタで node のみを選択すると way 卡片が消える', () => {
     render(<Harness preActions={bfMobileActions()} />)
+    openFilters()
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
 
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'node' } })
@@ -506,6 +517,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
   it('リセットで表示フィルタが解除される（フォームのカテゴリは残る）', () => {
     const log = []
     render(<Harness preActions={bfMobileActions()} log={log} />)
+    openFilters()
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'node' } })
     fireEvent.click(screen.getByRole('button', { name: 'リセット' }))
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
@@ -593,6 +605,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
       bfWayFixture(20, { highway: 'footway' }, null),
     ]
     render(<Harness preActions={bfMobileActions(results)} />)
+    openFilters()
 
     const select = screen.getByRole('combobox', { name: '車椅子の状況' })
     expect(select.value).toBe('all')
@@ -766,6 +779,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
       expect(map._lastGeoJSON?.data.features.map((f) => f.properties.key)).toEqual(keys)
     })
     await expectPins('node/30', 'node/31')
+    openFilters()
 
     const wifi = screen.getByRole('checkbox', { name: 'Wi-Fi' })
     const power = screen.getByRole('checkbox', { name: '電源' })
@@ -994,6 +1008,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     // 線（135.0〜135.02, 34.0〜34.01）と点（135.1, 34.1）を含む範囲
     const fit = map._calls.find((c) => c.name === 'fitBounds')
     expect(fit.args[0]).toEqual([[135.0, 34.0], [135.1, 34.1]])
+    openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'node' } })
     await waitFor(() => expect(map._lastGeoJSON.data.features.map((f) => f.geometry.type)).toEqual(['Point']))
@@ -1052,6 +1067,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(highlight('bf-selected-node')).toEqual(['all', ['==', ['get', 'kind'], 'node'], keyFilter('')])
     fireEvent.click(screen.getByRole('button', { name: '（名称無し）を地図で選択' }))
 
+    openFilters()
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'way' } })
     expect(highlight('bf-selected-node')).toEqual(['all', ['==', ['get', 'kind'], 'node'], keyFilter('')])
   })
@@ -1097,6 +1113,7 @@ describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
       { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
+    openFilters()
 
     // 初期状態: セレクト風ボタンは表示されるがドロップダウンは閉じている（group が DOM に無い）
     expect(cuisineHeader()).toBeTruthy()
@@ -1116,6 +1133,7 @@ describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
 
+    openFilters()
     fireEvent.click(cuisineHeader())
     fireEvent.click(cuisineCheck('ラーメン（2件）'))
 
@@ -1133,6 +1151,7 @@ describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
 
+    openFilters()
     fireEvent.click(cuisineHeader())
     fireEvent.click(cuisineCheck('ラーメン（2件）'))
     expect(screen.queryByText('寿司屋B')).toBeNull()
@@ -1160,6 +1179,7 @@ describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
       { type: 'SET_STATUS', payload: 'success' },
       { type: 'SET_RESULT_FILTERS', payload: { cuisine: 'ramen' } }
     ]} />)
+    openFilters()
 
     // 閉じた状態＋選択中: ボタンは「料理ジャンル: ラーメン」・ドロップダウンは DOM に無い
     const header = cuisineHeader()
@@ -1209,6 +1229,7 @@ const KERB_BF_RESULTS = [bfKerbFlush501, bfKerbLowered502, bfKerbRaised503, bfKe
 describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧）', () => {
   it('「縁石の高さ」セレクトがフィルタバーに出る（すべて/段差なし/低め/高め/未記録）', () => {
     render(<Harness preActions={bfMobileActions(KERB_BF_RESULTS)} />)
+    openFilters()
 
     const select = screen.getByRole('combobox', { name: '縁石の高さ' })
     expect(select.value).toBe('any')
@@ -1224,6 +1245,7 @@ describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧�
 
   it('「段差なし」を選ぶと flush の縁石だけ残り、歩道・bf無し・非縁石は除外される', () => {
     render(<Harness preActions={bfMobileActions(KERB_BF_RESULTS)} />)
+    openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '縁石の高さ' }), { target: { value: 'flat' } })
 
@@ -1237,6 +1259,7 @@ describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧�
   it('「低め（3cm以下）」: lowered と kerb:height 0.03以下の縁石だけ残る', () => {
     const lowHeight = { ...bfKerbNodeFixture(507, null), tags: { barrier: 'kerb', 'kerb:height': '0.03' } }
     render(<Harness preActions={bfMobileActions([bfKerbLowered502, bfKerbHeight505, lowHeight, bfFootway506])} />)
+    openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '縁石の高さ' }), { target: { value: 'low' } })
 
@@ -1249,6 +1272,7 @@ describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧�
 
   it('「高め（3cm超）」: raised と kerb:height 0.03超の縁石だけ残る', () => {
     render(<Harness preActions={bfMobileActions(KERB_BF_RESULTS)} />)
+    openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '縁石の高さ' }), { target: { value: 'high' } })
 
@@ -1262,6 +1286,7 @@ describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧�
 
   it('「未記録」: 高さもkerb値も無い縁石要素だけ残る', () => {
     render(<Harness preActions={bfMobileActions(KERB_BF_RESULTS)} />)
+    openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '縁石の高さ' }), { target: { value: 'unknown' } })
 
@@ -1273,6 +1298,7 @@ describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧�
 
   it('「すべて」に戻すと全件が再表示される', async () => {
     render(<Harness preActions={bfMobileActions(KERB_BF_RESULTS)} />)
+    openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '縁石の高さ' }), { target: { value: 'flat' } })
     expect(cardOf('way/506')).toBeNull()
@@ -1287,6 +1313,7 @@ describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧�
   it('リセットで kerbHeight も any に戻り全件が表示される', async () => {
     const log = []
     render(<Harness preActions={bfMobileActions(KERB_BF_RESULTS)} log={log} />)
+    openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '縁石の高さ' }), { target: { value: 'flat' } })
     expect(cardOf('way/506')).toBeNull()
@@ -1352,6 +1379,7 @@ describe('MobileListTab: 作業スペース系の電源・Wi-Fi 集計', () => {
       { type: 'SET_RESULTS', payload: [cafeA, library] },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
+    openFilters()
     // フィルタ前: 母数2・wifiあり2件（100%）
     expect(screen.getByText('📶 Wi-Fi あり 2件（100%）')).toBeTruthy()
     // 名前フィルタ「カフェ」→ カフェAのみ → 母数1
@@ -1391,6 +1419,7 @@ describe('MobileListTab: 共通フィルタバー（POI一覧のWiFi・電源・
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
+    openFilters()
 
     // 設備行: Wi-Fi・電源・車椅子を1行に統合（WifiPowerRow）
     const wp = screen.getByRole('group', { name: '設備で絞る' })
@@ -1411,6 +1440,7 @@ describe('MobileListTab: 共通フィルタバー（POI一覧のWiFi・電源・
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
+    openFilters()
     const wp = screen.getByRole('group', { name: '設備で絞る' })
 
     fireEvent.click(within(wp).getByRole('checkbox', { name: 'Wi-Fi' }))
@@ -1424,6 +1454,7 @@ describe('MobileListTab: 共通フィルタバー（POI一覧のWiFi・電源・
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
+    openFilters()
     const wp = screen.getByRole('group', { name: '設備で絞る' })
 
     fireEvent.click(within(wp).getByRole('checkbox', { name: '電源' }))
@@ -1437,6 +1468,7 @@ describe('MobileListTab: 共通フィルタバー（POI一覧のWiFi・電源・
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
+    openFilters()
     const wp = screen.getByRole('group', { name: '設備で絞る' })
 
     // 一部対応以上 → yes/designated/limited が残る（未登録は除外）
@@ -1458,6 +1490,7 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
+    openFilters()
 
     for (const name of ['設備で絞る']) {
       const group = screen.getByRole('group', { name })
@@ -1488,6 +1521,7 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
+    openFilters()
 
     // キーワード入力行: 見出し（🔍アイコンのみ・文言は除去）＋入力が同じ flex 行。
     // 入力は relative のラッパーで包まれ、フィルタクリアシンボルはボックス内右端に出る
@@ -1517,6 +1551,7 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
 
   it('バリアフリー一覧: 要素種別セレクトとリセットが1行に横並びし、種別見出しはセレクトの右隣', () => {
     render(<Harness preActions={bfMobileActions()} />)
+    openFilters()
 
     // バリアフリー一覧には施設向けのカテゴリ・未登録セレクトは出ない
     expect(screen.queryByRole('button', { name: '種別で絞り込む' })).toBeNull()
@@ -1542,6 +1577,7 @@ describe('MobileListTab: キーワード行のフィルタクリアシンボル�
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
       { type: 'SET_STATUS', payload: 'success' },
     ]} log={log} />)
+    openFilters()
 
     // キーワードフィルタを適用（ラーメンI に一致）→ シンボルが出る
     fireEvent.change(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }), { target: { value: 'ラーメン' } })
@@ -1567,6 +1603,7 @@ describe('MobileListTab: キーワード行のフィルタクリアシンボル�
 
   it('バリアフリー一覧: キーワード行の右側にもシンボルが出る（カテゴリ・目的は検索条件なので集計しない）', () => {
     render(<Harness preActions={bfMobileActions()} />)
+    openFilters()
 
     // 絞り込みなし: シンボルは出ない・入力欄の右パディングは確保済み
     expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
@@ -1578,6 +1615,66 @@ describe('MobileListTab: キーワード行のフィルタクリアシンボル�
     expect(clearBtn).toBeTruthy()
     const kwInput = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
     expect(clearBtn.parentElement).toBe(kwInput.parentElement)
+  })
+})
+
+describe('MobileListTab: 絞り込みパネルは折りたたみ式（初期は閉じる）', () => {
+  it('POI一覧: 初期は折りたたみで、「絞り込み」で開閉を切り替えられる', () => {
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
+      { type: 'SET_STATUS', payload: 'success' },
+    ]} />)
+
+    const toggle = screen.getByRole('button', { name: /^絞り込み/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    // 折りたたみ中: フィルタコントロールは DOM に存在しない
+    expect(screen.queryByRole('button', { name: '種別で絞り込む' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: '種別で絞り込む' })).toBeTruthy()
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
+  })
+
+  it('POI一覧: フィルタ適用中は「絞り込み」の右側に条件の要約が出る', () => {
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
+      { type: 'SET_STATUS', payload: 'success' },
+      { type: 'SET_RESULT_FILTERS', payload: { nameFilter: 'カフェ', wifi: 'yes' } },
+    ]} />)
+
+    const toggle = screen.getByRole('button', { name: /^絞り込み/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.textContent).toContain('キーワード「カフェ」')
+    expect(toggle.textContent).toContain('Wi-Fi')
+  })
+
+  it('バリアフリー一覧: 初期は折りたたみで、「絞り込み」で開閉を切り替えられる', () => {
+    render(<Harness preActions={bfMobileActions()} />)
+
+    const toggle = screen.getByRole('button', { name: /^絞り込み/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('combobox', { name: '要素種別で絞り込む' })).toBeNull()
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('combobox', { name: '要素種別で絞り込む' })).toBeTruthy()
+  })
+
+  it('バリアフリー一覧: フィルタ適用中は条件の要約が出る', () => {
+    render(<Harness preActions={bfMobileActions()} />)
+
+    const toggle = screen.getByRole('button', { name: /^絞り込み/ })
+    expect(toggle.textContent).not.toContain('要素種別')
+
+    fireEvent.click(toggle)
+    fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'node' } })
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
+    expect(toggle.textContent).toContain('要素種別: 点')
   })
 })
 
@@ -1882,6 +1979,7 @@ const BF_TACTILE_RESULTS = [bfTactileYes703, bfSeparate704, bfTactileNo701, bfTa
 describe('MobileListTab: 点字ブロックセレクト（バリアフリー一覧）', () => {
   it('「点字ブロック」セレクトがフィルタバーに出る（すべて/あり/なし/未記録）', () => {
     render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} />)
+    openFilters()
 
     const select = screen.getByRole('combobox', { name: '点字ブロック' })
     expect(select.value).toBe('all')
@@ -1897,6 +1995,8 @@ describe('MobileListTab: 点字ブロックセレクト（バリアフリー一�
   it('「あり」を選ぶと tactile_paving = yes / separate だけ残る', () => {
     render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} />)
 
+    openFilters()
+
     fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'yes' } })
 
     expect(cardOf('way/703')).toBeTruthy()
@@ -1910,6 +2010,8 @@ describe('MobileListTab: 点字ブロックセレクト（バリアフリー一�
   it('「なし」を選ぶと tactile_paving = no だけ残る', () => {
     render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} />)
 
+    openFilters()
+
     fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'no' } })
 
     expect(cardOf('way/701')).toBeTruthy()
@@ -1918,6 +2020,8 @@ describe('MobileListTab: 点字ブロックセレクト（バリアフリー一�
 
   it('「未記録」を選ぶと tactile_paving タグが無いものだけ残る', () => {
     render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} />)
+
+    openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'unknown' } })
 
@@ -1930,6 +2034,7 @@ describe('MobileListTab: 点字ブロックセレクト（バリアフリー一�
   it('リセットで tactile も all に戻り全件が表示される', async () => {
     const log = []
     render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} log={log} />)
+    openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'yes' } })
 
@@ -1948,12 +2053,14 @@ describe('MobileListTab: バリアフリー要素があるものだけチェッ�
 
   it('チェックボックスがフィルタバーに出る（初期はunchecked）', () => {
     render(<Harness preActions={bfMobileActions(BF_ELEMENT_RESULTS)} />)
+    openFilters()
     const checkbox = screen.getByRole('checkbox', { name: 'バリアフリー要素があるものだけ' })
     expect(checkbox.checked).toBe(false)
   })
 
   it('チェックすると単なる歩道・階段が除外され、点字ブロック・信号・縁石は残る', () => {
     render(<Harness preActions={bfMobileActions(BF_ELEMENT_RESULTS)} />)
+    openFilters()
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'バリアフリー要素があるものだけ' }))
 
@@ -1968,6 +2075,7 @@ describe('MobileListTab: バリアフリー要素があるものだけチェッ�
   it('リセットで bfOnly も false に戻る', () => {
     const log = []
     render(<Harness preActions={bfMobileActions(BF_ELEMENT_RESULTS)} log={log} />)
+    openFilters()
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'バリアフリー要素があるものだけ' }))
     fireEvent.click(screen.getByRole('button', { name: 'リセット' }))

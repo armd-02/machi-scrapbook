@@ -202,6 +202,9 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     await runMapSearch()
     await expectRightListVisible()
 
+    // (折りたたみフィルタバー) 一覧の絞り込みパネルを開いてから操作する
+    fireEvent.click(within(getRightPane()).getByRole('button', { name: /^絞り込み/ }))
+
     // 一覧で名前フィルタを設定
     const nameInput = within(getRightPane()).getByPlaceholderText('名前・メモで絞り込む')
     fireEvent.change(nameInput, { target: { value: '珈琲' } })

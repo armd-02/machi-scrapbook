@@ -38,6 +38,14 @@
   box-shadow: 0 -6px 16px rgba(60, 50, 30, 0.25);
 }
 
+/* (著作権表示可见) モバイル幅では下部シート（高さ45%）が地図下端を覆うため、
+   全面表示のとき右下コントロール群（著作権表示・現在地ボタン）を
+   シートの上端少し上まで巻き上げる。地図操作・リストのスクロールには影響しない
+   （コントロール要素の位置のみの変更）。 */
+.public-map-pane--full .maplibregl-ctrl-bottom-right {
+  bottom: calc(45% + 8px);
+}
+
 /* PC幅: 左側に幅 min(400px, 44vw)・上下いっぱいの縦パネル */
 @media (min-width: 1024px) {
   .public-map-list-panel {
@@ -51,6 +59,12 @@
     border-right: 1px solid #eadfc6;
     border-radius: 0 12px 12px 0;
     box-shadow: 6px 0 16px rgba(60, 50, 30, 0.25);
+  }
+
+  /* PC幅のリストパネルは左側にあり、右下の著作権表示は隠れないため
+     巻き上げを解除して既定の下端位置に戻す */
+  .public-map-pane--full .maplibregl-ctrl-bottom-right {
+    bottom: 0;
   }
 }
 

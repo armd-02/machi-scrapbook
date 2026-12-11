@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
-import { applyResultFilters, hasActiveFilters, cuisineFacetValues } from '../../utils/resultFilters'
+import { applyResultFilters, hasActiveFilters, cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
 import EditPanel from '../EditPanel'
 import MobileFacilityCard from './MobileFacilityCard'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
@@ -85,6 +85,28 @@ export default function MobileListTab({ onOpenDetail = null }) {
   return state.resultKind === 'barrier_free' ? <BarrierFreeMobileList onOpenDetail={onOpenDetail} /> : <PoiMobileList />
 }
 
+/**
+ * (折りたたみフィルタバー) 絞り込みの見出しトグル。スクラップブック・公開マップの
+ * フィルタバーと同じ構成（ファネルアイコン＋「絞り込み ▸/▾」）。折りたたみ中でも
+ * 条件が有効なことが分かるよう、有効条件の要約（filterSummary）を小さく添える。
+ */
+function FilterToggleButton({ open, active, summary, onToggle }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="flex min-h-[44px] w-full items-center gap-2 text-left text-sm font-medium text-slate-700 rounded focus-visible:outline-primary-500"
+    >
+      <svg aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" /></svg>
+      <span className="shrink-0">絞り込み <span aria-hidden="true">{open ? '▾' : '▸'}</span></span>
+      {active && (
+        <span className="min-w-0 truncate text-xs font-normal text-slate-500">{summary || '絞り込み中'}</span>
+      )}
+    </button>
+  )
+}
+
 function PoiMobileList() {
   const { state, dispatch } = useApp()
   const { results, status, resultFilters, searchSource, resultSample } = state
@@ -94,6 +116,10 @@ function PoiMobileList() {
   const { registrationBookId, setRegistrationBookId } = useRegistrationBook()
   const [dismissedSample, setDismissedSample] = useState(null)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
+  // (折りたたみフィルタバー) 絞り込みパネルの開閉（スクラップブック・公開マップと
+  // 揃えて初期は閉じ、見出しボタンで開閉する。折りたたみ中も条件が有効なら
+  // 要約を添えて分かるようにする）
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const targetBookId = books.some((book) => book.id === registrationBookId)
     ? registrationBookId
     : DEFAULT_BOOK_ID
@@ -144,6 +170,19 @@ function PoiMobileList() {
     [results, poiFilters]
   )
   const filtersActive = hasActiveFilters(poiFilters)
+
+  // 折りたたみ中に表示する有効条件の要約（この画面のUIが扱う条件のみ。
+  // 他に有効な条件があるのに要約が空ならトグル側が「絞り込み中」を出す）
+  const poiSelectedCategories = normalizeCategoryFilter(poiFilters.catFilter) || []
+  const poiFilterSummary = [
+    (poiFilters.nameFilter || '').trim() && `キーワード「${poiFilters.nameFilter.trim()}」`,
+    poiFilters.wifi !== 'all' && 'Wi-Fi',
+    poiFilters.power !== 'all' && '電源',
+    poiFilters.wheelchair !== 'all' && '車椅子',
+    poiSelectedCategories.length > 0 && `種別: ${poiSelectedCategories.join('、')}`,
+    poiFilters.cuisine && `料理: ${cuisineLabelOf(poiFilters.cuisine)}`,
+    poiFilters.sortDir !== 'none' && '並び順変更',
+  ].filter(Boolean).join('・')
 
   // 料理ジャンルの件数は、同じジャンルでさらに絞る前の結果から集計する。
   const cuisineFacets = useMemo(() => cuisineFacetValues(
@@ -296,9 +335,18 @@ function PoiMobileList() {
             <WorkspacePowerWifiSummary results={filtered} className="my-1" />
 
             {/* (共通フィルタバー) コントロール・選択肢・CSSクラス構成は ResultFilterBar に集約
-                （スクラップブックと共用。ロジックは utils/resultFilters.js） */}
+                （スクラップブックと共用。ロジックは utils/resultFilters.js）。
+                折りたたみ式（スクラップブック・公開マップと同じ）で初期は閉じる。
+                折りたたみ中も条件が有効なら要約を添えて分かるようにする */}
+            <FilterToggleButton
+              open={filtersOpen}
+              active={filtersActive}
+              summary={poiFilterSummary}
+              onToggle={() => setFiltersOpen((open) => !open)}
+            />
             {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
                 種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま */}
+            {filtersOpen && (
             <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2">
               {/* キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
                   伝わるため）。フィルタ全クリアシンボル（✕）はボックス内の右端に出る
@@ -354,6 +402,7 @@ function PoiMobileList() {
                 onChange={(v) => setFilters({ cuisine: v })}
               />
             </div>
+            )}
           </>
         )}
 
@@ -501,6 +550,18 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
   // キーワード行のクリアシンボル表示条件: この画面で resetFilters が解除できる絞り込み
   // 条件のみ集計する（カテゴリ・目的は検索条件そのものなので集計しない）
   const filtersActive = hasActiveFilters({ ...bfFilters, catFilter: null, purposeFilter: '' })
+  // (折りたたみフィルタバー) 開閉状態（POI一覧・スクラップブックと同じく初期は閉）と
+  // 折りたたみ中に表示する有効条件の要約
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const bfFilterSummary = [
+    (resultFilters.nameFilter || '').trim() && `キーワード「${resultFilters.nameFilter.trim()}」`,
+    resultFilters.typeFilter && resultFilters.typeFilter !== 'all'
+      && `要素種別: ${resultFilters.typeFilter === 'way' ? '線' : '点'}`,
+    resultFilters.kerbHeight && resultFilters.kerbHeight !== 'any' && '縁石の高さ',
+    resultFilters.wheelchairState && resultFilters.wheelchairState !== 'all' && '車椅子の状況',
+    resultFilters.tactile && resultFilters.tactile !== 'all' && '点字ブロック',
+    resultFilters.bfOnly === true && 'バリアフリー要素あり',
+  ].filter(Boolean).join('・')
 
   const setFilters = (patch) => dispatch({ type: 'SET_RESULT_FILTERS', payload: patch })
   // バリアフリー検索ではフォームのカテゴリ（barrier_free）は検索条件そのものなので、
@@ -584,7 +645,15 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
                 集計対象はフィルタ適用前の results 全体。歩道が0件なら表示しない */}
             <BarrierFreeSummary results={results} />
 
-            {/* (共通フィルタバー) コントロールは ResultFilterBar 共用 */}
+            {/* (共通フィルタバー) コントロールは ResultFilterBar 共用。
+                折りたたみ式（POI一覧・スクラップブックと同じ）で初期は閉じる */}
+            <FilterToggleButton
+              open={filtersOpen}
+              active={filtersActive}
+              summary={bfFilterSummary}
+              onToggle={() => setFiltersOpen((open) => !open)}
+            />
+            {filtersOpen && (
             <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
               {/* キーワード行: 見出し文言は除去し、フィルタ全クリアシンボル（✕）はボックス内の右端に出る
                   （POI一覧と同様） */}
@@ -673,6 +742,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
                 />
               </div>
             </div>
+            )}
           </>
         )}
 

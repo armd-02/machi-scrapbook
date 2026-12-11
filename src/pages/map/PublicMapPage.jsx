@@ -23,6 +23,7 @@ import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
 import BookCopyDialog from '../../components/BookCopyDialog'
+import AppIcon from '../../components/mobile/AppIcon'
 import { booksToGroups, filterBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
 import './publicMapLayout.css'
 
@@ -213,16 +214,18 @@ export default function PublicMapPage() {
   }, [showDirectDetail, bookMeta])
 
   // タイトル（h1 と document.title）:
-  // - userid と book_key/book の両方: {userid}さんのスクラップブック（{book}）
-  //   （この userid は URL の指定者＝所有者であり、books.php が表示名に解決する）
+  // - userid と book_key/book の両方（直接詳細）: 見出しは「冊子名」のみ（短く）。
+  //   「{userid}さんのスクラップブック」は小さく添え、同じアカウントの冊子一覧
+  //   （?userid=○○）へのリンクを付ける。document.title は「{冊子名}（{userid}）」。
   // - userid のみ（冊子一覧）: {userid}さんのスクラップブック
   // - 探索モードで冊子選択: 所有者表示（exploreDetailTitle）
   // - 探索モードの先頭（冊子未選択）: まちのスクラップブック
-  const title = showDirectDetail
-    ? (displayBookName ? `${userid}さんのスクラップブック（${displayBookName}）` : `${userid}さんのスクラップブック`)
-    : userid
-      ? `${userid}さんのスクラップブック`
-      : exploreDetailTitle
+  const title = userid
+    ? `${userid}さんのスクラップブック`
+    : exploreDetailTitle
+  const documentTitle = showDirectDetail
+    ? (displayBookName ? `${displayBookName}（${userid}）` : `${userid}さんのスクラップブック`)
+    : title
 
   // 詳細表示（地図＋カード一覧）で使うアイテム:
   //  - userid と book_key（または book）: 取得した items
@@ -243,10 +246,25 @@ export default function PublicMapPage() {
   const resetExploreFilters = () => { setExploreKeyword('') }
   const filteredTotalItems = totalExplorationItems(filteredBookGroups)
 
+  // (共通ヘッダー) メニュー「自分のスクラップブックへコピーする」のコンテキスト:
+  // 対象冊子の所有者 userid と、コピー（複製ダイアログ）を出せるか。
+  // 所有者は userid モード（一覧・直接詳細）では userid、探索モードでは選択中冊子の所有者。
+  // コピー項目は詳細表示がマウントされていない（エラー・0件・未選択）とき出さない
+  const ownerUserid = userid ?? selectedBook?.userid ?? null
+  const canCopyBook = showDirectDetail
+    ? (!error && listItems.length > 0 && !isOwnBook(userid))
+    : !!(selectedBook
+      && bookDetail?.key === selectedBookKey
+      && bookDetail.items && bookDetail.items.length > 0 && !bookDetail.error
+      && !isOwnBook(selectedBook.userid))
+  // メニューのコピー項目のシグナル（押下ごとにインクリメント）。詳細表示側で
+  // マウント後の変化だけを監視し、既存の複製ダイアログを開くのに使う
+  const [copyRequest, setCopyRequest] = useState(0)
+
   // タブタイトルもページタイトルに合わせる
   useEffect(() => {
-    document.title = title
-  }, [title])
+    document.title = documentTitle
+  }, [documentTitle])
 
   // 一覧モードで詳細から一覧へ戻る（遅延取得結果も破棄）
   const handleBackToList = useCallback(() => {
@@ -257,11 +275,54 @@ export default function PublicMapPage() {
   return (
     <AppContext.Provider value={{ state, dispatch }}>
       <div className="h-dvh flex flex-col overflow-hidden scrapbook-bg">
-        <header className="shrink-0 px-3 pt-3 pb-2">
-          <h1 className="scrapbook-title text-lg font-bold break-words">
-            {title}
-          </h1>
+        {/* (共通ヘッダー) アプリ本体と同じ形のヘッダー: アイコン＋タイトル
+            （アプリ本体へのリンク）＋ハンバーガーメニュー（PublicMapMenu） */}
+        <header className="shrink-0 bg-white border-b border-slate-200 px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <h1 className="flex-1 min-w-0">
+              <a
+                href={import.meta.env.BASE_URL}
+                aria-label="まちのスクラップブック本体を開く"
+                className="flex items-center gap-2.5"
+              >
+                <AppIcon className="w-9 h-9" />
+                <span className="scrapbook-title text-xl font-bold">まちのスクラップブック</span>
+              </a>
+            </h1>
+            <PublicMapMenu
+              ownerUserid={ownerUserid}
+              canCopy={canCopyBook}
+              onRequestCopy={() => setCopyRequest((n) => n + 1)}
+            />
+          </div>
         </header>
+        {/* 冊子名・ページタイトルはヘッダーの下へ（短く1行） */}
+        <div className="shrink-0 px-3 pt-2 pb-1 min-w-0">
+          {showDirectDetail ? (
+            // 直接詳細: 冊子名のみ。所有者のスクラップブック名は小さく添え、
+            // 同じアカウントの冊子一覧（?userid=○○）へのリンクを付ける
+            <div className="min-w-0">
+              <h2 className="scrapbook-title text-lg font-bold break-words">
+                {displayBookName ?? `${userid}さんのスクラップブック`}
+              </h2>
+              <p className="mt-0.5 flex min-w-0 items-center gap-x-2 text-xs text-slate-500">
+                {displayBookName && (
+                  <span className="truncate">{userid}さんのスクラップブック</span>
+                )}
+                <a
+                  href={`?userid=${encodeURIComponent(userid)}`}
+                  className="shrink-0 font-medium text-blue-700 underline hover:text-blue-900"
+                >
+                  {userid}さんの冊子一覧
+                </a>
+              </p>
+            </div>
+          ) : (
+            <h2 className="scrapbook-title text-lg font-bold break-words">
+              {title}
+            </h2>
+          )}
+        </div>
 
         {showDirectDetail ? (
           error ? (
@@ -281,7 +342,7 @@ export default function PublicMapPage() {
               </p>
             </div>
           ) : (
-            <PublicMapDetailView listItems={listItems} bookName={displayBookName} bookDescription={displayBookDescription} isOwnBook={isOwnBook(userid)} />
+            <PublicMapDetailView listItems={listItems} bookName={displayBookName} bookDescription={displayBookDescription} isOwnBook={isOwnBook(userid)} copyRequestNonce={copyRequest} />
           )
         ) : error ? (
           <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
@@ -344,6 +405,7 @@ export default function PublicMapPage() {
                 showBack
                 onBack={handleBackToList}
                 isOwnBook={isOwnBook(selectedBook.userid)}
+                copyRequestNonce={copyRequest}
               />
             )
           ) : (
@@ -377,7 +439,7 @@ export default function PublicMapPage() {
  * showBack が true のときは「一覧に戻る」導線を置く。
  * bookDescription があるときは先頭に説明文を表示する（空なら非表示）。
  */
-function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null, bookDescription = null, isOwnBook = false }) {
+function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null, bookDescription = null, isOwnBook = false, copyRequestNonce = 0 }) {
   // (ピースG2) フィルタ状態はページローカル（スクラップブックの memoFilters と同じ形状）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   // フィルタバーの開閉（スクラップブックと同じく初期は閉じ、見出しボタンで開閉する）
@@ -398,6 +460,17 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   const { create, remove } = useScrapbooks()
   const [showCopyDialog, setShowCopyDialog] = useState(false)
   const [copyResult, setCopyResult] = useState(null)
+
+  // (共通ヘッダー) メニュー「自分のスクラップブックへコピーする」のシグナル:
+  // マウント後にコピー要求シグナル（copyRequestNonce）が変わったときだけ
+  // 既存の複製ダイアログを開く
+  // （マウント時点で既に値がある場合は、別の冊子への遷移で自動起動しない）
+  const lastCopyNonceRef = useRef(copyRequestNonce)
+  useEffect(() => {
+    if (copyRequestNonce === lastCopyNonceRef.current) return
+    lastCopyNonceRef.current = copyRequestNonce
+    if (!isOwnBook) setShowCopyDialog(true)
+  }, [copyRequestNonce, isOwnBook])
 
   // そのうち、自分のスクラップブックにすでに登録済みの施設数（冊子を問わず）
   const alreadyRegistered = useMemo(
@@ -1038,6 +1111,99 @@ function PublicMapRow({ item, onSelect, selected = false }) {
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * (共通ヘッダー) 公開マップのハンバーガーメニュー。
+ *
+ * アプリ本体の HeaderMenu と同じ形（☰ ボタン＋role="menu" のドロップダウン、
+ * メニュー外タップで閉じる）だが、公開マップ向けの内容:
+ *   - {userid}さんの公開マップ一覧   そのアカウントの公開冊子一覧（?userid=○○）
+ *   - 自分のスクラップブックへコピーする  既存の複製ダイアログ（BookCopyDialog）を開く
+ *   - まちのスクラップブックを開く   アプリ本体（BASE_URL）
+ *   - 使い方マニュアル / プライバシーポリシー（AboutPanel と同じ静的ページ）
+ *
+ * 「公開マップ一覧」は対象冊子の所有者が分かる場合のみ、「コピー」は
+ * 他人の冊子で詳細表示中（複製ダイアログを出せる状態）のみ表示する。
+ */
+function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const rootRef = useRef(null)
+
+  const closeMenu = () => setMenuOpen(false)
+
+  // メニュー外をタップしたら閉じる（HeaderMenu と同じ方式）
+  useEffect(() => {
+    if (!menuOpen) return
+    const onPointerDown = (e) => {
+      if (rootRef.current && !rootRef.current.contains(e.target)) closeMenu()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [menuOpen])
+
+  const itemClass = 'w-full min-h-[44px] px-3 py-2 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50'
+
+  return (
+    <div ref={rootRef} className="relative shrink-0">
+      <button
+        type="button"
+        aria-label="メニュー"
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen((open) => !open)}
+        className="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+      >
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
+          <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      </button>
+
+      {menuOpen && (
+        <div
+          role="menu"
+          aria-label="メニュー"
+          className="absolute right-0 top-full mt-1.5 w-64 z-40 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden"
+        >
+          {(ownerUserid || canCopy) && (
+            <>
+              <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">この公開マップ</p>
+              {ownerUserid && (
+                <a
+                  role="menuitem"
+                  href={`?userid=${encodeURIComponent(ownerUserid)}`}
+                  onClick={closeMenu}
+                  className={itemClass}
+                >
+                  {ownerUserid}さんの公開マップ一覧
+                </a>
+              )}
+              {canCopy && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { closeMenu(); onRequestCopy() }}
+                  className={itemClass}
+                  title="この冊子を自分のスクラップブックに複製します"
+                >
+                  📋 自分のスクラップブックへコピーする
+                </button>
+              )}
+            </>
+          )}
+          <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400 border-t border-slate-100 mt-0.5">まちのスクラップブック</p>
+          <a role="menuitem" href={import.meta.env.BASE_URL} onClick={closeMenu} className={itemClass}>
+            📔 まちのスクラップブックを開く
+          </a>
+          <a role="menuitem" href="/manual/" onClick={closeMenu} className={itemClass}>
+            📖 使い方マニュアル
+          </a>
+          <a role="menuitem" href="/privacy/" onClick={closeMenu} className={itemClass}>
+            プライバシーポリシー
+          </a>
+        </div>
+      )}
     </div>
   )
 }

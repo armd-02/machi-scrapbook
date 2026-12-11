@@ -970,6 +970,9 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
     }, { timeout: 8000 })
     expect(screen.getByText(/3件中、3件を表示/)).toBeTruthy()
 
+    // (折りたたみフィルタバー) 絞り込みパネルを開いてから名前フィルタを操作する
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
+
     // 施設名フィルタ: 「珈琲」→ テスト珈琲店の1件のみ
     const nameInput = screen.getByLabelText('名前・メモで絞り込む')
     fireEvent.change(nameInput, { target: { value: '珈琲' } })
@@ -1402,6 +1405,8 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     })
 
     // (#xx) 結果フィルタの車椅子: wheelchair-toilets サンプルのみ初期値でチェック済み
+    // (折りたたみフィルタバー) 車椅子チェックは折りたたみパネル内なので先に開く
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
     const wheelchairCheckbox = screen.getByRole('checkbox', { name: '車椅子' })
     expect(wheelchairCheckbox.checked).toBe(Boolean(initialWheelchair))
 
