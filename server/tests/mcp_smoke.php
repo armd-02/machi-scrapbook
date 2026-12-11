@@ -96,7 +96,7 @@ $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ping']);
 check('ping: result が {}', json_encode($resp['result'] ?? null) === '{}');
 check('通知（id なし）は応答しない（null）', $server->handle(['jsonrpc' => '2.0', 'method' => 'notifications/initialized']) === null);
 
-$mapUri = 'ui://machi-scrapbook/facility-map-v5';
+$mapUri = 'ui://machi-scrapbook/facility-map-v6';
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 21, 'method' => 'resources/list']);
 $resources = $resp['result']['resources'] ?? [];
 check('resources/list: 地図リソースが 1 件', array_column($resources, 'uri') === [$mapUri]);
@@ -111,6 +111,9 @@ check('resources/read: CDN・タイル・ワーカーを CSP に指定',
     ($csp['resourceDomains'] ?? null) === [
         'https://cdn.jsdelivr.net', 'https://tile.openstreetmap.jp', 'https://tile.openstreetmap.org', 'blob:',
     ] && ($csp['connectDomains'] ?? null) === ['https://tile.openstreetmap.jp']);
+$legacy = $server->handle(['jsonrpc' => '2.0', 'id' => 24, 'method' => 'resources/read',
+    'params' => ['uri' => 'ui://machi-scrapbook/facility-map-v5']]);
+check('resources/read: v5 の別名は現行の地図を返す', ($legacy['result']['contents'][0] ?? null) === $view);
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 23, 'method' => 'resources/read', 'params' => ['uri' => 'ui://unknown']]);
 check('resources/read: 未知の URI はエラー', ($resp['error']['code'] ?? null) === -32002);
 
