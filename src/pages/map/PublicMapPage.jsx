@@ -215,8 +215,8 @@ export default function PublicMapPage() {
 
   // タイトル（h1 と document.title）:
   // - userid と book_key/book の両方（直接詳細）: 見出しは「冊子名」のみ（短く）。
-  //   「{userid}さんのスクラップブック」は小さく添え、同じアカウントの冊子一覧
-  //   （?userid=○○）へのリンクを付ける。document.title は「{冊子名}（{userid}）」。
+  //   「{userid}さんのスクラップブック」は小さく添える。document.title は
+  //   「{冊子名}（{userid}）」。
   // - userid のみ（冊子一覧）: {userid}さんのスクラップブック
   // - 探索モードで冊子選択: 所有者表示（exploreDetailTitle）
   // - 探索モードの先頭（冊子未選択）: まちのスクラップブック
@@ -286,7 +286,9 @@ export default function PublicMapPage() {
                 className="flex items-center gap-2.5"
               >
                 <AppIcon className="w-9 h-9" />
-                <span className="scrapbook-title text-xl font-bold">まちのスクラップブック</span>
+                {/* タイトル表示は公開マップ向け（アプリ本体のヘッダーは「まちのスクラップブック」のまま）。
+                    リンク先はアプリ本体のまま */}
+                <span className="scrapbook-title text-xl font-bold">まちの公開マップ</span>
               </a>
             </h1>
             <PublicMapMenu
@@ -299,23 +301,18 @@ export default function PublicMapPage() {
         {/* 冊子名・ページタイトルはヘッダーの下へ（短く1行） */}
         <div className="shrink-0 px-3 pt-2 pb-1 min-w-0">
           {showDirectDetail ? (
-            // 直接詳細: 冊子名のみ。所有者のスクラップブック名は小さく添え、
-            // 同じアカウントの冊子一覧（?userid=○○）へのリンクを付ける
+            // 直接詳細: 冊子名のみ。所有者のスクラップブック名は小さく添える。
+            // 冊子一覧へのリンクは廃止済み（ハンバーガーメニューの
+            // 「{userid}さんの公開マップ一覧」が担う）
             <div className="min-w-0">
               <h2 className="scrapbook-title text-lg font-bold break-words">
                 {displayBookName ?? `${userid}さんのスクラップブック`}
               </h2>
-              <p className="mt-0.5 flex min-w-0 items-center gap-x-2 text-xs text-slate-500">
-                {displayBookName && (
-                  <span className="truncate">{userid}さんのスクラップブック</span>
-                )}
-                <a
-                  href={`?userid=${encodeURIComponent(userid)}`}
-                  className="shrink-0 font-medium text-blue-700 underline hover:text-blue-900"
-                >
-                  {userid}さんの冊子一覧
-                </a>
-              </p>
+              {displayBookName && (
+                <p className="mt-0.5 text-xs text-slate-500">
+                  <span className="block truncate">{userid}さんのスクラップブック</span>
+                </p>
+              )}
             </div>
           ) : (
             <h2 className="scrapbook-title text-lg font-bold break-words">
@@ -1127,6 +1124,8 @@ function PublicMapRow({ item, onSelect, selected = false }) {
  *
  * 「公開マップ一覧」は対象冊子の所有者が分かる場合のみ、「コピー」は
  * 他人の冊子で詳細表示中（複製ダイアログを出せる状態）のみ表示する。
+ * 項目は1行表示（whitespace-nowrap）、メニュー幅は内容に合わせる（w-max）。
+ * 長いユーザー名でも画面幅を超える場合は横スクロールで対応する。
  */
 function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -1144,7 +1143,9 @@ function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [menuOpen])
 
-  const itemClass = 'w-full min-h-[44px] px-3 py-2 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50'
+  // 項目は1行表示（長いユーザー名でも改行しない）。メニュー全体は
+  // 内容に合わせる幅（w-max）＋はみ出す場合は横スクロールで対応する
+  const itemClass = 'w-full min-h-[44px] px-3 py-2 flex flex-col items-start gap-0.5 text-left text-sm whitespace-nowrap text-slate-700 transition-colors hover:bg-slate-50'
 
   return (
     <div ref={rootRef} className="relative shrink-0">
@@ -1164,7 +1165,7 @@ function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
         <div
           role="menu"
           aria-label="メニュー"
-          className="absolute right-0 top-full mt-1.5 w-64 z-40 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden"
+          className="absolute right-0 top-full mt-1.5 w-max min-w-56 max-w-[calc(100vw-2rem)] overflow-x-auto overflow-y-hidden z-40 bg-white border border-slate-200 rounded-xl shadow-lg"
         >
           {(ownerUserid || canCopy) && (
             <>

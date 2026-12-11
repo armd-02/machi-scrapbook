@@ -365,17 +365,18 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
 })
 
 describe('タイトル', () => {
-  it('userid と book_key の両方があり: 見出しは冊子名、小さく所有者名＋冊子一覧リンク', async () => {
+  it('userid と book_key の両方があり: 見出しは冊子名、小さく所有者名のみ（冊子一覧リンクはメニューへ移動済み）', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
     // 見出しは冊子名のみ（短い）。アプリ共通ヘッダーの見出し（h1）は別なので h2
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(BOOK)
-    // 「{userid}さんのスクラップブック」は小さく添え、冊子一覧へのリンクがある
+    // 「{userid}さんのスクラップブック」は小さく添える。「○○さんの冊子一覧」
+    // リンクは廃止済み（ハンバーガーメニューの「公開マップ一覧」が担う）
     expect(screen.getByText('u1さんのスクラップブック')).toBeTruthy()
-    const listLink = screen.getByRole('link', { name: 'u1さんの冊子一覧' })
-    expect(listLink.getAttribute('href')).toBe(`?userid=${encodeURIComponent('u1')}`)
+    expect(screen.queryByText('u1さんの冊子一覧')).toBeNull()
+    expect(screen.queryByRole('link', { name: /冊子一覧/ })).toBeNull()
     // document.title も短く（「{冊子名}（{userid}）」）
     await waitFor(() => expect(document.title).toBe(`${BOOK}（u1）`))
   })
@@ -396,7 +397,7 @@ describe('タイトル', () => {
     fireEvent.click(screen.getByText('本集').closest('button'))
     await screen.findByText('テスト珈琲店')
     // 所有者は「（所有者: u1）」。「{userid}さんのスクラップブック」にはならない
-    // （アプリ共通ヘッダーの h1 は「まちのスクラップブック」なのでページタイトルは h2）
+    // （ヘッダーの h1 は「まちの公開マップ」なのでページタイトルは h2）
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(`本集（所有者: u1）`)
     expect(screen.getByRole('heading', { level: 2 }).textContent).not.toContain('さんのスクラップブック')
   })
@@ -421,20 +422,21 @@ describe('タイトル', () => {
     setUrl('/map/')
     render(<PublicMapPage />)
     await screen.findByText('本集')
-    // h1 はアプリ共通ヘッダーのタイトル。ページタイトルはヘッダー下の h2
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちのスクラップブック')
+    // h1 はヘッダーの「まちの公開マップ」。ページタイトルはヘッダー下の h2
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちの公開マップ')
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('まちのスクラップブック')
   })
 })
 
 describe('共通ヘッダーとハンバーガーメニュー', () => {
-  it('ヘッダーはアプリ共通の形: h1「まちのスクラップブック」がアプリ本体へのリンク、☰メニューつき', async () => {
+  it('ヘッダーはアプリ共通の形: h1「まちの公開マップ」がアプリ本体へのリンク、☰メニューつき', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
     const appLink = screen.getByRole('link', { name: 'まちのスクラップブック本体を開く' })
     expect(appLink.getAttribute('href')).toBe('/')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('まちのスクラップブック')
+    // タイトル表示は公開マップ向け。「まちのスクラップブック」ではない
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちの公開マップ')
     const menuButton = screen.getByRole('button', { name: 'メニュー' })
     expect(menuButton.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(menuButton)
@@ -495,6 +497,23 @@ describe('共通ヘッダーとハンバーガーメニュー', () => {
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     expect(screen.getByRole('menuitem', { name: 'u1さんの公開マップ一覧' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: /コピーする/ })).toBeNull()
+  })
+
+  it('メニュー項目は1行表示: 各項目に whitespace-nowrap、メニューは内容幅（w-max）＋横スクロール', async () => {
+    mockFetch({ books: [makeBook()], memos: [makeMemo()] })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+    await screen.findByText('テスト珈琲店')
+    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
+    const menu = screen.getByRole('menu', { name: 'メニュー' })
+    // メニュー幅は内容に合わせ、はみ出しは横スクロールで吸収する
+    expect(menu.className).toContain('w-max')
+    expect(menu.className).toContain('max-w-[calc(100vw-2rem)]')
+    expect(menu.className).toContain('overflow-x-auto')
+    // 全項目が改行しない（「○○さんの公開マップ一覧」が折り返さない）
+    for (const item of screen.getAllByRole('menuitem')) {
+      expect(item.className).toContain('whitespace-nowrap')
+    }
   })
 
   it('探索モードの先頭: ユーザー依存の項目は出ず、アプリ本体へのリンクだけがある', async () => {
