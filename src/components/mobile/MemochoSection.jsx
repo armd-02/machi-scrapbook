@@ -1271,67 +1271,9 @@ function MemochoCard({
     if (isEditing && editRef.current) editRef.current.focus()
   }, [isEditing])
 
-  return (
-    <div
-      id={`memocho-card-${itemKey}`}
-      className={`scrap-card facility-card relative overflow-visible transition-transform ${
-        selected ? 'facility-card--selected' : ''
-      }`}
-      // (ピースO) コンテキストメニュー: 右クリック・長押し（詳細は各ハンドラ参照）
-      onContextMenu={handleContextMenu}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerLeave={handlePointerUp}
-      onClickCapture={handleClickCapture}
-    >
-      {/* 2段階確認中: 上部に確認帯を表示（カード内容を押下して配置）。
-          (ピースO) 状態はセクション側で管理（confirmDelete prop）: カードの✕ボタン
-          でなくても、コンテキストメニューの「登録削除」からも表示できる */}
-      {confirmDelete && (
-        <div className="flex items-center gap-1.5 bg-red-50 border-b border-red-200 px-2 py-1.5">
-          <span className="flex-1 min-w-0 text-[11px] leading-tight text-red-700">
-            削除しますか？（ごみ箱へ移動します）
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              onConfirmDeleteHide && onConfirmDeleteHide()
-              // (Issue #76) bookId を渡して所属冊子のみを削除する
-              onRemove && onRemove(key, item.bookId)
-            }}
-            className="shrink-0 min-h-[28px] px-2 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
-          >
-            削除
-          </button>
-          <button
-            type="button"
-            onClick={() => onConfirmDeleteHide && onConfirmDeleteHide()}
-            className="shrink-0 min-h-[28px] px-2 text-[11px] text-slate-600 hover:bg-red-100 rounded"
-          >
-            キャンセル
-          </button>
-        </div>
-      )}
-      <MobileFacilityCard
-        bare
-        hideMemoToggle
-        showMapThumb
-        mapImage={item.mapImage ?? null}
-        result={item}
-        onSelect={onSelect}
-      />
-      {!confirmDelete && (
-        <button
-          type="button"
-          aria-label={`${item.name}をメモ帳から削除`}
-          onClick={() => onConfirmDeleteShow && onConfirmDeleteShow()}
-          className={`absolute top-2 right-2 z-10 card-action-btn card-action-btn--delete`}
-        >
-          ✕
-        </button>
-      )}
-      <div className="px-3 pb-3">
+  const cardFooter = (
+    <div className="pt-1">
+
         {/* (冊子編集モード) 所属ブックの変更 UI。モード ON のときだけ表示。
             施設カード本体のクリック領域の外（下のエリア）に置くため、カードの通常の
             タップ動作（詳細を開く）と干渉しない。変更は即座に保存される
@@ -1398,7 +1340,70 @@ function MemochoCard({
             {memoValue ? renderMemoWithLinks(memoValue) : <span className="text-slate-400">メモを追加</span>}
           </div>
         )}
-      </div>
+    </div>
+  )
+
+  return (
+    <div
+      id={`memocho-card-${itemKey}`}
+      className={`scrap-card facility-card relative overflow-visible transition-transform ${
+        selected ? 'facility-card--selected' : ''
+      }`}
+      // (ピースO) コンテキストメニュー: 右クリック・長押し（詳細は各ハンドラ参照）
+      onContextMenu={handleContextMenu}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerLeave={handlePointerUp}
+      onClickCapture={handleClickCapture}
+    >
+      {/* 2段階確認中: 上部に確認帯を表示（カード内容を押下して配置）。
+          (ピースO) 状態はセクション側で管理（confirmDelete prop）: カードの✕ボタン
+          でなくても、コンテキストメニューの「登録削除」からも表示できる */}
+      {confirmDelete && (
+        <div className="flex items-center gap-1.5 bg-red-50 border-b border-red-200 px-2 py-1.5">
+          <span className="flex-1 min-w-0 text-[11px] leading-tight text-red-700">
+            削除しますか？（ごみ箱へ移動します）
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              onConfirmDeleteHide && onConfirmDeleteHide()
+              // (Issue #76) bookId を渡して所属冊子のみを削除する
+              onRemove && onRemove(key, item.bookId)
+            }}
+            className="shrink-0 min-h-[28px] px-2 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+          >
+            削除
+          </button>
+          <button
+            type="button"
+            onClick={() => onConfirmDeleteHide && onConfirmDeleteHide()}
+            className="shrink-0 min-h-[28px] px-2 text-[11px] text-slate-600 hover:bg-red-100 rounded"
+          >
+            キャンセル
+          </button>
+        </div>
+      )}
+      <MobileFacilityCard
+        bare
+        hideMemoToggle
+        showMapThumb
+        mapImage={item.mapImage ?? null}
+        result={item}
+        onSelect={onSelect}
+        footer={cardFooter}
+      />
+      {!confirmDelete && (
+        <button
+          type="button"
+          aria-label={`${item.name}をメモ帳から削除`}
+          onClick={() => onConfirmDeleteShow && onConfirmDeleteShow()}
+          className={`absolute top-2 right-2 z-10 card-action-btn card-action-btn--delete`}
+        >
+          ✕
+        </button>
+      )}
     </div>
   )
 }

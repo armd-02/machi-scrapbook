@@ -825,7 +825,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(backgroundFilter(map)).toEqual(selectedKeyFilter('node/30'))
     expect(focusCalls(map)).toHaveLength(1)
 
-    fireEvent.click(within(parkCard).getByText('電話'))
+    fireEvent.click(within(parkCard).getByRole('heading'))
     expect(backgroundFilter(map)).toEqual(selectedKeyFilter('node/31'))
     expect(focusCalls(map).at(-1)).toEqual({ center: [135.51, 34.71], zoom: 17 })
     map.getZoom = () => 19

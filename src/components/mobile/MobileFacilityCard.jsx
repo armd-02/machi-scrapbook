@@ -79,7 +79,7 @@ function PowerWifiValue({ state, icon }) {
  * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
  *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null }) {
+export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, footer = null }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const typeLabel = facilityTypeLabel(result)
@@ -315,10 +315,12 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   )
   const locationRows = (
     <>
-      <p className="text-xs text-slate-600 break-words">
-        <span className="text-slate-400">種別</span>
-        <span className="ml-1">{typeLabel}</span>
-      </p>
+      {!compact && (
+        <p className="text-xs text-slate-600 break-words">
+          <span className="text-slate-400">種別</span>
+          <span className="ml-1">{typeLabel}</span>
+        </p>
+      )}
       {address && (
         <p className="text-xs text-slate-600 break-words">
           <span className="text-slate-400">住所</span>
@@ -458,8 +460,13 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
       {titleRow}
       {extraBadges}
       {memoConfirmBand}
-      {contactRow}
-      <div>{phoneRow}</div>
+      {name !== typeLabel && (
+        <div>
+          <span className="inline-block bg-amber-100 text-amber-800 rounded-full text-[11px] px-2 py-0.5">{typeLabel}</span>
+        </div>
+      )}
+      {contactLink?.url && contactRow}
+      {phone && <div>{phoneRow}</div>}
       <button
         type="button"
         aria-expanded={detailsOpen}
@@ -513,9 +520,12 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
             className="pointer-events-none absolute inset-0 z-10 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
           />
         )}
-        <div className={`flex-1 min-w-0 p-3 space-y-1.5${bare && !hasThumbnail ? ' pr-10' : ''}`}>{content}</div>
+        <div className={`flex-1 min-w-0 p-3 space-y-1.5${bare && !hasThumbnail ? ' pr-10' : ''}`}>
+          {content}
+          {footer}
+        </div>
         {hasThumbnail && (
-          <div className="relative h-[112px] w-[136px] shrink-0 self-start">
+          <div className="relative w-[118px] shrink-0 self-stretch min-h-[112px]">
             <Thumbnail {...thumbAction} className="absolute inset-0 w-full cursor-pointer">
               <img src={thumbnail} alt="" className="absolute inset-0 w-full h-full object-cover" />
             </Thumbnail>
