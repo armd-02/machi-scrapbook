@@ -8,6 +8,16 @@
 
 **[サイトを開く](https://armd-02.github.io/machi-scrapbook/)** · **[ロードマップIssue #16](https://github.com/armd-02/machi-scrapbook/issues/16)**
 
+## MCP（AIアシスタント連携）
+
+ClaudeなどのAIアシスタントから、MCP（Model Context Protocol）で施設検索と冊子への登録ができます。
+
+- MCPエンドポイント: `https://armd-01.sakura.ne.jp/machi-scrapbook-server/mcp.php`
+- 検索（`list_categories` / `search_facilities` / `list_memos`）はログイン不要です。駅名・地名（`place`）、距離順・方角付きの結果、バリアフリー条件（点字ブロックなど）に対応し、対応クライアントではベクター地図（建物3D、検索中心マーカー付き）も表示されます。
+- 冊子への登録（`add_to_book`）は、認可画面からOpenStreetMapアカウントでログインして使います。登録したメモは公開冊子として同期され、公開マップのURLも返ります。
+
+接続手順は[使い方マニュアルのMCPの節](https://machi-scrapbook.openacrossbase.net/manual/)を参照してください。
+
 ## 開発ロードマップ
 
 現行の優先順位と公開前の完了条件は、[ロードマップ #16](https://github.com/armd-02/machi-scrapbook/issues/16)を参照してください。
