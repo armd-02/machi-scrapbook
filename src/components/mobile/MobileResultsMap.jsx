@@ -145,6 +145,36 @@ const POI_FALLBACK_LAYER_DEF = {
   },
 }
 
+// (店名ラベル) 拡大時（ズーム16以上）にピンの下へ施設名を表示する。
+// 選択中はズームによらず表示する（下の SELECTED_POI_LABEL）。
+const POI_LABEL_LAYER_DEF = {
+  id: 'poi-label',
+  type: 'symbol',
+  source: POI_SOURCE_ID,
+  minzoom: 16,
+  filter: ['!=', ['get', 'name'], null],
+  layout: {
+    'text-field': ['get', 'name'],
+    'text-font': ['Noto Sans Regular'],
+    'text-size': 11,
+    'text-offset': [0, 1.6],
+    'text-anchor': 'top',
+    'text-max-width': 8,
+  },
+  paint: {
+    'text-color': '#44403c',
+    'text-halo-color': 'rgba(255, 253, 247, 0.9)',
+    'text-halo-width': 1.5,
+  },
+}
+const SELECTED_POI_LABEL = {
+  ...POI_LABEL_LAYER_DEF,
+  id: 'poi-selected-label',
+  minzoom: 0,
+  layout: { ...POI_LABEL_LAYER_DEF.layout, 'text-size': 12, 'text-allow-overlap': true },
+  paint: { ...POI_LABEL_LAYER_DEF.paint, 'text-color': '#1d4ed8' },
+}
+
 // 選択中の背景とアイコンを通常のピンより手前に重ねる。
 const SELECTED_POI_BACKGROUND = {
   ...POI_BACKGROUND_LAYER_DEF,
@@ -505,8 +535,10 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
         map.addLayer(POI_BACKGROUND_LAYER_DEF)
         map.addLayer(POI_ICON_LAYER_DEF)
         map.addLayer(POI_FALLBACK_LAYER_DEF)
+        map.addLayer(POI_LABEL_LAYER_DEF)
         map.addLayer({ ...SELECTED_POI_BACKGROUND, filter })
         map.addLayer({ ...SELECTED_POI_ICON, filter: ['all', HAS_POI_ICON, filter] })
+        map.addLayer({ ...SELECTED_POI_LABEL, filter: ['all', ['!=', ['get', 'name'], null], filter] })
         clickableLayers = [
           POI_ICON_LAYER_DEF.id, POI_BACKGROUND_LAYER_DEF.id, POI_FALLBACK_LAYER_DEF.id,
           SELECTED_POI_BACKGROUND.id, SELECTED_POI_ICON.id

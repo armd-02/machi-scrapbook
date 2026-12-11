@@ -161,7 +161,7 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
     expect(src.cluster).toBeFalsy()
     const [background, icon, fallback] = map._layers
     expect(map._layers.map((l) => l.id)).toEqual([
-      'poi-background', 'poi-icon', 'poi-fallback', 'poi-selected-background', 'poi-selected-icon',
+      'poi-background', 'poi-icon', 'poi-fallback', 'poi-label', 'poi-selected-background', 'poi-selected-icon', 'poi-selected-label',
       // (検索の中心マーカー) 距離計算の基準点の専用レイヤ（施設ピンのレイヤより手前）
       'search-center-ring', 'search-center-dot',
     ])
