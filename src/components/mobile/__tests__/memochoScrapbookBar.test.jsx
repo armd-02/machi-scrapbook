@@ -581,102 +581,82 @@ describe('公開設定（CMM への公開）', () => {
   })
 })
 
-describe('カード一覧の冊子編集ボタン', () => {
-  it('管理メニュー外のカード一覧直前から編集を開始できる', () => {
+describe('別の冊子へ移動（チェック＋移動先指定）', () => {
+  const enterEditMode = () => {
+    fireEvent.click(screen.getByRole('button', { name: '別の冊子へ移動' }))
+  }
+  const check = (name) => fireEvent.click(screen.getByRole('checkbox', { name: `${name}を移動対象に選ぶ` }))
+  const moveTo = (bookId) => {
+    fireEvent.change(screen.getByRole('combobox', { name: '移動先の冊子' }), { target: { value: bookId } })
+    fireEvent.click(screen.getByRole('button', { name: '移動する' }))
+  }
+
+  it('管理メニュー外のカード一覧直前から移動モードを開始できる', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    const editButton = screen.getByRole('button', { name: 'メモの冊子を変更' })
-    const cardList = document.getElementById('memocho-card-default/node/1001').parentElement
-    expect(cardList.previousElementSibling.contains(editButton)).toBe(true)
+    const editButton = screen.getByRole('button', { name: '別の冊子へ移動' })
 
     fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
     expect(screen.getByRole('menu', { name: '冊子管理' })).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: 'メモの冊子を変更' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '別の冊子へ移動' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
 
     fireEvent.click(editButton)
-    expect(screen.getByRole('combobox', { name: 'テスト珈琲店の冊子を変更' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '冊子変更を終了' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'テスト珈琲店を移動対象に選ぶ' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '移動を終了' })).toBeTruthy()
   })
 
-  it('編集モード中も管理メニューを開け、カード一覧のボタンから編集を終了できる', () => {
+  it('移動モード中も管理メニューを開け、ボタンから終了できる', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    fireEvent.click(screen.getByRole('button', { name: 'メモの冊子を変更' }))
+    enterEditMode()
     const manageButton = screen.getByRole('button', { name: '冊子管理' })
     fireEvent.click(manageButton)
     expect(screen.getByRole('menu', { name: '冊子管理' })).toBeTruthy()
     fireEvent.click(manageButton)
 
-    fireEvent.click(screen.getByRole('button', { name: '冊子変更を終了' }))
-    expect(screen.getByRole('button', { name: 'メモの冊子を変更' })).toBeTruthy()
-    expect(screen.queryByRole('combobox', { name: /の冊子を変更/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '移動を終了' }))
+    expect(screen.getByRole('button', { name: '別の冊子へ移動' })).toBeTruthy()
+    expect(screen.queryByRole('checkbox', { name: /を移動対象に選ぶ/ })).toBeNull()
   })
-})
 
-describe('冊子編集モード（ピース3・カード側のブック変更）', () => {
-  // カードの冊子セレクトは aria-label「{施設名}の冊子を変更」
-  const cardSelect = (name) => screen.getByRole('combobox', { name: `${name}の冊子を変更` })
-  const selectedText = (select) => select.options[select.selectedIndex].text
-
-  const enterEditMode = () => {
-    fireEvent.click(screen.getByRole('button', { name: 'メモの冊子を変更' }))
-  }
-
-  it('モード OFF のときはカードに冊子セレクトは出ない', () => {
+  it('モード OFF のときはカードにチェックボックスは出ない', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
 
-    expect(screen.queryByRole('combobox', { name: /の冊子を変更/ })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /を移動対象に選ぶ/ })).toBeNull()
   })
 
-  it('モード ON のときは各カードに現在のブック名が表示されたセレクトが出る', () => {
-    seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
-    seedMemos([
-      makeItem({ bookId: 'sb_cafe' }),
-      makeItem({ id: 1002, name: 'デフォメモ店', tags: { name: 'デフォメモ店' } }),
-    ])
-    renderSection()
-
-    enterEditMode()
-
-    const selects = screen.getAllByRole('combobox', { name: /の冊子を変更/ })
-    expect(selects).toHaveLength(2)
-    // 1件目（bookId: sb_cafe）は「カフェ」、2件目（bookId 無し）は「デフォルト」
-    expect(selects.map(selectedText)).toEqual(['カフェ', 'デフォルト'])
-  })
-
-  it('bookId が books に無い（例: 読み込みデータ）ものはセレクトでデフォルトになる', () => {
-    seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
-    seedMemos([makeItem({ bookId: 'sb_gone' })])
-    renderSection()
-
-    enterEditMode()
-    expect(selectedText(cardSelect('テスト珈琲店'))).toBe('デフォルト')
-  })
-
-  it('変更は即座に保存され（localStorage 反映）、表示も更新される', () => {
+  it('チェックしたメモを指定の冊子へまとめて移動できる', () => {
     seedBooks([
       { id: 'sb_cafe', name: 'カフェ' },
       { id: 'sb_park', name: '公園' },
     ])
-    seedMemos([makeItem({ bookId: 'sb_cafe' })])
+    seedMemos([
+      makeItem({ bookId: 'sb_cafe' }),
+      makeItem({ id: 1002, bookId: 'sb_cafe', name: 'カフェ二号店', tags: { name: 'カフェ二号店', amenity: 'cafe' } }),
+      makeItem({ id: 1003, bookId: 'sb_cafe', name: '残す店', tags: { name: '残す店', amenity: 'cafe' } }),
+    ])
     renderSection()
 
     enterEditMode()
-    fireEvent.change(cardSelect('テスト珈琲店'), { target: { value: 'sb_park' } })
+    check('テスト珈琲店')
+    check('カフェ二号店')
+    expect(screen.getByText('2件選択中')).toBeTruthy()
+    moveTo('sb_park')
 
-    // localStorage に反映される
     const items = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
-    expect(items[0].bookId).toBe('sb_park')
-    // セレクトの表示も「公園」に更新される
-    expect(selectedText(cardSelect('テスト珈琲店'))).toBe('公園')
+    expect(items.filter((it) => it.bookId === 'sb_park')).toHaveLength(2)
+    expect(items.filter((it) => it.bookId === 'sb_cafe')).toHaveLength(1)
+    expect(screen.getByRole('status').textContent).toContain('2件を「公園」へ移動しました')
+    // 移動後は選択が解除される
+    expect(screen.getByText('0件選択中')).toBeTruthy()
   })
 
-  it('特定ブック表示中に別のブックへ移すと、カードはその場で一覧から消える', () => {
+  it('特定ブック表示中に移動すると、カードはその場で一覧から消える', () => {
     seedBooks([
       { id: 'sb_cafe', name: 'カフェ' },
       { id: 'sb_park', name: '公園' },
@@ -687,55 +667,16 @@ describe('冊子編集モード（ピース3・カード側のブック変更）
     ])
     renderSection()
 
-    // 「カフェ」表示中にモードを ON
     selectBook('sb_cafe')
     enterEditMode()
+    check('テスト珈琲店')
+    moveTo('sb_park')
 
-    // 1件目を「公園」へ移動
-    fireEvent.change(cardSelect('テスト珈琲店'), { target: { value: 'sb_park' } })
-
-    // 移動したカードは消え、残りのカードは表示される
     expect(screen.queryByRole('heading', { name: 'テスト珈琲店' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'カフェ二号店' })).toBeTruthy()
-    expect(screen.getByText('全2件中、1件を表示')).toBeTruthy()
   })
 
-  it('「すべて」表示中は移動してもカードは消えず、所属表示だけが変わる', () => {
-    seedBooks([
-      { id: 'sb_cafe', name: 'カフェ' },
-      { id: 'sb_park', name: '公園' },
-    ])
-    seedMemos([makeItem({ bookId: 'sb_cafe' })])
-    renderSection()
-
-    // 「すべて」表示（初期状態）でモードを ON
-    enterEditMode()
-    fireEvent.change(cardSelect('テスト珈琲店'), { target: { value: 'sb_park' } })
-
-    // カードは表示され続け、セレクトの表示だけ「公園」になる
-    expect(screen.getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
-    expect(selectedText(cardSelect('テスト珈琲店'))).toBe('公園')
-    expect(screen.getByText('1件')).toBeTruthy()
-  })
-
-  it('ブックの改名でカード側のセレクト表示も更新される', () => {
-    seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
-    seedMemos([makeItem({ bookId: 'sb_cafe' })])
-    renderSection()
-
-    // ブックを改名（「カフェ」を選択 → メニュー → 名前を変更）
-    selectBook('sb_cafe')
-    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
-    fireEvent.change(screen.getByLabelText('冊子の名前'), { target: { value: 'コーヒー' } })
-    fireEvent.click(screen.getByRole('menuitem', { name: '変更' }))
-
-    // 編集モード ON → カード側のセレクト表示も新名に更新される（bookId 自体は不変）
-    enterEditMode()
-    expect(selectedText(cardSelect('テスト珈琲店'))).toBe('コーヒー')
-    expect(JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))[0].bookId).toBe('sb_cafe')
-  })
-
-  it('冊子変更の衝突時は案内文が表示される', () => {
+  it('移動先に同じ施設があるものは移動せず、件数を知らせる', () => {
     seedBooks([
       { id: 'sb_cafe', name: 'カフェ' },
       { id: 'sb_park', name: '公園' },
@@ -747,15 +688,11 @@ describe('冊子編集モード（ピース3・カード側のブック変更）
     renderSection()
 
     enterEditMode()
-    // 同じ施設（node/1001）が2冊子に並ぶ。現在「カフェ」のセレクトを「公園」へ変更しようとする
-    const selects = screen.getAllByRole('combobox', { name: /の冊子を変更/ })
-    const cafeSelect = selects.find((s) => selectedText(s) === 'カフェ')
-    expect(cafeSelect).toBeTruthy()
-    fireEvent.change(cafeSelect, { target: { value: 'sb_park' } })
+    const boxes = screen.getAllByRole('checkbox', { name: 'テスト珈琲店を移動対象に選ぶ' })
+    fireEvent.click(boxes[0])
+    moveTo('sb_park')
 
-    // 衝突案内が表示される
-    expect(screen.getByRole('status').textContent).toBe('移動先の冊子にすでに同じ施設が登録されています')
-    // カードの所属は変更されない（sb_cafe のまま）
+    expect(screen.getByRole('status').textContent).toContain('1件は移動先に同じ施設があるか')
     const items = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(items.filter((it) => it.bookId === 'sb_cafe')).toHaveLength(1)
     expect(items.filter((it) => it.bookId === 'sb_park')).toHaveLength(1)

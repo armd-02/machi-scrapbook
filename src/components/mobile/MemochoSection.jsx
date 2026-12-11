@@ -381,18 +381,42 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // メッセージを出す。「同じブック」への選択は衝突ではない（no-op）ので
   // メッセージも出さない。編集モード終了（ボタンクリック）でもメッセージは消す
   const [bookChangeError, setBookChangeError] = useState(null)
-  const handleSetBook = (key, bookId, fromBookId) => {
-    if (fromBookId != null && normalizeBookId(fromBookId) === normalizeBookId(bookId)) {
-      setBookChangeError(null)
-      return
+  // 冊子移動モード: チェックしたメモを指定の冊子へまとめて移動する
+  const [checkedKeys, setCheckedKeys] = useState(() => new Set())
+  const [moveDest, setMoveDest] = useState('')
+  const toggleChecked = (itemKey) => {
+    setCheckedKeys((prev) => {
+      const next = new Set(prev)
+      if (next.has(itemKey)) next.delete(itemKey)
+      else next.add(itemKey)
+      return next
+    })
+  }
+  const handleBulkMove = () => {
+    if (!moveDest || checkedKeys.size === 0) return
+    let moved = 0
+    let skipped = 0
+    for (const item of active) {
+      if (!checkedKeys.has(memochoItemKey(item))) continue
+      if (normalizeBookId(item.bookId) === normalizeBookId(moveDest)) { skipped += 1; continue }
+      if (setBook(memochoKeyOf(item), moveDest, item.bookId)) moved += 1
+      else skipped += 1
     }
-    const moved = setBook(key, bookId, fromBookId)
-    setBookChangeError(moved ? null : '移動先の冊子にすでに同じ施設が登録されています')
+    const destName = books.find((b) => b.id === moveDest)?.name ?? ''
+    setBookChangeError(
+      skipped > 0
+        ? `${moved}件を「${destName}」へ移動しました（${skipped}件は移動先に同じ施設があるか、すでにその冊子のため移動しませんでした）`
+        : `${moved}件を「${destName}」へ移動しました`,
+    )
+    setCheckedKeys(new Set())
   }
 
-  // (Issue #76) 冊子編集モードを開始・終了する。終了時は衝突メッセージを消す
+  // (Issue #76) 冊子移動モードを開始・終了する。終了時は選択とメッセージを消す
   const toggleCategoryEdit = () => {
-    if (categoryEdit) setBookChangeError(null)
+    if (categoryEdit) {
+      setBookChangeError(null)
+      setCheckedKeys(new Set())
+    }
     setCategoryEdit((editing) => !editing)
   }
 
@@ -858,14 +882,38 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => setCategoryEdit((editing) => !editing)}
+              onClick={toggleCategoryEdit}
               className={`min-h-[44px] rounded-lg border px-3 text-sm font-medium ${
                 categoryEdit
                   ? 'border-primary-600 bg-primary-600 text-white hover:bg-primary-700'
                   : 'border-primary-200 bg-white text-primary-700 hover:bg-primary-50'
               }`}
             >
-              {categoryEdit ? '冊子変更を終了' : 'メモの冊子を変更'}
+              {categoryEdit ? '移動を終了' : '別の冊子へ移動'}
+            </button>
+          </div>
+        )}
+        {categoryEdit && (
+          <div className="scrap-paper p-2 flex flex-wrap items-center gap-2">
+            <span className="text-sm text-slate-700">{checkedKeys.size}件選択中</span>
+            <select
+              value={moveDest}
+              onChange={(e) => setMoveDest(e.target.value)}
+              aria-label="移動先の冊子"
+              className="flex-1 min-w-[10rem] min-h-[44px] px-2 border border-slate-200 rounded-lg text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            >
+              <option value="">移動先の冊子を選んでください</option>
+              {books.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={handleBulkMove}
+              disabled={checkedKeys.size === 0 || !moveDest}
+              className="shrink-0 min-h-[44px] px-4 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              移動する
             </button>
           </div>
         )}
@@ -907,7 +955,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                   // (冊子編集モード) ON のときだけカードに所属ブックの変更 UI を出す
                   books={books}
                   editMode={categoryEdit}
-                  onSetBook={handleSetBook}
+                  checked={checkedKeys.has(itemKey)}
+                  onToggleCheck={toggleChecked}
                   // (ピースO) 削除の確認帯はセクション側で状態を管理（コンテキストメニューの
                   // 「登録削除」からも表示できるため）
                   confirmDelete={deleteConfirmKey === itemKey}
@@ -987,7 +1036,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                 selected={selectedKey === maximizedKey}
                 books={books}
                 editMode={categoryEdit}
-                onSetBook={handleSetBook}
+                checked={checkedKeys.has(maximizedKey)}
+                onToggleCheck={toggleChecked}
                 maximized
                 confirmDelete={deleteConfirmKey === maximizedKey}
                 onConfirmDeleteShow={() => setDeleteConfirmKey(maximizedKey)}
@@ -1134,7 +1184,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
  */
 function MemochoCard({
   item, onSelect, draft, onDraftChange, onDraftCommit, onSetRating, onRemove,
-  selected = false, books = [], editMode = false, onSetBook = null,
+  selected = false, books = [], editMode = false, checked = false, onToggleCheck = null,
   maximized = false, confirmDelete = false, onConfirmDeleteShow, onConfirmDeleteHide,
   onOpenContextMenu,
 }) {
@@ -1289,19 +1339,17 @@ function MemochoCard({
             特定のブック表示中に別のブックへ移すと、絞り込みの対象外になり
             その場で一覧から消える。「すべて」表示中は消えず、所属表示だけが変わる */}
         {editMode && books.length > 0 && (
-          <div className="flex items-center gap-1.5 mb-1.5">
-            <span className="shrink-0 text-[11px] font-medium text-slate-500" aria-hidden="true">冊子</span>
-            <select
-              value={bookValue}
-              onChange={(e) => onSetBook && onSetBook(key, e.target.value, item.bookId)}
-              aria-label={`${item.name}の冊子を変更`}
-              className="min-w-0 flex-1 min-h-[44px] px-2 border border-slate-200 rounded-lg text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            >
-              {books.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
-          </div>
+          <label className="flex items-center gap-2 mb-1.5 min-h-[44px] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => onToggleCheck && onToggleCheck(itemKey)}
+              aria-label={`${item.name}を移動対象に選ぶ`}
+              className="w-5 h-5 accent-primary-600"
+            />
+            <span className="text-sm text-slate-700">移動対象に選ぶ</span>
+            <span className="text-[11px] text-slate-500">（現在: {books.find((b) => b.id === bookValue)?.name ?? ''}）</span>
+          </label>
         )}
         {/* 星5つの評価行（メモ欄の上）。施設カード本体のクリック領域の外 */}
         <div
