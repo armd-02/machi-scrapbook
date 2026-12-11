@@ -280,7 +280,9 @@ final class McpServer
                 continue;
             }
             if (!isset($books[$key])) {
-                $books[$key] = ['book' => $bookName, 'book_key' => $key, 'count' => 0];
+                $books[$key] = ['book' => $bookName, 'book_key' => $key, 'count' => 0,
+                    'public_map_url' => 'https://machi-scrapbook.openacrossbase.net/map/?userid='
+                        . rawurlencode((string) $userid) . '&book_key=' . rawurlencode($key)];
             }
             $books[$key]['count']++;
             $total++;
@@ -303,6 +305,7 @@ final class McpServer
 
         return $this->toolResult([
             'userid' => (string) $userid,
+            'public_map_url' => 'https://machi-scrapbook.openacrossbase.net/map/?userid=' . rawurlencode((string) $userid),
             'total' => $total,
             'books' => array_values($books),
             'memos' => $memos,
@@ -335,7 +338,17 @@ final class McpServer
             $bookName = is_string($args['book'] ?? null) ? $args['book'] : '';
             $owner = (int) $user['osm_id'];
             $facility = $this->lookupFacility($type, (int) $id);
+            if ($facility === []) {
+                $facility = $this->lookupFacility($type, (int) $id);
+            }
             $fields = $facility;
+            if (($fields['name'] ?? '') === '' && is_string($args['name'] ?? null)) {
+                $fields['name'] = $args['name'];
+            }
+            if (!isset($fields['latitude']) && is_numeric($args['lat'] ?? null) && is_numeric($args['lon'] ?? null)) {
+                $fields['latitude'] = (float) $args['lat'];
+                $fields['longitude'] = (float) $args['lon'];
+            }
             if (is_string($args['memo'] ?? null)) {
                 $fields['memo'] = $args['memo'];
             }
@@ -373,7 +386,14 @@ final class McpServer
             return $this->toolError('冊子への書き込みに失敗しました。');
         }
 
-        return $this->toolResult(['osmid' => $osmid, 'created' => $created, 'enriched' => $facility !== []]);
+        return $this->toolResult([
+            'osmid' => $osmid,
+            'created' => $created,
+            'enriched' => $facility !== [],
+            'book' => $book['name'],
+            'public_map_url' => 'https://machi-scrapbook.openacrossbase.net/map/?userid='
+                . rawurlencode((string) ($user['display_name'] ?? '')) . '&book_key=' . rawurlencode($book['book_key']),
+        ]);
     }
 
     private function lookupFacility(string $type, int $id): array
@@ -476,7 +496,7 @@ final class McpServer
             [
                 'name' => 'add_to_book',
                 'securitySchemes' => [['type' => 'oauth2', 'scopes' => []]],
-                'description' => 'OSM 施設（node/way/relation）をまちのスクラップブックの冊子に追加する。認証トークン（Authorization: Bearer）が必要。',
+                'description' => 'OSM 施設（node/way/relation）をまちのスクラップブックの冊子に追加する。認証トークン（Authorization: Bearer）が必要。検索結果から追加する場合は name・lat・lon も一緒に渡すこと（補完の予備）。',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -485,6 +505,9 @@ final class McpServer
                         'memo' => ['type' => 'string'],
                         'rating' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 5],
                         'book' => ['type' => 'string'],
+                        'name' => ['type' => 'string'],
+                        'lat' => ['type' => 'number'],
+                        'lon' => ['type' => 'number'],
                     ],
                     'required' => ['type', 'id'],
                 ],

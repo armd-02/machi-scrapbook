@@ -781,3 +781,106 @@ describe('状態管理', () => {
     expect(result.current.lastUserId).toBe('新しい表示名')
   })
 })
+
+describe('バックグラウンド同期（silent）', () => {
+  it('成功したら結果を反映しない（result は null のまま）が、最終同期時刻は保存・state へ反映される', async () => {
+    seedMemos([makeMemo()])
+    syncMemos.mockResolvedValue(okResult())
+    const { result } = renderHook(() => useCmmSync())
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'user1', osm_id: 12 }, { silent: true })
+    })
+
+    expect(syncMemos).toHaveBeenCalledTimes(1)
+    expect(result.current.result).toBeNull()
+    expect(result.current.syncing).toBe(false)
+    expect(result.current.status).toBe('idle')
+    expect(loadLastSyncAt()).toBe('2026-01-18T14:32:00Z')
+    expect(result.current.lastSyncAt).toBe('2026-01-18T14:32:00Z')
+  })
+
+  it('取り込み（new-memo）は従来どおりローカルへ反映される', async () => {
+    seedMemos([makeMemo()])
+    seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true }])
+    syncMemos.mockResolvedValue(okResult({
+      imported: [{
+        type: 'new-memo',
+        key: 'node/5005',
+        cmmId: 'act/77',
+        cmmUpdatedAt: '2026-02-01T00:00:00Z',
+        name: 'サーバー追加のメモ',
+        memo: '',
+        rating: 0,
+        bookName: 'デフォルト',
+        bookId: 'default',
+        createBook: false,
+        lat: 35.0,
+        lon: 135.77,
+      }],
+    }))
+    const { result } = renderHook(() => useCmmSync())
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'user1', osm_id: 12 }, { silent: true })
+    })
+
+    expect(result.current.result).toBeNull()
+    expect(loadMemocho().some((m) => m.name === 'サーバー追加のメモ')).toBe(true)
+  })
+
+  it('syncMemos が例外を投げても例外を投げず・結果も不出力（result は null）、lastSyncAt は更新されない', async () => {
+    seedMemos([makeMemo()])
+    syncMemos.mockRejectedValue(new CmmError({ kind: 'network', message: '接続失敗' }))
+    const { result } = renderHook(() => useCmmSync())
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'user1', osm_id: 12 }, { silent: true })
+    })
+
+    expect(result.current.result).toBeNull()
+    expect(loadLastSyncAt()).toBeNull()
+    expect(result.current.lastSyncAt).toBeNull()
+  })
+
+  it('実行中の重複実行を防ぐ: 同期中に呼ばれた2回目の runSync は無視され null を返す', async () => {
+    seedMemos([makeMemo()])
+    let resolveSync
+    syncMemos.mockImplementation(
+      () => new Promise((resolve) => { resolveSync = () => resolve(okResult()) })
+    )
+    const { result } = renderHook(() => useCmmSync())
+
+    let first
+    act(() => {
+      first = result.current.runSync({ userid: 'user1', osm_id: 12 }, { silent: true })
+    })
+    await waitFor(() => expect(result.current.syncing).toBe(true))
+
+    let second
+    act(() => {
+      second = result.current.runSync({ userid: 'user1', osm_id: 12 })
+    })
+    expect(second).toBeNull()
+
+    await act(async () => {
+      resolveSync()
+      await first
+    })
+    expect(syncMemos).toHaveBeenCalledTimes(1)
+    expect(result.current.syncing).toBe(false)
+  })
+
+  it('silent でない同期は従来どおり結果パネル用の result を反映する', async () => {
+    seedMemos([makeMemo()])
+    syncMemos.mockResolvedValue(okResult())
+    const { result } = renderHook(() => useCmmSync())
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'user1', osm_id: 12 })
+    })
+
+    expect(result.current.result).not.toBeNull()
+    expect(result.current.status).toBe('done')
+  })
+})

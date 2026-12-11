@@ -96,7 +96,7 @@ $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'ping']);
 check('ping: result が {}', json_encode($resp['result'] ?? null) === '{}');
 check('通知（id なし）は応答しない（null）', $server->handle(['jsonrpc' => '2.0', 'method' => 'notifications/initialized']) === null);
 
-$mapUri = 'ui://machi-scrapbook/facility-map-v2';
+$mapUri = 'ui://machi-scrapbook/facility-map-v3';
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 21, 'method' => 'resources/list']);
 $resources = $resp['result']['resources'] ?? [];
 check('resources/list: 地図リソースが 1 件', array_column($resources, 'uri') === [$mapUri]);
@@ -106,8 +106,11 @@ check('resources/read: MCP Apps の MIME type と完全な HTML',
     ($view['mimeType'] ?? null) === 'text/html;profile=mcp-app'
     && str_starts_with($view['text'] ?? '', '<!DOCTYPE html>')
     && str_ends_with($view['text'] ?? '', '</html>'));
-check('resources/read: タイルオリジンを CSP に指定',
-    ($view['_meta']['ui']['csp']['resourceDomains'] ?? null) === ['https://tile.openstreetmap.org']);
+$csp = $view['_meta']['ui']['csp'] ?? [];
+check('resources/read: CDN・タイル・ワーカーを CSP に指定',
+    ($csp['resourceDomains'] ?? null) === [
+        'https://cdn.jsdelivr.net', 'https://tile.openstreetmap.jp', 'https://tile.openstreetmap.org', 'blob:',
+    ] && ($csp['connectDomains'] ?? null) === ['https://tile.openstreetmap.jp']);
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 23, 'method' => 'resources/read', 'params' => ['uri' => 'ui://unknown']]);
 check('resources/read: 未知の URI はエラー', ($resp['error']['code'] ?? null) === -32002);
 

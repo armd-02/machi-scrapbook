@@ -232,6 +232,8 @@ describe('公開地図へ反映の認証', () => {
     const session = { userid: 'user1' }
     getCmmOsmSession.mockReturnValue(session)
     renderSection()
+    // 起動時のバックグラウンド同期（silent）が完了するのを待ってから操作する
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
     fireEvent.click(syncButton())
 
     // 確認ダイアログを経て「反映する」で同期を実行（セッション有効なのでログインはしない）
@@ -712,5 +714,53 @@ describe('公開冊子の復元 (#75)', () => {
 
     await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
     expect(restoreMemos).not.toHaveBeenCalled()
+  })
+})
+
+describe('バックグラウンド同期（起動時の自動・静かな同期）', () => {
+  it('初回マウント時にログインセッションがあれば、UI操作なしで同期が1回実行される', async () => {
+    getCmmOsmSession.mockReturnValue({ userid: 'user1', osm_id: 12 })
+    renderSection()
+
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
+  })
+
+  it('成功しても結果パネルを出さず（「同期完了」非表示）、最終同期時刻は更新される', async () => {
+    getCmmOsmSession.mockReturnValue({ userid: 'user1', osm_id: 12 })
+    renderSection()
+
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(/同期完了/)).toBeNull()
+    expect(screen.getByText(/最終: \d{4}\/\d{2}\/\d{2}/)).toBeTruthy()
+    expect(localStorage.getItem(CMM_LAST_SYNC_KEY)).toContain('2026-01-18T14:32:00Z')
+  })
+
+  it('失敗してもエラーを表示しない（「同期に失敗しました」非表示）', async () => {
+    getCmmOsmSession.mockReturnValue({ userid: 'user1', osm_id: 12 })
+    syncMemos.mockRejectedValue(new CmmError({ kind: 'network', message: '接続失敗' }))
+    renderSection()
+
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(/同期に失敗しました/)).toBeNull()
+  })
+
+  it('未ログイン（セッションなし）では同期せず、ログイン画面へも飛ばさない', async () => {
+    getCmmOsmSession.mockReturnValue(null)
+    renderSection()
+
+    expect(syncMemos).not.toHaveBeenCalled()
+    expect(startCmmOsmLogin).not.toHaveBeenCalled()
+  })
+
+  it('バックグラウンド同期の後に手動同期すれば、結果パネルが出る（従来どおり）', async () => {
+    getCmmOsmSession.mockReturnValue({ userid: 'user1', osm_id: 12 })
+    renderSection()
+
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
+    // 手動同期（確認パネルの「反映する」）
+    fireEvent.click(syncButton())
+    fireEvent.click(screen.getByRole('button', { name: '反映する' }))
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(2))
+    expect(screen.getByText(/同期完了/)).toBeTruthy()
   })
 })

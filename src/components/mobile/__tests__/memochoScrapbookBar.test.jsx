@@ -31,11 +31,11 @@
  *   - 特定ブック表示中に別のブックへ移すとカードはその場で一覧から消える
  *   - 「すべて」表示中は消えず、所属表示だけが変わる
  *   - ブックの改名でカード側の表示も更新される
- * - (ピースM) 非公開冊子選択時に公開系ボタンの無効化:
- *   - 非公開冊子を選択中 → 「公開地図へ反映」と「公開マップのURLをコピー」は
- *     disabled になり、「選択中の冊子は非公開です」の注記が出る
- *   - 「すべて」または公開冊子の選択中は有効のまま
- *   - 最終同期時刻の表示はそのまま残る
+ * - 同期ボタン（「公開地図へ反映」）の有効条件:
+ *   - 公開冊子が1つ以上ある限り、「すべて」選択中・非公開冊子選択中でも有効
+ *   - 公開冊子がゼロのときだけ無効になり、「公開冊子がありません」の注記が出る
+ * - 「公開マップのURLをコピー」は従来どおり公開冊子を選択中のみ有効
+ * - 最終同期時刻の表示はどの場合もそのまま残る
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -786,32 +786,51 @@ describe('冊子バーの操作行と注記行', () => {
   })
 })
 
-describe('非公開冊子選択時の公開系ボタン（ピースM）', () => {
-  it('非公開冊子を選択中なら「公開地図へ反映」と「公開マップのURLをコピー」が無効化され、注記が出る', () => {
-    seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
-    seedMemos([makeItem({ bookId: 'sb_cafe' })])
+describe('同期・公開系ボタンの有効条件（新仕様）', () => {
+  it('公開冊子があり非公開冊子を選択中でも「公開地図へ反映」は有効（コピーは従来どおり無効）', () => {
+    seedBooks([
+      { id: 'sb_cafe', name: 'カフェ', public: true },
+      { id: 'sb_park', name: '公園', public: false },
+    ])
+    seedMemos([makeItem()])
     renderSection()
 
-    selectBook('sb_cafe')
+    selectBook('sb_park')
 
-    const syncBtn = screen.getByRole('button', { name: '公開地図へ反映' })
-    const copyBtn = screen.getByRole('button', { name: '公開マップのURLをコピー' })
-    expect(syncBtn.disabled).toBe(true)
-    expect(copyBtn.disabled).toBe(true)
-    expect(screen.getByText('選択中の冊子は非公開です')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: '公開マップのURLをコピー' }).disabled).toBe(true)
+    expect(screen.queryByText('公開冊子がありません')).toBeNull()
   })
 
-  it('「すべて」選択中は両ボタンとも無効化され、案内の注記が出る', () => {
+  it('公開冊子があり「すべて」選択中でも「公開地図へ反映」は有効（コピーは従来どおり無効）', () => {
+    seedBooks([
+      { id: 'sb_cafe', name: 'カフェ', public: true },
+      { id: 'sb_park', name: '公園', public: false },
+    ])
+    seedMemos([makeItem()])
+    renderSection()
+
+    // 既定は「すべて」選択
+    expect(bookSelect().value).toBe('all')
+    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: '公開マップのURLをコピー' }).disabled).toBe(true)
+    expect(screen.queryByText('公開冊子がありません')).toBeNull()
+  })
+
+  it('公開冊子がゼロのときだけ「公開地図へ反映」が無効になり、「公開冊子がありません」の注記が出る', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
 
     const syncBtn = screen.getByRole('button', { name: '公開地図へ反映' })
-    const copyBtn = screen.getByRole('button', { name: '公開マップのURLをコピー' })
     expect(syncBtn.disabled).toBe(true)
-    expect(copyBtn.disabled).toBe(true)
-    expect(screen.getByText('反映するには公開冊子を選んでください')).toBeTruthy()
-    expect(screen.queryByText('選択中の冊子は非公開です')).toBeNull()
+    expect(screen.getByRole('button', { name: '公開マップのURLをコピー' }).disabled).toBe(true)
+    expect(screen.getByText('公開冊子がありません')).toBeTruthy()
+
+    // 非公開冊子を選択中でも同様（理由の注記は共通）
+    selectBook('sb_cafe')
+    expect(syncBtn.disabled).toBe(true)
+    expect(screen.getByText('公開冊子がありません')).toBeTruthy()
   })
 
   it('公開冊子を選択中は両ボタンとも有効で、注記は出ない', () => {
@@ -823,10 +842,10 @@ describe('非公開冊子選択時の公開系ボタン（ピースM）', () => 
 
     expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(false)
     expect(screen.getByRole('button', { name: '公開マップのURLをコピー' }).disabled).toBe(false)
-    expect(screen.queryByText('選択中の冊子は非公開です')).toBeNull()
+    expect(screen.queryByText('公開冊子がありません')).toBeNull()
   })
 
-  it('非公開冊子選択中でも「最終: ...」の同期時刻表示はそのまま残る', () => {
+  it('公開冊子がゼロでも「最終: ...」の同期時刻表示はそのまま残る', () => {
     localStorage.setItem(CMM_LAST_SYNC_KEY, JSON.stringify('2026-01-18T14:32:00Z'))
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])

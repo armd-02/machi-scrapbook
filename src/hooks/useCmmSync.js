@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useMemocho } from './useMemocho'
 import { useScrapbooks } from './useScrapbooks'
 import { syncMemos, cmmToMs, cmmToRfc3339Z, toErrorObject, CmmError } from '../utils/cmmSync'
@@ -66,8 +66,14 @@ export function saveLastUserId(value) {
  *   result      直近の同期結果と公開ユーザーID。未同期なら null
  *   lastSyncAt  最終同期時刻。未同期なら null
  *   lastUserId  公開ユーザーID。未同期なら null
- *   runSync(session)  OSM ログイン済みセッションで同期し、結果を返す
+ *   runSync(session, options)  OSM ログイン済みセッションで同期し、結果を返す
+ *     options.silent: バックグラウンド同期用。true のとき結果（result）を
+ *       反映しない（結果パネルを出さない・エラーも表示しない）。失敗しても
+ *       例外は投げず、成功時のみ最終同期時刻は従来どおり更新される
  *   dismissResult()  結果表示を消す（status → 'idle'、result → null）
+ *
+ * 重複実行防止: 同期実行中（runningRef）に runSync を呼んでも新しい同期は
+ * 始めず null を返す（手動同期とバックグラウンド同期の同時実行を防ぐ）。
  *
  * 結果反映（applySyncResult）:
  *   ① created/updated の各 activity → 対応するメモ（osmid ＝ メモのキー）に
@@ -87,9 +93,27 @@ export function useCmmSync() {
   const [result, setResult] = useState(null)
   const [lastSyncAt, setLastSyncAt] = useState(loadLastSyncAt)
   const [lastUserId, setLastUserId] = useState(loadLegacyMapUserId)
+  // 実行中の同期プロミス（手動・バックグラウンドを問わない重複実行防止）
+  const runningRef = useRef(null)
 
-  /** 同期を実行し、結果をローカル状態へ反映する。エラーを投げずに result を返す */
-  async function runSync(session) {
+  /**
+   * 同期を実行する。実行中は呼び出しを無視して null を返す（重複実行防止）。
+   * @param {object} session OSM ログイン済みセッション
+   * @param {{ silent?: boolean }} [options] silent: バックグラウンド同期
+   *   （結果パネルを出さず、エラーも表示しない。詳細は useCmmSync の仕様）
+   */
+  function runSync(session, { silent = false } = {}) {
+    if (runningRef.current != null) return null
+    const run = executeSync(session, silent)
+    runningRef.current = run
+    run.finally(() => {
+      if (runningRef.current === run) runningRef.current = null
+    })
+    return run
+  }
+
+  /** 同期本体。エラーを投げずに result を返す（executeSync からのみ呼ぶ） */
+  async function executeSync(session, silent) {
     setStatus('syncing')
     const userId = session?.userid || null
     let syncResult
@@ -128,6 +152,13 @@ export function useCmmSync() {
     if (syncResult.lastSyncAt != null) {
       saveLastSyncAt(syncResult.lastSyncAt)
       setLastSyncAt(syncResult.lastSyncAt)
+    }
+    // (バックグラウンド同期) silent のとき結果を反映しない: 成功しても結果パネルを
+    // 出さず、失敗してもエラーを表示しない（次回の手動同期で分かる）。最終同期
+    // 時刻は上記のどおり更新される
+    if (silent) {
+      setStatus('idle')
+      return { ...syncResult, userId }
     }
     setStatus('done')
     // (Issue #76) エンジン側の保留件数（同名冊子で対応付けできないメモ）と、

@@ -236,6 +236,21 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     }).finally(() => setCompletingLogin(false))
   }, [cmmSync.runSync, cmmRestore.runRestore])
 
+  // (バックグラウンド同期) 初回マウント時（アプリ起動時）に、ログイン済み
+  // （保存された認証トークン＝セッションがある）なら、既存の同期経路
+  // （syncMemos）で静かに1回同期する。成功しても結果パネルを出さず、失敗しても
+  // エラーを表示しない（次回手動同期で分かる）。最終同期時刻は更新される。
+  // 未ログイン時は何もしない（ログイン画面へは飛ばさない）。実行中の重複は
+  // useCmmSync 側で防ぐ（手動同期中はここが呼ばれても無視される）。
+  const backgroundSyncStartedRef = useRef(false)
+  useEffect(() => {
+    if (backgroundSyncStartedRef.current) return
+    backgroundSyncStartedRef.current = true
+    const session = getCmmOsmSession()
+    if (!session) return
+    cmmSync.runSync(session, { silent: true })
+  }, [cmmSync.runSync])
+
   // (U4) 実際の同期実行（従来どおりの認証→同期フロー）。確認パネルの「反映する」から呼ばれる。
   // セッションの有無で分岐: 有効なら即同期、無ければ OSM 認証へ（認証後に効果で同期実行）
   async function runSyncFlow() {
@@ -1440,9 +1455,14 @@ function MemochoCard({
  *   同期中は無効化されラベルが「同期中…」に変わる。最終同期時刻がある場合、
  *   ボタンの右に「最終: YYYY/MM/DD HH:MM」を表示する。同期完了後はバーの下に
  *   結果パネル（CmmSyncResultPanel）が表示され、✕ で閉じられる
- * - (ピースM) 非公開の冊子を選択中のときは、「公開地図へ反映」と「公開マップのURLをコピー」
- *   ボタンを無効化（グレーアウト）し、「選択中の冊子は非公開です」の注記を表示する。
- *   公開冊子選択中のみ有効。最終同期時刻の表示はそのまま
+ * - 「公開地図へ反映」ボタン: 公開冊子が1つ以上ある限り「すべて」選択中や
+ *   非公開冊子選択中でも 有効（同期は公開冊子すべてが対象のため）。公開冊子が
+ *   ゼロのときだけ無効化し、「公開冊子がありません」の注記を表示する
+ * - 「公開マップのURLをコピー」と「自分の公開マップを開く」は従来どおり
+ *   公開冊子を選択中のみ有効。最終同期時刻の表示はそのまま
+ * - (バックグラウンド同期) アプリ起動時（このコンポーネントの初回マウント）に
+ *   ログイン済みなら、既存の同期経路で静かに1回同期する（結果パネルもエラーも
+ *   出さない。最終同期時刻は更新される）。未ログイン時は何もしない
  *
  * @param {Array} books 現在あるブック配列（既定ブックが先頭）
  * @param {string} bookFilter 選択中のブックID（'all' ＝ すべて）
@@ -1479,17 +1499,18 @@ function ScrapbookBar({
   const canRename = selected != null
   const canPublish = selected != null
   const canDelete = selected != null && selected.id !== DEFAULT_BOOK_ID
-  // (ピースM・拡張) 公開系ボタンは公開冊子を選択中のみ有効。
-  // 非公開冊子選択中と「すべて」選択中は無効化する（ユーザー判断 2026-11-26）
+  const bookList = Array.isArray(books) ? books : []
+  // 公開設定済みの冊子が1つでもあるか（同期ボタン・取り下げ導線で共用）
+  const hasPublicBook = bookList.some((b) => b != null && b.public === true)
+  // 公開冊子を選択中のみ有効なボタン（URLコピー・公開マップを開く）の条件。
+  // 非公開冊子選択中と「すべて」選択中は無効化（従来どおり・ユーザー判断 2026-11-26）
   const isPrivateSelected = selected != null && !selected.public
   const isAllSelected = selected == null
   const publishDisabled = isPrivateSelected || isAllSelected
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）に達しているか
-  const atBookLimit = (Array.isArray(books) ? books : []).length >= MAX_BOOKS
+  const atBookLimit = bookList.length >= MAX_BOOKS
   // (V5) 公開取り下げ導線の表示条件: 冊子が1つ以上存在し、公開設定の冊子が1つもない、
   // かつ過去に同期した記録（最終同期日時）がある。その場合のみ「取り下げ」ボタンを出す。
-  const bookList = Array.isArray(books) ? books : []
-  const hasPublicBook = bookList.some((b) => b != null && b.public === true)
   const hasSyncRecord = lastSyncAt != null
   const showTakedown = bookList.length >= 1 && !hasPublicBook && hasSyncRecord
 
@@ -1641,7 +1662,7 @@ function ScrapbookBar({
           <button
             type="button"
             onClick={onSyncClick}
-            disabled={syncing || publishDisabled}
+            disabled={syncing || !hasPublicBook}
             aria-label={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
             title={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
             className="shrink-0 flex items-center justify-center min-w-[44px] min-h-[44px] text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1733,16 +1754,10 @@ function ScrapbookBar({
               {selected.public ? '公開設定済み' : '非公開'}
             </span>
           )}
-          {/* (ピースM) 非公開冊子選択中の無効化理由 */}
-          {isPrivateSelected && (
+          {/* 同期ボタンが無効（公開冊子ゼロ）のときの理由 */}
+          {!hasPublicBook && (
             <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
-              選択中の冊子は非公開です
-            </span>
-          )}
-          {/* (拡張) 「すべて」選択中の無効化理由 */}
-          {isAllSelected && (
-            <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
-              反映するには公開冊子を選んでください
+              公開冊子がありません
             </span>
           )}
           {lastSyncAt != null && formatLastSyncAt(lastSyncAt) != null ? (

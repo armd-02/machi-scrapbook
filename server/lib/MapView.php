@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class MapView
 {
-    public const URI = 'ui://machi-scrapbook/facility-map-v2';
+    public const URI = 'ui://machi-scrapbook/facility-map-v3';
     public const MIME_TYPE = 'text/html;profile=mcp-app';
 
     public static function resource(): array
@@ -15,7 +15,15 @@ final class MapView
             'description' => '検索した施設を地図と一覧で表示します。',
             'mimeType' => self::MIME_TYPE,
             '_meta' => ['ui' => [
-                'csp' => ['resourceDomains' => ['https://tile.openstreetmap.org']],
+                'csp' => [
+                    'resourceDomains' => [
+                        'https://cdn.jsdelivr.net',
+                        'https://tile.openstreetmap.jp',
+                        'https://tile.openstreetmap.org',
+                        'blob:',
+                    ],
+                    'connectDomains' => ['https://tile.openstreetmap.jp'],
+                ],
                 'prefersBorder' => true,
                 // claude.ai が描画に必須とする値: sha256(MCPエンドポイントURL) の先頭32文字
                 'domain' => '5992106a71e306c12c43e871865daf21.claudemcpcontent.com',
@@ -36,7 +44,13 @@ final class MapView
   main { padding: 8px; }
   p { margin: 0 0 8px; }
   #map { position: relative; height: 300px; overflow: hidden; border-radius: 8px; background: #dbe7e8; touch-action: none; cursor: grab; user-select: none; }
-  #map:active { cursor: grabbing; }
+  #raster-map, #vector-map { position: absolute; inset: 0; }
+  #raster-map:active { cursor: grabbing; }
+  #vector-map { visibility: hidden; }
+  #vector-map.ready { visibility: visible; }
+  .vector-marker.maplibregl-marker { pointer-events: none; }
+  .vector-marker > .pin, .vector-marker > .search-center { position: static; transform: none; }
+  .vector-marker:has(.selected), .vector-marker:has(.search-center) { z-index: 1; }
   .zoom-controls { position: absolute; z-index: 2; top: 8px; left: 8px; display: grid; gap: 2px; }
   .zoom-controls button { width: 36px; height: 36px; cursor: pointer; font: bold 20px system-ui; }
   #tiles img, .pin { position: absolute; }
@@ -75,11 +89,14 @@ final class MapView
 <main>
   <p id="status" role="status">検索結果を待っています…</p>
   <div id="map" role="region" aria-label="施設の位置を示す地図" hidden>
-    <div id="tiles"></div>
-    <div id="pins"></div>
-    <div class="zoom-controls">
-      <button type="button" id="zoom-in" aria-label="拡大">＋</button>
-      <button type="button" id="zoom-out" aria-label="縮小">−</button>
+    <div id="vector-map"></div>
+    <div id="raster-map" hidden>
+      <div id="tiles"></div>
+      <div id="pins"></div>
+      <div class="zoom-controls">
+        <button type="button" id="zoom-in" aria-label="拡大">＋</button>
+        <button type="button" id="zoom-out" aria-label="縮小">−</button>
+      </div>
     </div>
     <span id="legend" class="legend" hidden><span class="center-symbol">◎</span> 検索中心</span>
     <span class="attribution">© OpenStreetMap contributors</span>
@@ -93,6 +110,8 @@ const host = window.parent;
 const layout = document.querySelector('main');
 const status = document.querySelector('#status');
 const map = document.querySelector('#map');
+const vectorContainer = document.querySelector('#vector-map');
+const rasterContainer = document.querySelector('#raster-map');
 const tiles = document.querySelector('#tiles');
 const pins = document.querySelector('#pins');
 const legend = document.querySelector('#legend');
@@ -113,6 +132,281 @@ let lastMapWidth = 0;
 let points = [];
 let selected = null;
 
+const mapLibreCdn = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/';
+const vectorStyle = {
+  version: 8,
+  glyphs: 'https://tile.openstreetmap.jp/fonts/{fontstack}/{range}.pbf',
+  sources: {
+    openmaptiles: {
+      type: 'vector',
+      url: 'https://tile.openstreetmap.jp/data/planet.json',
+      maxzoom: 14,
+    },
+  },
+  // A subset of src/styles/osmfj_poi.json, without sprite-dependent layers.
+  layers: [
+    {
+      "id": "background", "type": "background",
+      "layout": {"visibility": "visible"},
+      "paint": {"background-color": {"stops": [[6, "rgba(252, 247, 229, 1)"], [10, "rgba(252, 247, 229, 1)"], [14, "rgba(246, 241, 229, 1)"], [15, "rgba(246, 241, 229, 1)"]]}}
+    },
+    {
+      "id": "park_outline", "type": "line", "source": "openmaptiles", "source-layer": "park",
+      "layout": {"visibility": "visible"},
+      "paint": {"line-color": "rgba(228, 241, 215, 1)", "line-opacity": 1, "line-dasharray": [1, 1.5]},
+      "filter": ["all"]
+    },
+    {
+      "id": "landuse_residential", "type": "fill", "source": "openmaptiles", "source-layer": "landuse", "maxzoom": 8,
+      "layout": {"visibility": "visible"},
+      "paint": {"fill-color": {"base": 1, "stops": [[9, "rgba(233, 227, 210, 0.80)"], [12, "rgba(233, 227, 210, 0.80)"]]}},
+      "filter": ["all", ["in", "class", "residential", "suburbs", "neighbourhood"]]
+    },
+    {
+      "id": "landcover_wood", "type": "fill", "source": "openmaptiles", "source-layer": "landcover",
+      "layout": {"visibility": "visible"},
+      "paint": {"fill-color": "hsla(98, 61%, 72%, 0.7)", "fill-opacity": 0.4, "fill-antialias": false},
+      "filter": ["all", ["==", "class", "wood"]]
+    },
+    {
+      "id": "landcover_grass", "type": "fill", "source": "openmaptiles", "source-layer": "landcover",
+      "layout": {"visibility": "visible"},
+      "paint": {"fill-color": "rgba(176, 213, 154, 1)", "fill-opacity": 0.3, "fill-antialias": false},
+      "filter": ["all", ["in", "class", "farmland", "grass"]]
+    },
+    {
+      "id": "waterway_river", "type": "line", "source": "openmaptiles", "source-layer": "waterway",
+      "layout": {"line-cap": "round", "visibility": "visible"},
+      "paint": {"line-color": "#a0c8f0", "line-width": {"base": 1.2, "stops": [[11, 0.5], [20, 6]]}},
+      "filter": ["all", ["==", "class", "river"], ["!=", "brunnel", "tunnel"], ["!=", "intermittent", 1]]
+    },
+    {
+      "id": "waterway_other", "type": "line", "source": "openmaptiles", "source-layer": "waterway",
+      "layout": {"line-cap": "round", "visibility": "visible"},
+      "paint": {"line-color": "#a0c8f0", "line-width": {"base": 1.3, "stops": [[13, 0.5], [20, 6]]}},
+      "filter": ["all", ["!=", "class", "river"], ["!=", "brunnel", "tunnel"], ["!=", "intermittent", 1]]
+    },
+    {
+      "id": "water", "type": "fill", "source": "openmaptiles", "source-layer": "water",
+      "layout": {"visibility": "visible"},
+      "paint": {"fill-color": "rgba(134, 204, 250, 1)"},
+      "filter": ["all", ["!=", "intermittent", 1], ["!=", "brunnel", "tunnel"]]
+    },
+    {
+      "id": "water_intermittent", "type": "fill", "source": "openmaptiles", "source-layer": "water",
+      "layout": {"visibility": "visible"},
+      "paint": {"fill-color": "rgba(172, 218, 251, 1)", "fill-opacity": 0.85},
+      "filter": ["all", ["==", "intermittent", 1]]
+    },
+    {
+      "id": "road_service_track_casing", "type": "line", "source": "openmaptiles", "source-layer": "transportation", "minzoom": 16,
+      "layout": {"line-cap": "round", "line-join": "round"},
+      "paint": {"line-color": "#cfcdca", "line-width": {"base": 1.2, "stops": [[15, 1], [16, 4], [20, 11]]}},
+      "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["in", "class", "service", "track"]]
+    },
+    {
+      "id": "road_minor_casing", "type": "line", "source": "openmaptiles", "source-layer": "transportation", "minzoom": 12,
+      "layout": {"line-cap": "round", "line-join": "round", "visibility": "visible"},
+      "paint": {"line-color": "rgba(226, 225, 225, 1)", "line-width": {"base": 1.2, "stops": [[13, 1.5], [14, 4], [20, 20]]}, "line-opacity": {"stops": [[12, 0], [12.5, 1]]}},
+      "filter": ["all", ["==", "$type", "LineString"], ["!in", "brunnel", "bridge", "tunnel"], ["in", "class", "minor"], ["!=", "ramp", "1"]]
+    },
+    {
+      "id": "road_secondary_tertiary_casing-copy", "type": "line", "source": "openmaptiles", "source-layer": "transportation",
+      "layout": {"line-cap": "round", "line-join": "round", "visibility": "visible"},
+      "paint": {"line-color": "rgba(195, 189, 187, 1)", "line-width": {"base": 1.2, "stops": [[8, 1.5], [20, 17]]}, "line-opacity": 1},
+      "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["in", "class", "secondary", "tertiary"], ["!=", "ramp", 1]]
+    },
+    {
+      "id": "road_trunk_primary_casing", "type": "line", "source": "openmaptiles", "source-layer": "transportation",
+      "layout": {"line-cap": "butt", "line-join": "round", "visibility": "visible"},
+      "paint": {"line-color": "#e9ac77", "line-width": {"base": 1.2, "stops": [[5, 0.4], [6, 0.7], [7, 1.75], [20, 22]]}, "line-opacity": 1},
+      "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["!=", "ramp", 1], ["in", "class", "primary", "trunk"], ["!=", "ramp", 1]]
+    },
+    {
+      "id": "road_motorway_casing", "type": "line", "source": "openmaptiles", "source-layer": "transportation", "minzoom": 5,
+      "layout": {"line-cap": "butt", "line-join": "round", "visibility": "visible"},
+      "paint": {"line-color": "#e9ac77", "line-width": {"base": 1.2, "stops": [[5, 0.4], [6, 0.7], [7, 1.75], [20, 22]]}},
+      "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["==", "class", "motorway"], ["!=", "ramp", 1]]
+    },
+    {
+      "id": "road_path_pedestrian-copy", "type": "line", "source": "openmaptiles", "source-layer": "transportation", "minzoom": 14,
+      "layout": {"line-join": "round", "visibility": "visible"},
+      "paint": {"line-color": "rgba(211, 198, 186, 0.55)", "line-width": {"base": 1.2, "stops": [[14, 1], [20, 6]]}, "line-dasharray": [1, 1]},
+      "filter": ["all", ["==", "$type", "LineString"], ["!in", "brunnel", "bridge", "tunnel"], ["in", "class", "path"]]
+    },
+    {
+      "id": "road_service_track", "type": "line", "source": "openmaptiles", "source-layer": "transportation",
+      "layout": {"line-cap": "round", "line-join": "round", "visibility": "visible"},
+      "paint": {"line-color": "#fff", "line-width": {"base": 1.2, "stops": [[15.5, 1], [16, 2], [20, 7.5]]}},
+      "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["in", "class", "service", "track"]]
+    },
+    {
+      "id": "road_minor", "type": "line", "source": "openmaptiles", "source-layer": "transportation", "minzoom": 12,
+      "layout": {"line-cap": "round", "line-join": "round", "visibility": "visible"},
+      "paint": {"line-blur": 1, "line-color": "#fff", "line-width": {"base": 1.2, "stops": [[13, 1], [14, 2.5], [20, 18]]}, "line-opacity": 1, "line-gap-width": 0},
+      "filter": ["all", ["==", "$type", "LineString"], ["all", ["!in", "brunnel", "bridge", "tunnel"], ["in", "class", "minor"]]]
+    },
+    {
+      "id": "road_secondary_tertiary", "type": "line", "source": "openmaptiles", "source-layer": "transportation",
+      "layout": {"line-cap": "round", "line-join": "round", "visibility": "visible"},
+      "paint": {"line-color": "rgba(245, 245, 243, 1)", "line-width": {"base": 1.2, "stops": [[6.5, 0], [8, 0.5], [20, 13]]}},
+      "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["in", "class", "secondary", "tertiary"]]
+    },
+    {
+      "id": "road_trunk_primary", "type": "line", "source": "openmaptiles", "source-layer": "transportation",
+      "layout": {"line-cap": "round", "line-join": "round", "visibility": "visible"},
+      "paint": {"line-color": "#fea", "line-width": {"base": 1.2, "stops": [[5, 0], [7, 1], [20, 18]]}},
+      "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["!=", "ramp", 1], ["in", "class", "primary", "trunk"]]
+    },
+    {
+      "id": "road_motorway", "type": "line", "source": "openmaptiles", "source-layer": "transportation", "minzoom": 5,
+      "layout": {"line-cap": "round", "line-join": "round", "visibility": "visible"},
+      "paint": {"line-color": {"base": 1, "stops": [[5, "hsl(26, 87%, 62%)"], [6, "#fc8"]]}, "line-width": {"base": 1.2, "stops": [[5, 0], [7, 1], [20, 18]]}},
+      "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["==", "class", "motorway"], ["!=", "ramp", 1]]
+    },
+    {
+      "id": "road_major_rail", "type": "line", "source": "openmaptiles", "source-layer": "transportation", "minzoom": 10,
+      "paint": {"line-color": "rgba(96, 96, 96, 0.73)", "line-width": {"base": 1.4, "stops": [[12, 2], [16, 4], [20, 8]]}},
+      "filter": ["all", ["!in", "brunnel", "bridge", "tunnel"], ["==", "class", "rail"]]
+    },
+    {
+      "id": "building", "type": "fill", "source": "openmaptiles", "source-layer": "building", "minzoom": 13,
+      "layout": {"visibility": "visible"},
+      "paint": {"fill-color": "rgba(189, 185, 181, 0.3)", "fill-outline-color": {"base": 1, "stops": [[13, "hsla(35, 6%, 79%, 0.32)"], [14, "hsl(35, 6%, 79%)"]]}}
+    },
+    {
+      "id": "road_label-ja", "type": "symbol", "source": "openmaptiles", "source-layer": "transportation_name", "minzoom": 12,
+      "layout": {"text-font": ["Noto Sans Regular"], "text-size": {"base": 1, "stops": [[13, 12], [14, 13]]}, "text-field": ["coalesce", ["get", "name:ja"], ["get", "name"]], "text-anchor": "center", "text-offset": [0, 0.15], "symbol-placement": "line"},
+      "paint": {"text-color": "#765", "text-halo-blur": 0.5, "text-halo-width": 1},
+      "filter": ["all"]
+    },
+    {
+      "id": "place_village-ja", "type": "symbol", "source": "openmaptiles", "source-layer": "place",
+      "layout": {"text-font": ["Noto Sans Regular"], "text-size": {"base": 1.2, "stops": [[10, 10], [15, 12]]}, "text-field": ["coalesce", ["get", "name:ja"], ["get", "name"]], "text-max-width": 8},
+      "paint": {"text-color": "#333", "text-halo-color": "rgba(255,255,255,0.8)", "text-halo-width": 1.2},
+      "filter": ["all", ["==", "class", "village"]]
+    },
+    {
+      "id": "place_town-ja", "type": "symbol", "source": "openmaptiles", "source-layer": "place",
+      "layout": {"text-font": ["Noto Sans Regular"], "text-size": {"base": 1.2, "stops": [[7, 10], [11, 12]]}, "text-field": ["coalesce", ["get", "name:ja"], ["get", "name"]], "text-anchor": "bottom", "text-offset": [0, 0], "text-max-width": 8},
+      "paint": {"text-color": "#333", "text-halo-color": "rgba(255,255,255,0.8)", "text-halo-width": 1.2},
+      "filter": ["all", ["==", "class", "town"]]
+    },
+    {
+      "id": "place_city-ja", "type": "symbol", "source": "openmaptiles", "source-layer": "place", "minzoom": 6,
+      "layout": {"text-font": ["Noto Sans Regular"], "text-size": {"base": 1.1, "stops": [[7, 10], [11, 16]]}, "text-field": ["coalesce", ["get", "name:ja"], ["get", "name"]], "text-anchor": "bottom", "text-offset": [0, 0], "text-max-width": 8},
+      "paint": {"text-color": "#333", "text-halo-color": "rgba(255,255,255,0.8)", "text-halo-width": 1.2},
+      "filter": ["all", ["==", "class", "city"]]
+    }
+  ],
+};
+let vectorMap = null;
+let vectorMarkers = [];
+let vectorTimeout = 0;
+let vectorUnavailable = false;
+let mapLibreAssets;
+
+function loadMapLibre() {
+  const script = document.createElement('script');
+  script.src = mapLibreCdn + 'maplibre-gl.js';
+  const stylesheet = document.createElement('link');
+  stylesheet.rel = 'stylesheet';
+  stylesheet.href = mapLibreCdn + 'maplibre-gl.css';
+  return Promise.all([script, stylesheet].map(asset => new Promise((resolve, reject) => {
+    asset.onload = resolve;
+    asset.onerror = reject;
+    document.head.append(asset);
+  })));
+}
+
+function removeVectorMap() {
+  clearTimeout(vectorTimeout);
+  vectorTimeout = 0;
+  vectorMarkers.forEach(marker => marker.remove());
+  vectorMarkers = [];
+  vectorMap?.remove();
+  vectorMap = null;
+  vectorContainer.classList.remove('ready');
+}
+
+function useRasterMap() {
+  vectorUnavailable = true;
+  removeVectorMap();
+  rasterContainer.hidden = false;
+  pins.append(...points.map(({pin}) => pin));
+  fitMap();
+  drawMap();
+}
+
+function fitVectorMap() {
+  if (!vectorMap || !points.length || !map.clientWidth) return;
+  const {minX, maxX} = longitudeBounds();
+  const latitudes = points.map(({lat}) => lat);
+  vectorMap.fitBounds([
+    [minX * 360 - 180, Math.min(...latitudes)],
+    [maxX * 360 - 180, Math.max(...latitudes)],
+  ], {padding: 24, maxZoom: 17, duration: 0});
+  lastMapWidth = map.clientWidth;
+}
+
+function updateVectorMap() {
+  vectorMarkers.forEach(marker => marker.remove());
+  vectorMarkers = points.map(({lat, x, pin}) => {
+    const element = document.createElement('div');
+    element.className = 'vector-marker';
+    element.append(pin);
+    return new maplibregl.Marker({element}).setLngLat([x * 360 - 180, lat]).addTo(vectorMap);
+  });
+  vectorMap.resize();
+  fitVectorMap();
+}
+
+function showMap() {
+  if (!points.length) {
+    removeVectorMap();
+    return;
+  }
+  if (vectorUnavailable) {
+    useRasterMap();
+    return;
+  }
+  if (vectorMap) {
+    updateVectorMap();
+    return;
+  }
+  if (vectorTimeout) return;
+
+  vectorTimeout = setTimeout(useRasterMap, 10000);
+  mapLibreAssets ??= loadMapLibre();
+  mapLibreAssets.then(() => {
+    if (vectorUnavailable || !points.length || vectorMap || !vectorTimeout) return;
+    vectorMap = new maplibregl.Map({
+      container: vectorContainer,
+      style: vectorStyle,
+      maxZoom,
+      maxPitch: 0,
+      dragRotate: false,
+      pitchWithRotate: false,
+      attributionControl: false,
+    });
+    vectorMap.on('error', useRasterMap);
+    vectorMap.on('webglcontextlost', useRasterMap);
+    vectorMap.once('load', () => {
+      clearTimeout(vectorTimeout);
+      vectorTimeout = 0;
+      vectorContainer.classList.add('ready');
+    });
+    vectorMap.on('movestart', event => {
+      if (event.originalEvent) adjusted = true;
+    });
+    vectorMap.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-left');
+    vectorMap.touchZoomRotate.disableRotation();
+    updateVectorMap();
+  }).catch(() => {
+    if (vectorTimeout && !vectorUnavailable) useRasterMap();
+  });
+}
+
 function send(message) {
   host.postMessage({jsonrpc: '2.0', ...message}, hostOrigin);
 }
@@ -130,14 +424,11 @@ function project({lat, lon}) {
   return {
     x: ((lon + 180) / 360) % 1,
     y: (1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2,
+    lat: radians * 180 / Math.PI,
   };
 }
 
-function fitMap() {
-  const width = map.clientWidth;
-  const height = map.clientHeight;
-  if (!points.length || !width || !height) return;
-
+function longitudeBounds() {
   // Start just after the largest longitude gap so points across ±180° stay together.
   const longitudes = points.map(point => point.x).sort((a, b) => a - b);
   let start = longitudes[0];
@@ -150,9 +441,16 @@ function fitMap() {
     }
   }
   const xs = points.map(point => point.x < start ? point.x + 1 : point.x);
+  return {minX: Math.min(...xs), maxX: Math.max(...xs)};
+}
+
+function fitMap() {
+  const width = map.clientWidth;
+  const height = map.clientHeight;
+  if (!points.length || !width || !height) return;
+
+  const {minX, maxX} = longitudeBounds();
   const ys = points.map(point => point.y);
-  const minX = Math.min(...xs);
-  const maxX = Math.max(...xs);
   const minY = Math.min(...ys);
   const maxY = Math.max(...ys);
   const fitWidth = Math.max(1, width - 48);
@@ -260,18 +558,18 @@ function gesture() {
 
 zoomIn.addEventListener('click', () => zoomAt(center(), 2));
 zoomOut.addEventListener('click', () => zoomAt(center(), 0.5));
-map.addEventListener('wheel', event => {
+rasterContainer.addEventListener('wheel', event => {
   if (!camera || !event.deltaY || event.target.closest('.zoom-controls')) return;
   event.preventDefault();
   zoomAt(eventPosition(event), event.deltaY < 0 ? 2 : 0.5);
 }, {passive: false});
 
-map.addEventListener('pointerdown', event => {
+rasterContainer.addEventListener('pointerdown', event => {
   if (!camera || event.button !== 0 || pointers.size >= 2 || event.target.closest('button')) return;
-  map.setPointerCapture(event.pointerId);
+  rasterContainer.setPointerCapture(event.pointerId);
   pointers.set(event.pointerId, eventPosition(event));
 });
-map.addEventListener('pointermove', event => {
+rasterContainer.addEventListener('pointermove', event => {
   if (!pointers.has(event.pointerId)) return;
   const before = gesture();
   pointers.set(event.pointerId, eventPosition(event));
@@ -280,7 +578,7 @@ map.addEventListener('pointermove', event => {
   moveMap(before, after, factor);
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  map.addEventListener(type, event => pointers.delete(event.pointerId));
+  rasterContainer.addEventListener(type, event => pointers.delete(event.pointerId));
 }
 
 let toolInput;
@@ -362,16 +660,20 @@ function render(result) {
 
   results.replaceChildren(...rows);
   map.hidden = points.length === 0;
-  pins.append(...points.map(({pin}) => pin));
-  fitMap();
-  drawMap();
+  showMap();
   reportSize();
 }
 
 const observer = new ResizeObserver(() => {
-  if (points.length && (!camera || map.clientWidth !== lastMapWidth)) {
-    if (!adjusted) fitMap();
-    drawMap();
+  if (points.length && map.clientWidth !== lastMapWidth) {
+    if (vectorMap) {
+      vectorMap.resize();
+      if (!adjusted) fitVectorMap();
+      lastMapWidth = map.clientWidth;
+    } else if (vectorUnavailable) {
+      if (!adjusted) fitMap();
+      drawMap();
+    }
   }
   reportSize();
 });
@@ -393,6 +695,7 @@ function receive(event) {
     render(message.params ?? {});
   } else if (initialized && message.method === 'ui/resource-teardown' && message.id != null) {
     observer.disconnect();
+    removeVectorMap();
     cancelAnimationFrame(frame);
     window.removeEventListener('message', receive);
     send({id: message.id, result: {}});
