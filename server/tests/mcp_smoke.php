@@ -164,6 +164,26 @@ check('search(近傍 150m): 3 件（カフェ・ラーメン・薬局）', ($dat
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 9, 'method' => 'tools/call', 'params' => ['name' => 'search_facilities', 'arguments' => ['keyword' => 'カフェ']]]);
 check('search: 範囲指定なしは isError', ($resp['result']['isError'] ?? null) === true);
 
+$searchProperties = $byName['search_facilities']['inputSchema']['properties'] ?? [];
+foreach (['tactile_paving', 'barrier_only'] as $filter) {
+    check("tools/list: $filter は boolean", ($searchProperties[$filter]['type'] ?? null) === 'boolean');
+}
+$searchSpy = new class extends SearchService {
+    public array $arguments = [];
+
+    public function searchFacilities(array $params): array
+    {
+        $this->arguments = $params;
+        return [];
+    }
+};
+$filterServer = new McpServer($taxonomy, $searchSpy, $db);
+$filterArgs = ['bbox' => $bbox, 'category_id' => 'cafe', 'tactile_paving' => true, 'barrier_only' => true];
+$resp = $filterServer->handle(['jsonrpc' => '2.0', 'id' => 30, 'method' => 'tools/call',
+    'params' => ['name' => 'search_facilities', 'arguments' => $filterArgs]]);
+check('search: カフェとバリアフリーの絞り込み引数を検索サービスに渡す',
+    $searchSpy->arguments === $filterArgs && (toolText($resp)['total'] ?? null) === 0);
+
 /* 6. add_to_book ---------------------------------------------------------- */
 function callTool(McpServer $server, string $name, array $arguments, ?string $token = null): array
 {

@@ -32,7 +32,7 @@ final class SearchService
 
     /**
      * MCP 道具の引数（bbox または lat/lon/radius_m、category_id、keyword、
-     * wifi/power/wheelchair の真偽値）を受けて施設配列だけを返す。
+     * wifi/power/wheelchair/tactile_paving/barrier_only の真偽値）を受けて施設配列だけを返す。
      * 統合時に Muse が追加したアダプタ。
      */
     public function searchFacilities(array $args): array
@@ -57,7 +57,7 @@ final class SearchService
                 'category_id を指定してください。種別の一覧は list_categories で取得できます。');
         }
         $filters = [];
-        foreach (['wifi', 'power', 'wheelchair'] as $key) {
+        foreach (['wifi', 'power', 'wheelchair', 'tactile_paving', 'barrier_only'] as $key) {
             if (($args[$key] ?? null) === true) {
                 $filters[$key] = true;
             }
@@ -88,7 +88,7 @@ final class SearchService
         if (!is_string($keyword) || !is_array($filters)) {
             throw new InvalidArgumentException('keyword または filters の形式が不正です。');
         }
-        foreach (['wifi', 'power', 'wheelchair'] as $key) {
+        foreach (['wifi', 'power', 'wheelchair', 'tactile_paving', 'barrier_only'] as $key) {
             if (array_key_exists($key, $filters) && !is_bool($filters[$key])) {
                 throw new InvalidArgumentException("filters.$key は真偽値で指定してください。");
             }
@@ -136,10 +136,23 @@ final class SearchService
                 continue;
             }
             $attributes = self::attributes($tags);
+            $hasTactilePaving = in_array($tags['tactile_paving'] ?? null, ['yes', 'separate'], true);
+            $hasWheelchairAccess = in_array($attributes['wheelchair'], ['yes', 'designated', 'limited'], true);
             if ((($filters['wifi'] ?? false) && !$attributes['wifi'])
                 || (($filters['power'] ?? false) && !$attributes['power'])
-                || (($filters['wheelchair'] ?? false)
-                    && !in_array($attributes['wheelchair'], ['yes', 'designated', 'limited'], true))) {
+                || (($filters['wheelchair'] ?? false) && !$hasWheelchairAccess)
+                || (($filters['tactile_paving'] ?? false) && !$hasTactilePaving)
+                || (($filters['barrier_only'] ?? false) && !(
+                    $hasTactilePaving
+                    || ($tags['barrier'] ?? null) === 'kerb'
+                    || isset($tags['kerb'])
+                    || ($tags['traffic_signals:sound'] ?? null) === 'yes'
+                    || ($tags['traffic_signals:vibration'] ?? null) === 'yes'
+                    || ($tags['highway'] ?? null) === 'elevator'
+                    || isset($tags['ramp:wheelchair'])
+                    || $hasWheelchairAccess
+                    || ($tags['toilets:wheelchair'] ?? null) === 'yes'
+                ))) {
                 continue;
             }
             $match = $keyword === '' ? 1 : self::nameMatch($tags, $normalizedKeyword);

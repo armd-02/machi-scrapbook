@@ -1866,3 +1866,127 @@ describe('MobileListTab: 500件超の結果では地図のピンも表示中の�
     expect(features).toHaveLength(500)
   })
 })
+
+// ===== 点字ブロックセレクト・バリアフリー要素チェックボックス（バリアフリー一覧） =====
+const bfTactileNo701 = bfWayFixture(701, { highway: 'footway', tactile_paving: 'no' }, 'no')
+const bfTactileUnrecorded702 = bfWayFixture(702, { highway: 'footway' }, null)
+const bfTactileYes703 = bfWayFixture(703, { highway: 'footway', tactile_paving: 'yes' }, 'yes')
+const bfSeparate704 = bfWayFixture(704, { highway: 'footway', tactile_paving: 'separate' }, null)
+const BF_TACTILE_RESULTS = [bfTactileYes703, bfSeparate704, bfTactileNo701, bfTactileUnrecorded702, bfKerbFlush501]
+
+describe('MobileListTab: 点字ブロックセレクト（バリアフリー一覧）', () => {
+  it('「点字ブロック」セレクトがフィルタバーに出る（すべて/あり/なし/未記録）', () => {
+    render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} />)
+
+    const select = screen.getByRole('combobox', { name: '点字ブロック' })
+    expect(select.value).toBe('all')
+    const optTexts = [...select.options].map((o) => o.textContent)
+    expect(optTexts).toEqual([
+      '点字ブロック: すべて',
+      '点字ブロック: あり',
+      '点字ブロック: なし',
+      '点字ブロック: 未記録'
+    ])
+  })
+
+  it('「あり」を選ぶと tactile_paving = yes / separate だけ残る', () => {
+    render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} />)
+
+    fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'yes' } })
+
+    expect(cardOf('way/703')).toBeTruthy()
+    expect(cardOf('way/704')).toBeTruthy()
+    for (const id of ['way/701', 'way/702', 'node/501']) {
+      expect(screen.queryByText(id)).toBeNull()
+    }
+    expect(screen.getByText(/5件中、2件を表示/)).toBeTruthy()
+  })
+
+  it('「なし」を選ぶと tactile_paving = no だけ残る', () => {
+    render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} />)
+
+    fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'no' } })
+
+    expect(cardOf('way/701')).toBeTruthy()
+    expect(screen.queryByText('way/702')).toBeNull()
+  })
+
+  it('「未記録」を選ぶと tactile_paving タグが無いものだけ残る', () => {
+    render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} />)
+
+    fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'unknown' } })
+
+    expect(cardOf('way/702')).toBeTruthy()
+    for (const id of ['way/701', 'way/703', 'way/704', 'node/501']) {
+      expect(screen.queryByText(id)).toBeNull()
+    }
+  })
+
+  it('リセットで tactile も all に戻り全件が表示される', async () => {
+    const log = []
+    render(<Harness preActions={bfMobileActions(BF_TACTILE_RESULTS)} log={log} />)
+
+    fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'yes' } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'リセット' }))
+    expect(log.some((a) => a.type === 'SET_RESULT_FILTERS' && a.payload.tactile === 'all')).toBe(true)
+    await waitFor(() => {
+      expect(screen.getByText(/5件中、5件を表示/)).toBeTruthy()
+    })
+  })
+})
+
+describe('MobileListTab: バリアフリー要素があるものだけチェックボックス', () => {
+  const bfPlain705 = bfWayFixture(705, { highway: 'footway' }, null) // 単なる歩道
+  const bfPlain706 = bfWayFixture(706, { highway: 'steps' }, null) // 階段
+  const BF_ELEMENT_RESULTS = [bfTactileYes703, bfPlain705, bfPlain706, bfSoundNode, bfKerbFlush501]
+
+  it('チェックボックスがフィルタバーに出る（初期はunchecked）', () => {
+    render(<Harness preActions={bfMobileActions(BF_ELEMENT_RESULTS)} />)
+    const checkbox = screen.getByRole('checkbox', { name: 'バリアフリー要素があるものだけ' })
+    expect(checkbox.checked).toBe(false)
+  })
+
+  it('チェックすると単なる歩道・階段が除外され、点字ブロック・信号・縁石は残る', () => {
+    render(<Harness preActions={bfMobileActions(BF_ELEMENT_RESULTS)} />)
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'バリアフリー要素があるものだけ' }))
+
+    expect(cardOf('way/703')).toBeTruthy()
+    expect(cardOf('node/305')).toBeTruthy()
+    expect(cardOf('node/501')).toBeTruthy()
+    expect(screen.queryByText('way/705')).toBeNull()
+    expect(screen.queryByText('way/706')).toBeNull()
+    expect(screen.getByText(/5件中、3件を表示/)).toBeTruthy()
+  })
+
+  it('リセットで bfOnly も false に戻る', () => {
+    const log = []
+    render(<Harness preActions={bfMobileActions(BF_ELEMENT_RESULTS)} log={log} />)
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'バリアフリー要素があるものだけ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'リセット' }))
+    expect(log.some((a) => a.type === 'SET_RESULT_FILTERS' && a.payload.bfOnly === false)).toBe(true)
+  })
+})
+
+describe('MobileListTab: 点字ブロック・bfOnly は施設一覧に影響しない', () => {
+  it('POI一覧のフィルタバーに「点字ブロック」セレクトとチェックボックスは存在しない', () => {
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
+      { type: 'SET_STATUS', payload: 'success' }
+    ]} />)
+    expect(screen.queryByRole('combobox', { name: '点字ブロック' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'バリアフリー要素があるものだけ' })).toBeNull()
+  })
+
+  it('stale な bfOnly / tactile でも施設一覧の結果は除外されない', () => {
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
+      { type: 'SET_STATUS', payload: 'success' },
+      { type: 'SET_RESULT_FILTERS', payload: { bfOnly: true, tactile: 'yes' } }
+    ]} />)
+    // poiFilters が bfOnly / tactile を既定値に固定するため全3件表示される
+    expect(screen.getByText(/3件中、3件を表示/)).toBeTruthy()
+  })
+})

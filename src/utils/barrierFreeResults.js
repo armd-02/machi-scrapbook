@@ -371,6 +371,76 @@ export function kerbHeightClass(result) {
 }
 
 /**
+ * 点字ブロックの絞り込み用の状態分類（純粋関数）
+ *
+ * tactile_paving タグの値を「あり／なし／未記録」に分類する。
+ * タグは r.tags.tactile_paving を優先し、なければ bf.tactile
+ * （parseBarrierFreeElements が正規化した値。'yes' / 'no' のみ保持）を見る。
+ *
+ * - 'yes'     : tactile_paving = yes / separate
+ * - 'no'      : tactile_paving = no
+ * - 'unknown' : tactile_paving タグが無い（bf.tactile も null）
+ * - 'other'   : タグは記録されているが上記に該当しない値（unknown 等）
+ *   （絞り込みの「あり」「なし」「未記録」のいずれにも一致しない）
+ *
+ * @param {object} result - 共通結果形状（tags / bf を持つ）
+ * @returns {'yes'|'no'|'unknown'|'other'}
+ */
+export function tactilePavingState(result) {
+  const r = result || {}
+  const tags = r.tags || {}
+  const bf = r.bf && typeof r.bf === 'object' ? r.bf : null
+  const value = tags.tactile_paving ?? (bf ? bf.tactile : null) ?? null
+  if (value === 'yes' || value === 'separate') return 'yes'
+  if (value === 'no') return 'no'
+  if (value == null) return 'unknown'
+  return 'other'
+}
+
+/**
+ * 「バリアフリー要素があるもの」の判定（純粋関数）
+ *
+ * 次のいずれかのバリアフリー要素を持つ結果なら true。
+ * 単なる歩道・階段・未記録の要素は false。
+ *
+ * - 点字ブロック: tactile_paving = yes / separate
+ * - 縁石: barrier=kerb または kerb タグ（bf.kerb も対象）
+ * - 音声・振動案内信号: traffic_signals:sound / traffic_signals:vibration = yes
+ *   （bf.hasSound / bf.hasVibration も対象）
+ * - エレベーター: highway=elevator
+ * - スロープ: ramp:wheelchair タグがある（'no' は除く）
+ * - 車椅子対応: wheelchair = yes / designated / limited
+ * - 車椅子トイレ: toilets:wheelchair = yes
+ *
+ * @param {object} result - 共通結果形状（tags / bf を持つ）
+ * @returns {boolean}
+ */
+export function hasBarrierFreeFeature(result) {
+  const r = result || {}
+  const tags = r.tags || {}
+  const bf = r.bf && typeof r.bf === 'object' ? r.bf : {}
+
+  // 点字ブロック（yes / separate）
+  if (tactilePavingState(r) === 'yes') return true
+  // 縁石
+  if (tags.barrier === 'kerb' || tags.kerb != null || bf.kerb != null) return true
+  // 音声・振動案内信号
+  if (tags['traffic_signals:sound'] === 'yes' || tags['traffic_signals:vibration'] === 'yes' ||
+    bf.hasSound || bf.hasVibration) return true
+  // エレベーター
+  if (tags.highway === 'elevator') return true
+  // スロープ（ramp:wheelchair タグ。'no' は対象外）
+  const ramp = tags['ramp:wheelchair']
+  if (ramp != null && ramp !== 'no') return true
+  // 車椅子対応
+  if (tags.wheelchair === 'yes' || tags.wheelchair === 'designated' || tags.wheelchair === 'limited') return true
+  // 車椅子トイレ
+  if (tags['toilets:wheelchair'] === 'yes') return true
+
+  return false
+}
+
+/**
  * ブロック舗装的な点字ブロック情報の表示状態
  * tactile_paving=yes → '有', no → '無', その他 → null（未登録）
  */

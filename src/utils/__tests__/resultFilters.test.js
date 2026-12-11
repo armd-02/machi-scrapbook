@@ -650,3 +650,112 @@ describe('種別の複数選択', () => {
     expect(applyResultFilters(RESULTS, { catFilter: ['未知', '不存在'] })).toEqual(RESULTS)
   })
 })
+
+// ===== バリアフリー要素があるものだけ（bfOnly）/ 点字ブロック（tactile） =====
+
+describe('applyResultFilters: bfOnly（バリアフリー要素があるものだけ）', () => {
+  const tactileWay = { type: 'way', id: 1, tags: { highway: 'footway', tactile_paving: 'yes' }, bf: { kind: 'way', tactile: 'yes' } }
+  const tactileSeparate = { type: 'way', id: 2, tags: { highway: 'footway', tactile_paving: 'separate' }, bf: { kind: 'way', tactile: null } }
+  const kerbWay = { type: 'node', id: 3, tags: { barrier: 'kerb' }, bf: { kind: 'node', kerb: null } }
+  const soundNode = { type: 'node', id: 4, tags: { 'traffic_signals:sound': 'yes' }, bf: { kind: 'node', hasSound: true } }
+  const vibrationNode = { type: 'node', id: 5, tags: { 'traffic_signals:vibration': 'yes' }, bf: { kind: 'node', hasVibration: true } }
+  const elevator = { type: 'way', id: 6, tags: { highway: 'elevator' }, bf: { kind: 'way' } }
+  const ramp = { type: 'way', id: 7, tags: { 'ramp:wheelchair': 'yes' }, bf: { kind: 'way' } }
+  const wheelchairYes = { type: 'node', id: 8, tags: { amenity: 'cafe', wheelchair: 'yes' }, bf: { kind: 'node' } }
+  const wheelchairLimited = { type: 'node', id: 9, tags: { amenity: 'cafe', wheelchair: 'limited' }, bf: { kind: 'node' } }
+  const wheelchairDesignated = { type: 'node', id: 10, tags: { amenity: 'cafe', wheelchair: 'designated' }, bf: { kind: 'node' } }
+  const toiletsWheelchair = { type: 'node', id: 11, tags: { amenity: 'toilets', 'toilets:wheelchair': 'yes' }, bf: { kind: 'node' } }
+  // 除外対象: 単なる歩道・階段・未記録
+  const plainFootway = { type: 'way', id: 20, tags: { highway: 'footway' }, bf: { kind: 'way' } }
+  const stairs = { type: 'node', id: 21, tags: { highway: 'steps' }, bf: { kind: 'node' } }
+  const tactileNo = { type: 'way', id: 22, tags: { highway: 'footway', tactile_paving: 'no' }, bf: { kind: 'way', tactile: 'no' } }
+  const wheelchairNo = { type: 'node', id: 23, tags: { amenity: 'cafe', wheelchair: 'no' }, bf: { kind: 'node' } }
+  const rampNo = { type: 'way', id: 24, tags: { 'ramp:wheelchair': 'no' }, bf: { kind: 'way' } }
+  const signalNo = { type: 'node', id: 25, tags: { 'traffic_signals:sound': 'no' }, bf: { kind: 'node', hasSound: false } }
+  const toiletsWheelchairNo = { type: 'node', id: 26, tags: { amenity: 'toilets', 'toilets:wheelchair': 'no' }, bf: { kind: 'node' } }
+  const ALL = [tactileWay, tactileSeparate, kerbWay, soundNode, vibrationNode, elevator, ramp, wheelchairYes, wheelchairLimited, wheelchairDesignated, toiletsWheelchair, plainFootway, stairs, tactileNo, wheelchairNo, rampNo, signalNo, toiletsWheelchairNo]
+
+  it('ON 時、各バリアフリー要素を持つものだけ残る（11件）', () => {
+    const out = applyResultFilters(ALL, { ...BASE, bfOnly: true })
+    expect(out.map((r) => r.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+  })
+
+  it('ON 時、単なる歩道・階段・未記録・no 値は除外される', () => {
+    const out = applyResultFilters(ALL, { ...BASE, bfOnly: true })
+    for (const id of [20, 21, 22, 23, 24, 25, 26]) {
+      expect(out.map((r) => r.id)).not.toContain(id)
+    }
+  })
+
+  it('OFF（false / 未設定）なら全件維持', () => {
+    expect(applyResultFilters(ALL, { ...BASE, bfOnly: false })).toHaveLength(18)
+    expect(applyResultFilters(ALL, BASE)).toHaveLength(18)
+  })
+
+  it('bf を持たない結果（施設一覧のPOI）でもタグで判定される', () => {
+    const poi = { type: 'node', id: 30, tags: { amenity: 'cafe', wheelchair: 'yes' } }
+    const plainPoi = { type: 'node', id: 31, tags: { amenity: 'cafe' } }
+    const out = applyResultFilters([poi, plainPoi], { ...BASE, bfOnly: true })
+    expect(out.map((r) => r.id)).toEqual([30])
+  })
+
+  it('nameFilter と組み合わせられる（AND）', () => {
+    const named = { type: 'node', id: 40, name: '駅前縁石', tags: { barrier: 'kerb', name: '駅前縁石' }, bf: { kind: 'node' } }
+    const other = { type: 'node', id: 41, name: '公園缘石', tags: { barrier: 'kerb', name: '公園縁石' }, bf: { kind: 'node' } }
+    const out = applyResultFilters([named, other], { ...BASE, bfOnly: true, nameFilter: '駅前' })
+    expect(out.map((r) => r.id)).toEqual([40])
+  })
+})
+
+describe('applyResultFilters: tactile（点字ブロック）', () => {
+  const yes = { type: 'way', id: 1, tags: { highway: 'footway', tactile_paving: 'yes' }, bf: { kind: 'way', tactile: 'yes' } }
+  const separate = { type: 'way', id: 2, tags: { highway: 'footway', tactile_paving: 'separate' }, bf: { kind: 'way', tactile: null } }
+  const no = { type: 'way', id: 3, tags: { highway: 'footway', tactile_paving: 'no' }, bf: { kind: 'way', tactile: 'no' } }
+  const unrecorded = { type: 'way', id: 4, tags: { highway: 'footway' }, bf: { kind: 'way' } }
+  const otherValue = { type: 'way', id: 5, tags: { highway: 'footway', tactile_paving: 'unknown' }, bf: { kind: 'way', tactile: null } }
+  const K = [yes, separate, no, unrecorded, otherValue]
+
+  it("'yes': tactile_paving = yes / separate だけ残る", () => {
+    expect(applyResultFilters(K, { ...BASE, tactile: 'yes' }).map((r) => r.id)).toEqual([1, 2])
+  })
+
+  it("'no': tactile_paving = no だけ残る", () => {
+    expect(applyResultFilters(K, { ...BASE, tactile: 'no' }).map((r) => r.id)).toEqual([3])
+  })
+
+  it("'unknown': tactile_paving タグが無いものだけ残る", () => {
+    expect(applyResultFilters(K, { ...BASE, tactile: 'unknown' }).map((r) => r.id)).toEqual([4])
+  })
+
+  it("'all'（または未設定）なら全件維持", () => {
+    expect(applyResultFilters(K, { ...BASE, tactile: 'all' })).toHaveLength(5)
+    expect(applyResultFilters(K, BASE)).toHaveLength(5)
+  })
+
+  it('bf を持たない結果（施設一覧のPOI）でも tags で判定される', () => {
+    const poiYes = { type: 'node', id: 10, tags: { amenity: 'cafe', tactile_paving: 'yes' } }
+    const poiNone = { type: 'node', id: 11, tags: { amenity: 'cafe' } }
+    expect(applyResultFilters([poiYes, poiNone], { ...BASE, tactile: 'yes' }).map((r) => r.id)).toEqual([10])
+    expect(applyResultFilters([poiYes, poiNone], { ...BASE, tactile: 'unknown' }).map((r) => r.id)).toEqual([11])
+  })
+
+  it('bfOnly と組み合わせられる（AND）', () => {
+    // tactile=no の歩道は tactile 'no' には残るが bfOnly では除外される
+    const out = applyResultFilters(K, { ...BASE, bfOnly: true, tactile: 'yes' })
+    expect(out.map((r) => r.id)).toEqual([1, 2])
+  })
+})
+
+describe('hasActiveFilters: bfOnly / tactile（バリアフリー一覧）', () => {
+  it('bfOnly: true が有効条件として判定される', () => {
+    expect(hasActiveFilters({ ...BASE, bfOnly: false })).toBe(false)
+    expect(hasActiveFilters({ ...BASE, bfOnly: true })).toBe(true)
+  })
+
+  it('tactile: all 以外は有効条件として判定される', () => {
+    expect(hasActiveFilters({ ...BASE, tactile: 'all' })).toBe(false)
+    expect(hasActiveFilters({ ...BASE, tactile: 'yes' })).toBe(true)
+    expect(hasActiveFilters({ ...BASE, tactile: 'no' })).toBe(true)
+    expect(hasActiveFilters({ ...BASE, tactile: 'unknown' })).toBe(true)
+  })
+})

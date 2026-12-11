@@ -11,7 +11,9 @@ import {
   signalLabels,
   filterByBbox,
   kerbHeightClass,
-  barrierFreeGroup
+  barrierFreeGroup,
+  tactilePavingState,
+  hasBarrierFreeFeature
 } from '../barrierFreeResults'
 import { wheelchairState } from '../accessibility'
 
@@ -629,5 +631,99 @@ describe('barrierFreeGroup (#70)', () => {
   it('undefined / null でもクラッシュせず facility', () => {
     expect(barrierFreeGroup(undefined)).toBe('facility')
     expect(barrierFreeGroup(null)).toBe('facility')
+  })
+})
+
+// ===== tactilePavingState / hasBarrierFreeFeature（点字ブロック・バリアフリー要素判定） =====
+
+describe('tactilePavingState（点字ブロックの状態分類）', () => {
+  it("tactile_paving = yes は 'yes'", () => {
+    expect(tactilePavingState({ tags: { tactile_paving: 'yes' } })).toBe('yes')
+    expect(tactilePavingState({ tags: { tactile_paving: 'yes' }, bf: { tactile: 'yes' } })).toBe('yes')
+  })
+
+  it("tactile_paving = separate は 'yes'（bf.tactile が null でもタグで判定）", () => {
+    expect(tactilePavingState({ tags: { tactile_paving: 'separate' }, bf: { tactile: null } })).toBe('yes')
+  })
+
+  it("tactile_paving = no は 'no'", () => {
+    expect(tactilePavingState({ tags: { tactile_paving: 'no' }, bf: { tactile: 'no' } })).toBe('no')
+  })
+
+  it("タグが無い（bf.tactile も null）は 'unknown'（未記録）", () => {
+    expect(tactilePavingState({ tags: { highway: 'footway' }, bf: { tactile: null } })).toBe('unknown')
+    expect(tactilePavingState({ tags: { highway: 'footway' } })).toBe('unknown')
+  })
+
+  it("tags 優先（tags が 'separate' なら bf.tactile が null でも 'yes'）", () => {
+    expect(tactilePavingState({ tags: { tactile_paving: 'yes' }, bf: { tactile: null } })).toBe('yes')
+  })
+
+  it("上記以外に記録されている値（unknown 等）は 'other'", () => {
+    expect(tactilePavingState({ tags: { tactile_paving: 'unknown' } })).toBe('other')
+  })
+
+  it('undefined / null / 空オブジェクトでもクラッシュせず未記録', () => {
+    expect(tactilePavingState(undefined)).toBe('unknown')
+    expect(tactilePavingState(null)).toBe('unknown')
+    expect(tactilePavingState({})).toBe('unknown')
+  })
+})
+
+describe('hasBarrierFreeFeature（バリアフリー要素があるもの判定）', () => {
+  it('点字ブロック（yes / separate）は true', () => {
+    expect(hasBarrierFreeFeature({ tags: { highway: 'footway', tactile_paving: 'yes' }, bf: { tactile: 'yes' } })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: { highway: 'footway', tactile_paving: 'separate' }, bf: { tactile: null } })).toBe(true)
+  })
+
+  it('縁石（barrier=kerb / kerb タグ / bf.kerb）は true', () => {
+    expect(hasBarrierFreeFeature({ tags: { barrier: 'kerb' }, bf: { kerb: null } })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: { kerb: 'yes' }, bf: {} })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: {}, bf: { kerb: 'flush' } })).toBe(true)
+  })
+
+  it('音声・振動案内信号（traffic_signals:sound / vibration = yes、bf のフラグ）は true', () => {
+    expect(hasBarrierFreeFeature({ tags: { 'traffic_signals:sound': 'yes' }, bf: {} })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: { 'traffic_signals:vibration': 'yes' }, bf: {} })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: {}, bf: { hasSound: true } })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: {}, bf: { hasVibration: true } })).toBe(true)
+  })
+
+  it('エレベーター（highway=elevator）は true', () => {
+    expect(hasBarrierFreeFeature({ tags: { highway: 'elevator' }, bf: {} })).toBe(true)
+  })
+
+  it('スロープ（ramp:wheelchair タグあり・no 除く）は true', () => {
+    expect(hasBarrierFreeFeature({ tags: { 'ramp:wheelchair': 'yes' }, bf: {} })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: { 'ramp:wheelchair': 'no' }, bf: {} })).toBe(false)
+  })
+
+  it('車椅子対応（wheelchair = yes / designated / limited）は true、no は false', () => {
+    expect(hasBarrierFreeFeature({ tags: { wheelchair: 'yes' }, bf: {} })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: { wheelchair: 'designated' }, bf: {} })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: { wheelchair: 'limited' }, bf: {} })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: { wheelchair: 'no' }, bf: {} })).toBe(false)
+  })
+
+  it('車椅子トイレ（toilets:wheelchair = yes）は true、no は false', () => {
+    expect(hasBarrierFreeFeature({ tags: { 'toilets:wheelchair': 'yes' }, bf: {} })).toBe(true)
+    expect(hasBarrierFreeFeature({ tags: { 'toilets:wheelchair': 'no' }, bf: {} })).toBe(false)
+  })
+
+  it('単なる歩道・階段・未記録は false', () => {
+    expect(hasBarrierFreeFeature({ tags: { highway: 'footway' }, bf: { tactile: null, kerb: null } })).toBe(false)
+    expect(hasBarrierFreeFeature({ tags: { highway: 'steps' }, bf: {} })).toBe(false)
+    expect(hasBarrierFreeFeature({ tags: { highway: 'footway', tactile_paving: 'no' }, bf: { tactile: 'no' } })).toBe(false)
+    expect(hasBarrierFreeFeature({ tags: { amenity: 'cafe' }, bf: {} })).toBe(false)
+  })
+
+  it('信号・音・振動が no の要素は false', () => {
+    expect(hasBarrierFreeFeature({ tags: { 'traffic_signals:sound': 'no', 'traffic_signals:vibration': 'no' }, bf: { hasSound: false, hasVibration: false } })).toBe(false)
+  })
+
+  it('undefined / null / 空オブジェクトでもクラッシュせず false', () => {
+    expect(hasBarrierFreeFeature(undefined)).toBe(false)
+    expect(hasBarrierFreeFeature(null)).toBe(false)
+    expect(hasBarrierFreeFeature({})).toBe(false)
   })
 })

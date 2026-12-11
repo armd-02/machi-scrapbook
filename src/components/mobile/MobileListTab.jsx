@@ -8,7 +8,7 @@ import BarrierFreeLegend from '../BarrierFreeLegend'
 import BarrierFreeSummary from './BarrierFreeSummary'
 import {
   FilterInput, FilterSelect, WifiPowerRow, CategorySelect, CuisineChips,
-  PairedFilterRow, KEYWORD_LABEL
+  PairedFilterRow, FilterCheckbox, KEYWORD_LABEL
 } from '../ResultFilterBar'
 import AttributeCompleteness from '../AttributeCompleteness'
 import WorkspacePowerWifiSummary from '../WorkspacePowerWifiSummary'
@@ -130,7 +130,7 @@ function PoiMobileList() {
 
   // 縁石の高さ絞り込み（kerbHeight）はバリアフリー一覧専用なので、
   // 施設一覧では 'any' に固定して適用しない（旧BF検索の残値で全件が消えるのを防ぐ）
-  const poiFilters = useMemo(() => ({ ...resultFilters, kerbHeight: 'any', wheelchairState: 'all' }), [resultFilters])
+  const poiFilters = useMemo(() => ({ ...resultFilters, kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' }), [resultFilters])
 
   // (#44) カテゴリ選択は表示フィルタ（resultFilters.catFilter）として扱う。
   // 選択肢はカードに現れる施設タイプラベル（日本語）で、検索フォームのカテゴリとは独立。
@@ -204,7 +204,7 @@ function PoiMobileList() {
   const resetFilters = () => {
     // 検索フォームのカテゴリ・目的選択も一緒に解除する（状態の整合性）
     dispatch({ type: searchFormType, payload: { category: '', purpose: '' } })
-    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: null, purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all' })
+    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: null, purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' })
   }
 
   return (
@@ -501,7 +501,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
   // バリアフリー検索ではフォームのカテゴリ（barrier_free）は検索条件そのものなので、
   // リセットは表示フィルタのみに限る
   const resetFilters = () => {
-    setFilters({ nameFilter: '', typeFilter: 'all', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all' })
+    setFilters({ nameFilter: '', typeFilter: 'all', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' })
   }
 
   const hasResults = status === 'success' && (results || []).length > 0
@@ -643,6 +643,30 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
                 <option value="no">非対応</option>
                 <option value="unknown">不明</option>
               </FilterSelect>
+              {/* 点字ブロックの絞り込み（縁石の高さと同じ見た目のセレクト）:
+                  tactilePavingState（barrierFreeResults.js）で 'yes'（yes/separate）/
+                  'no' / 'unknown'（タグ未記録）に分類して絞り込む */}
+              <FilterSelect
+                label="点字ブロック"
+                value={resultFilters.tactile || 'all'}
+                onChange={(e) => setFilters({ tactile: e.target.value })}
+                filter="tactile"
+              >
+                <option value="all">点字ブロック: すべて</option>
+                <option value="yes">点字ブロック: あり</option>
+                <option value="no">点字ブロック: なし</option>
+                <option value="unknown">点字ブロック: 未記録</option>
+              </FilterSelect>
+              {/* バリアフリー要素があるものだけ（オン/オフ）:
+                  hasBarrierFreeFeature（barrierFreeResults.js）が true のものだけ残す。
+                  単なる歩道・階段・未記録の要素は除外される */}
+              <div className="flex items-center">
+                <FilterCheckbox
+                  label="バリアフリー要素があるものだけ"
+                  checked={resultFilters.bfOnly === true}
+                  onChange={(checked) => setFilters({ bfOnly: checked })}
+                />
+              </div>
             </div>
           </>
         )}

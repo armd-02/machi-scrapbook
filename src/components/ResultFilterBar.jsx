@@ -109,6 +109,7 @@ export const FILTER_META = {
   sort:        { icon: '↕️', heading: '並び順' },
   type:        { icon: '📏', heading: '要素種別' },
   kerb:        { icon: '📐', heading: '縁石の高さ' },
+  tactile:     { icon: '🦯', heading: '点字ブロック' },
 }
 
 /** filter キーからアイコン・見出しを解決する（無い場合は null/null） */
@@ -259,6 +260,23 @@ function CheckboxPill({ checked, onChange, children }) {
       />
       <span className="whitespace-nowrap">{children}</span>
     </label>
+  )
+}
+
+/**
+ * 単一条件的なチェックボックス（1個）。バリアフリー一覧の
+ * 「バリアフリー要素があるものだけ」のようなオン/オフ絞り込み用に、
+ * CheckboxPill と同じピル形状で1個だけを描画する。
+ *
+ * @param {string} label - ラベルテキスト兼 aria-label
+ * @param {boolean} checked - チェック状態
+ * @param {(checked: boolean) => void} onChange - 新しいチェック状態を渡して呼ばれる
+ */
+export function FilterCheckbox({ label, checked, onChange }) {
+  return (
+    <CheckboxPill checked={!!checked} onChange={(e) => onChange(e.target.checked)}>
+      {label}
+    </CheckboxPill>
   )
 }
 

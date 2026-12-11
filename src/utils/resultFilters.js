@@ -31,6 +31,15 @@
  *     bf を持つ結果のみ kerbHeightClass（barrierFreeResults.js）で分類し、
  *     一致するものだけ残す。bf を持たない結果は除外される。
  *     バリアフリー一覧専用の絞り込み（施設一覧にはUIを出さない）。
+ *   - bfOnly:       「バリアフリー要素があるものだけ」チェックボックス（boolean）。
+ *     ON時、hasBarrierFreeFeature（barrierFreeResults.js）が true の結果だけ残す
+ *     （点字ブロック yes/separate・縁石・音声/振動案内信号・エレベーター・
+ *     スロープ・車椅子対応 yes/designated/limited・車椅子トイレ）。
+ *     単なる歩道・階段・未記録の要素は除外される。バリアフリー一覧専用。
+ *   - tactile:      点字ブロック（all | yes | no | unknown）。
+ *     tactilePavingState（barrierFreeResults.js）で分類する。
+ *     'yes' = tactile_paving が yes/separate、'no' = no、'unknown' = タグ未記録。
+ *     バリアフリー一覧専用の絞り込み（施設一覧にはUIを出さない）。
  *   - sortDir:      施設名で並び替え（none | asc | desc）
  *
  * (#44) purposeFilter は検索フォームの目的選択のミラーとして reducer（appReducer.js）が
@@ -40,7 +49,7 @@
 import { categoryMatchesElement } from './categoryMatch'
 import { facilityName, facilityTypeLabel } from './facilityLabels'
 import { getCategoriesForPurpose, getCategoryById } from '../data/categories'
-import { kerbHeightClass, barrierFreeGroup } from './barrierFreeResults'
+import { kerbHeightClass, barrierFreeGroup, hasBarrierFreeFeature, tactilePavingState } from './barrierFreeResults'
 import { wheelchairState } from './accessibility'
 import { powerStatus, wifiStatus } from './powerWifi'
 
@@ -420,6 +429,8 @@ export function hasActiveFilters(filters) {
     (f.rating && f.rating !== 'all') ||
     (f.wheelchairState && f.wheelchairState !== 'all') ||
     (f.kerbHeight && f.kerbHeight !== 'any') ||
+    (f.bfOnly === true) ||
+    (f.tactile && f.tactile !== 'all') ||
     (f.sortDir && f.sortDir !== 'none')
   )
 }
@@ -484,6 +495,20 @@ export function applyResultFilters(results, filters) {
       if (!r || !r.bf || typeof r.bf !== 'object') return false
       return kerbHeightClass(r) === f.kerbHeight
     })
+  }
+
+  // バリアフリー要素があるものだけ（バリアフリー一覧専用）:
+  // hasBarrierFreeFeature（点字ブロック yes/separate・縁石・音声/振動案内信号・
+  // エレベーター・スロープ・車椅子対応・車椅子トイレ）が true のものだけ残す
+  if (f.bfOnly === true) {
+    out = out.filter((r) => hasBarrierFreeFeature(r))
+  }
+
+  // 点字ブロックの絞り込み（バリアフリー一覧専用）:
+  // tactilePavingState が 'yes'（yes/separate）/ 'no' / 'unknown'（未記録）と一致する
+  // ものだけ残す。その他の記録値（'other'）は指定時のいずれにも該当しない
+  if (f.tactile && f.tactile !== 'all') {
+    out = out.filter((r) => tactilePavingState(r) === f.tactile)
   }
 
   // (#70) 車椅子の4状態（バリアフリー一覧専用）: 「対応施設」グループのみを絞り、

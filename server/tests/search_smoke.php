@@ -74,6 +74,42 @@ $result = $service->search($params + ['keyword' => 'ABC']);
 checkSearch($result['meta'] === ['count' => 500, 'total' => 502, 'timestamp_osm_base' => null]
     && $result['facilities'][0]['id'] === 502, '500 件の上限は完全一致の並べ替え後に適用');
 
+$tagsById = [
+    1 => ['tactile_paving' => 'yes'],
+    2 => ['tactile_paving' => 'separate'],
+    3 => ['barrier' => 'kerb'],
+    4 => ['kerb' => 'lowered'],
+    5 => ['traffic_signals:sound' => 'yes'],
+    6 => ['traffic_signals:vibration' => 'yes'],
+    7 => ['highway' => 'elevator'],
+    8 => ['ramp:wheelchair' => 'yes'],
+    9 => ['wheelchair' => 'yes'],
+    10 => ['wheelchair' => 'designated'],
+    11 => ['wheelchair' => 'limited'],
+    12 => ['toilets:wheelchair' => 'yes'],
+    13 => ['tactile_paving' => 'no', 'wheelchair' => 'no', 'toilets:wheelchair' => 'no',
+        'traffic_signals:sound' => 'no', 'traffic_signals:vibration' => 'no'],
+    14 => [],
+];
+$response = ['elements' => []];
+foreach ($tagsById as $id => $tags) {
+    $response['elements'][] = ['type' => 'node', 'id' => $id, 'lat' => 34.705, 'lon' => 135.495,
+        'tags' => $tags + ['amenity' => 'cafe', 'name' => 'テストカフェ']];
+}
+$args = ['bbox' => $bbox, 'category_id' => 'cafe'];
+foreach ([
+    [['tactile_paving' => true], [1, 2]],
+    [['barrier_only' => true], range(1, 12)],
+    [['tactile_paving' => true, 'barrier_only' => true], [1, 2]],
+    [['barrier_only' => true, 'wheelchair' => true], [9, 10, 11]],
+    [['tactile_paving' => false, 'barrier_only' => false], range(1, 14)],
+] as [$filters, $expectedIds]) {
+    $ids = array_column($service->searchFacilities($args + $filters), 'id');
+    sort($ids);
+    checkSearch($ids === $expectedIds, 'カフェの絞り込み: ' . json_encode($filters));
+}
+checkSearch(str_contains($query, 'node["amenity"~"^(cafe|internet_cafe)$"]'), '絞り込み時もカフェの検索条件を使用');
+
 $barrierFree = new SearchService(__DIR__ . '/../data', static function (string $ql) use (&$query): array {
     $query = $ql;
     $center = ['lat' => 34.705, 'lon' => 135.495];

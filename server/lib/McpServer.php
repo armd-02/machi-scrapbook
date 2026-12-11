@@ -397,7 +397,7 @@ final class McpServer
                     'ui/resourceUri' => MapView::URI,
                 ],
                 'securitySchemes' => [['type' => 'noauth']],
-                'description' => '施設を検索する。bbox（{south, west, north, east}）または lat/lon/radius_m のどちらかを指定し、category_id・keyword・wifi/power/wheelchair（bool）で絞り込める。結果は中心（lat/lon、bbox の場合はその中心）から近い順で、各施設に distance_m（中心からの直線距離m）が付く。最大 50 件を返す（総件数は total に含まれる）。',
+                'description' => '施設を検索する。bbox（{south, west, north, east}）または lat/lon/radius_m のどちらかを指定し、category_id・keyword・wifi/power/wheelchair（bool）で絞り込める。tactile_paving: true で点字ブロックのある施設、barrier_only: true でバリアフリー要素のある施設に絞り込める。結果は中心（lat/lon、bbox の場合はその中心）から近い順で、各施設に distance_m（中心からの直線距離m）が付く。最大 50 件を返す（総件数は total に含まれる）。',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -420,6 +420,8 @@ final class McpServer
                         'wifi' => ['type' => 'boolean'],
                         'power' => ['type' => 'boolean'],
                         'wheelchair' => ['type' => 'boolean'],
+                        'tactile_paving' => ['type' => 'boolean'],
+                        'barrier_only' => ['type' => 'boolean'],
                     ],
                 ],
             ],
