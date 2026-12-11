@@ -145,7 +145,7 @@ check('search(bbox): 6 件', ($data['total'] ?? null) === 6 && ($data['returned'
 check('search: structuredContent が従来のテキスト JSON と一致',
     ($resp['result']['structuredContent'] ?? null) === $data);
 $first = $data['facilities'][0] ?? [];
-check('search: 施設は name/label/lat/lon/distance_m/attributes のみ', array_keys($first) === ['name', 'label', 'lat', 'lon', 'distance_m', 'attributes']);
+check('search: 施設は name/label/lat/lon/distance_m/direction/attributes のみ', array_keys($first) === ['name', 'label', 'lat', 'lon', 'distance_m', 'direction', 'attributes']);
 check('search: attributes に osmid が含まれる', ($first['attributes']['osmid'] ?? null) === 'node/1001');
 check('search: attributes に tags 丸ごとではない（amenity 無し）', !array_key_exists('amenity', $first['attributes'] ?? []));
 

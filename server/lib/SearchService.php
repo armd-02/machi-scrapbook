@@ -186,6 +186,9 @@ final class SearchService
                 $facility['distance_m'] = (int) round(self::distanceM(
                     (float) $center['lat'], (float) $center['lon'],
                     $facility['lat'], $facility['lon']));
+                $facility['direction'] = self::directionLabel(
+                    (float) $center['lat'], (float) $center['lon'],
+                    $facility['lat'], $facility['lon']);
             }
             if ($match === 2) {
                 $exact[] = $facility;
@@ -208,6 +211,16 @@ final class SearchService
                 'timestamp_osm_base' => $response['osm3s']['timestamp_osm_base'] ?? null,
             ],
         ];
+    }
+
+    private static function directionLabel(float $lat1, float $lon1, float $lat2, float $lon2): string
+    {
+        $y = sin(deg2rad($lon2 - $lon1)) * cos(deg2rad($lat2));
+        $x = cos(deg2rad($lat1)) * sin(deg2rad($lat2))
+            - sin(deg2rad($lat1)) * cos(deg2rad($lat2)) * cos(deg2rad($lon2 - $lon1));
+        $deg = fmod(rad2deg(atan2($y, $x)) + 360.0, 360.0);
+        $labels = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+        return $labels[(int) floor(($deg + 22.5) / 45.0) % 8];
     }
 
     private static function distanceM(float $lat1, float $lon1, float $lat2, float $lon2): float
