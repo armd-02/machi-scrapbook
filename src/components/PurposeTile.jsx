@@ -25,10 +25,10 @@ export default function PurposeTile({
 }) {
   const stateClass =
     state === 'selected'
-      ? 'border-2 border-primary-600 bg-primary-50 text-primary-700'
+      ? 'border-2 border-amber-600 bg-amber-100 text-amber-900'
       : state === 'open'
-        ? 'border-2 border-primary-300 bg-primary-50 text-primary-700'
-        : 'border border-slate-200 bg-slate-50 text-slate-700 active:bg-primary-50'
+        ? 'border-2 border-amber-400 bg-amber-50 text-amber-900'
+        : 'border border-[#eadfc6] bg-[#fffdf7] text-[#5b4636] shadow-[2px_2px_0_rgba(160,130,80,0.14)] active:bg-amber-50'
   return (
     <button
       type="button"

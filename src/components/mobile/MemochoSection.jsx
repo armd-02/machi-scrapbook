@@ -601,7 +601,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     // レイアウトは検索結果画面（MobileListTab）に合わせる: フル高さ flex（h-full flex flex-col）で
     // 見出し・件数・並び順、冊子バー、メモマップを固定し、
     // その下の flex-1 overflow-y-auto エリアでフィルタ・カードリストがスクロールする
-    <section aria-label="まちメモ帳" className="relative h-full flex flex-col bg-slate-100 [container-type:size]">
+    <section aria-label="まちメモ帳" className="relative h-full flex flex-col scrapbook-bg [container-type:size]">
       {/* 見出し・件数・並び順を最上部に固定 */}
       <div className="shrink-0 px-3 pt-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
@@ -686,7 +686,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       {privateTakedownPrompt && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
           <div role="dialog" aria-modal="true" aria-labelledby="private-takedown-title"
-            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg">
+            className="w-full max-w-md scrap-paper shadow-lg">
             <div className="px-4 py-4">
               <h2 id="private-takedown-title" className="text-sm font-semibold text-slate-800">
                 公開の取り下げを確認
@@ -723,7 +723,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       {publicSyncPrompt && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
           <div role="dialog" aria-modal="true" aria-labelledby="public-sync-title"
-            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg">
+            className="w-full max-w-md scrap-paper shadow-lg">
             <div className="px-4 py-4">
               <h2 id="public-sync-title" className="text-sm font-semibold text-slate-800">
                 公開の反映を確認
@@ -797,7 +797,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
             （検索一覧と共用）。状態はメモ帳ローカルで、検索結果の resultFilters とは
             独立している（キー名は resultFilters と統一） */}
         {active.length > 0 && (
-          <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+          <div className="scrap-paper p-3 space-y-2">
             <button
               type="button"
               aria-expanded={filtersOpen}
@@ -871,7 +871,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         )}
         {/* 一覧（0件のときは案内文、絞り込みで0件のときはリセット案内） */}
         {active.length === 0 ? (
-          <p className="text-sm text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-xl p-4 text-center">
+          <p className="text-sm text-slate-500 bg-[#fffdf7]/70 border-2 border-dashed border-[#e3d3ae] rounded-md p-4 text-center">
             {EMPTY_TEXT}
           </p>
         ) : filtered.length === 0 ? (
@@ -1008,7 +1008,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="sync-confirm-title"
-            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg"
+            className="w-full max-w-md scrap-paper shadow-lg"
           >
             <div className="px-4 py-4">
               <h2 id="sync-confirm-title" className="text-sm font-semibold text-slate-800">
@@ -1065,7 +1065,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="takedown-confirm-title"
-            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg"
+            className="w-full max-w-md scrap-paper shadow-lg"
           >
             <div className="px-4 py-4">
               <h2 id="takedown-confirm-title" className="text-sm font-semibold text-slate-800">
@@ -1224,8 +1224,8 @@ function MemochoCard({
   return (
     <div
       id={`memocho-card-${itemKey}`}
-      className={`relative bg-white border rounded-xl shadow-sm overflow-hidden ${
-        selected ? 'border-primary-400 ring-2 ring-primary-500' : 'border-slate-200'
+      className={`scrap-card facility-card relative overflow-visible transition-transform ${
+        selected ? 'facility-card--selected' : ''
       }`}
       // (ピースO) コンテキストメニュー: 右クリック・長押し（詳細は各ハンドラ参照）
       onContextMenu={handleContextMenu}
@@ -1550,7 +1550,7 @@ function ScrapbookBar({
   return (
     <div ref={rootRef} className="relative">
       {/* 操作を1行にまとめ、その下に公開状態・同期時刻などの注記を置く */}
-      <div className="bg-white border border-slate-200 rounded-xl p-2 flex flex-col gap-2">
+      <div className="scrap-paper p-2 flex flex-col gap-2">
         {/* 操作行: ブック切替＋反映＋コピー＋冊子管理 */}
         <div className="flex items-center gap-2">
           {/* ブック切替セレクト: 「すべて」＋各ブック（デフォルト先頭）。
@@ -1690,7 +1690,7 @@ function ScrapbookBar({
         <div
           role="menu"
           aria-label="冊子管理"
-          className="absolute right-0 top-full mt-1.5 w-64 z-40 bg-white border border-slate-200 rounded-xl shadow-lg p-3 space-y-3"
+          className="absolute right-0 top-full mt-1.5 w-64 z-40 scrap-paper shadow-lg p-3 space-y-3"
         >
           {/* 新規作成 */}
           <div className="space-y-1.5">
@@ -1840,7 +1840,7 @@ function ScrapbookBar({
       {confirmDelete && selected && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
           <div role="dialog" aria-modal="true" aria-labelledby="book-delete-title"
-            className="w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-lg">
+            className="w-full max-w-md scrap-paper shadow-lg">
             <div className="px-4 py-4">
               <h2 id="book-delete-title" className="text-sm font-semibold text-slate-800">
                 冊子を削除

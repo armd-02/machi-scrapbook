@@ -1140,7 +1140,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     const card = document.getElementById('memocho-card-default/way/77')
     expect(card).toBeTruthy()
     await waitFor(() => {
-      expect(card.className).toContain('ring-primary-500')
+      expect(card.className).toContain('facility-card--selected')
     })
     // 詳細シートは開かない
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -1191,7 +1191,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
       })
     })
     expect(document.getElementById('memocho-card-default/node/2002')).toBeNull()
-    expect(document.getElementById('memocho-card-default/node/1001').className).not.toContain('ring-primary-500')
+    expect(document.getElementById('memocho-card-default/node/1001').className).not.toContain('facility-card--selected')
   })
 
   it('座標を持たないアイテムはピンにならない（全アイテムが座標なしなら地図は出ない）', () => {
@@ -1248,7 +1248,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     })
     const card = document.getElementById('memocho-card-default/local/9f8e7d6c5b4a3210')
     expect(card).toBeTruthy()
-    await waitFor(() => expect(card.className).toContain('ring-primary-500'))
+    await waitFor(() => expect(card.className).toContain('facility-card--selected'))
     // 詳細シートは開かない
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -1508,7 +1508,7 @@ describe('MemochoSection: コンテキストメニューと最大化（ピース
       // メニューを外側タップで閉じてからカードをクリック（通常なら選択される）
       fireEvent.pointerDown(document.body)
       fireEvent.click(screen.getByText('テスト珈琲店'))
-      expect(card.className).not.toContain('border-primary-400')
+      expect(card.className).not.toContain('facility-card--selected')
       vi.useRealTimers()
     })
 
@@ -1516,7 +1516,7 @@ describe('MemochoSection: コンテキストメニューと最大化（ピース
       renderWith([makeItem()])
       const card = document.getElementById(cardId)
       fireEvent.click(screen.getByText('テスト珈琲店'))
-      expect(card.className).toContain('border-primary-400')
+      expect(card.className).toContain('facility-card--selected')
     })
   })
 })

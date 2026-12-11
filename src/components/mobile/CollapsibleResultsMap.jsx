@@ -45,6 +45,8 @@ const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 export default function CollapsibleResultsMap({
   kind = 'poi',
   initiallyOpen = false,
+  // false のときは折りたたみ不可（常時表示・「地図を隠す」を出さない）
+  collapsible = true,
   onMarkerClick = null,
   selection = null,
   title = '検索結果マップ',
@@ -65,7 +67,7 @@ export default function CollapsibleResultsMap({
   // 公開マップは渡さないのでマーカーが表示されない。
   center = null,
 }) {
-  const [visible, setVisible] = useState(initiallyOpen)
+  const [visible, setVisible] = useState(collapsible ? initiallyOpen : true)
   const [maximized, setMaximized] = useState(false)
   // (このエリアで再検索) 地図インスタンス（onMapReady 経由で保持。地図が作り
   // 直されたら ref も更新される: 生成時に map、破棄時に null）
@@ -116,7 +118,7 @@ export default function CollapsibleResultsMap({
       ? 'results-map-panel bg-white border border-slate-200 overflow-hidden fixed inset-0 z-50 flex flex-col'
       : 'results-map-panel bg-white border border-slate-200 rounded-xl overflow-hidden'}>
       <div className="flex items-center shrink-0">
-        {showWindowControls && visible ? (
+        {(!collapsible || showWindowControls) && visible ? (
           <div className="flex-1 min-h-[44px] px-3 py-2 flex items-center gap-2 text-sm font-medium text-slate-700">
             <span>🗺️ {title}</span>
           </div>

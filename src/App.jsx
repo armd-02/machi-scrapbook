@@ -8,6 +8,9 @@ import { BatchMatchProvider } from './context/BatchMatchContext.jsx'
 import { appReducer, createInitialState } from './state/appReducer'
 import { sweepUnsentLocalFacilities } from './utils/guildIntake'
 import { sweepGuildResolutions } from './utils/guildResolve'
+import { deriveAchievements } from './utils/achievements'
+import { getMemochoStoreItems } from './hooks/useMemocho'
+import { loadScrapbooks } from './utils/scrapbooks'
 
 /**
  * (#72) レイアウト切替: ビューポート幅ベース（useIsMobile = matchMedia）
@@ -65,6 +68,20 @@ function App() {
     if (resolveSweptRef.current) return
     resolveSweptRef.current = true
     void sweepGuildResolutions().catch(() => {})
+  }, [])
+
+  // 実績の遡及判定: 起動時に一度、既存のメモ・冊子データから解放済みの実績を
+  // 補完する（変更操作側の共通経路でも判定されるが、操作を挟まない既存データの
+  // 遡及はここで一度走る。失敗してもアプリの起動を妨げない）
+  const achievementsSweptRef = useRef(false)
+  useEffect(() => {
+    if (achievementsSweptRef.current) return
+    achievementsSweptRef.current = true
+    try {
+      deriveAchievements({ memoItems: getMemochoStoreItems(), books: loadScrapbooks() })
+    } catch {
+      // 実績判定の失敗は無視
+    }
   }, [])
 
   // (#80) 画面 ↔ URL同期（ブックマーク・戻る／進む対応）

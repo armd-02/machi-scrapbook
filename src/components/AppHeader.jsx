@@ -28,7 +28,7 @@ export default function AppHeader({ onGoTop }) {
             className="flex items-center gap-2.5"
           >
             <AppIcon className="w-9 h-9" />
-            <span className="text-xl font-bold text-slate-800">まちのスクラップブック</span>
+            <span className="scrapbook-title text-xl font-bold">まちのスクラップブック</span>
           </button>
         </h1>
         {/* ハンバーガーメニュー: CSV/GeoJSON保存・まちメモ帳全消去 */}

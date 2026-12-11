@@ -616,7 +616,7 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
     // タイトルは大きめ（text-xl font-bold）
     expect(title.className).toContain('text-xl')
     expect(title.className).toContain('font-bold')
-    expect(title.className).toContain('text-slate-800')
+    expect(title.className).toContain('scrapbook-title')
 
     const icon = btn.querySelector('img')
     expect(icon.getAttribute('src')).toBe(import.meta.env.BASE_URL + 'app-icon.png')
@@ -882,8 +882,8 @@ describe('(#59) 一覧タブ: 結果マップのピンタップ→カード選�
     // 一覧が対応するカードへスクロールし、選択状態（ハイライト）になる
     const card = document.getElementById('facility-card-node/1001')
     expect(card).toBeTruthy()
-    expect(card.className).toContain('ring-primary-500')
-    expect(card.className).toContain('border-primary-400')
+    expect(card.className).toContain('facility-card--selected')
+    expect(card.className).toContain('facility-card--selected')
     expect(tabIsCurrent('一覧')).toBe(true)
   }, IT_TIMEOUT)
 })
@@ -909,13 +909,13 @@ describe('(#59) 施設カードと詳細ボトムシート', () => {
     expect(within(card).getAllByRole('button', { name: /選択/ })).toHaveLength(1)
     fireEvent.click(name)
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(card.className).toContain('ring-primary-500')
+    expect(card.className).toContain('facility-card--selected')
     const thumb = card.querySelector('img[src^="data:image/"]')
     expect(thumb).toBeTruthy()
     expect(thumb.closest('button, [role="button"]')).toBeNull()
     fireEvent.click(thumb)
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(card.className).not.toContain('ring-primary-500')
+    expect(card.className).not.toContain('facility-card--selected')
 
     clickTab('検索')
     await waitFor(() => {

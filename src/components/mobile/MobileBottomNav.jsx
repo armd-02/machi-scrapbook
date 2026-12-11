@@ -68,7 +68,7 @@ export default function MobileBottomNav({ active, onSelect, tabs = MOBILE_TABS }
   return (
     <nav
       aria-label="モバイルナビゲーション"
-      className="shrink-0 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
+      className="shrink-0 bg-[#fffdf7]/95 backdrop-blur border-t-2 border-dashed border-[#e3d3ae] pb-[env(safe-area-inset-bottom)]"
     >
       <div className={`grid ${GRID_COLS[tabs.length] || 'grid-cols-4'}`}>
         {tabs.map((tab) => {

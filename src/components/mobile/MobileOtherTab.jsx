@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import MobileBatchMatch from './MobileBatchMatch'
 import AboutPanel from '../AboutPanel'
+import AchievementsSection from './AchievementsSection'
 import { useLocationSearch } from '../../hooks/useLocationSearch'
 import LocationSearchBlock from './LocationSearchBlock'
 
@@ -44,6 +45,9 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
           場所を設定して取得できる。地図は registerAsShared=false。
           内容は内容なりの高さ（引き伸ばさない） */}
       <div className="px-3 py-3 space-y-3">
+        {/* 実績セクション（タブの先頭）: 解放済みは紙風カード、
+            未解放の固定実績はグレーで名前と条件を表示 */}
+        <AchievementsSection />
         <LocationSearchBlock
           loc={loc}
           onMarkerClick={onMarkerClick}

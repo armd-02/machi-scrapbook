@@ -279,3 +279,100 @@ body {
     min-height: 390px;
   }
 }
+
+/*
+ * 公開マップのスクラップブック風テーマ（2026-12-11）。
+ * 生成り色の台紙＋ドット罫、マスキングテープ、ノート罫の説明文、
+ * ポラロイド風の地図枠、紙カードの影と傾きで「貼り付けた」質感を出す。
+ */
+.scrapbook-bg {
+  background-color: #f7efdd;
+  background-image: radial-gradient(#e3d3ae 1.1px, transparent 1.1px);
+  background-size: 22px 22px;
+}
+.scrapbook-title {
+  font-family: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", "Yu Gothic UI", sans-serif;
+  color: #5b4636;
+  letter-spacing: 0.02em;
+}
+.scrapbook-tape {
+  position: relative;
+}
+.scrapbook-tape::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 96px;
+  height: 22px;
+  transform: translateX(-50%) rotate(-2deg);
+  background: repeating-linear-gradient(45deg, rgba(244, 194, 94, 0.55) 0 8px, rgba(244, 194, 94, 0.4) 8px 16px);
+  border-left: 1px dashed rgba(160, 120, 40, 0.35);
+  border-right: 1px dashed rgba(160, 120, 40, 0.35);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2;
+}
+.notebook-paper {
+  background-color: #fffdf4;
+  background-image:
+    linear-gradient(90deg, transparent 0 34px, rgba(224, 122, 95, 0.45) 34px 35px, transparent 35px),
+    repeating-linear-gradient(transparent 0 27px, rgba(120, 160, 200, 0.28) 27px 28px);
+  border: 1px solid #e8dcc0;
+  border-radius: 4px 14px 14px 4px;
+  box-shadow: 2px 3px 0 rgba(160, 130, 80, 0.18);
+  padding-left: 44px;
+}
+.scrap-paper {
+  background-color: #fffdf7;
+  border: 1px solid #eadfc6;
+  border-radius: 6px;
+  box-shadow: 2px 3px 0 rgba(160, 130, 80, 0.16);
+}
+.public-map-pane .collapsible-map,
+.public-map-pane > div {
+  border-radius: 6px;
+}
+.scrap-card {
+  position: relative;
+}
+.scrap-card::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  right: 28px;
+  width: 64px;
+  height: 18px;
+  transform: rotate(3deg);
+  background: rgba(150, 200, 170, 0.5);
+  border-left: 1px dashed rgba(70, 120, 90, 0.35);
+  border-right: 1px dashed rgba(70, 120, 90, 0.35);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2;
+}
+.card-grid > li:nth-child(odd) .scrap-card {
+  transform: rotate(-0.4deg);
+}
+.card-grid > li:nth-child(even) .scrap-card {
+  transform: rotate(0.4deg);
+}
+.card-grid > li .scrap-card:hover {
+  transform: rotate(0deg);
+}
+
+/* 施設カードの「貼ったカード」感: テープの色を順に変える（過剰にしない） */
+.card-grid > li:nth-child(4n+1) .scrap-card::before { background: rgba(244, 194, 94, 0.55); }
+.card-grid > li:nth-child(4n+2) .scrap-card::before { background: rgba(150, 200, 170, 0.5); }
+.card-grid > li:nth-child(4n+3) .scrap-card::before { background: rgba(240, 170, 180, 0.5); }
+.card-grid > li:nth-child(4n) .scrap-card::before { background: rgba(160, 195, 235, 0.5); }
+.facility-card {
+  background-color: #fffdf7;
+  border: 1px solid #eadfc6;
+  border-radius: 6px;
+  box-shadow: 2px 3px 0 rgba(160, 130, 80, 0.16);
+}
+.facility-card--selected {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55), 2px 3px 0 rgba(160, 130, 80, 0.16);
+}

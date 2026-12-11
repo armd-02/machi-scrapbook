@@ -85,7 +85,7 @@ describe('QuickTopTiles: 描画', () => {
     expect(grid.contains(bf)).toBe(true)
     // 他のタイルと同じスタイル（アイコン＋ラベル・min-h-[64px]）
     expect(bf.className).toContain('min-h-[64px]')
-    expect(bf.className).toContain('border-slate-200')
+    expect(bf.className).toContain('border-[#eadfc6]')
     // タップで onTileTap が呼ばれる（他のタイルと同じ処理）
     const bfTile = QUICK_TILES.find((t) => t.label === 'バリアフリー')
     fireEvent.click(bf)
@@ -97,8 +97,8 @@ describe('QuickTopTiles: 描画', () => {
     const bf = screen.getByRole('button', { name: 'バリアフリー' })
     expect(bf.getAttribute('aria-pressed')).toBe('true')
     // 選択中はプライマリの枠線・背景になる
-    expect(bf.className).toContain('border-primary-600')
-    expect(bf.className).toContain('bg-primary-50')
+    expect(bf.className).toContain('border-amber-600')
+    expect(bf.className).toContain('bg-amber-100')
   })
 })
 

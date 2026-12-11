@@ -305,7 +305,7 @@ export function QuickSearchTemplates({ selected, onSearch, disabled }) {
             disabled={disabled}
             aria-pressed={selected?.id === template.id}
             onClick={() => onSearch(template)}
-            className="flex min-h-[44px] items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left hover:bg-slate-50 aria-pressed:border-primary-600 aria-pressed:bg-primary-50 disabled:opacity-50"
+            className="flex min-h-[44px] items-center gap-3 scrap-paper p-3 text-left hover:bg-amber-50 aria-pressed:border-amber-600 aria-pressed:bg-amber-100 disabled:opacity-50"
           >
             <span className="text-xl" aria-hidden="true">{template.icon}</span>
             <span>

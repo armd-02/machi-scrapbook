@@ -628,7 +628,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
 
     expect(onOpenDetail).not.toHaveBeenCalled()
     // 選択状態（ハイライトリング）
-    expect(card.className).toContain('ring-primary-500')
+    expect(card.className).toContain('facility-card--selected')
   })
 
   it('#70 Y4: POI 一覧のカードには「詳細」ボタンが出ない', () => {
@@ -831,7 +831,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     map.getZoom = () => 19
     fireEvent.click(parkCard)
     expect(backgroundFilter(map)).toEqual(selectedKeyFilter(''))
-    expect(parkCard.className).not.toContain('ring-primary-500')
+    expect(parkCard.className).not.toContain('facility-card--selected')
     fireEvent.click(parkCard)
     expect(focusCalls(map).at(-1)).toEqual({ center: [135.51, 34.71], zoom: 19 })
     expect(map._calls.filter((call) => call.name === 'fitBounds')).toHaveLength(1)
@@ -888,10 +888,10 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     // 対応するカード（id: facility-card-node/30）へスクロールして選択状態にする
     expect(list.scrollTo).toHaveBeenCalledWith({ top: 460, behavior: 'smooth' })
     expect(card).toBeTruthy()
-    expect(card.className).toContain('ring-primary-500')
-    expect(card.className).toContain('border-primary-400')
+    expect(card.className).toContain('facility-card--selected')
+    expect(card.className).toContain('facility-card--selected')
     // 他のカードは選択されない
-    expect(document.getElementById('facility-card-node/31').className).not.toContain('ring-primary-500')
+    expect(document.getElementById('facility-card-node/31').className).not.toContain('facility-card--selected')
   })
 
   it('POI: フォールバック点（アイコン読込失敗）のタップでも対応するカードが選択される', async () => {
@@ -922,7 +922,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     })
 
     const card = document.getElementById('facility-card-node/30')
-    expect(card.className).toContain('ring-primary-500')
+    expect(card.className).toContain('facility-card--selected')
   })
 
   it('POI: 再検索（結果の置換）で選択がクリアされる', async () => {
@@ -958,7 +958,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
         lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
       })
     })
-    expect(document.getElementById('facility-card-node/30').className).toContain('ring-primary-500')
+    expect(document.getElementById('facility-card-node/30').className).toContain('facility-card--selected')
 
     // 再検索（新しい結果に置き換え）→ 選択がクリアされる
     await act(async () => {
@@ -966,7 +966,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     })
     expect(document.getElementById('facility-card-node/30')).toBeNull()
     const card = screen.getByRole('heading', { name: '中央公園' }).closest('[id^="facility-card-"]')
-    expect(card.className).not.toContain('ring-primary-500')
+    expect(card.className).not.toContain('facility-card--selected')
   })
 
   it('バリアフリー検索結果: 初期は開いている状態（初期open）。線・点の結果範囲にフィットされ、凡例は常時表示', async () => {
@@ -1038,17 +1038,17 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     const highlight = (id) => map._layers.find((layer) => layer.id === id).filter
     const keyFilter = (key) => ['==', ['get', 'key'], key]
     expect(highlight('bf-selected-line')).toEqual(['all', ['==', ['get', 'kind'], 'way'], keyFilter('way/100')])
-    expect(cardOf('way/100').className).toContain('ring-primary-500')
+    expect(cardOf('way/100').className).toContain('facility-card--selected')
     expect(map._calls.filter((c) => c.name === 'fitBounds').at(-1).args[0]).toEqual([[135.0, 34.0], [135.02, 34.01]])
 
     fireEvent.click(screen.getByRole('button', { name: '（名称無し）を地図で選択' }))
     expect(highlight('bf-selected-node')).toEqual(['all', ['==', ['get', 'kind'], 'node'], keyFilter('node/200')])
-    expect(cardOf('way/100').className).not.toContain('ring-primary-500')
-    expect(cardOf('node/200').className).toContain('ring-primary-500')
+    expect(cardOf('way/100').className).not.toContain('facility-card--selected')
+    expect(cardOf('node/200').className).toContain('facility-card--selected')
     expect(map._calls.filter((c) => c.name === 'easeTo').at(-1).args[0]).toMatchObject({ center: [135.1, 34.1], zoom: 17 })
 
     fireEvent.click(screen.getByRole('button', { name: '（名称無し）を地図で選択' }))
-    expect(cardOf('node/200').className).not.toContain('ring-primary-500')
+    expect(cardOf('node/200').className).not.toContain('facility-card--selected')
     expect(highlight('bf-selected-node')).toEqual(['all', ['==', ['get', 'kind'], 'node'], keyFilter('')])
     fireEvent.click(screen.getByRole('button', { name: '（名称無し）を地図で選択' }))
 
@@ -1070,7 +1070,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     const point = map._lastGeoJSON.data.features.find((feature) => feature.properties.key === 'node/200')
     act(() => { map.fire('click', 'bf-node', { features: [point] }) })
 
-    expect(card.className).toContain('ring-primary-500')
+    expect(card.className).toContain('facility-card--selected')
     expect(list.scrollTo).toHaveBeenCalledWith({ top: 400, behavior: 'smooth' })
     expect(map._layers.find((layer) => layer.id === 'bf-selected-node').filter)
       .toEqual(['all', ['==', ['get', 'kind'], 'node'], ['==', ['get', 'key'], 'node/200']])

@@ -27,6 +27,7 @@ import {
 } from '../utils/memocho'
 import { addCmmTombstones, cmmIdsOf, isValidCmmId } from '../utils/cmmTombstones'
 import { normalizeBookId } from '../utils/scrapbooks'
+import { deriveAchievements, recordAchievement } from '../utils/achievements'
 
 /**
  * まちメモ帳の状態管理フック（第2ピース）
@@ -67,6 +68,14 @@ function setStore(items) {
   }
   lastSaveOk = ok
   listeners.forEach((listener) => listener(items))
+  // 実績の遡及判定: メモ帳の変更のたびに最新データから一度チェックする
+  // （共通経路 here に置く。books は省くため冊子系の実績は useScrapbooks 側と
+  // 起動時チェックで判定される）。失敗してもメモ帳の操作には影響させない
+  try {
+    deriveAchievements({ memoItems: items })
+  } catch {
+    // 実績判定の失敗は無視
+  }
   return ok
 }
 
@@ -230,6 +239,9 @@ export function useMemocho() {
       const removed = next.length < current.length
       if (removed) {
         if (victim && isValidCmmId(victim.cmmId)) addCmmTombstones([victim.cmmId])
+        // 完全削除はデータに残らないため、実績（はじめてのメモ削除）はここで明示的に記録する
+        // （論理削除は deletedAt から deriveAchievements が検出する）
+        recordAchievement('first-delete')
         setStore(next)
       }
       return removed
@@ -419,6 +431,8 @@ export function useMemocho() {
       const current = getStore()
       const count = current.length
       if (count > 0) addCmmTombstones(cmmIdsOf(current))
+      // 全消去もメモの削除なので実績を記録する（データは消えるため遡及では検出不可）
+      if (count > 0) recordAchievement('first-delete')
       setStore([])
       return count
     },
@@ -433,6 +447,7 @@ export function useMemocho() {
       const removed = current.length - kept.length
       if (removed > 0) {
         addCmmTombstones(cmmIdsOf(trashItems(current)))
+        recordAchievement('first-delete')
         setStore(kept)
       }
       return removed

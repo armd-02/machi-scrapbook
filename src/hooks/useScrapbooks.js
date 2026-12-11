@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { getMemochoStoreItems } from './useMemocho'
+import { deriveAchievements } from '../utils/achievements'
 import {
   createBook,
   deleteBook,
@@ -47,6 +49,15 @@ function setStore(books) {
   }
   lastSaveOk = ok
   listeners.forEach((listener) => listener(books))
+  // 実績の遡及判定: 冊子の変更（作成・公開設定など）のたびに最新データ全体から
+  // 一度チェックする（共通経路 here）。メモ側の実績（市町村・件数など）は
+  // useMemocho 側の共通経路で判定済みだが、念のため全体を再判定して
+  // 冊子系（初冊子・5冊・公開）を確定させる。失敗しても冊子の操作には影響させない
+  try {
+    deriveAchievements({ memoItems: getMemochoStoreItems(), books })
+  } catch {
+    // 実績判定の失敗は無視
+  }
 }
 
 /**

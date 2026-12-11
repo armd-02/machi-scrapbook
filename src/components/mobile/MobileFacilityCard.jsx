@@ -495,8 +495,8 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
 
   // 地図はカードの高さや施設情報の開閉にかかわらず、右上に固定サイズで表示する。
   if (showMapThumb) {
-    const frameClass = bare ? '' : `bg-white border rounded-xl shadow-sm overflow-hidden ${
-      selected ? 'border-primary-400 ring-2 ring-primary-500' : 'border-slate-200'
+    const frameClass = bare ? '' : `scrap-card facility-card overflow-visible transition-transform ${
+      selected ? 'facility-card--selected' : ''
     }`
     return (
       <div

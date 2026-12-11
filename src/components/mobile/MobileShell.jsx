@@ -127,7 +127,7 @@ export default function MobileShell() {
   const panelProps = (id) => (tab === id ? {} : { hidden: true })
 
   return (
-    <div className="flex flex-col h-dvh bg-slate-50 text-slate-800 relative">
+    <div className="flex flex-col h-dvh scrapbook-bg text-slate-800 relative">
       {/* (#76) 共通ヘッダー: アイコン＋タイトル（押下でトップへ）＋ハンバーガーメニュー */}
       <AppHeader onGoTop={goTop} />
 

@@ -252,9 +252,9 @@ export default function PublicMapPage() {
 
   return (
     <AppContext.Provider value={{ state, dispatch }}>
-      <div className="h-dvh flex flex-col overflow-hidden bg-slate-100">
+      <div className="h-dvh flex flex-col overflow-hidden scrapbook-bg">
         <header className="shrink-0 px-3 pt-3 pb-2">
-          <h1 className="text-base font-bold text-slate-800 break-words">
+          <h1 className="scrapbook-title text-lg font-bold break-words">
             {title}
           </h1>
         </header>
@@ -482,6 +482,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
           <CollapsibleResultsMap
             title="公開マップ"
             initiallyOpen
+            collapsible={false}
             results={mapItems}
             onMarkerClick={handlePinSelect}
             selection={selection}
@@ -493,8 +494,8 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       <div className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]">
         {/* 冊子の説明文（空なら非表示） */}
         {bookDescription && (
-          <div className="bg-white border border-slate-200 rounded-xl p-3">
-            <p className="text-[11px] font-semibold tracking-wider text-slate-400">説明文</p>
+          <div className="notebook-paper scrapbook-tape p-3 mt-2">
+            <p className="text-[11px] font-semibold tracking-wider text-amber-700/70">説明文</p>
             <MarkdownText text={bookDescription} className="mt-1 text-sm text-slate-700" />
           </div>
         )}
@@ -542,7 +543,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         )}
         {/* (ピースG2) フィルタバー（メモ帳画面と同じ構成・部品を再利用）。
             見出しボタンで開閉でき、初期状態は閉じている（メモ帳と同じ） */}
-        <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+        <div className="scrap-paper p-3 space-y-2">
           <button
             type="button"
             aria-expanded={filtersOpen}
@@ -742,7 +743,7 @@ function ExploreBookCard({ group, onSelect }) {
           </span>
         </span>
         {group.description && (
-          <span className="block text-xs text-slate-600 whitespace-pre-line break-words">{group.description}</span>
+          <span className="block text-xs text-slate-600 whitespace-pre-line break-words">{markdownExcerpt(group.description)}</span>
         )}
         <span className="block text-xs text-slate-500">
           <span className="text-slate-400">所有者</span>
@@ -755,6 +756,17 @@ function ExploreBookCard({ group, onSelect }) {
       </span>
     </button>
   )
+}
+
+/** 冊子カード用の説明文抜粋。Markdown 記号を落として素の文章にする。 */
+function markdownExcerpt(text) {
+  return String(text)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^>\s?/gm, '')
+    .replace(/[*_`~]/g, '')
+    .trim()
 }
 
 /** ISO 形式の日付を「yyyy/mm/dd」で表示する（欠落は「不明」）。 */
@@ -788,8 +800,8 @@ function PublicMapCard({ item, onSelect, selected = false }) {
   return (
     <div
       id={`map-card-${key}`}
-      className={`relative bg-white border rounded-xl shadow-sm overflow-hidden ${
-        selected ? 'border-primary-400 ring-2 ring-primary-500' : 'border-slate-200'
+      className={`scrap-card relative bg-[#fffdf7] border rounded-md shadow-[2px_3px_0_rgba(160,130,80,0.16)] overflow-visible transition-transform ${
+        selected ? 'facility-card--selected' : 'border-[#eadfc6]'
       }`}
     >
       <MobileFacilityCard bare showMapThumb result={item} onSelect={onSelect} />

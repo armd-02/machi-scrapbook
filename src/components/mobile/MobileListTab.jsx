@@ -208,7 +208,7 @@ function PoiMobileList() {
   }
 
   return (
-    <div className="relative h-full flex flex-col bg-slate-100 [container-type:size]">
+    <div className="relative h-full flex flex-col scrapbook-bg [container-type:size]">
       {status === 'success' && resultSample && resultSample !== dismissedSample && (
         <aside aria-label="検索サンプルの案内" className="mx-3 mt-3 shrink-0 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-slate-700">
           <div className="flex items-start justify-between gap-2">
@@ -396,7 +396,7 @@ function PoiMobileList() {
                 <button
                   type="button"
                   onClick={() => setBulkDeleteConfirm(false)}
-                  className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-slate-50 focus-visible:outline-primary-500"
+                  className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-[#faf3e3] focus-visible:outline-primary-500"
                 >
                   キャンセル
                 </button>
@@ -533,7 +533,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
   }, [selectPin])
 
   return (
-    <div className="h-full flex flex-col bg-slate-100 [container-type:size]">
+    <div className="h-full flex flex-col scrapbook-bg [container-type:size]">
       {hasResults && (
         <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
           <CollapsibleResultsMap
@@ -607,7 +607,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="shrink-0 min-h-[44px] px-3 text-sm text-slate-500 bg-slate-50 border border-slate-200 rounded-lg"
+                  className="shrink-0 min-h-[44px] px-3 text-sm text-slate-500 bg-[#fffdf7] border border-slate-200 rounded-lg"
                 >
                   リセット
                 </button>
@@ -825,7 +825,7 @@ function barrierFreeBadges(result) {
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${tactileClass}`}>{tactileBadge}</span>
       )}
       {length && (
-        <span className="inline-flex items-center rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs">{length}</span>
+        <span className="inline-flex items-center rounded-full bg-[#f3e8cf] text-slate-600 px-2 py-0.5 text-xs">{length}</span>
       )}
       {signals.map((s) => (
         <span key={s} className="inline-flex items-center rounded-full bg-amber-50 text-amber-700 px-2 py-0.5 text-xs">{s}案内</span>
@@ -834,7 +834,7 @@ function barrierFreeBadges(result) {
         <span className="inline-flex items-center rounded-full bg-violet-50 text-violet-700 px-2 py-0.5 text-xs">{kerbBadge}</span>
       )}
       {extraChips.map((c) => (
-        <span key={c} className="inline-flex items-center rounded-full bg-slate-100 text-slate-600 px-2 py-0.5 text-xs">{c}</span>
+        <span key={c} className="inline-flex items-center rounded-full bg-[#f3e8cf] text-slate-600 px-2 py-0.5 text-xs">{c}</span>
       ))}
     </div>
   )

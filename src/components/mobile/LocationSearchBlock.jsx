@@ -96,7 +96,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
             onClick={() => setTopAreaTab('place')}
             className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
               topAreaTab === 'place'
-                ? 'bg-primary-50 text-primary-700 font-medium'
+                ? 'bg-amber-100 text-amber-900 font-medium'
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -111,7 +111,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
             onClick={() => setTopAreaTab('municipality')}
             className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
               topAreaTab === 'municipality'
-                ? 'bg-primary-50 text-primary-700 font-medium'
+                ? 'bg-amber-100 text-amber-900 font-medium'
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -126,7 +126,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
             onClick={() => setTopAreaTab('mapArea')}
             className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
               topAreaTab === 'mapArea'
-                ? 'bg-primary-50 text-primary-700 font-medium'
+                ? 'bg-amber-100 text-amber-900 font-medium'
                 : 'text-slate-500 hover:text-slate-700'
             }`}
           >

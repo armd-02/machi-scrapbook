@@ -19,31 +19,31 @@ describe('PurposeTile', () => {
     expect(btn.textContent).toBe('🍜食べる')
   })
 
-  it("state='default' のとき slate の枠・背景・文字色が付く", () => {
+  it("state='default' のとき紙色の枠・背景・文字色が付く", () => {
     render(<PurposeTile icon="🍜" label="食べる" state="default" onClick={() => {}} />)
     const btn = screen.getByRole('button', { name: '食べる' })
-    expect(btn.className).toContain('border-slate-200')
-    expect(btn.className).toContain('bg-slate-50')
-    expect(btn.className).toContain('text-slate-700')
-    expect(btn.className).toContain('active:bg-primary-50')
+    expect(btn.className).toContain('border-[#eadfc6]')
+    expect(btn.className).toContain('bg-[#fffdf7]')
+    expect(btn.className).toContain('text-[#5b4636]')
+    expect(btn.className).toContain('active:bg-amber-50')
   })
 
-  it("state='selected' のとき primary の太枠・背景・文字色が付く", () => {
+  it("state='selected' のとき琥珀色の太枠・背景・文字色が付く", () => {
     render(<PurposeTile icon="🍜" label="食べる" state="selected" onClick={() => {}} />)
     const btn = screen.getByRole('button', { name: '食べる' })
     expect(btn.className).toContain('border-2')
-    expect(btn.className).toContain('border-primary-600')
-    expect(btn.className).toContain('bg-primary-50')
-    expect(btn.className).toContain('text-primary-700')
+    expect(btn.className).toContain('border-amber-600')
+    expect(btn.className).toContain('bg-amber-100')
+    expect(btn.className).toContain('text-amber-900')
   })
 
-  it("state='open' のとき primary の太枠（300）・背景・文字色が付く", () => {
+  it("state='open' のとき琥珀色の太枠・背景・文字色が付く", () => {
     render(<PurposeTile icon="🍜" label="食べる" state="open" onClick={() => {}} />)
     const btn = screen.getByRole('button', { name: '食べる' })
     expect(btn.className).toContain('border-2')
-    expect(btn.className).toContain('border-primary-300')
-    expect(btn.className).toContain('bg-primary-50')
-    expect(btn.className).toContain('text-primary-700')
+    expect(btn.className).toContain('border-amber-400')
+    expect(btn.className).toContain('bg-amber-50')
+    expect(btn.className).toContain('text-amber-900')
   })
 
   it('onClick が呼ばれる', () => {

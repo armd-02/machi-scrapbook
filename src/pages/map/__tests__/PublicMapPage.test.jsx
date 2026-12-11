@@ -306,7 +306,7 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     // ピン（poi-icon レイヤ）をクリック
     map.fire('click', 'poi-icon', { features: [{ properties: { key: 'node/2002' } }] })
     await waitFor(() => {
-      expect(document.getElementById('map-card-node/2002').className).toContain('ring-primary-500')
+      expect(document.getElementById('map-card-node/2002').className).toContain('facility-card--selected')
     })
   })
 

@@ -222,7 +222,7 @@ describe('CategoryPicker（mobile: 種類別の表示順・バリアフリー）
     expect(grid.contains(bf)).toBe(true)
     // 他のチップと同じスタイル（共用の PurposeTile: min-h-[64px]）
     expect(bf.className).toContain('min-h-[64px]')
-    expect(bf.className).toContain('border-slate-200')
+    expect(bf.className).toContain('border-[#eadfc6]')
   })
 
   it('バリアフリーチップをタップすると目的スコープが設定される（目的チップと同じ挙動）', () => {
