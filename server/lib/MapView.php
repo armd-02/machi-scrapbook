@@ -17,6 +17,8 @@ final class MapView
             '_meta' => ['ui' => [
                 'csp' => ['resourceDomains' => ['https://tile.openstreetmap.org']],
                 'prefersBorder' => true,
+                // claude.ai が描画に必須とする値: sha256(MCPエンドポイントURL) の先頭32文字
+                'domain' => '5992106a71e306c12c43e871865daf21.claudemcpcontent.com',
             ]],
         ];
     }
