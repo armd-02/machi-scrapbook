@@ -249,7 +249,7 @@ export default function LocalFacilityAddPanel({
                 type="submit"
                 className="mt-4 w-full min-h-[44px] px-3 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
               >
-                {isEdit ? '変更を保存' : 'メモ帳に追加'}
+                {isEdit ? '変更を保存' : 'スクラップブックに追加'}
               </button>
             </form>
           )}

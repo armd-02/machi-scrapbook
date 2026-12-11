@@ -6,7 +6,7 @@ import MobileBottomNav, { MOBILE_TABS } from '../MobileBottomNav'
 
 /**
  * (#59/#60) モバイル下部ナビゲーション
- * - 4タブ（検索/一覧/メモ帳/その他。地図は検索タブ内に内蔵 #60）
+ * - 4タブ（検索/一覧/スクラップブック/その他。地図は検索タブ内に内蔵 #60）
  * - アクティブタブに aria-current="page"
  * - クリックで onSelect(id)
  * - タップターゲット44px以上（min-h-[56px]）
@@ -16,7 +16,7 @@ import MobileBottomNav, { MOBILE_TABS } from '../MobileBottomNav'
 afterEach(() => cleanup())
 
 describe('MobileBottomNav', () => {
-  it('検索/一覧/メモ帳/その他の4タブが並んでいる', () => {
+  it('検索/一覧/スクラップブック/その他の4タブが並んでいる', () => {
     render(<MobileBottomNav active="search" onSelect={vi.fn()} />)
     const nav = screen.getByRole('navigation', { name: 'モバイルナビゲーション' })
     expect(MOBILE_TABS).toHaveLength(4)
@@ -39,10 +39,10 @@ describe('MobileBottomNav', () => {
     expect(onSelect).toHaveBeenCalledWith('other')
   })
 
-  it('メモ帳タブのクリックで onSelect("memo") が呼ばれる', () => {
+  it('スクラップブックタブのクリックで onSelect("memo") が呼ばれる', () => {
     const onSelect = vi.fn()
     render(<MobileBottomNav active="search" onSelect={onSelect} />)
-    fireEvent.click(screen.getByRole('button', { name: 'メモ帳' }))
+    fireEvent.click(screen.getByRole('button', { name: 'スクラップブック' }))
     expect(onSelect).toHaveBeenCalledWith('memo')
   })
 

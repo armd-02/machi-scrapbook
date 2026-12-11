@@ -258,7 +258,7 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     setUrl(`/map/?userid=u1&book=${encodeURIComponent(book)}`)
     render(<PublicMapPage />)
 
-    expect(await screen.findByRole('heading', { name: `u1さんのメモ帳（${book}）` })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: `u1さんのスクラップブック（${book}）` })).toBeTruthy()
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     expect(screen.queryByText('テスト公園')).toBeNull()
 
@@ -364,21 +364,21 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
 })
 
 describe('タイトル', () => {
-  it('userid と book_key の両方があり: {userid}さんのメモ帳（{book}）', async () => {
+  it('userid と book_key の両方があり: {userid}さんのスクラップブック（{book}）', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`u1さんのメモ帳（${BOOK}）`)
-    await waitFor(() => expect(document.title).toBe(`u1さんのメモ帳（${BOOK}）`))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`u1さんのスクラップブック（${BOOK}）`)
+    await waitFor(() => expect(document.title).toBe(`u1さんのスクラップブック（${BOOK}）`))
   })
 
-  it('userid のみ（冊子一覧）: {userid}さんのメモ帳', async () => {
+  it('userid のみ（冊子一覧）: {userid}さんのスクラップブック', async () => {
     mockFetch({ books: [makeBook()] })
     setUrl('/map/?userid=u1')
     render(<PublicMapPage />)
     await screen.findByText('本集')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('u1さんのメモ帳')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('u1さんのスクラップブック')
   })
 
   it('探索モードで冊子が選択されている: 所有者表示のタイトル', async () => {
@@ -388,9 +388,9 @@ describe('タイトル', () => {
     await screen.findByText('本集')
     fireEvent.click(screen.getByText('本集').closest('button'))
     await screen.findByText('テスト珈琲店')
-    // 所有者は「（所有者: u1）」。「{userid}さんのメモ帳」にはならない
+    // 所有者は「（所有者: u1）」。「{userid}さんのスクラップブック」にはならない
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`本集（所有者: u1）`)
-    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('さんのメモ帳')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('さんのスクラップブック')
   })
 
   it('探索モードで冊子名が無い冊子: 所有者表示を省いたタイトル', async () => {
@@ -405,15 +405,15 @@ describe('タイトル', () => {
     await screen.findByText('テスト店舗')
     // 冊子名なしは「冊子」と表示され、所有者の断定もしない
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('冊子')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('さんのメモ帳')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('さんのスクラップブック')
   })
 
-  it('探索モードの先頭（冊子未選択）: まちのスクラップブック メモ帳', async () => {
+  it('探索モードの先頭（冊子未選択）: まちのスクラップブック', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl('/map/')
     render(<PublicMapPage />)
     await screen.findByText('本集')
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちのスクラップブック メモ帳')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちのスクラップブック')
   })
 })
 
@@ -644,8 +644,8 @@ describe('エラー', () => {
   })
 })
 
-describe('ピースG2: フィルタ・メモ帳追加', () => {
-  // 「メモ帳に追加」は端末のメモ帳（モジュールストア＋localStorage）を変更するため、
+describe('ピースG2: フィルタ・スクラップブック追加', () => {
+  // 「スクラップブックに追加」は端末のスクラップブック（モジュールストア＋localStorage）を変更するため、
   // テスト間で隔離する
   beforeEach(() => {
     localStorage.clear()
@@ -746,7 +746,7 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     expect(screen.getByText('1件')).toBeTruthy()
   })
 
-  it('「メモ帳に追加」でこの端末のメモ帳に保存される（tags を含む）', async () => {
+  it('「スクラップブックに追加」でこの端末のスクラップブックに保存される（tags を含む）', async () => {
     mockFetch({
       books: [makeBook()],
       memos: [makeMemo({
@@ -762,13 +762,13 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
 
-    // 「メモ帳に追加」ボタンがある（検索結果カードと同じトグル）
-    fireEvent.click(await screen.findByRole('button', { name: /メモ帳に追加/ }))
+    // 「スクラップブックに追加」ボタンがある（検索結果カードと同じトグル）
+    fireEvent.click(await screen.findByRole('button', { name: /スクラップブックに追加/ }))
 
-    // ボタンが「メモ帳から削除」に切り替わる
-    expect(await screen.findByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    // ボタンが「スクラップブックから削除」に切り替わる
+    expect(await screen.findByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
 
-    // localStorage のメモ帳に、投稿の tags を含むアイテムが保存される
+    // localStorage のスクラップブックに、投稿の tags を含むアイテムが保存される
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     const item = stored.find((i) => i.type === 'node' && i.id === 1001)
     expect(item).toBeTruthy()
@@ -783,8 +783,8 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     expect(item.rating).toBe(0)
   })
 
-  it('登録済みの施設は「メモ帳から削除」表示で、タップで削除される（検索結果と同じ扱い）', async () => {
-    // 事前登録: 端末のメモ帳に node/1001 が入っている
+  it('登録済みの施設は「スクラップブックから削除」表示で、タップで削除される（検索結果と同じ扱い）', async () => {
+    // 事前登録: 端末のスクラップブックに node/1001 が入っている
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       {
         type: 'node',
@@ -802,15 +802,15 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
 
-    // 初回表示が「メモ帳から削除」
-    expect(await screen.findByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    // 初回表示が「スクラップブックから削除」
+    expect(await screen.findByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
 
     // (#73 U2) タップすると確認帯が出る（即削除しない）
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
-    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックから削除/ }))
+    expect(screen.getByText('スクラップブックから削除しますか？')).toBeTruthy()
     // 確認帯の「削除する」で初めてごみ箱へ移動
     fireEvent.click(screen.getByRole('button', { name: '削除する' }))
-    expect(await screen.findByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     const item = stored.find((i) => i.type === 'node' && i.id === 1001)
     expect(item.deletedAt).toBeTruthy()
@@ -839,11 +839,11 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
 
-    // 登録先（sb_travel）に登録済みでも、公開地図は default を見るため「メモ帳に追加」
-    expect(await screen.findByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+    // 登録先（sb_travel）に登録済みでも、公開地図は default を見るため「スクラップブックに追加」
+    expect(await screen.findByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
 
     // タップで default 冊子に追加される（sb_travel の登録とは独立）
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     const items = stored.filter((i) => i.type === 'node' && i.id === 1001)
     expect(items).toHaveLength(2)
@@ -852,8 +852,8 @@ describe('ピースG2: フィルタ・メモ帳追加', () => {
   })
 })
 
-describe('公開マップ: カード列数の仕様を3画面で統一しCSSを共通化（ピースP）', () => {
-  it('カード一覧は共通の .card-grid を使い、スクロールコンテナに container-type: inline-size がある', async () => {
+describe('公開マップ: 重ね表示では1列リスト（ピースA）', () => {
+  it('カード一覧は1列リスト（.public-map-list）で、スクロールコンテナに container-type: inline-size がある', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
@@ -861,14 +861,177 @@ describe('公開マップ: カード列数の仕様を3画面で統一しCSSを�
     await screen.findByText('テスト珈琲店')
     const cardList = screen.getByText('テスト珈琲店').closest('ul')
     expect(cardList).toBeTruthy()
-    expect(cardList.className).toContain('card-grid')
+    expect(cardList.className).toContain('public-map-list')
     // コンテナクエリのため、一覧のスクロールコンテナが container になっている
     expect(cardList.parentElement.className).toContain('[container-type:inline-size]')
   })
 })
 
+describe('公開マップ: コンパクト行＋スクロール連動の選択（ピースB）', () => {
+  // jsdom では getBoundingClientRect が全て0を返すため、テストごとに
+  // カード行の位置（top/bottom）を模倣して差し替え、後で元に戻す。
+  // （document.getElementById をspyするとテスト側の取得まで壊れるため、
+  //   実要素のメソッドを直接差し替える）
+  function stubCardRects(rects) {
+    const undo = []
+    for (const [id, r] of Object.entries(rects)) {
+      const el = document.getElementById(id)
+      if (!el) continue
+      const original = el.getBoundingClientRect.bind(el)
+      el.getBoundingClientRect = () => ({
+        top: r.top, bottom: r.bottom, left: 0, right: 100, width: 100,
+        height: r.bottom - r.top,
+      })
+      undo.push(() => { el.getBoundingClientRect = original })
+    }
+    return () => undo.forEach((f) => f())
+  }
+
+  // スクロールパネル要素の rect（上端位置）を模倣する
+  function stubPanelRect(panel, top) {
+    panel.getBoundingClientRect = () => ({ top })
+  }
+
+  function renderTwoFacilities() {
+    mockFetch({
+      books: [makeBook()],
+      memos: [
+        makeMemo({ memo: '一行目のメモ' }),
+        makeMemo({
+          id: 2,
+          osmid: 'node/2002',
+          name: 'テスト図書館',
+          rating: 4,
+          memo: '二行目のメモ',
+          tags: { amenity: 'library', name: 'テスト図書館' },
+          latitude: 34.86,
+          longitude: 135.51,
+        }),
+      ],
+    })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+  }
+
+  it('初期表示は最上行が選択され、非選択行はコンパクト行（種別・評価・メモ要約）を表示する', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+
+    const row1 = document.getElementById('map-card-node/1001')
+    const row2 = document.getElementById('map-card-node/2002')
+    // 最上行がデフォルト選択（ハイライトクラス＋詳細展開）
+    expect(row1.className).toContain('facility-card--selected')
+    expect(row2.className).not.toContain('facility-card--selected')
+    expect(document.querySelectorAll('.pm-row-details--open')).toHaveLength(1)
+    // 「施設情報」ボタンは選択行だけ（非選択行は aria-hidden で支援技術にも出ない）
+    expect(screen.getAllByRole('button', { name: /施設情報/ })).toHaveLength(1)
+
+    // コンパクト部分: 非選択行の見出しに種別ラベルと評価が出る
+    const head2 = row2.querySelector('.pm-row-head')
+    expect(within(head2).getByText('図書館')).toBeTruthy()
+    expect(within(head2).getByText('★★★★☆')).toBeTruthy()
+
+    // メモ要約は非選択行のみ（選択行は詳細に全文が出るため要約は出ない）。
+    // 詳細部分にも同じメモ文があるため、要約 p（見出しの直後）に絞って取る。
+    expect(within(row2).getByText('二行目のメモ', { selector: '.pm-row-head + p' })).toBeTruthy()
+    // 選択行の要約 p（見出しの直後の p）は描画されない（全文は詳細にある）
+    expect(row1.querySelector('.pm-row-head + p')).toBeNull()
+    expect(screen.getByText('一行目のメモ')).toBeTruthy()
+  })
+
+  it('コンパクト行をタップするとその行が選択され、地図のハイライトも追随する', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+
+    const head2 = document.getElementById('map-card-node/2002').querySelector('.pm-row-head')
+    fireEvent.click(head2)
+
+    await waitFor(() => {
+      expect(document.getElementById('map-card-node/2002').className).toContain('facility-card--selected')
+    })
+    expect(document.getElementById('map-card-node/1001').className).not.toContain('facility-card--selected')
+
+    // 地図の選択ハイライトレイヤーが選択行に追随する
+    const map = await getMap()
+    await waitFor(() => {
+      const layer = map._layers.find((l) => l.id === 'poi-selected-background')
+      expect(layer?.filter).toEqual(['==', ['get', 'key'], 'node/2002'])
+    }, 3000)
+  })
+
+  it('リストをスクロールすると最上行が選択行になり、ピンが範囲内ならカメラは動かない', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+
+    const panel = document.querySelector('.public-map-list-panel')
+    expect(panel).toBeTruthy()
+    stubPanelRect(panel, 0)
+    const row1 = document.getElementById('map-card-node/1001')
+    const row2 = document.getElementById('map-card-node/2002')
+    const restore = stubCardRects({
+      // 一行目はパネル上端をすでに過ぎており、二行目が最上行
+      'map-card-node/1001': { top: -60, bottom: -20 },
+      'map-card-node/2002': { top: 0, bottom: 80 },
+    })
+    fireEvent.scroll(panel)
+
+    await waitFor(() => {
+      expect(row2.className).toContain('facility-card--selected')
+    })
+    expect(row1.className).not.toContain('facility-card--selected')
+
+    // 選択されたピン（34.86, 135.51）は既定の地図範囲内 → カメラは動かさない
+    const map = await getMap()
+    const easeTo = map._calls.filter((c) => c.name === 'easeTo' && c.args[0]?.center?.[0] === 135.51)
+    expect(easeTo).toHaveLength(0)
+    restore()
+  })
+
+  it('スクロールで範囲外のピンが選択されると、地図がそのピンを中心へパンする', async () => {
+    mockFetch({
+      books: [makeBook()],
+      memos: [
+        makeMemo(),
+        makeMemo({
+          id: 2,
+          osmid: 'node/2002',
+          name: 'テスト図書館',
+          tags: { amenity: 'library', name: 'テスト図書館' },
+          // 既定のモック地図範囲（34.8〜34.9, 135.4〜135.6）の外
+          latitude: 35.5,
+          longitude: 136.5,
+        }),
+      ],
+    })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+    await screen.findByText('テスト珈琲店')
+
+    const panel = document.querySelector('.public-map-list-panel')
+    stubPanelRect(panel, 0)
+    const row2 = document.getElementById('map-card-node/2002')
+    const restore = stubCardRects({
+      'map-card-node/1001': { top: -60, bottom: -20 },
+      'map-card-node/2002': { top: 0, bottom: 80 },
+    })
+    fireEvent.scroll(panel)
+
+    await waitFor(() => {
+      expect(row2.className).toContain('facility-card--selected')
+    })
+    const map = await getMap()
+    await waitFor(() => {
+      const pan = map._calls.find(
+        (c) => c.name === 'easeTo' && c.args[0]?.center?.[0] === 136.5 && c.args[0]?.center?.[1] === 35.5
+      )
+      expect(pan).toBeTruthy()
+    }, 3000)
+    restore()
+  })
+})
+
 describe('Issue #76 第2段階: このスクラップブックを複製する', () => {
-  // 複製はメモ帳＋ブックストアを変更するため、テスト間で隔離する
+  // 複製はスクラップブック＋ブックストアを変更するため、テスト間で隔離する
   beforeEach(() => {
     localStorage.clear()
     // ストアは変更時のみ localStorage に書き出すため、デフォルトブックを初期値として同期する
@@ -1043,7 +1206,7 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
   })
 
-  it('メモ帳への保存に失敗した場合は、作成した冊子と追加分が残らない', async () => {
+  it('スクラップブックへの保存に失敗した場合は、作成した冊子と追加分が残らない', async () => {
     await openBookDetail()
     // saveMemocho の保存失敗（localStorage 容量超過）を再現
     const spy = vi.spyOn(memocho, 'saveMemocho').mockImplementation(() => {
@@ -1056,11 +1219,11 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
       fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
 
       // 失敗の表示
-      expect(await screen.findByText('メモ帳への保存に失敗しました。')).toBeTruthy()
+      expect(await screen.findByText('スクラップブックへの保存に失敗しました。')).toBeTruthy()
       // 作成した冊子は削除されている（デフォルトのみ）
       const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
       expect(books).toHaveLength(1)
-      // 追加分は永続化されていない（localStorage にメモ帳データがない）
+      // 追加分は永続化されていない（localStorage にスクラップブックデータがない）
       expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
     } finally {
       spy.mockRestore()
@@ -1079,7 +1242,7 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
       fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
       fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
 
-      expect(await screen.findByText('メモ帳への保存に失敗しました。')).toBeTruthy()
+      expect(await screen.findByText('スクラップブックへの保存に失敗しました。')).toBeTruthy()
       // 冊子は永続化されていない（デフォルトのみ）
       const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
       expect(books).toHaveLength(1)
@@ -1109,7 +1272,7 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     }
   })
 
-  it('「メモ帳で開く」で新しい冊子をフィルタに設定し、メモ帳画面の導線がある', async () => {
+  it('「スクラップブックで開く」で新しい冊子をフィルタに設定し、スクラップブック画面の導線がある', async () => {
     await openBookDetail()
     fireEvent.click(screen.getByText('このスクラップブックを複製する'))
     const dialog = screen.getByRole('dialog')
@@ -1120,13 +1283,13 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     // 新しい冊子の ID を取得
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     const newBook = books[books.length - 1]
-    // 選択ブックが新しい冊子に設定される（メモ帳ビューでこの冊子が表示される）
+    // 選択ブックが新しい冊子に設定される（スクラップブックビューでこの冊子が表示される）
     expect(localStorage.getItem(MEMOCHO_BOOK_FILTER_KEY)).toBe(newBook.id)
-    // 「メモ帳で開く」導線が存在する
-    expect(screen.getByRole('button', { name: 'メモ帳で開く' })).toBeTruthy()
+    // 「スクラップブックで開く」導線が存在する
+    expect(screen.getByRole('button', { name: 'スクラップブックで開く' })).toBeTruthy()
   })
 
-  it('メモ帳画面への URL は BASE_URL を使って ?view=memo を返す', () => {
+  it('スクラップブック画面への URL は BASE_URL を使って ?view=memo を返す', () => {
     expect(memoViewUrl()).toBe(`${import.meta.env.BASE_URL}?view=memo`)
   })
 })

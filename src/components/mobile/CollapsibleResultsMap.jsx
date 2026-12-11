@@ -66,6 +66,12 @@ export default function CollapsibleResultsMap({
   // state の bbox から暗黙に読まない）。null ならマーカーを出さない。メモ帳マップ・
   // 公開マップは渡さないのでマーカーが表示されない。
   center = null,
+  // (公開マップ重ね表示A) true のときパネルを高さ100%の flex column にし、
+  // 地図がパネル全体を満たすようにする（重ね表示用のコンテナで使う）
+  fillHeight = false,
+  // (公開マップ重ね表示B) true のとき、選択されたピンが地図範囲内なら
+  // カメラを動かさない（範囲外なら中心へパンする）
+  panSelectionOnlyWhenOffscreen = false,
 }) {
   const [visible, setVisible] = useState(collapsible ? initiallyOpen : true)
   const [maximized, setMaximized] = useState(false)
@@ -116,7 +122,7 @@ export default function CollapsibleResultsMap({
   const panel = (
     <div className={maximized
       ? 'results-map-panel bg-white border border-slate-200 overflow-hidden fixed inset-0 z-50 flex flex-col'
-      : 'results-map-panel bg-white border border-slate-200 rounded-xl overflow-hidden'}>
+      : `results-map-panel bg-white border border-slate-200 rounded-xl overflow-hidden${fillHeight ? ' h-full flex flex-col' : ''}`}>
       <div className="flex items-center shrink-0">
         {(!collapsible || showWindowControls) && visible ? (
           <div className="flex-1 min-h-[44px] px-3 py-2 flex items-center gap-2 text-sm font-medium text-slate-700">
@@ -168,7 +174,7 @@ export default function CollapsibleResultsMap({
         )}
       </div>
       {visible && (
-        <div className={`results-map-body relative ${maximized ? 'flex-1 min-h-0' : undefined}`}>
+        <div className={`results-map-body relative ${maximized || fillHeight ? 'flex-1 min-h-0' : undefined}`}>
           <MobileResultsMap
             kind={kind}
             onMarkerClick={onMarkerClick}
@@ -177,8 +183,10 @@ export default function CollapsibleResultsMap({
             fitPoiDensity={fitPoiDensity}
             bbox={bbox}
             heightStorageKey={heightStorageKey}
-            fillHeight={maximized}
+            fillHeight={maximized || fillHeight}
             keyOf={keyOf}
+            // (公開マップ重ね表示B) 選択追随のカメラ移動方針
+            panSelectionOnlyWhenOffscreen={panSelectionOnlyWhenOffscreen}
             // (このエリアで再検索) ボタン用の地図インスタンスを保持
             onMapReady={handleMapReady}
             // (検索の中心マーカー) 距離計算の基準点を渡す（渡さないとマーカーは出ない）

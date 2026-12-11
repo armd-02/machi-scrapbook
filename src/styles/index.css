@@ -1,16 +1,22 @@
 @import "tailwindcss";
 
+/*
+ * primary パレット: 茶色〜琥珀色の暖色系（スクラップブック調のクリーム紙地＋茶色文字に合わせる）。
+ * 白文字とのコントラスト: 600（#9c5d1e）≈ 4.9:1、700 以上 ≈ 7:1 で WCAG AA（通常テキスト）を満たす。
+ * 500（フォーカスリング等UI部品）≈ 3.6:1 で非テキストAA（3:1）を満たす。
+ * 地図の機能色（ピン・検索範囲矩形・バリアフリー点）とマップポップアップのリンクは青のまま（変更しない）。
+ */
 @theme {
-  --color-primary-50: #eff6ff;
-  --color-primary-100: #dbeafe;
-  --color-primary-200: #bfdbfe;
-  --color-primary-300: #93c5fd;
-  --color-primary-400: #60a5fa;
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
-  --color-primary-700: #1d4ed8;
-  --color-primary-800: #1e40af;
-  --color-primary-900: #1e3a8a;
+  --color-primary-50: #fbf6ed;
+  --color-primary-100: #f4e6ce;
+  --color-primary-200: #e9cea3;
+  --color-primary-300: #dbb073;
+  --color-primary-400: #cc9149;
+  --color-primary-500: #b87428;
+  --color-primary-600: #9c5d1e;
+  --color-primary-700: #7f4a18;
+  --color-primary-800: #673c16;
+  --color-primary-900: #553214;
 }
 
 /*
@@ -45,17 +51,17 @@ body {
   cursor: pointer;
 }
 .pref-tile:hover rect {
-  fill: #dbeafe;
-  stroke: #93c5fd;
+  fill: #f4e6ce;
+  stroke: #dbb073;
 }
 .pref-tile:focus-visible rect {
-  stroke: #2563eb;
+  stroke: #9c5d1e;
   stroke-width: 2.5;
 }
 /* 選択済みタイルはホバーでも選択色を維持 */
 .pref-tile--selected:hover rect {
-  fill: #2563eb;
-  stroke: #1e40af;
+  fill: #9c5d1e;
+  stroke: #7f4a18;
 }
 
 /*
@@ -336,14 +342,16 @@ body {
 .scrap-card {
   position: relative;
 }
+/* 和紙テープ風装飾: カード上部の中央に貼る（左右対称のバランス。
+   3deg の傾きは装飾用で、カード本体の ±0.4deg の傾きとは干渉しない） */
 .scrap-card::before {
   content: "";
   position: absolute;
   top: -8px;
-  right: 28px;
+  left: 50%;
   width: 64px;
   height: 18px;
-  transform: rotate(3deg);
+  transform: translateX(-50%) rotate(3deg);
   background: rgba(150, 200, 170, 0.5);
   border-left: 1px dashed rgba(70, 120, 90, 0.35);
   border-right: 1px dashed rgba(70, 120, 90, 0.35);

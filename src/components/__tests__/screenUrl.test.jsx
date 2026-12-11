@@ -2,7 +2,7 @@
 /**
  * (#80) 画面 ↔ URL同期（ブックマーク・戻る／進む）の統合テスト
  *
- * - 各画面（トップ / 一覧 / メモ帳 / その他）が view パラメータで区別され、
+ * - 各画面（トップ / 一覧 / スクラップブック / その他）が view パラメータで区別され、
  *   画面切替でURLが追従する（pushState）。
  *   ※「くわしく探す」フォームビューは廃止され、検索タブは常に一般トップを表示する。
  *   view=form は無効値としてトップへフォールバックする（normalizeScreen）。
@@ -114,9 +114,9 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
     renderApp()
     expect(viewParam()).toBeNull()
 
-    navClick('メモ帳')
+    navClick('スクラップブック')
     await waitFor(() => expect(viewParam()).toBe('memo'), { timeout: IT_TIMEOUT })
-    expect(screen.getByRole('heading', { name: 'まちメモ帳' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'スクラップブック' })).toBeTruthy()
 
     navClick('その他')
     await waitFor(() => expect(viewParam()).toBe('other'), { timeout: IT_TIMEOUT })
@@ -129,7 +129,7 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
 
   it('ヘッダーの「トップ画面に戻る」でトップへ戻り、viewがURLから消える', async () => {
     renderApp()
-    navClick('メモ帳')
+    navClick('スクラップブック')
     await waitFor(() => expect(viewParam()).toBe('memo'), { timeout: IT_TIMEOUT })
 
     fireEvent.click(screen.getByRole('button', { name: 'トップ画面に戻る' }))
@@ -139,7 +139,7 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
 
   it('viewパラメータ付きURLを直接開くと対応する画面が表示される', async () => {
     for (const [view, check] of [
-      ['memo', () => screen.getByRole('heading', { name: 'まちメモ帳' })],
+      ['memo', () => screen.getByRole('heading', { name: 'スクラップブック' })],
       ['other', () => screen.getByRole('tablist', { name: 'その他の機能' })],
     ]) {
       cleanup()
@@ -158,7 +158,7 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
 
   it('戻る／進むで画面を行き来できる（popstate → 画面復元、URLは書き換えない）', async () => {
     renderApp()
-    navClick('メモ帳')
+    navClick('スクラップブック')
     await waitFor(() => expect(viewParam()).toBe('memo'), { timeout: IT_TIMEOUT })
 
     // back → エントリ0（view なし＝トップ）
@@ -166,10 +166,10 @@ describe('(#80) モバイル: 画面 ↔ URL同期', () => {
     await waitFor(() => expect(viewParam()).toBeNull(), { timeout: IT_TIMEOUT })
     await waitFor(() => expectTopView(), { timeout: IT_TIMEOUT })
 
-    // forward → ?view=memo（メモ帳）
+    // forward → ?view=memo（スクラップブック）
     popTo('/?view=memo')
     await waitFor(() => expect(viewParam()).toBe('memo'), { timeout: IT_TIMEOUT })
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'まちメモ帳' })).toBeTruthy(), { timeout: IT_TIMEOUT })
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'スクラップブック' })).toBeTruthy(), { timeout: IT_TIMEOUT })
   }, IT_TIMEOUT)
 })
 
@@ -188,19 +188,19 @@ describe('(#80) PC: 画面 ↔ URL同期（2ペイン）', () => {
     return el && !el.hidden
   }
 
-  it('初期表示は2ペイン（左:トップ / 右:メモ帳）で、URLにviewパラメータはない', async () => {
+  it('初期表示は2ペイン（左:トップ / 右:スクラップブック）で、URLにviewパラメータはない', async () => {
     renderApp()
     expect(viewParam()).toBeNull()
     // 左ペイン: 一般トップ（「指定した場所と種別で検索」ボタン）
     expect(screen.getByRole('button', { name: '指定した場所と種別で検索' })).toBeTruthy()
-    // 右ペイン: メモ帳（PCの既定）
+    // 右ペイン: スクラップブック（PCの既定）
     await waitFor(() => expect(rightPaneVisible('pc-right-memo')).toBe(true), { timeout: IT_TIMEOUT })
     expect(rightPaneVisible('pc-right-list')).toBe(false)
   }, IT_TIMEOUT)
 
   it('トップから右ペインを切替えるとURLが追従する（list→memo/top）', async () => {
     renderApp()
-    // 既定（右:メモ帳）はトップ画面＝view なし
+    // 既定（右:スクラップブック）はトップ画面＝view なし
     expect(viewParam()).toBeNull()
 
     // PCでは「一覧」ボタンは出ず、「検索」ボタンで右ペインに一覧を表示する
@@ -208,23 +208,23 @@ describe('(#80) PC: 画面 ↔ URL同期（2ペイン）', () => {
     await waitFor(() => expect(viewParam()).toBe('list'), { timeout: IT_TIMEOUT })
     expect(rightPaneVisible('pc-right-list')).toBe(true)
 
-    navClick('メモ帳')
-    // PC では「トップ+右:メモ帳」＝トップ画面なので view は消える
+    navClick('スクラップブック')
+    // PC では「トップ+右:スクラップブック」＝トップ画面なので view は消える
     await waitFor(() => expect(viewParam()).toBeNull(), { timeout: IT_TIMEOUT })
     expect(rightPaneVisible('pc-right-memo')).toBe(true)
   }, IT_TIMEOUT)
 
-  it('view=form のURLを開くとトップにフォールバックする（右ペインはメモ帳のまま）', async () => {
+  it('view=form のURLを開くとトップにフォールバックする（右ペインはスクラップブックのまま）', async () => {
     renderApp('view=form')
     // view=form は無効値 → 一般トップへフォールバック
     await waitFor(() => expectTopView(), { timeout: IT_TIMEOUT })
-    // 右ペインは既定のメモ帳のまま
+    // 右ペインは既定のスクラップブックのまま
     expect(rightPaneVisible('pc-right-memo')).toBe(true)
   }, IT_TIMEOUT)
 
-  it('view=memo のURLを開くと右ペインのメモ帳を表示し、URLは書き換えられない', async () => {
+  it('view=memo のURLを開くと右ペインのスクラップブックを表示し、URLは書き換えられない', async () => {
     renderApp('view=memo')
-    // PC では 'memo' は 'top' のエイリアス（トップ+右:メモ帳）
+    // PC では 'memo' は 'top' のエイリアス（トップ+右:スクラップブック）
     await waitFor(() => {
       expectTopView()
       expect(rightPaneVisible('pc-right-memo')).toBe(true)

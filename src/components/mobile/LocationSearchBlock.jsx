@@ -76,9 +76,10 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
       {/* 高さドラッグハンドル（PC版と同一のフック） */}
       <div
         {...mapHeight.handleProps}
-        className="h-7 bg-slate-100 border-t border-slate-200 flex items-center justify-center"
+        className="h-7 bg-primary-50 border-t border-[#eadfc6] flex items-center justify-center"
       >
-        <span className="w-8 h-1 rounded-full bg-slate-300" />
+        {/* 見た目のバーは細く（4px）・茶系の薄色。タップ領域は外枠 h-7 のまま */}
+        <span className="w-8 h-1 rounded-full bg-primary-300" />
       </div>
     </div>
   )
@@ -96,8 +97,8 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
             onClick={() => setTopAreaTab('place')}
             className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
               topAreaTab === 'place'
-                ? 'bg-amber-100 text-amber-900 font-medium'
-                : 'text-slate-500 hover:text-slate-700'
+                ? 'bg-primary-600 text-white font-bold shadow-sm border-b-2 border-primary-800'
+                : 'text-slate-500 border-b-2 border-slate-200 hover:text-slate-700'
             }`}
           >
             地名・施設から探す
@@ -111,8 +112,8 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
             onClick={() => setTopAreaTab('municipality')}
             className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
               topAreaTab === 'municipality'
-                ? 'bg-amber-100 text-amber-900 font-medium'
-                : 'text-slate-500 hover:text-slate-700'
+                ? 'bg-primary-600 text-white font-bold shadow-sm border-b-2 border-primary-800'
+                : 'text-slate-500 border-b-2 border-slate-200 hover:text-slate-700'
             }`}
           >
             都道府県から探す
@@ -126,8 +127,8 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
             onClick={() => setTopAreaTab('mapArea')}
             className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
               topAreaTab === 'mapArea'
-                ? 'bg-amber-100 text-amber-900 font-medium'
-                : 'text-slate-500 hover:text-slate-700'
+                ? 'bg-primary-600 text-white font-bold shadow-sm border-b-2 border-primary-800'
+                : 'text-slate-500 border-b-2 border-slate-200 hover:text-slate-700'
             }`}
           >
             地図で検索

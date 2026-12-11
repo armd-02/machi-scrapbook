@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { AppContext } from '../../context/AppContext'
 import { appReducer, createInitialState } from '../../state/appReducer'
 import CollapsibleResultsMap from '../../components/mobile/CollapsibleResultsMap'
-import MobileFacilityCard from '../../components/mobile/MobileFacilityCard'
 import MarkdownText from '../../components/MarkdownText'
 import {
   FilterInput, WifiPowerRow, CategorySelect, CuisineChips,
@@ -19,6 +18,10 @@ import { memochoKeyOf, hasMemocho, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/m
 import { memoViewUrl } from '../../utils/memoViewUrl'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import { cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
+import { facilityTypeLabel, formatAddress, safeWebsite } from '../../utils/facilityLabels'
+import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
+import { keyInfoFor } from '../../utils/categoryProfiles'
+import { formatOpeningHoursJa } from '../../utils/openingHours'
 import BookCopyDialog from '../../components/BookCopyDialog'
 import { booksToGroups, filterBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
 import './publicMapLayout.css'
@@ -39,7 +42,7 @@ import './publicMapLayout.css'
  *     GET /api/memos.php?user=<userid>&book_key=<key>  冊子のメモ
  *     GET /api/memos.php?user=<userid>  ユーザーの全公開メモ（book 旧リンク用）
  *   userid は OSM 表示名。Overpass には一切アクセスしない。
- * - 各メモをまちメモ帳アイテムと同じ形の表示アイテムに変換する
+ * - 各メモをスクラップブックアイテムと同じ形の表示アイテムに変換する
  *   （publicMapItems.js の memoToMapItem）。
  * - 冊子カード・冊子詳細には説明文（description）を表示する（空なら非表示）。
  *   所有者は books.php が解決した表示名（owner_display_name）を「所有者」として
@@ -47,17 +50,18 @@ import './publicMapLayout.css'
  * - PCの横長画面は左に地図、右にフィルタとカード一覧を表示する。
  *   それ以外は地図を上部に固定する。カード一覧側は独立してスクロールする。
  * - 地図のピンタップは対応するカードへスクロールして選択状態にする
- *   （まちメモ帳・検索結果と同じ挙動）。カードタップは地図のピンを
- *   選択する（双向）。
- * - カードデザインはメモ帳・検索結果で共用の MobileFacilityCard
- *   （右側に地図サムネイル・種別は情報行）。
- * - (ピースG2) フィルタ: メモ帳画面と同じフィルタバー（キーワード・
+ *   （スクラップブック・検索結果と同じ挙動）。リストのスクロール位置で
+ *   最上部の行が選択され、地図のピンも追随する（ピースB・双方向）。
+ * - リスト行はコンパクト行（アイコン・施設名・種別・評価・メモ要約）で、
+ *   選択された行だけ詳細（メモ全文・ブック・住所/電話/Web/営業時間・
+ *   施設情報）を平滑に展開する（ピースB）。
+ * - (ピースG2) フィルタ: スクラップブック画面と同じフィルタバー（キーワード・
  *   種別詳細・Wi-Fi／電源・車椅子・★評価。ResultFilterBar 部品と
  *   memochoFilters のロジックを再利用）。状態はページローカル。
- *   絞り込みはカード一覧と地図のピンの両方に効く（メモ帳と同じ挙動）。
- * - (ピースG2) 「メモ帳に追加」ボタン: 検索結果カードと同じ
- *   MobileFacilityCard のトグルボタン（hideMemoToggle しない）。追加先は
- *   この端末のメモ帳のデフォルト冊子で、保存形式・重複時の扱いは検索結果
+ *   絞り込みはカード一覧と地図のピンの両方に効く（スクラップブックと同じ挙動）。
+ * - (ピースG2) 「スクラップブックに追加」ボタン: 検索結果カードと同じ保存処理
+ *   （useMemocho のトグル）。追加先は
+ *   この端末のスクラップブックのデフォルト冊子で、保存形式・重複時の扱いは検索結果
  *   からの追加と同一（useMemocho の addMemocho を再利用）。投稿の
  *   tags もそのまま保存される。
  *
@@ -187,7 +191,7 @@ export default function PublicMapPage() {
     ? (selectedBook.book
       ? (selectedBook.userid ? `${selectedBook.book}（所有者: ${selectedBook.userid}）` : selectedBook.book)
       : '冊子')
-    : 'まちのスクラップブック メモ帳'
+    : 'まちのスクラップブック'
 
   // 直接詳細モードの見出し: 冊子メタの現在の名前を優先し、次いで URL の book、
   // 最後にメモの book フィールド
@@ -209,15 +213,15 @@ export default function PublicMapPage() {
   }, [showDirectDetail, bookMeta])
 
   // タイトル（h1 と document.title）:
-  // - userid と book_key/book の両方: {userid}さんのメモ帳（{book}）
+  // - userid と book_key/book の両方: {userid}さんのスクラップブック（{book}）
   //   （この userid は URL の指定者＝所有者であり、books.php が表示名に解決する）
-  // - userid のみ（冊子一覧）: {userid}さんのメモ帳
+  // - userid のみ（冊子一覧）: {userid}さんのスクラップブック
   // - 探索モードで冊子選択: 所有者表示（exploreDetailTitle）
-  // - 探索モードの先頭（冊子未選択）: まちのスクラップブック メモ帳
+  // - 探索モードの先頭（冊子未選択）: まちのスクラップブック
   const title = showDirectDetail
-    ? (displayBookName ? `${userid}さんのメモ帳（${displayBookName}）` : `${userid}さんのメモ帳`)
+    ? (displayBookName ? `${userid}さんのスクラップブック（${displayBookName}）` : `${userid}さんのスクラップブック`)
     : userid
-      ? `${userid}さんのメモ帳`
+      ? `${userid}さんのスクラップブック`
       : exploreDetailTitle
 
   // 詳細表示（地図＋カード一覧）で使うアイテム:
@@ -374,9 +378,9 @@ export default function PublicMapPage() {
  * bookDescription があるときは先頭に説明文を表示する（空なら非表示）。
  */
 function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null, bookDescription = null, isOwnBook = false }) {
-  // (ピースG2) フィルタ状態はページローカル（メモ帳の memoFilters と同じ形状）
+  // (ピースG2) フィルタ状態はページローカル（スクラップブックの memoFilters と同じ形状）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
-  // フィルタバーの開閉（メモ帳と同じく初期は閉じ、見出しボタンで開閉する）
+  // フィルタバーの開閉（スクラップブックと同じく初期は閉じ、見出しボタンで開閉する）
   const [filtersOpen, setFiltersOpen] = useState(false)
   const selectedCategoryLabels = normalizeCategoryFilter(memoFilters.catFilter) || []
   const filterSummary = [
@@ -395,7 +399,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   const [showCopyDialog, setShowCopyDialog] = useState(false)
   const [copyResult, setCopyResult] = useState(null)
 
-  // そのうち、自分のメモ帳にすでに登録済みの施設数（冊子を問わず）
+  // そのうち、自分のスクラップブックにすでに登録済みの施設数（冊子を問わず）
   const alreadyRegistered = useMemo(
     () => listItems.filter((item) => hasMemocho(memoItems, memochoKeyOf(item))).length,
     [listItems, memoItems]
@@ -411,7 +415,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
     // （作成された冊子を削除して残さない）
     if (!isScrapbooksLastSaveOk()) {
       remove(created.id)
-      setCopyResult({ type: 'error', message: 'メモ帳への保存に失敗しました。' })
+      setCopyResult({ type: 'error', message: 'スクラップブックへの保存に失敗しました。' })
       return
     }
     const { added, ok } = copyBookMemos(listItems, created.id)
@@ -419,7 +423,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       // (Issue #76) 保存失敗時は作成した冊子を削除して空の冊子を残さない
       // （永続化できなかった追加は copyBookMemos 側で取り消済み）
       remove(created.id)
-      setCopyResult({ type: 'error', message: 'メモ帳への保存に失敗しました。' })
+      setCopyResult({ type: 'error', message: 'スクラップブックへの保存に失敗しました。' })
       return
     }
     if (added === 0) {
@@ -428,29 +432,29 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       setCopyResult({ type: 'warn', message: '追加できる施設がなかったため、冊子は作成しませんでした。' })
       return
     }
-    // 成功: 選択ブックを新しいブックに設定し、メモ帳へ誘導する準備（次回表示で反映）
+    // 成功: 選択ブックを新しいブックに設定し、スクラップブックへ誘導する準備（次回表示で反映）
     try {
       localStorage.setItem(MEMOCHO_BOOK_FILTER_KEY, created.id)
     } catch {
-      // localStorage 不可でもメモ帳への誘導は可能（フィルタは次回表示で反映）
+      // localStorage 不可でもスクラップブックへの誘導は可能（フィルタは次回表示で反映）
     }
     setCopyResult({ type: 'success', message: `「${created.name}」に${added}件を追加しました。` })
   }
 
-  // (Issue #76 第2段階) メモ帳画面（?view=memo）へ誘導。
+  // (Issue #76 第2段階) スクラップブック画面（?view=memo）へ誘導。
   // 選択ブックは copyBookMemos 時に localStorage に書き出される
   const openInMemo = () => {
     window.location.replace(memoViewUrl())
   }
 
-  // (ピースG2) 絞り込み: 各条件 AND 結合（メモ帳と同じロジック）。
+  // (ピースG2) 絞り込み: 各条件 AND 結合（スクラップブックと同じロジック）。
   // カード一覧と地図ピンの両方に適用する
   const filtered = useMemo(
     () => applyMemochoFilters(listItems, memoFilters),
     [listItems, memoFilters]
   )
   // 料理の種別チップのファセット（他の条件を適用したアイテムから集計・
-  // メモ帳の CuisineChips と同じ流儀）
+  // スクラップブックの CuisineChips と同じ流儀）
   const cuisineFacets = useMemo(
     () => cuisineFacetValues(applyMemochoFilters(listItems, { ...memoFilters, cuisine: '' }), 10, memoFilters.cuisine),
     [listItems, memoFilters]
@@ -458,27 +462,88 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   const filtersActive = isMemoFilterActive(memoFilters)
   const resetMemoFilters = () => setMemoFilters(DEFAULT_MEMO_FILTERS)
 
-  const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(filtered)
+  const { selection, selectedKey, selectFacility, selectPin, selectRow } = useFacilityMapSelection(filtered)
 
-  // 地図のピンタップ: カードへスクロールして選択する（まちメモ帳と同じ挙動）
+  // (ピースB) リストスクロール連動: パネル最上部に来た行を「選択中」として選択する
+  const listPanelRef = useRef(null)
+  const filteredRef = useRef(filtered)
+  filteredRef.current = filtered
+  const selectedKeyRef = useRef(selectedKey)
+  selectedKeyRef.current = selectedKey
+  // ピンタップによるスクロール中、対象行が最上部に来るまで選択追随を抑制する
+  // （スクロール途中で通過する行まで選択/カメラ移動しないため）
+  const suppressTopKeyRef = useRef(null)
+
+  // 地図のピンタップ: カードへスクロールして選択する（スクラップブックと同じ挙動）
   const handlePinSelect = useCallback((item) => {
     const key = selectPin(item)
     if (!key) return
+    suppressTopKeyRef.current = key
     const el = document.getElementById(`map-card-${key}`)
     if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } else {
+      // スクロールしない場合は抑制を解除（次のスクロールから追随する）
+      suppressTopKeyRef.current = null
     }
   }, [selectPin])
+
+  // (ピースB) スクロール位置から最上行を判定して選択する。
+  // 判定: パネル見口中にまだ見えている最初の行（上端から8pxの余裕を持つ）。
+  const handleListScroll = useCallback(() => {
+    const container = listPanelRef.current
+    if (!container) return
+    const containerTop = container.getBoundingClientRect().top
+    let topItem = null
+    for (const item of filteredRef.current) {
+      const el = document.getElementById(`map-card-${memochoKeyOf(item)}`)
+      if (!el) continue
+      if (el.getBoundingClientRect().bottom - containerTop > 8) {
+        topItem = item
+        break
+      }
+    }
+    if (!topItem) return
+    const topKey = memochoKeyOf(topItem)
+    if (suppressTopKeyRef.current) {
+      if (topKey === suppressTopKeyRef.current) suppressTopKeyRef.current = null
+      return
+    }
+    if (topKey === selectedKeyRef.current) return
+    selectRow(topItem)
+  }, [selectRow])
+
+  // スクロールリスナー（passive）。スクロールイベントはフレーム間隔で発火するため
+  // 追加のスロットルは行わず、毎回軽量な DOM 判定のみ行う。
+  useEffect(() => {
+    const el = listPanelRef.current
+    if (!el || typeof el.addEventListener !== 'function') return
+    el.addEventListener('scroll', handleListScroll, { passive: true })
+    return () => el.removeEventListener('scroll', handleListScroll)
+  }, [handleListScroll])
+
+  // (ピースB) 初期表示では最上行を選択中にする（スクロール追随と同じ状態）。
+  // 同じ filtered 配列のままで行をタップして解除した場合は、またたくまに再選択しない。
+  const autoSelectedRef = useRef(null)
+  useEffect(() => {
+    if (filtered.length === 0) return
+    if (selectedKey != null) return
+    if (autoSelectedRef.current === filtered) return
+    autoSelectedRef.current = filtered
+    selectRow(filtered[0])
+  }, [filtered, selectedKey, selectRow])
 
   // 地図ピンを出すのは座標を持つアイテムのみ（座標無いものはカードだけ）。
   // (ピースG2) フィルタで除外されたアイテムはピンにも出ない
   const mapItems = filtered.filter((i) => i.lat != null && i.lon != null)
+  // (ピースA) 地図を出すときは全面表示＋リストパネルを重ねるレイアウト
+  const hasMap = mapItems.length > 0
 
   return (
-    <main className="public-map-layout flex min-h-0 flex-1 flex-col">
-      {/* 座標を持つアイテムが1件以上あるときだけ地図を表示 */}
-      {mapItems.length > 0 && (
-        <div className="public-map-pane shrink-0 px-3 pt-2">
+    <main className={`public-map-layout flex min-h-0 flex-1 flex-col${hasMap ? ' relative' : ''}`}>
+      {/* 座標を持つアイテムが1件以上あるときだけ地図を表示（全面に広げ、地図の見出し行はCSSで非表示） */}
+      {hasMap && (
+        <div className="public-map-pane public-map-pane--full shrink-0">
           <CollapsibleResultsMap
             title="公開マップ"
             initiallyOpen
@@ -487,11 +552,13 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             onMarkerClick={handlePinSelect}
             selection={selection}
             heightStorageKey="mapHeight.publicmap"
+            fillHeight
+            panSelectionOnlyWhenOffscreen
           />
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]">
+      <div ref={listPanelRef} className={`${hasMap ? 'public-map-list-panel ' : ''}flex-1 overflow-y-auto overscroll-y-contain min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]`}>
         {/* 冊子の説明文（空なら非表示） */}
         {bookDescription && (
           <div className="notebook-paper scrapbook-tape p-3 mt-2">
@@ -528,7 +595,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
                   onClick={openInMemo}
                   className="min-h-[44px] px-3 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
                 >
-                  メモ帳で開く
+                  スクラップブックで開く
                 </button>
               )}
               <button
@@ -541,8 +608,8 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             </div>
           </div>
         )}
-        {/* (ピースG2) フィルタバー（メモ帳画面と同じ構成・部品を再利用）。
-            見出しボタンで開閉でき、初期状態は閉じている（メモ帳と同じ） */}
+        {/* (ピースG2) フィルタバー（スクラップブック画面と同じ構成・部品を再利用）。
+            見出しボタンで開閉でき、初期状態は閉じている（スクラップブックと同じ） */}
         <div className="scrap-paper p-3 space-y-2">
           <button
             type="button"
@@ -555,16 +622,21 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             {filterSummary && <span className="min-w-0 text-xs font-normal text-slate-500">{filterSummary}</span>}
           </button>
           {filtersOpen && <>
+          {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
+              種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま */}
+          <div className="flex flex-wrap items-center gap-2">
           <FilterInput
             label={KEYWORD_LABEL}
             value={memoFilters.nameFilter}
             onChange={(e) => setMemoFilters((f) => ({ ...f, nameFilter: e.target.value }))}
             filter="keyword"
             heading={null}
+            className="flex-[1_1_14rem]"
             showClearAll={filtersActive}
             onClearAll={resetMemoFilters}
           />
           <WifiPowerRow
+            className="flex-[1_1_16rem]"
             wifiValue={memoFilters.wifi}
             onWifiChange={(v) => setMemoFilters((f) => ({ ...f, wifi: v }))}
             powerValue={memoFilters.power}
@@ -574,7 +646,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
           />
           {/* 評価と種別詳細は1行にまとめる（幅が足りない画面では
               PairedFilterRow の flex-wrap で折り返す） */}
-          <PairedFilterRow>
+          <PairedFilterRow className="flex-[1_1_18rem]">
             <RatingStarsRow
               value={memoFilters.rating}
               onChange={(v) => setMemoFilters((f) => ({ ...f, rating: v }))}
@@ -588,10 +660,12 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             />
           </PairedFilterRow>
           <CuisineChips
+            className="flex-[1_1_14rem]"
             facets={cuisineFacets}
             value={memoFilters.cuisine || ''}
             onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
           />
+          </div>
           </>}
         </div>
 
@@ -626,10 +700,10 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
             </button>
           </div>
         ) : (
-          <ul className="card-grid">
+          <ul className="public-map-list">
             {filtered.map((item) => (
               <li key={memochoKeyOf(item)}>
-                <PublicMapCard
+                <PublicMapRow
                   item={item}
                   onSelect={selectFacility}
                   selected={selectedKey === memochoKeyOf(item)}
@@ -781,52 +855,189 @@ function formatUpdatedAt(value) {
 }
 
 /**
- * 公開マップのカード1件: MobileFacilityCard（共通デザイン）＋
- * 評価・ブック・メモの読み取り専用表示。
+ * 公開マップのリスト行1件（ピースB）: コンパクト行＋選択時のみ詳細展開。
  *
- * - (ピースG2) 「メモ帳に追加」ボタンは検索結果カードと同じもの
- *   （MobileFacilityCard 内蔵のトグル・useMemocho の addMemocho を利用）。
- *   追加先はこの端末のメモ帳のデフォルト冊子で、保存形式・重複時の扱いは検索結果
- *   からの追加と同一（useMemocho の addMemocho を再利用）。投稿の
- *   tags もそのまま保存される。
+ * - コンパクト部分（常時表示）: 施設アイコン・施設名・種別・評価・メモ要約（1行省略）。
+ *   タップでその行を選択/解除する（選択は地図のピンと連動する）。
+ * - 詳細部分: 選択された行だけが表示される（高さアニメーションは
+ *   publicMapLayout.css の .pm-row-details が grid-template-rows で平滑化）。
+ *   メモ全文・ブック・住所/電話/Web/営業時間・「施設情報」折りたたみ。
+ *   非選択行でも詳細は DOM に残るが CSS で隠れる（アニメーションのため）。
+ * - (ピースG2) 「スクラップブックに追加」ボタンは検索結果カードと同じ保存処理
+ *   （useMemocho・デフォルト冊子）。登録済みは2段階確認で削除（#73 U2）。
  * - 編集操作（メモ編集・評価変更）は無い。
  * - カードDOMの id は map-card-<key>（ピンタップ時のスクロール先）。
  */
-function PublicMapCard({ item, onSelect, selected = false }) {
+function PublicMapRow({ item, onSelect, selected = false }) {
   const key = memochoKeyOf(item)
+  const tags = item.tags || {}
   const rating = Number.isInteger(item.rating) ? item.rating : 0
   const memo = item.memo || ''
-  const hasExtra = rating > 0 || item.book !== null || memo !== ''
+  const typeLabel = facilityTypeLabel(item)
+  const iconUrl = facilityIconUrl(getFacilityIcon(tags))
+  const address = formatAddress(tags)
+  const phone = tags.phone || tags['contact:phone'] || ''
+  const websiteUrl = safeWebsite(tags)
+  const openingHours = formatOpeningHoursJa(tags.opening_hours)
+  const infoItems = keyInfoFor(item).items
+
+  // (#76 V3) 保存判定は登録先冊子単位。公開地図はデフォルト冊子。
+  const { has, toggle } = useMemocho()
+  const registered = has(key, 'default')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
+
+  // 登録済みボタンのタップ: 誤削除防止のため即削除せず確認帯を出す（#73 U2 と同じ）
+  const onToggleMemo = (event) => {
+    event.stopPropagation()
+    if (registered) {
+      setConfirmDelete(true)
+      return
+    }
+    toggle(item, 'default')
+  }
+
   return (
     <div
       id={`map-card-${key}`}
-      className={`scrap-card relative bg-[#fffdf7] border rounded-md shadow-[2px_3px_0_rgba(160,130,80,0.16)] overflow-visible transition-transform ${
-        selected ? 'facility-card--selected' : 'border-[#eadfc6]'
+      className={`scrap-card pm-row relative bg-[#fffdf7] border rounded-md shadow-[2px_3px_0_rgba(160,130,80,0.16)] overflow-hidden transition-transform ${
+        selected ? 'facility-card--selected pm-row--selected' : 'border-[#eadfc6]'
       }`}
     >
-      <MobileFacilityCard bare showMapThumb result={item} onSelect={onSelect} />
-      {hasExtra && (
-        <div className="px-3 pb-3 space-y-1">
-          {rating > 0 && (
-            <p className="text-xs leading-none text-amber-500" aria-label={`評価 ${rating} / 5`}>
-              {'★'.repeat(rating)}
-              {'☆'.repeat(5 - rating)}
-            </p>
-          )}
-          {item.book && (
-            <p className="text-xs text-slate-600 break-words">
-              <span className="text-slate-400">ブック</span>
-              <span className="ml-1">{item.book}</span>
-            </p>
-          )}
-          {memo !== '' && (
-            <p className="text-xs text-slate-600 whitespace-pre-line break-words">
-              <span className="text-slate-400">メモ</span>
-              <span className="ml-1">{memo}</span>
-            </p>
-          )}
-        </div>
+      {/* コンパクト見出し（常時表示）: タップでこの行を選択/解除 */}
+      <div
+        role="button"
+        tabIndex={0}
+        aria-pressed={selected}
+        onClick={() => onSelect(item)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            onSelect(item)
+          }
+        }}
+        className="pm-row-head flex cursor-pointer items-center gap-1.5 px-3 py-2"
+      >
+        <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className="h-6 w-6 shrink-0" />
+        <span className="min-w-0 truncate text-sm font-bold text-slate-800">{item.name}</span>
+        {typeLabel && typeLabel !== item.name && (
+          <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800">{typeLabel}</span>
+        )}
+        {rating > 0 && (
+          <span className="shrink-0 text-xs leading-none text-amber-500" aria-label={`評価 ${rating} / 5`}>
+            {'★'.repeat(rating)}
+            {'☆'.repeat(5 - rating)}
+          </span>
+        )}
+      </div>
+      {/* メモ要約（1行省略）: 非選択時のみ。選択時は詳細に全文が出るため出さない */}
+      {memo !== '' && !selected && (
+        <p className="truncate px-3 pb-2 text-xs text-slate-500">{memo}</p>
       )}
+      {/* 詳細部分: 選択された行だけ開く（高さは CSS grid で平滑に変化） */}
+      <div
+        className={`pm-row-details${selected ? ' pm-row-details--open' : ''}`}
+        aria-hidden={!selected}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="space-y-1 border-t border-[#eadfc6] px-3 py-2">
+            {memo !== '' && (
+              <p className="whitespace-pre-line break-words text-xs text-slate-600">
+                <span className="text-slate-400">メモ</span>
+                <span className="ml-1">{memo}</span>
+              </p>
+            )}
+            {item.book && (
+              <p className="break-words text-xs text-slate-600">
+                <span className="text-slate-400">ブック</span>
+                <span className="ml-1">{item.book}</span>
+              </p>
+            )}
+            {address && (
+              <p className="break-words text-xs text-slate-600">
+                <span className="text-slate-400">住所</span>
+                <span className="ml-1">📍 {address}</span>
+              </p>
+            )}
+            {phone && (
+              <p className="text-xs text-slate-600">
+                <a href={`tel:${phone}`} className="text-primary-600">
+                  <span className="text-slate-400">電話</span>
+                  <span> 📞 {phone}</span>
+                </a>
+              </p>
+            )}
+            {websiteUrl && (
+              <p className="text-xs text-slate-600">
+                <a href={websiteUrl} target="_blank" rel="noreferrer" className="break-all text-primary-600">
+                  <span className="text-slate-400">Web</span>
+                  <span> 🌐 {websiteUrl}</span>
+                </a>
+              </p>
+            )}
+            {openingHours && (
+              <p className="whitespace-pre-line break-words text-xs text-slate-600">
+                <span className="text-slate-400">営業時間</span>
+                <span className="ml-1">{openingHours}</span>
+              </p>
+            )}
+            <button
+              type="button"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen((open) => !open)}
+              className="flex min-h-7 items-center gap-1 text-xs font-medium text-slate-600"
+            >
+              <span aria-hidden="true">{detailsOpen ? '▼' : '▶'}</span>
+              施設情報
+            </button>
+            {detailsOpen && infoItems.length > 0 && (
+              <ul className="space-y-1">
+                {infoItems.map((it) => (
+                  <li key={it.key} className="break-words text-xs text-slate-600">
+                    {it.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {confirmDelete ? (
+              <div className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-2 py-1.5">
+                <p className="text-xs text-rose-700">スクラップブックから削除しますか？</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggle(item, 'default')
+                    setConfirmDelete(false)
+                  }}
+                  className="min-h-[32px] rounded-md border border-rose-300 bg-white px-2 text-xs text-rose-700 hover:bg-rose-100"
+                >
+                  削除する
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="min-h-[32px] rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-600 hover:bg-slate-50"
+                >
+                  キャンセル
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                aria-label={registered ? 'スクラップブックから削除' : 'スクラップブックに追加'}
+                aria-pressed={registered}
+                onClick={onToggleMemo}
+                className={`min-h-[32px] rounded-lg border px-2.5 text-xs ${
+                  registered
+                    ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {registered ? '✕ スクラップブックから削除' : '＋ スクラップブックに追加'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

@@ -140,7 +140,7 @@ describe('LocalFacilityAddPanel: 情報入力ステップ', () => {
       expect(screen.getByRole('button', { name: 'この位置で登録' }).disabled).toBe(false)
     )
     fireEvent.click(screen.getByRole('button', { name: 'この位置で登録' }))
-    fireEvent.click(screen.getByRole('button', { name: 'メモ帳に追加' }))
+    fireEvent.click(screen.getByRole('button', { name: 'スクラップブックに追加' }))
     expect(screen.getByRole('alert').textContent).toBe('名称を入力してください。')
     expect(activeItems(loadMemocho())).toHaveLength(0)
   })
@@ -157,7 +157,7 @@ describe('LocalFacilityAddPanel: 情報入力ステップ', () => {
       screen.getByRole('combobox', { name: '種別' }),
       { target: { value: 'cafe' } },
     )
-    fireEvent.click(screen.getByRole('button', { name: 'メモ帳に追加' }))
+    fireEvent.click(screen.getByRole('button', { name: 'スクラップブックに追加' }))
 
     const items = activeItems(loadMemocho())
     expect(items).toHaveLength(1)
@@ -179,7 +179,7 @@ describe('LocalFacilityAddPanel: 情報入力ステップ', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'この位置で登録' }))
     fireEvent.change(screen.getByLabelText(/名称/), { target: { value: '街角の喫茶店' } })
-    fireEvent.click(screen.getByRole('button', { name: 'メモ帳に追加' }))
+    fireEvent.click(screen.getByRole('button', { name: 'スクラップブックに追加' }))
     expect(screen.getByRole('alert').textContent).toBe('種別を選んでください。')
     expect(activeItems(loadMemocho())).toHaveLength(0)
   })
@@ -229,7 +229,7 @@ describe('LocalFacilityAddPanel: 情報入力ステップ', () => {
     fireEvent.click(screen.getByRole('button', { name: 'この位置で登録' }))
     fireEvent.change(screen.getByLabelText(/名称/), { target: { value: '保存テスト' } })
     fireEvent.change(screen.getByRole('combobox', { name: '種別' }), { target: { value: 'cafe' } })
-    fireEvent.click(screen.getByRole('button', { name: 'メモ帳に追加' }))
+    fireEvent.click(screen.getByRole('button', { name: 'スクラップブックに追加' }))
     expect(onSaved).toHaveBeenCalledWith('保存テスト', 'default')
     expect(screen.queryByRole('dialog', { name: '施設を追加' })).toBeNull()
   })
@@ -246,7 +246,7 @@ describe('LocalFacilityAddPanel: 情報入力ステップ', () => {
     fireEvent.click(screen.getByRole('button', { name: 'この位置で登録' }))
     fireEvent.change(screen.getByLabelText(/名称/), { target: { value: '送信テスト' } })
     fireEvent.change(screen.getByRole('combobox', { name: '種別' }), { target: { value: 'cafe' } })
-    fireEvent.click(screen.getByRole('button', { name: 'メモ帳に追加' }))
+    fireEvent.click(screen.getByRole('button', { name: 'スクラップブックに追加' }))
 
     const items = activeItems(loadMemocho())
     expect(items).toHaveLength(1)
@@ -276,7 +276,7 @@ describe('LocalFacilityAddPanel: 情報入力ステップ', () => {
     fireEvent.click(screen.getByRole('button', { name: 'この位置で登録' }))
     fireEvent.change(screen.getByLabelText(/名称/), { target: { value: '送信失敗' } })
     fireEvent.change(screen.getByRole('combobox', { name: '種別' }), { target: { value: 'cafe' } })
-    fireEvent.click(screen.getByRole('button', { name: 'メモ帳に追加' }))
+    fireEvent.click(screen.getByRole('button', { name: 'スクラップブックに追加' }))
 
     const items = activeItems(loadMemocho())
     expect(items).toHaveLength(1)

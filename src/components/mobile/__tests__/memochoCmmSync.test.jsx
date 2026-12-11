@@ -70,7 +70,7 @@ function SectionHarness(props) {
 
 function renderSection(overrides = {}) {
   const utils = render(<SectionHarness {...overrides} />)
-  // 公開系ボタンは公開カテゴリ選択中のみ有効（2026-11-26 拡張）。
+  // 同期ボタンは公開冊子が1つ以上ある限り常に有効（公開冊子ゼロのみ無効）。
   // このファイルは同期フローが目的なので、公開のデフォルトを選んでから操作する
   fireEvent.change(screen.getByRole('combobox', { name: 'スクラップブック' }), { target: { value: 'default' } })
   return utils
@@ -208,6 +208,65 @@ describe('公開マップのURLをコピー', () => {
 
     expect(screen.getByRole('status').textContent).toBe('メールアドレス形式のIDでは公開マップのURLを作れません')
     expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('「すべて」選択中も有効で、冊子一覧のURL（book_keyなし・useridのみ）をコピーする', async () => {
+    const writeText = mockClipboard()
+    localStorage.setItem(CMM_LAST_USERID_KEY, JSON.stringify('user1'))
+    seedBooks([
+      { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true },
+      { id: 'sb_park', name: '公園', public: false },
+    ])
+    renderSection()
+    // 「すべて」に切り替える。公開冊子があるのでボタンは有効
+    fireEvent.change(screen.getByRole('combobox', { name: 'スクラップブック' }), { target: { value: 'all' } })
+    expect(copyButton().disabled).toBe(false)
+    fireEvent.click(copyButton())
+    await screen.findByText('公開マップのURLをコピーしました')
+    const url = new URL(writeText.mock.calls.at(-1)[0])
+    expect(url.searchParams.get('userid')).toBe('user1')
+    expect(url.searchParams.has('book_key')).toBe(false)
+    expect(url.searchParams.has('book')).toBe(false)
+  })
+
+  it('非公開冊子選択中も有効で、冊子一覧のURL（book_keyなし・useridのみ）をコピーする', async () => {
+    const writeText = mockClipboard()
+    localStorage.setItem(CMM_LAST_USERID_KEY, JSON.stringify('user1'))
+    seedBooks([
+      { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true },
+      { id: 'sb_park', name: '公園', public: false },
+    ])
+    renderSection()
+    fireEvent.change(screen.getByRole('combobox', { name: 'スクラップブック' }), { target: { value: 'sb_park' } })
+
+    expect(copyButton().disabled).toBe(false)
+    fireEvent.click(copyButton())
+    await screen.findByText('公開マップのURLをコピーしました')
+    const url = new URL(writeText.mock.calls.at(-1)[0])
+    expect(url.searchParams.get('userid')).toBe('user1')
+    expect(url.searchParams.has('book_key')).toBe(false)
+    expect(url.searchParams.has('book')).toBe(false)
+  })
+
+  it('非公開冊子選択中も「自分の公開マップを開く」が有効で、冊子一覧のURLを開く', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    localStorage.setItem(CMM_LAST_SYNC_KEY, JSON.stringify('2026-01-18T14:32:00Z'))
+    localStorage.setItem(CMM_LAST_USERID_KEY, JSON.stringify('user1'))
+    seedBooks([
+      { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true },
+      { id: 'sb_park', name: '公園', public: false },
+    ])
+    renderSection()
+    fireEvent.change(screen.getByRole('combobox', { name: 'スクラップブック' }), { target: { value: 'sb_park' } })
+
+    const open = screen.getByRole('button', { name: '自分の公開マップを開く' })
+    expect(open.disabled).toBe(false)
+    fireEvent.click(open)
+    expect(openSpy).toHaveBeenCalledTimes(1)
+    const url = new URL(openSpy.mock.calls.at(-1)[0])
+    expect(url.searchParams.get('userid')).toBe('user1')
+    expect(url.searchParams.has('book_key')).toBe(false)
+    expect(url.searchParams.has('book')).toBe(false)
   })
 })
 
@@ -505,10 +564,10 @@ describe('非公開への切り替え時の取り下げ案内（U5）', () => {
     renderSection()
   }
 
-  // 選択中の「デフォルト」を「非公開にする」へ切り替える
+  // 選択中の「デフォルト」を「非公開にする」へ切り替える（「冊子の管理」フォームを開いてから）
   const clickMakePrivate = () => {
-    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '非公開にする' }))
+    fireEvent.click(screen.getByRole('button', { name: '冊子の管理' }))
+    fireEvent.click(screen.getByRole('button', { name: '非公開にする' }))
   }
 
   it('cmmId 付きメモがある冊子を非公開にすると、取り下げ確認ダイアログが出る', () => {
@@ -546,8 +605,8 @@ describe('非公開への切り替え時の取り下げ案内（U5）', () => {
     seedBooks([{ id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: false }])
     renderSection()
 
-    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '公開にする' }))
+    fireEvent.click(screen.getByRole('button', { name: '冊子の管理' }))
+    fireEvent.click(screen.getByRole('button', { name: '公開にする' }))
 
     // 非公開化時の取り下げダイアログは出ない
     expect(screen.queryByText('公開の取り下げを確認')).toBeNull()
@@ -589,8 +648,8 @@ describe('公開への切り替え時の反映案内（U5 逆向き）', () => {
   }
 
   const clickMakePublic = () => {
-    fireEvent.click(screen.getByRole('button', { name: '冊子管理' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '公開にする' }))
+    fireEvent.click(screen.getByRole('button', { name: '冊子の管理' }))
+    fireEvent.click(screen.getByRole('button', { name: '公開にする' }))
   }
 
   it('メモが1件以上ある冊子を公開にすると、反映確認ダイアログが出る', () => {

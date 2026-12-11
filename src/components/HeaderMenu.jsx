@@ -20,26 +20,26 @@ import { loadSubmissionLinks, restoreSubmissionLinks } from '../utils/guildSubmi
  *   - 一覧を保存（CSV）        downloadCSV（フィルタ済み結果）
  *   - GeoJSON（高度な形式）    downloadGeoJSON（同上）
  *
- * [まちメモ帳]（#79: MemochoSection 見出しの☰メニューから集約）
- *   - まちメモ帳をJSONで書き出し  serializeMemocho（items＋books）→ machi-memocho.json（アクティブ＋ごみ箱の全件）
- *   - まちメモ帳をCSVで書き出し   toCSV（includeMemo/includeRating/includeBook で末尾に memo/rating/book 列）
+ * [スクラップブック]（#79: MemochoSection 見出しの☰メニューから集約）
+ *   - スクラップブックをJSONで書き出し  serializeMemocho（items＋books）→ machi-memocho.json（アクティブ＋ごみ箱の全件）
+ *   - スクラップブックをCSVで書き出し   toCSV（includeMemo/includeRating/includeBook で末尾に memo/rating/book 列）
  *     → machi-memocho.csv。book 列はブック名（scrapbooks.js から解決）
  *     ※ CSV はアクティブ（deletedAt 無し）のみを対象にする
- *   - まちメモ帳を読み込む       .json ファイル選択 → parseMemochoJSON。
+ *   - スクラップブックを読み込む       .json ファイル選択 → parseMemochoJSON。
  *     ブックリスト（books）を先に合流（mergeScrapbooks、同一IDは既存を優先）し、
  *     上限（100冊）で作成されなかったブックに属するメモの bookId を
  *     「デフォルト」に落としたうえで importItems で合流する。
  *     旧形式（books なし）のファイルもそのまま読める
- *   - ごみ箱                     メモ帳タブのごみ箱ビューへ（memochoView を 'trash' に設定）
- *   - まちメモ帳をすべて削除     wipeAll でアクティブ＋ごみ箱の全件を完全削除。2段階確認（window.confirm 不使用）
+ *   - ごみ箱                     スクラップブックタブのごみ箱ビューへ（memochoView を 'trash' に設定）
+ *   - スクラップブックをすべて削除     wipeAll でアクティブ＋ごみ箱の全件を完全削除。2段階確認（window.confirm 不使用）
  *
- * メニューは [検索結果] と [まちメモ帳] の2グループで見分けられるよう整理:
+ * メニューは [検索結果] と [スクラップブック] の2グループで見分けられるよう整理:
  * グループ見出し行（aria-hidden）＋区切り線（border-t）で区切る。
- * 全消去は危険操作として、まちメモ帳の他の項目からも区切り線で分離し赤字で表示。
+ * 全消去は危険操作として、スクラップブックの他の項目からも区切り線で分離し赤字で表示。
  *
  * ODbL表記・自治体モードのファイル名prefix は旧ExportBarから引き継ぐ。
  * 保存件数表記（「3件を保存します」／フィルタ時は「全20件中、3件を保存します」）は
- * 検索結果系の CSV/GeoJSON 項目に付す。まちメモ帳の書き出し項目には「N件」を付す。
+ * 検索結果系の CSV/GeoJSON 項目に付す。スクラップブックの書き出し項目には「N件」を付す。
  * 項目が無効なときは「0件」系と表示して理由を伝える。
  *
  * 操作後のフィードバックはメニューの代わりに位置取る短いメッセージ
@@ -60,7 +60,7 @@ export default function HeaderMenu() {
   const [confirmWipe, setConfirmWipe] = useState(false)
   const [notice, setNotice] = useState(null) // { kind: 'ok' | 'err', text }
   const rootRef = useRef(null)
-  const fileInputRef = useRef(null) // まちメモ帳の読み込み用（非表示ファイル入力）
+  const fileInputRef = useRef(null) // スクラップブックの読み込み用（非表示ファイル入力）
 
   const { results, fetchMeta, searchSource, selectedMunicipality, resultFilters } = state
 
@@ -116,7 +116,7 @@ export default function HeaderMenu() {
     closeMenu()
   }
 
-  // ===== まちメモ帳の書き出し・読み込み（#79: MemochoSection の☰メニューから集約） =====
+  // ===== スクラップブックの書き出し・読み込み（#79: MemochoSection の☰メニューから集約） =====
   const onMemochoExportJSON = () => {
     // items に加えてブックリスト（ID・名前）も書き出す（読み込み時に復元される）。
     // (Issue #77 第1段階-5) ギルド申請対応付け（施設 UUID → 申請リンク）も任意セクション
@@ -126,7 +126,7 @@ export default function HeaderMenu() {
       'machi-memocho.json',
       'application/json'
     )
-    setNotice({ kind: 'ok', text: 'まちメモ帳をJSONとして書き出しました。' })
+    setNotice({ kind: 'ok', text: 'スクラップブックをJSONとして書き出しました。' })
     closeMenu()
   }
 
@@ -196,7 +196,7 @@ export default function HeaderMenu() {
     reader.readAsText(file, 'utf-8')
   }
 
-  // ===== まちメモ帳の全消去（2段階確認） =====
+  // ===== スクラップブックの全消去（2段階確認） =====
   // アクティブ＋ごみ箱の全件を完全に削除する（ごみ箱のアイテムも含む）
   const onDeleteAll = () => {
     // 2段階: 1回目で表示が確認メッセージに切り替わり、2回目で実行する
@@ -207,12 +207,12 @@ export default function HeaderMenu() {
     }
     const count = wipeAll()
     setConfirmWipe(false)
-    setNotice({ kind: 'ok', text: `まちメモ帳の登録を${count}件すべて削除しました。` })
+    setNotice({ kind: 'ok', text: `スクラップブックの登録を${count}件すべて削除しました。` })
     closeMenu()
   }
 
-  // 「ごみ箱」: メモ帳タブのサブビューをごみ箱に切替える。
-  // シェル側で memochoView が 'trash' になるとメモ帳タブへ自動切替される
+  // 「ごみ箱」: スクラップブックタブのサブビューをごみ箱に切替える。
+  // シェル側で memochoView が 'trash' になるとスクラップブックタブへ自動切替される
   const onOpenTrash = () => {
     dispatch({ type: 'SET_MEMOCHO_VIEW', payload: 'trash' })
     closeMenu()
@@ -293,18 +293,18 @@ export default function HeaderMenu() {
             </p>
           )}
           <div className="border-t border-slate-200" />
-          {/* グループ見出し: まちメモ帳（視覚的なグルーピング用・スクリーンリーダーからは非表示） */}
-          <p aria-hidden="true" className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">まちメモ帳</p>
-          {/* まちメモ帳系（#79: MemochoSection の☰メニューから集約） */}
+          {/* グループ見出し: スクラップブック（視覚的なグルーピング用・スクリーンリーダーからは非表示） */}
+          <p aria-hidden="true" className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">スクラップブック</p>
+          {/* スクラップブック系（#79: MemochoSection の☰メニューから集約） */}
           <button
             type="button"
             role="menuitem"
             onClick={onMemochoExportJSON}
             disabled={items.length === 0}
             className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            title="まちメモ帳をJSONファイルとして書き出します（再読み込み用）"
+            title="スクラップブックをJSONファイルとして書き出します（再読み込み用）"
           >
-            <span>まちメモ帳をJSONで書き出し</span>
+            <span>スクラップブックをJSONで書き出し</span>
             <span className="text-[11px] text-slate-400">{items.length}件</span>
           </button>
           <button
@@ -313,9 +313,9 @@ export default function HeaderMenu() {
             onClick={onMemochoExportCSV}
             disabled={active.length === 0}
             className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            title="まちメモ帳をCSVとして書き出します（末尾に memo/rating 列を追加・ごみ箱のアイテムは除外）"
+            title="スクラップブックをCSVとして書き出します（末尾に memo/rating 列を追加・ごみ箱のアイテムは除外）"
           >
-            <span>まちメモ帳をCSVで書き出し</span>
+            <span>スクラップブックをCSVで書き出し</span>
             <span className="text-[11px] text-slate-400">{active.length}件</span>
           </button>
           <button
@@ -323,9 +323,9 @@ export default function HeaderMenu() {
             role="menuitem"
             onClick={onImportClick}
             className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
-            title="まちメモ帳のJSONファイルを読み込んで合流します"
+            title="スクラップブックのJSONファイルを読み込んで合流します"
           >
-            <span>まちメモ帳を読み込む</span>
+            <span>スクラップブックを読み込む</span>
             <span className="text-[11px] text-slate-400">JSONファイルを選択</span>
           </button>
           <button
@@ -363,12 +363,12 @@ export default function HeaderMenu() {
           >
             {confirmWipe
               ? '本当にすべて削除しますか？'
-              : `まちメモ帳をすべて削除${items.length > 0 ? `（${items.length}件）` : ''}`}
+              : `スクラップブックをすべて削除${items.length > 0 ? `（${items.length}件）` : ''}`}
           </button>
         </div>
       )}
 
-      {/* まちメモ帳の読み込み用ファイル入力（非表示・accept: .json） */}
+      {/* スクラップブックの読み込み用ファイル入力（非表示・accept: .json） */}
       <input
         ref={fileInputRef}
         type="file"

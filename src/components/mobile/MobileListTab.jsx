@@ -81,7 +81,7 @@ function useResearchArea(search) {
 export default function MobileListTab({ onOpenDetail = null }) {
   const { state } = useApp()
   // (#70 Y4) バリアフリー一覧のカードから詳細を開く操作（シェル側の openDetail を渡す）。
-  // POI 一覧・メモ帳一覧には渡さない（既存の選択動作のみ）。
+  // POI 一覧・スクラップブック一覧には渡さない（既存の選択動作のみ）。
   return state.resultKind === 'barrier_free' ? <BarrierFreeMobileList onOpenDetail={onOpenDetail} /> : <PoiMobileList />
 }
 
@@ -227,7 +227,7 @@ function PoiMobileList() {
           </div>
           {hasResults && (
             <p className="mt-1">
-              <span aria-hidden="true">↓ </span>検索結果マップで施設の位置を確認し、施設カードの「＋」でまちメモ帳に保存できます。
+              <span aria-hidden="true">↓ </span>検索結果マップで施設の位置を確認し、施設カードの「＋」でスクラップブックに保存できます。
             </p>
           )}
         </aside>
@@ -296,21 +296,25 @@ function PoiMobileList() {
             <WorkspacePowerWifiSummary results={filtered} className="my-1" />
 
             {/* (共通フィルタバー) コントロール・選択肢・CSSクラス構成は ResultFilterBar に集約
-                （まちメモ帳と共用。ロジックは utils/resultFilters.js） */}
-            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+                （スクラップブックと共用。ロジックは utils/resultFilters.js） */}
+            {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
+                種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま */}
+            <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2">
               {/* キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
-                  伝わるため）。右側はフィルタ全クリアシンボル（✕）の固定スロットを
-                  常時確保し、表示・非表示でレイアウトがずれない */}
+                  伝わるため）。フィルタ全クリアシンボル（✕）はボックス内の右端に出る
+                  （表示・非表示でレイアウトがずれない） */}
               <FilterInput
                 label={KEYWORD_LABEL}
                 value={nameFilter}
                 onChange={(e) => setFilters({ nameFilter: e.target.value })}
                 filter="keyword"
                 heading={null}
+                className="flex-[1_1_14rem]"
                 showClearAll={filtersActive}
                 onClearAll={resetFilters}
               />
               <WifiPowerRow
+                className="flex-[1_1_16rem]"
                 wifiValue={resultFilters.wifi}
                 onWifiChange={(v) => setFilters({ wifi: v })}
                 powerValue={resultFilters.power}
@@ -320,7 +324,7 @@ function PoiMobileList() {
               />
               {/* 並び順と種別詳細は1行にまとめる（並び順だけで1行使わない。
                   幅が足りない画面では PairedFilterRow の flex-wrap で折り返す） */}
-              <PairedFilterRow>
+              <PairedFilterRow className="flex-[1_1_18rem]">
                 <FilterSelect
                   label="並び順"
                   value={sortDir}
@@ -344,6 +348,7 @@ function PoiMobileList() {
               {/* 料理ジャンル: 結果にcuisineタグがあるときだけチップ行を表示
                   （単一選択トグル。再クリックで解除） */}
               <CuisineChips
+                className="flex-[1_1_14rem]"
                 facets={cuisineFacets}
                 value={resultFilters.cuisine || ''}
                 onChange={(v) => setFilters({ cuisine: v })}
@@ -368,7 +373,7 @@ function PoiMobileList() {
         {visible.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-              <span className="shrink-0">メモ帳の登録先：</span>
+              <span className="shrink-0">スクラップブックの登録先：</span>
               <select
                 value={targetBookId}
                 onChange={(event) => {
@@ -581,8 +586,8 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
 
             {/* (共通フィルタバー) コントロールは ResultFilterBar 共用 */}
             <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
-              {/* キーワード行: 見出し文言は除去し、右側はフィルタ全クリアシンボル（✕）の
-                  固定スロットを常時確保する（POI一覧と同様） */}
+              {/* キーワード行: 見出し文言は除去し、フィルタ全クリアシンボル（✕）はボックス内の右端に出る
+                  （POI一覧と同様） */}
               <FilterInput
                 label={KEYWORD_LABEL}
                 value={resultFilters.nameFilter}

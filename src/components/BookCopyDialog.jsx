@@ -8,7 +8,7 @@ import { facilityTypeLabel } from '../utils/facilityLabels'
  *
  * - 新しいブック名の入力欄（初期値: 「元の冊子名のコピー」）
  * - 取り込む施設数
- * - そのうち、すでに自分のメモ帳に登録済みの施設数（冊子を問わず）
+ * - そのうち、すでに自分のスクラップブックに登録済みの施設数（冊子を問わず）
  * - 取り込む施設の一覧（名前・メモ・評価・タグ/種別）
  * - 新しいブックは非公開。元の冊子・既存登録は変更しない、という案内
  * - 「複製する」/「キャンセル」
@@ -49,7 +49,7 @@ export default function BookCopyDialog({
             </p>
             {alreadyRegistered > 0 && (
               <p className="text-slate-500">
-                そのうち、自分のメモ帳にすでに登録済みの施設が{' '}
+                そのうち、自分のスクラップブックにすでに登録済みの施設が{' '}
                 <span className="font-semibold text-slate-800">{alreadyRegistered}件</span> です（他の冊子でも登録済みですが、新しいブックにも追加されます）。
               </p>
             )}
@@ -91,7 +91,7 @@ export default function BookCopyDialog({
 
           <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
             <p className="text-[11px] leading-relaxed text-slate-500">
-              新しいブックは非公開で、元のブックや既存のメモ帳登録は変更されません。
+              新しいブックは非公開で、元のブックや既存のスクラップブック登録は変更されません。
             </p>
             <p className="text-[11px] leading-relaxed text-slate-500">
               複製されたメモは cmmId を持たず、後から「公開地図へ反映」すると再登録されます。

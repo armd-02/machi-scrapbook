@@ -24,7 +24,7 @@ import { loadScrapbooks } from '../utils/scrapbooks'
  *   dismissResult()  結果表示を消す（status → 'idle'、result → null）
  *
  * 結果反映:
- *   - items: restoreMemos の戻り値の配列をメモ帳に反映（setItems）
+ *   - items: restoreMemos の戻り値の配列をスクラップブックに反映（setItems）
  *   - books: 新規作成したブックは createBook カブールで useScrapbooks の
  *     create/setPublic 経由で即座に保存済み（public: true）
  */
@@ -124,7 +124,7 @@ export function useCmmRestore() {
             kind: 'concurrent',
             status: null,
             code: null,
-            message: '復元中にメモ帳が編集されました',
+            message: '復元中にスクラップブックが編集されました',
             details: null,
           }],
         }
@@ -143,7 +143,7 @@ export function useCmmRestore() {
               kind: 'storage',
               status: null,
               code: null,
-              message: 'メモ帳の保存に失敗しました',
+              message: 'スクラップブックの保存に失敗しました',
               details: null,
             }],
           }

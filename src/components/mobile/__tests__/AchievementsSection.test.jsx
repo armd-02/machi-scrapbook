@@ -5,7 +5,7 @@
  * - 解放済みカード: 名前・説明・解放日、解放日の新しい順
  * - 未解放の固定実績: グレーでも名前と条件（説明）を出す（「？？？」にしない）
  * - 市町村ごとの実績は解放済みのみ表示
- * - メモ帳ストア変更時の自動読み直し（共通経路の記録が反映される）
+ * - スクラップブックストア変更時の自動読み直し（共通経路の記録が反映される）
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { render, screen, cleanup, act } from '@testing-library/react'
@@ -58,7 +58,7 @@ describe('解放済みカード', () => {
     })
     render(<AchievementsSection />)
     const card = screen.getByText('はじめてのメモ').closest('li')
-    expect(card.textContent).toContain('まちメモ帳に施設を初めて追加しました')
+    expect(card.textContent).toContain('スクラップブックに施設を初めて追加しました')
     expect(card.textContent).toContain('2026/1/2 解放')
   })
 
@@ -102,7 +102,7 @@ describe('未解放の固定実績', () => {
     const text = document.querySelector('[data-testid="achievements-section"]').textContent
     expect(text).not.toContain('？？？')
     // 例: メモ10件は条件が読める
-    expect(text).toContain('メモ帳にメモを10件追加しました')
+    expect(text).toContain('スクラップブックにメモを10件追加しました')
     expect(text).toContain('メモ50件')
     // 市町村ごとの実績は未解放のままでは出ない
     expect(text).not.toContain('ではじめてのメモ')

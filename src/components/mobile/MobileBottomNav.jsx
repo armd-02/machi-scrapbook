@@ -3,14 +3,14 @@ import React from 'react'
 /**
  * (#59/#60) モバイル下部ナビゲーション（4タブ）
  *
- * - 検索 / 一覧 / メモ帳 / その他
+ * - 検索 / 一覧 / スクラップブック / その他
  *   （地図は独立タブではなく検索タブ内に内蔵 #60）
  * - タップ領域は 44px 以上（min-h 56px）
  * - ホームインジケータ領域は safe-area-inset-bottom で確保
  * - 非活性タブのコンポーネントはアンマウントしない（hidden）ため、
  *   検索条件・フィルタ状態はタブ切替をまたいで保持される
  *
- * PCシェル（PcShell）は「検索」「メモ帳」「その他」の3タブのみを表示する
+ * PCシェル（PcShell）は「検索」「スクラップブック」「その他」の3タブのみを表示する
  * （PCでは「一覧」は「検索」ボタンで右ペインに切り替わるため「一覧」ボタンは
  * 出さない）。`tabs` prop で表示タブを絞る。MobileShell は従来どおり
  * MOBILE_TABS（4タブ）を使用する。
@@ -47,14 +47,14 @@ const ICONS = {
 export const MOBILE_TABS = [
   { id: 'search', label: '検索' },
   { id: 'list', label: '一覧' },
-  { id: 'memo', label: 'メモ帳' },
+  { id: 'memo', label: 'スクラップブック' },
   { id: 'other', label: 'その他' },
 ]
 
 // PCシェル用: 「検索」ボタンは右ペインに一覧を表示する（「一覧」ボタンは出さない）
 export const PC_TABS = [
   { id: 'search', label: '検索' },
-  { id: 'memo', label: 'メモ帳' },
+  { id: 'memo', label: 'スクラップブック' },
   { id: 'other', label: 'その他' },
 ]
 

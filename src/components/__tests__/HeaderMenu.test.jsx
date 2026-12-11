@@ -9,15 +9,15 @@
  *   「全M件中、N件を保存します」（無効なときは「0件を保存します」）
  * - 結果なし・フィルタで0件のとき保存系は disabled（クリックしても出力されない）
  * - 自治体モードではファイル名 prefix が osm-<自治体名> になる
- * - まちメモ帳をすべて削除: 2段階確認。実行で store/localStorage が空に、
+ * - スクラップブックをすべて削除: 2段階確認。実行で store/localStorage が空に、
  *   成功メッセージ（role="status"）が出てメニューが閉じる。window.confirm を使わない
- * - メモ帳0件のとき全消去・書き出し系は disabled（読み込みは常に有効）
+ * - スクラップブック0件のとき全消去・書き出し系は disabled（読み込みは常に有効）
  * - メニュー外タップで閉じ、2段階確認の状態もリセットされる
- * - (#79) まちメモ帳の書き出し（JSON/CSV）・読み込みは MemochoSection の☰メニューから
+ * - (#79) スクラップブックの書き出し（JSON/CSV）・読み込みは MemochoSection の☰メニューから
  *   このメニューに集約された。書き出しは downloadFile（実物）＋serializeMemocho/toCSV
  *   （実物）で Blob の内容を検証。読み込みは parseMemochoJSON→importItems で合流し、
  *   結果・エラーメッセージ（role="status"）が出る
- * - グルーピング: [検索結果] と [まちメモ帳] の2グループ見出し＋区切り線で整理。
+ * - グルーピング: [検索結果] と [スクラップブック] の2グループ見出し＋区切り線で整理。
  *   全消去は危険操作として従来どおり赤字で区別表示
  * - 操作後のフィードバックはメニューの位置に role="status" のメッセージで表示。
  *   成功=✓・エラー=⚠️ アイコン付きで区別され、「メッセージを閉じる」（✕）で消せる。
@@ -38,7 +38,7 @@ import { MEMOCHO_STORAGE_KEY } from '../../utils/memocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../utils/scrapbooks'
 
 // downloadCSV / downloadGeoJSON はモック（呼び出し検証用）。
-// toCSV / downloadFile は実物を使う（#79: まちメモ帳の書き出しで Blob 内容を
+// toCSV / downloadFile は実物を使う（#79: スクラップブックの書き出しで Blob 内容を
 // 検証するため）。
 vi.mock('../../utils/export', async () => {
   const actual = await vi.importActual('../../utils/export')
@@ -121,23 +121,23 @@ describe('HeaderMenu: メニューの開閉', () => {
     expect(screen.queryByRole('menuitem')).toBeNull()
   })
 
-  it('☰ クリックでメニューが開き、検索結果系・まちメモ帳系・ごみ箱・全消去の8項目が表示される', () => {
+  it('☰ クリックでメニューが開き、検索結果系・スクラップブック系・ごみ箱・全消去の8項目が表示される', () => {
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     expect(screen.getByRole('button', { name: 'メニュー' }).getAttribute('aria-expanded')).toBe('true')
     // 検索結果系（旧ExportBar 由来）
     expect(screen.getByRole('menuitem', { name: /一覧を保存（CSV）/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /GeoJSON（高度な形式）/ })).toBeTruthy()
-    // まちメモ帳系（#79: MemochoSection の☰メニューから集約）
-    expect(screen.getByRole('menuitem', { name: /まちメモ帳をJSONで書き出し/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /まちメモ帳をCSVで書き出し/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ })).toBeTruthy()
+    // スクラップブック系（#79: MemochoSection の☰メニューから集約）
+    expect(screen.getByRole('menuitem', { name: /スクラップブックをJSONで書き出し/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /スクラップブックをCSVで書き出し/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ })).toBeTruthy()
     // (#75) 公開冊子の復元
     expect(screen.getByRole('menuitem', { name: /公開冊子を復元/ })).toBeTruthy()
     // ごみ箱（論理削除されたアイテムの表示・復元へ）
     expect(screen.getByRole('menuitem', { name: /ごみ箱/ })).toBeTruthy()
     // 全消去
-    expect(screen.getByRole('menuitem', { name: /まちメモ帳をすべて削除/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ })).toBeTruthy()
   })
 
   it('再度 ☰ をクリックするとメニューが閉じる', () => {
@@ -245,20 +245,20 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
 
 })
 
-describe('HeaderMenu: まちメモ帳をすべて削除（2段階）', () => {
+describe('HeaderMenu: スクラップブックをすべて削除（2段階）', () => {
   it('1回目で確認表示に切り替わり、2回目の押下で実行される', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem(), makeMemoItem({ id: 1002, name: 'パン屋B' })]))
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const wipeBtn = screen.getByRole('menuitem', { name: 'まちメモ帳をすべて削除（2件）' })
+    const wipeBtn = screen.getByRole('menuitem', { name: 'スクラップブックをすべて削除（2件）' })
     expect(wipeBtn).toBeTruthy()
     expect(wipeBtn.disabled).toBe(false)
 
     // 1回目: 確認表示に切り替わるだけ（store 不変）
     fireEvent.click(wipeBtn)
     expect(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' })).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: /まちメモ帳をすべて削除/ })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: /スクラップブックをすべて削除/ })).toBeNull()
     expect(storedItems()).toHaveLength(2)
 
     // 2回目: 実行。store/localStorage が空になり、成功メッセージが出る
@@ -274,26 +274,26 @@ describe('HeaderMenu: まちメモ帳をすべて削除（2段階）', () => {
     const confirmSpy = vi.spyOn(window, 'confirm')
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳をすべて削除/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' }))
     expect(confirmSpy).not.toHaveBeenCalled()
   })
 
-  it('メモ帳が空のときは全消去・書き出し系が disabled になる（読み込みは常に有効） (#79)', () => {
+  it('スクラップブックが空のときは全消去・書き出し系が disabled になる（読み込みは常に有効） (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('menuitem', { name: /まちメモ帳をすべて削除/ }).disabled).toBe(true)
-    expect(screen.getByRole('menuitem', { name: /まちメモ帳をJSONで書き出し/ }).disabled).toBe(true)
-    expect(screen.getByRole('menuitem', { name: /まちメモ帳をCSVで書き出し/ }).disabled).toBe(true)
-    // 読み込みはメモ帳が空でも実行できる（空に読み込む操作）
-    expect(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ }).disabled).toBe(false)
+    expect(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }).disabled).toBe(true)
+    expect(screen.getByRole('menuitem', { name: /スクラップブックをJSONで書き出し/ }).disabled).toBe(true)
+    expect(screen.getByRole('menuitem', { name: /スクラップブックをCSVで書き出し/ }).disabled).toBe(true)
+    // 読み込みはスクラップブックが空でも実行できる（空に読み込む操作）
+    expect(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }).disabled).toBe(false)
     // 書き出し系の件数表記は「0件」（無効化の理由を表示）。
     // JSON・CSV・ごみ箱の3項目に表示される
     expect(screen.getAllByText('0件')).toHaveLength(3)
   })
 })
 
-describe('HeaderMenu: まちメモ帳の書き出し (#79)', () => {
+describe('HeaderMenu: スクラップブックの書き出し (#79)', () => {
   function mockUrl() {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
@@ -304,7 +304,7 @@ describe('HeaderMenu: まちメモ帳の書き出し (#79)', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem({ memo: '訪問済み', rating: 2 })]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳をJSONで書き出し/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをJSONで書き出し/ }))
 
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
     const blob = URL.createObjectURL.mock.calls[0][0]
@@ -328,7 +328,7 @@ describe('HeaderMenu: まちメモ帳の書き出し (#79)', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem({ memo: 'メモ内容', rating: 3 })]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳をCSVで書き出し/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをCSVで書き出し/ }))
 
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
     const csv = (await URL.createObjectURL.mock.calls[0][0].text())
@@ -345,7 +345,7 @@ describe('HeaderMenu: まちメモ帳の書き出し (#79)', () => {
   })
 })
 
-describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
+describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
   function jsonFile(text, name = 'machi-memocho.json') {
     return new File([text], name, { type: 'application/json' })
   }
@@ -368,7 +368,7 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
       ],
     })
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile(imported)] } })
 
     await waitFor(() => {
@@ -402,7 +402,7 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
       ],
     })
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile(imported)] } })
 
     await waitFor(() => {
@@ -423,7 +423,7 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
     fireEvent.change(fileInput(), {
       target: { files: [jsonFile(JSON.stringify({ app: 'machi-memocho', version: 1, items: [makeMemoItem()] }))] },
     })
@@ -441,7 +441,7 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile('これはJSONではありません')] } })
 
     await waitFor(() => {
@@ -459,7 +459,7 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
     fireEvent.change(fileInput(), {
       target: { files: [jsonFile(JSON.stringify({ app: 'machi-memocho', version: 1, items: [makeMemoItem({ id: 2002, name: '新規項目' })] }))] },
     })
@@ -481,7 +481,7 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
     fireEvent.change(fileInput(), {
       target: { files: [jsonFile(JSON.stringify({ app: 'other-app', version: 1, items: [makeMemoItem()] }))] },
     })
@@ -516,7 +516,7 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
       ],
     })
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile(imported)] } })
 
     await waitFor(() => {
@@ -554,7 +554,7 @@ describe('HeaderMenu: まちメモ帳の読み込み (#79)', () => {
       ],
     })
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳を読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile(imported)] } })
 
     await waitFor(() => {
@@ -593,7 +593,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
 
     fireEvent.click(trashBtn)
     expect(dispatchMock).toHaveBeenCalledWith({ type: 'SET_MEMOCHO_VIEW', payload: 'trash' })
-    // 操作後はメニューが閉じる（シェル側がメモ帳タブへ自動切替する）
+    // 操作後はメニューが閉じる（シェル側がスクラップブックタブへ自動切替する）
     expect(screen.queryByRole('menuitem')).toBeNull()
   })
 
@@ -606,7 +606,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     ]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳をCSVで書き出し/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをCSVで書き出し/ }))
 
     const csv = await URL.createObjectURL.mock.calls[0][0].text()
     expect(csv).toContain('テスト珈琲店')
@@ -624,7 +624,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     ]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳をJSONで書き出し/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをJSONで書き出し/ }))
 
     const parsed = JSON.parse(await URL.createObjectURL.mock.calls[0][0].text())
     expect(parsed.items).toHaveLength(2)
@@ -637,7 +637,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
 
     // 件数表記はごみ箱を含んだ全件（2件）
-    fireEvent.click(screen.getByRole('menuitem', { name: 'まちメモ帳をすべて削除（2件）' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'スクラップブックをすべて削除（2件）' }))
     fireEvent.click(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' }))
 
     expect(storedItems()).toEqual([]) // ごみ箱のアイテムも消える
@@ -651,7 +651,7 @@ describe('HeaderMenu: 外タップでの閉幕', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳をすべて削除/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }))
     expect(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' })).toBeTruthy()
 
     // メニュー外（body）をタップ
@@ -660,7 +660,7 @@ describe('HeaderMenu: 外タップでの閉幕', () => {
 
     // 再開すると確認状態はリセット済み（「すべて削除」が戻っている）
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('menuitem', { name: /まちメモ帳をすべて削除/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: '本当にすべて削除しますか？' })).toBeNull()
     expect(storedItems()).toHaveLength(1)
   })
@@ -701,7 +701,7 @@ describe('HeaderMenu: 公開冊子の復元 (#75)', () => {
       createBook: expect.any(Function),
     }))
 
-    // メモ帳へ反映される（非同期）
+    // スクラップブックへ反映される（非同期）
     await waitFor(() => expect(storedItems()).toEqual(restoreResult.items))
     // 結果通知（role="status"）がメニューの位置に表示され、メニューは閉じる
     await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull())

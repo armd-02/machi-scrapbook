@@ -3,16 +3,16 @@ import { memochoKeyOf } from '../../utils/memocho'
 import { normalizeBookId } from '../../utils/scrapbooks'
 
 /**
- * (ごみ箱) まちメモ帳のごみ箱ビュー
+ * (ごみ箱) スクラップブックのごみ箱ビュー
  *
- * ヘッダーメニュー（HeaderMenu）の「ごみ箱」からメモ帳タブがごみ箱ビューに
+ * ヘッダーメニュー（HeaderMenu）の「ごみ箱」からスクラップブックタブがごみ箱ビューに
  * 切替わると、MemochoSection が本コンポーネントを代わりに描画する。
  *
  * - 削除されたアイテムを「名前＋削除日時」で一覧表示する
  * - 各行に「復元」（deletedAt を除去して通常の一覧へ戻す）と
  *   「完全に削除」（2段階確認付き。store から完全に取り除く）
  * - 「ごみ箱を空にする」（2段階確認付き。ごみ箱の全件を完全削除）
- * - 「← まちメモ帳へ」で通常の一覧ビューに戻る
+ * - 「← スクラップブックへ」で通常の一覧ビューに戻る
  *
  * アイテムは自動で期限切れ削除されない（ユーザーが操作するまで残る）。
  */
@@ -74,7 +74,7 @@ export default function MemochoTrash({ items, onRestore, onRemove, onEmptyTrash,
           onClick={onBack}
           className="min-h-[44px] px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
         >
-          <span aria-hidden="true">←</span> まちメモ帳へ
+          <span aria-hidden="true">←</span> スクラップブックへ
         </button>
         <h2 className="text-sm font-bold text-slate-800">ごみ箱</h2>
         <span className="text-xs text-slate-500">{items.length}件</span>

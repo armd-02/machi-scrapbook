@@ -13,8 +13,8 @@ import { clearCache } from '../../utils/overpass'
  * (#72) PCレイアウト（幅 >= 1024px）: 2ペインレイアウトのテスト
  *
  * - 左ペイン（幅600px）: 縦 flex 列。上に「検索」（MobileSearchTab: 常にトップ表示）、
- *   下に下フッター（「検索」「メモ帳」「その他」の3タブ。「一覧」ボタンは出さない）
- * - 右ペイン（残り幅）: 「一覧」（MobileListTab）／「メモ帳」（MemochoSection）／
+ *   下に下フッター（「検索」「スクラップブック」「その他」の3タブ。「一覧」ボタンは出さない）
+ * - 右ペイン（残り幅）: 「一覧」（MobileListTab）／「スクラップブック」（MemochoSection）／
  *   「その他」（MobileOtherTab）の3種類。非表示は hidden で保持（アンマウントしない）
  * - ヘッダー・ステータスは全幅で常時表示。フッターは左ペインの列内に収まる
  * - 幅 <1024px では従来のモバイルシェル（MobileShell、4タブフッター）が表示される
@@ -167,7 +167,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-// メモ帳のテストフィクスチャをlocalStorageに植える
+// スクラップブックのテストフィクスチャをlocalStorageに植える
 function seedMemocho() {
   localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
     {
@@ -194,10 +194,10 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
 
     // フッターの active が「検索」へ（右ペインが一覧）
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(tabIsCurrent('メモ帳')).toBe(false)
+    expect(tabIsCurrent('スクラップブック')).toBe(false)
   }, IT_TIMEOUT)
 
-  it('フッター「検索」「メモ帳」で右ペインの内容が切替され、一覧フィルタ状態は保持される', async () => {
+  it('フッター「検索」「スクラップブック」で右ペインの内容が切替され、一覧フィルタ状態は保持される', async () => {
     renderApp()
     await runMapSearch()
     await expectRightListVisible()
@@ -209,12 +209,12 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
       expect(within(getRightPane()).getByText(/3件中、1件を表示/)).toBeTruthy()
     })
 
-    // フッター「メモ帳」→ 右ペインがメモ帳へ
-    clickTab('メモ帳')
+    // フッター「スクラップブック」→ 右ペインがスクラップブックへ
+    clickTab('スクラップブック')
     await waitFor(() => {
-      expect(within(getRightPane()).getByText('まだ登録がありません。施設のカードや詳細の「メモ帳に追加」から登録できます。')).toBeTruthy()
+      expect(within(getRightPane()).getByText('まだ登録がありません。施設のカードや詳細の「スクラップブックに追加」から登録できます。')).toBeTruthy()
     })
-    expect(tabIsCurrent('メモ帳')).toBe(true)
+    expect(tabIsCurrent('スクラップブック')).toBe(true)
     expect(tabIsCurrent('検索')).toBe(false)
     // 一覧パネルはアンマウントされず hidden 属性で保持されている
     expect(document.querySelector('[data-testid="pc-right-list"]')).toBeTruthy()
@@ -314,7 +314,7 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     expect(dialog).toBeTruthy()
   }, IT_TIMEOUT)
 
-  it('メモ帳と検索結果で施設を選ぶと、それぞれの地図が開く', async () => {
+  it('スクラップブックと検索結果で施設を選ぶと、それぞれの地図が開く', async () => {
     seedMemocho()
     renderApp()
 
@@ -406,22 +406,22 @@ describe('ヘッダーのハンバーガーメニュー (#75)', () => {
     const menu = screen.getByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: /一覧を保存（CSV）/ }).disabled).toBe(true)
     expect(within(menu).getByRole('menuitem', { name: /GeoJSON（高度な形式）/ }).disabled).toBe(true)
-    expect(within(menu).getByRole('menuitem', { name: /まちメモ帳をすべて削除/ }).disabled).toBe(true)
+    expect(within(menu).getByRole('menuitem', { name: /スクラップブックをすべて削除/ }).disabled).toBe(true)
 
     // 再度クリックで閉じる
     fireEvent.click(menuBtn)
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('どのタブ（検索/メモ帳/その他）を表示していてもメニューが開け、3項目が表示される (#77-3)', () => {
+  it('どのタブ（検索/スクラップブック/その他）を表示していてもメニューが開け、3項目が表示される (#77-3)', () => {
     renderApp()
 
-    // PCレイアウトではフッターnavのactiveは右ペイン内容（一覧→「検索」、メモ帳、その他）に従う。
+    // PCレイアウトではフッターnavのactiveは右ペイン内容（一覧→「検索」、スクラップブック、その他）に従う。
     // 「検索」ボタンは右ペインの一覧表示を決める（左ペインの検索ビューは変えない）。各タブで
     // そのタブの表示内容を確認してから、ヘッダーのメニューが開けることを検証する。
     const steps = [
       { label: '検索', check: () => expect(tabIsCurrent('検索')).toBe(true) },
-      { label: 'メモ帳', check: () => expect(tabIsCurrent('メモ帳')).toBe(true) },
+      { label: 'スクラップブック', check: () => expect(tabIsCurrent('スクラップブック')).toBe(true) },
       { label: 'その他', check: () => expect(tabIsCurrent('その他')).toBe(true) },
     ]
 
@@ -435,7 +435,7 @@ describe('ヘッダーのハンバーガーメニュー (#75)', () => {
       const menu = screen.getByRole('menu')
       expect(within(menu).getByRole('menuitem', { name: /一覧を保存（CSV）/ })).toBeTruthy()
       expect(within(menu).getByRole('menuitem', { name: /GeoJSON（高度な形式）/ })).toBeTruthy()
-      expect(within(menu).getByRole('menuitem', { name: /まちメモ帳をすべて削除/ })).toBeTruthy()
+      expect(within(menu).getByRole('menuitem', { name: /スクラップブックをすべて削除/ })).toBeTruthy()
 
       // 閉じて次のタブへ
       fireEvent.click(menuBtn)

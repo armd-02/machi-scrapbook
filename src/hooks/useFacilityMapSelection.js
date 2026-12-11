@@ -29,6 +29,17 @@ export function useFacilityMapSelection(visibleItems, resetKey, keyOf = memochoK
     setSelection({ key })
     return key
   }, [visibleKeys, keyOf])
+  // (ピースB) リストスクロール連動用: 指定アイテムを unconditional に選択する
+  // （selectFacility と違い同一選択のタップで解除しない）。
+  // 座標（lon/lat）も渡すので、MobileResultsMap 側の選択追随（画面外ならパン）が発火する。
+  // すでに同じキーが選択済みなら同一参照を戻し、状態変更（＝カメラ移動）を起こさない。
+  const selectRow = useCallback((item) => {
+    const key = keyOf(item)
+    if (!visibleKeys.has(key)) return
+    setSelection((previous) => (
+      previous?.key === key ? previous : { key, lon: item.lon, lat: item.lat }
+    ))
+  }, [visibleKeys, keyOf])
 
-  return { selection: visibleSelection, selectedKey: visibleSelection?.key, selectFacility, selectPin }
+  return { selection: visibleSelection, selectedKey: visibleSelection?.key, selectFacility, selectPin, selectRow }
 }

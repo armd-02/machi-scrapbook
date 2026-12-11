@@ -13,7 +13,7 @@
  *   - recordAchievement(id): 操作側の明示的な記録（ハード削除など、
  *     データに残らない操作の補完）
  *   - deriveAchievements({ memoItems, books }): 既存データからの遡及判定。
- *     アプリ起動時・メモ帳/冊子の変更時などから1回走らせる
+ *     アプリ起動時・スクラップブック/冊子の変更時などから1回走らせる
  *
  * 表示（実績一覧UI）は別ピースのためここには含めない。
  */
@@ -30,15 +30,15 @@ export const MUNICIPALITY_PREFIX = 'first-memo-in-'
  * getAchievementDef がテンプレートから組み立てる。
  */
 export const ACHIEVEMENT_DEFS = [
-  { id: 'first-memo', name: 'はじめてのメモ', description: 'まちメモ帳に施設を初めて追加しました' },
+  { id: 'first-memo', name: 'はじめてのメモ', description: 'スクラップブックに施設を初めて追加しました' },
   { id: 'first-book', name: 'はじめての冊子制作', description: 'デフォルト以外の冊子を作りました' },
   { id: 'first-public', name: 'はじめての公開マップ', description: '冊子を初めて公開設定にしました' },
-  { id: 'first-delete', name: 'はじめてのメモ削除', description: 'メモ帳からメモを初めて削除しました' },
+  { id: 'first-delete', name: 'はじめてのメモ削除', description: 'スクラップブックからメモを初めて削除しました' },
   { id: 'first-rating', name: 'はじめての評価', description: '初めて★評価を付けました' },
-  { id: 'memo-10', name: 'メモ10件', description: 'メモ帳にメモを10件追加しました' },
-  { id: 'memo-50', name: 'メモ50件', description: 'メモ帳にメモを50件追加しました' },
-  { id: 'memo-100', name: 'メモ100件', description: 'メモ帳にメモを100件追加しました' },
-  { id: 'book-5', name: '冊子5冊', description: 'メモ帳に冊子を5冊揃えました' },
+  { id: 'memo-10', name: 'メモ10件', description: 'スクラップブックにメモを10件追加しました' },
+  { id: 'memo-50', name: 'メモ50件', description: 'スクラップブックにメモを50件追加しました' },
+  { id: 'memo-100', name: 'メモ100件', description: 'スクラップブックにメモを100件追加しました' },
+  { id: 'book-5', name: '冊子5冊', description: 'スクラップブックに冊子を5冊揃えました' },
   { id: 'municipality-5', name: '5市町村', description: '初めてメモを残した市町村が5か所に達しました' },
   { id: 'municipality-10', name: '10市町村', description: '初めてメモを残した市町村が10か所に達しました' },
 ]
@@ -129,7 +129,7 @@ export function recordAchievement(id, unlockedAt) {
  *   （county のみあれば county、town/village のみあればそれ）
  * - 住所文字列（addr:street 等）からの抽出は行わない（無理をしない）
  *
- * @param {object} item メモ帳アイテム（tags を持つ）
+ * @param {object} item スクラップブックアイテム（tags を持つ）
  * @returns {string|null}
  */
 export function memoMunicipality(item) {
@@ -250,7 +250,7 @@ function deriveCandidates({ memoItems, books }) {
 }
 
 /**
- * 既存データ（メモ帳・冊子）から遡及して実績を記録する。
+ * 既存データ（スクラップブック・冊子）から遡及して実績を記録する。
  *
  * - 解放された実績は unlockedAt に根拠データの日付（addedAt / createdAt /
  *   deletedAt 等）があればそれ、なければ現在時刻を入れる

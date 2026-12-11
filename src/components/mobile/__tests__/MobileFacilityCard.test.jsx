@@ -64,7 +64,7 @@ describe('ユーティリティ関数（facilityLabels.js 経由の再エクス�
   })
 
   it('facilityName: データ側のセンチネル（名称なし）は「名前がない」として扱い、種別名またはフォールバックを返す', () => {
-    // まちメモ帳のアイテムは名前の無い施設に name:'名称なし' を格納する（データ出力用）。
+    // スクラップブックのアイテムは名前の無い施設に name:'名称なし' を格納する（データ出力用）。
     // 表示では種別名を使う（データ出力には影響させない）。
     expect(facilityName({ name: '名称なし' })).toBe('（名称不明）')
     expect(facilityName({ name: '名称なし', tags: { amenity: 'toilets' } })).toBe('トイレ')
@@ -489,7 +489,7 @@ describe('facilityTypeLabel（日本語施設タイプ）', () => {
   })
 })
 
-describe('まちメモ帳ボタン（第2ピース）', () => {
+describe('スクラップブックボタン（第2ピース）', () => {
   // このブロックだけ localStorage・ストアをリセットして隔離する
   beforeEach(() => {
     localStorage.clear()
@@ -502,9 +502,9 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
     resetScrapbooksStore()
   })
 
-  it('ボタンで追加でき、表示が「メモ帳から削除」に変わる（aria-pressed も更新）', () => {
+  it('ボタンで追加でき、表示が「スクラップブックから削除」に変わる（aria-pressed も更新）', () => {
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
-    const btn = screen.getByRole('button', { name: /メモ帳に追加/ })
+    const btn = screen.getByRole('button', { name: /スクラップブックに追加/ })
     expect(btn.getAttribute('aria-pressed')).toBe('false')
     // 未登録: 緑背景の円形「＋」ボタン（共通クラス card-action-btn、index.css に定義）
     expect(btn.className).toContain('card-action-btn')
@@ -513,10 +513,10 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
 
     fireEvent.click(btn)
 
-    expect(screen.getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /スクラップブックに追加/ })).toBeNull()
     expect(btn.getAttribute('aria-pressed')).toBe('true')
-    // 登録済み: メモ帳カードの✕と同一の円形ボタン（共通クラス card-action-btn--delete）
+    // 登録済み: スクラップブックカードの✕と同一の円形ボタン（共通クラス card-action-btn--delete）
     expect(btn.className).toContain('card-action-btn')
     expect(btn.className).toContain('card-action-btn--delete')
     expect(btn.textContent).toBe('✕')
@@ -526,18 +526,18 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
     expect(stored[0]).toMatchObject({ type: 'node', id: 1001, name: 'テスト珈琲店' })
   })
 
-  it('もう一度押すとごみ箱へ移動され、表示が「メモ帳に追加」に戻る（toggle・論理削除）', () => {
+  it('もう一度押すとごみ箱へ移動され、表示が「スクラップブックに追加」に戻る（toggle・論理削除）', () => {
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
     // 1回目: 追加
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
     // (#73 U2) 2回目: 保存済みボタンは確認帯を出す（即削除しない）
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
-    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックから削除/ }))
+    expect(screen.getByText('スクラップブックから削除しますか？')).toBeTruthy()
     // 確認帯の「削除する」で初めてごみ箱へ移動
     fireEvent.click(screen.getByRole('button', { name: '削除する' }))
-    // 論理削除: has() が false になり表示は「メモ帳に追加」に戻る
-    expect(screen.getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
-    expect(screen.queryByText('メモ帳から削除しますか？')).toBeNull()
+    // 論理削除: has() が false になり表示は「スクラップブックに追加」に戻る
+    expect(screen.getByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
+    expect(screen.queryByText('スクラップブックから削除しますか？')).toBeNull()
     // アイテムはごみ箱としてストアに残る（deletedAt が付く）
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored).toHaveLength(1)
@@ -547,28 +547,28 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
   it('ボタンを押しても詳細が開かない（onOpen は呼ばれない）', () => {
     const onOpen = vi.fn()
     render(<MobileFacilityCard result={COFFEE} onOpen={onOpen} />)
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
     expect(onOpen).not.toHaveBeenCalled()
   })
 
-  it('localStorage に保存済みの施設では初回表示が「メモ帳から削除」ボタン', () => {
+  it('localStorage に保存済みの施設では初回表示が「スクラップブックから削除」ボタン', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       { type: 'node', id: 1001, name: 'テスト珈琲店', lat: 34.85, lon: 135.5, tags: null, memo: '', addedAt: null },
     ]))
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
-    const btn = screen.getByRole('button', { name: /メモ帳から削除/ })
+    const btn = screen.getByRole('button', { name: /スクラップブックから削除/ })
     expect(btn.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('保存済みボタンの1回タップでは確認帯が出る（削除されない）', () => {
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
     // 追加
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
     // (#73 U2) 保存済みボタンのタップで確認帯が出る
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
-    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックから削除/ }))
+    expect(screen.getByText('スクラップブックから削除しますか？')).toBeTruthy()
     // まだ削除されていない（ボタンは削除表示のまま、localStorage に残る）
-    expect(screen.getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored).toHaveLength(1)
     expect(stored[0].deletedAt).toBeUndefined()
@@ -576,13 +576,13 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
 
   it('確認帯のキャンセルで削除されない（確認帯が消える）', () => {
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
-    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックから削除/ }))
+    expect(screen.getByText('スクラップブックから削除しますか？')).toBeTruthy()
     // キャンセルで確認帯が消え、削除されない
     fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
-    expect(screen.queryByText('メモ帳から削除しますか？')).toBeNull()
-    expect(screen.getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    expect(screen.queryByText('スクラップブックから削除しますか？')).toBeNull()
+    expect(screen.getByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored).toHaveLength(1)
     expect(stored[0].deletedAt).toBeUndefined()
@@ -596,7 +596,7 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
     resetScrapbooksStore()
     const onMemoAdded = vi.fn()
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="sb_travel" onMemoAdded={onMemoAdded} />)
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
     expect(onMemoAdded).toHaveBeenCalledTimes(1)
     expect(onMemoAdded).toHaveBeenCalledWith('旅行')
   })
@@ -614,15 +614,15 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
 
     // 登録先 = sb_travel: 同じ施設が sb_travel に登録済みなので保存済み表示
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="sb_travel" />)
-    expect(screen.getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /スクラップブックに追加/ })).toBeNull()
 
     cleanup()
 
-    // 登録先 = default: sb_travel に登録済みだが default には未登録なので「メモ帳に追加」
+    // 登録先 = default: sb_travel に登録済みだが default には未登録なので「スクラップブックに追加」
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="default" />)
-    expect(screen.getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /メモ帳から削除/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /スクラップブックから削除/ })).toBeNull()
   })
 
   it('登録先に登録がある場合は削除確認が出て、削除しても他冊子の登録は残る（#76 V3）', () => {
@@ -640,8 +640,8 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
 
     // 登録先 = sb_travel: 登録済みなので削除確認帯が出る
     render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="sb_travel" />)
-    fireEvent.click(screen.getByRole('button', { name: /メモ帳から削除/ }))
-    expect(screen.getByText('メモ帳から削除しますか？')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /スクラップブックから削除/ }))
+    expect(screen.getByText('スクラップブックから削除しますか？')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '削除する' }))
 
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
@@ -661,7 +661,7 @@ describe('まちメモ帳ボタン（第2ピース）', () => {
     try {
       const onMemoFailed = vi.fn()
       render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} onMemoFailed={onMemoFailed} />)
-      fireEvent.click(screen.getByRole('button', { name: /メモ帳に追加/ }))
+      fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
       expect(onMemoFailed).toHaveBeenCalledTimes(1)
     } finally {
       spy.mockRestore()
@@ -813,14 +813,14 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
-  it('メモ帳追加ボタンをクリックすると登録でき、施設選択（onSelect）は呼ばれない', async () => {
+  it('スクラップブック追加ボタンをクリックすると登録でき、施設選択（onSelect）は呼ばれない', async () => {
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
     const onSelect = vi.fn()
     const result = { ...COFFEE, id: 10011 }
     render(<MobileFacilityCard result={result} onSelect={onSelect} showMapThumb />)
-    const button = screen.getByRole('button', { name: /メモ帳に追加/ })
+    const button = screen.getByRole('button', { name: /スクラップブックに追加/ })
 
-    // クリックでメモ帳登録（aria-pressed が true に）
+    // クリックでスクラップブック登録（aria-pressed が true に）
     fireEvent.click(button)
     expect(button.getAttribute('aria-pressed')).toBe('true')
     // 店舗を選択せず登録できる（onSelect は呼ばれない）

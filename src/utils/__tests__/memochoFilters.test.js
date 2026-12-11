@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * (まちメモ帳絞り込み) src/utils/memochoFilters.js のテスト
+ * (スクラップブック絞り込み) src/utils/memochoFilters.js のテスト
  *
  * (共通フィルタバー) 統一後、絞り込みロジックはすべて utils/resultFilters.js
  * （matchesKeyword / matchesWifi / matchesPower / matchesWheelchair /
@@ -9,7 +9,7 @@
  * （applyMemochoFilters / isMemoFilterActive）のみを持つ。
  *
  * ここではそのアダプタの挙動（既定値補完・キー名の統一・AND 結合）と、
- * 再エクスポートされた共通判定関数のメモ帳側での挙動を検証する。
+ * 再エクスポートされた共通判定関数のスクラップブック側での挙動を検証する。
  * 共通判定関数の詳細な単体テストは resultFilters.test.js にある。
  *
  * 状態のキー名は検索一覧の resultFilters と統一:
@@ -27,7 +27,7 @@ import {
   matchesRating,
 } from '../memochoFilters'
 
-// テスト用のメモ帳アイテム（normalizeItem の出力と同じ形）
+// テスト用のスクラップブックアイテム（normalizeItem の出力と同じ形）
 const item = (over = {}) => ({
   type: 'node',
   id: 1,
@@ -70,7 +70,7 @@ describe('matchesKeyword（共通ロジックの再エクスポート）', () =>
     expect(matchesKeyword(it1, '名前にもメモにもない')).toBe(false)
   })
 
-  it('name:ja タグも対象になる（一覧・メモ帳で統一されたキーワ—ド判定）', () => {
+  it('name:ja タグも対象になる（一覧・スクラップブックで統一されたキーワ—ド判定）', () => {
     const it1 = item({ name: 'Test Shop', tags: { name: 'Test Shop', 'name:ja': 'テスト喫茶' } })
     expect(matchesKeyword(it1, '喫茶')).toBe(true)
   })

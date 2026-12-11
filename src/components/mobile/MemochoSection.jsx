@@ -25,7 +25,7 @@ import { loadMigrationNotices, dismissMigrationNotices } from '../../utils/migra
 import CmmSyncResultPanel from '../CmmSyncResultPanel'
 
 /**
- * (まちメモ帳 第3ピース) まちメモ帳セクション
+ * (スクラップブック 第3ピース) スクラップブックセクション
  *
  * 保存済みの施設を検索結果と同じ MobileFacilityCard で表示する。
  * 施設情報やサムネイルのタップでメモマップのピンを選択する。
@@ -45,8 +45,8 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *   ハンバーガーメニュー（HeaderMenu）に統一されたため、本コンポーネントには
  *   メニューボタン・ファイル入力は持たない
  *
- * - フィルタバー（まちメモ帳絞り込み）: スクロール領域の先頭に初期閉のフィルタUIを置く。状態は
- *   メモ帳ローカル（本コンポーネントの useState）で、アプリ全体の
+ * - フィルタバー（スクラップブック絞り込み）: スクロール領域の先頭に初期閉のフィルタUIを置く。状態は
+ *   スクラップブックローカル（本コンポーネントの useState）で、アプリ全体の
  *   resultFilters（App reducer）とは混ぜないため、検索一覧や書き出しには
  *   影響しない。絞り込みロジックは検索一覧と完全に統一されており
  *   （(共通フィルタバー) utils/resultFilters.js の applyResultFilters 等を
@@ -75,9 +75,10 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *     メモだけリスト・マップに表示される（「すべて」なら全部）。従来のフィルタ条件と
  *     AND 結合して適用される。選択は localStorage（machi-memocho-book-filter）に
  *     保存され次回も維持される（stale な選択は「すべて」にフォールバック）
- *   - 「冊子管理」ボタン: 新規作成（作ったら選択状態にする）・名前を変更
- *     （選択中のブック・「すべて」選択中は不可）・削除（選択中のブック・2段階確認・
- *     そのブックのメモはすべて「デフォルト」へ移動）。「デフォルト」は削除不可。
+ *   - 「冊子の管理」折りたたみフォーム（セレクトの下・既定は閉状態）: 新規作成
+ *     （作ったら選択状態にする）は常時表示。名前を変更・説明文・公開設定・削除は
+ *     選択中のブックが対象で「すべて」選択中は出さない。削除は2段階確認・
+ *     そのブックのメモはすべて「デフォルト」へ移動。「デフォルト」は削除不可。
  *   - ごみ箱ビュー（view='trash'）にはバーを出さない
  *
  * - 冊子編集モード（ピース3）: カード一覧の直前で開始・終了する。
@@ -138,7 +139,7 @@ function renderMemoWithLinks(memo) {
   )
 }
 
-const EMPTY_TEXT = 'まだ登録がありません。施設のカードや詳細の「メモ帳に追加」から登録できます。'
+const EMPTY_TEXT = 'まだ登録がありません。施設のカードや詳細の「スクラップブックに追加」から登録できます。'
 
 // (CMM同期) 最終同期時刻（RFC3339）を「2026/01/18 14:32」のようなローカル表示に変換する。
 // 不正な値は null
@@ -153,7 +154,7 @@ function formatLastSyncAt(rfc) {
 // (スクラップブックバー) 選択中のブックを localStorage に保存するキー
 // (Issue #76 第2段階) 選択中のブックは localStorage（MEMOCHO_BOOK_FILTER_KEY）に
 // 保存され、公開マップページの「複製する」からこのキーに直接書き込むことで、
-// メモ帳画面に指定ブックを表示して誘導する。
+// スクラップブック画面に指定ブックを表示して誘導する。
 const BOOK_FILTER_STORAGE_KEY = MEMOCHO_BOOK_FILTER_KEY
 
 // 地図サムネイルの生成を試行済みのキー（セッション内のみ。失敗の再試行防止）
@@ -175,7 +176,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     dismissMigrationNotices()
     setMigrationNotices([])
   }, [])
-  // (まちメモ帳絞り込み) フィルタ状態はメモ帳ローカル。
+  // (スクラップブック絞り込み) フィルタ状態はスクラップブックローカル。
   // アプリ全体の resultFilters（App reducer）とは混ぜない（検索一覧・書き出しに影響しない）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -640,11 +641,11 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     // レイアウトは検索結果画面（MobileListTab）に合わせる: フル高さ flex（h-full flex flex-col）で
     // 見出し・件数・並び順、冊子バー、メモマップを固定し、
     // その下の flex-1 overflow-y-auto エリアでフィルタ・カードリストがスクロールする
-    <section aria-label="まちメモ帳" className="relative h-full flex flex-col scrapbook-bg [container-type:size]">
+    <section aria-label="スクラップブック" className="relative h-full flex flex-col scrapbook-bg [container-type:size]">
       {/* 見出し・件数・並び順を最上部に固定 */}
       <div className="shrink-0 px-3 pt-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
-          <h2 className="text-sm font-bold text-slate-800">まちメモ帳</h2>
+          <h2 className="text-sm font-bold text-slate-800">スクラップブック</h2>
           <span className="text-xs text-slate-500">
             {filtersActive
               ? `全${active.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
@@ -833,7 +834,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         )}
 
         {/* (共通フィルタバー) コントロール・選択肢・CSSクラス構成は ResultFilterBar に集約
-            （検索一覧と共用）。状態はメモ帳ローカルで、検索結果の resultFilters とは
+            （検索一覧と共用）。状態はスクラップブックローカルで、検索結果の resultFilters とは
             独立している（キー名は resultFilters と統一） */}
         {active.length > 0 && (
           <div className="scrap-paper p-3 space-y-2">
@@ -847,20 +848,25 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               {filterSummary && <span className="min-w-0 text-xs font-normal text-slate-500">{filterSummary}</span>}
             </button>
             {filtersOpen && <>
-              {/* キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
-                  伝わるため）。右側はフィルタ全クリアシンボル（✕）の固定スロットを
-                  常時確保し、絞り込み中はシンボルが出てクリックで全条件を一括解除
-                  （表示・非表示でレイアウトがずれない） */}
+              {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
+                  種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま。
+                  キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
+                  伝わるため）。フィルタ全クリアシンボル（✕）はボックス内の右端に出、絞り込み中は
+                  クリックで全条件を一括解除できる（表示・非表示でレイアウトが
+                  ずれない） */}
+              <div className="flex flex-wrap items-center gap-2">
               <FilterInput
                 label={KEYWORD_LABEL}
                 value={memoFilters.nameFilter}
                 onChange={(e) => setMemoFilters((f) => ({ ...f, nameFilter: e.target.value }))}
                 filter="keyword"
                 heading={null}
+                className="flex-[1_1_14rem]"
                 showClearAll={filtersActive}
                 onClearAll={resetMemoFilters}
               />
               <WifiPowerRow
+                className="flex-[1_1_16rem]"
                 wifiValue={memoFilters.wifi}
                 onWifiChange={(v) => setMemoFilters((f) => ({ ...f, wifi: v }))}
                 powerValue={memoFilters.power}
@@ -869,7 +875,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                 onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
               />
               {/* 評価・種別詳細は1行にまとめ、幅が足りない画面では折り返す */}
-              <PairedFilterRow>
+              <PairedFilterRow className="flex-[1_1_18rem]">
                 <RatingStarsRow
                   value={memoFilters.rating}
                   onChange={(v) => setMemoFilters((f) => ({ ...f, rating: v }))}
@@ -885,10 +891,12 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               {/* 料理の種別: アイテムに cuisine タグがあるときだけ行を表示（一覧タブと同じ
                   CuisineChips 共用・折りたたみ式） */}
               <CuisineChips
+                className="flex-[1_1_14rem]"
                 facets={cuisineFacets}
                 value={memoFilters.cuisine || ''}
                 onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
               />
+              </div>
             </>}
           </div>
         )}
@@ -1187,7 +1195,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
  *   同じ星をタップすると 0（未評価）に解除される。状態は aria-pressed で表現する
  * - 右上の✕は2段階確認: 1回目で「削除しますか？（ごみ箱へ移動します）」の確認
  *   帯がカード上部に出、削除で論理削除（ごみ箱へ）、キャンセルで戻す
- *   （window.confirm は使わない。HeaderMenu の全消去と同じ方式）
+ *   （window.confirm は使わない。HeaderMenu の全消去と同じ方式）。
+ *   冊子移動モード中は、✕ の位置に移動対象のチェックボックスに置き換わる
  * - メモ欄は表示モード/編集モードの2状態: 未編集中（draft なし）はメモ文字を
  *   表示モードで描画（改行保持・http(s):// URL を target=_blank のリンク化、
  *   リンクタップは stopPropagation で編集開始を防止）。表示をタップ
@@ -1209,9 +1218,6 @@ function MemochoCard({
   const itemKey = memochoItemKey(item)
   const memoValue = draft != null ? draft : item.memo || ''
   const rating = item.rating ?? 0 // 旧データ（rating 無し）は未評価として扱う
-  // (冊子編集モード) 所属ブック ID。books に無い ID（例: 読み込みデータ）は
-  // 'default' にフォールバックし、セレクトで選択肢と一致させる
-  const bookValue = books.some((b) => b.id === item.bookId) ? item.bookId : 'default'
   const isEditing = draft != null
   const editRef = useRef(null)
 
@@ -1289,25 +1295,6 @@ function MemochoCard({
   const cardFooter = (
     <div className="pt-1">
 
-        {/* (冊子編集モード) 所属ブックの変更 UI。モード ON のときだけ表示。
-            施設カード本体のクリック領域の外（下のエリア）に置くため、カードの通常の
-            タップ動作（詳細を開く）と干渉しない。変更は即座に保存される
-            （onSetBook → updateBook → localStorage）。
-            特定のブック表示中に別のブックへ移すと、絞り込みの対象外になり
-            その場で一覧から消える。「すべて」表示中は消えず、所属表示だけが変わる */}
-        {editMode && books.length > 0 && (
-          <label className="flex items-center gap-2 mb-1.5 min-h-[44px] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={checked}
-              onChange={() => onToggleCheck && onToggleCheck(itemKey)}
-              aria-label={`${item.name}を移動対象に選ぶ`}
-              className="w-5 h-5 accent-primary-600"
-            />
-            <span className="text-sm text-slate-700">移動対象に選ぶ</span>
-            <span className="text-[11px] text-slate-500">（現在: {books.find((b) => b.id === bookValue)?.name ?? ''}）</span>
-          </label>
-        )}
         {/* 星5つの評価行（メモ欄の上）。施設カード本体のクリック領域の外 */}
         <div
           role="group"
@@ -1409,10 +1396,23 @@ function MemochoCard({
         onSelect={onSelect}
         footer={cardFooter}
       />
-      {!confirmDelete && (
+      {editMode && books.length > 0 && !confirmDelete ? (
+        /* (冊子移動モード) 削除ボタン（✕）の位置に移動対象のチェックボックスを
+           置く（同じ位置・同じ大きさ感: card-action-btn と同じ 32×32 の丸背景）。
+           チェックの動作・選択件数表示・移動実行は従来どおり */
+        <label className="absolute top-2 right-2 z-10 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={() => onToggleCheck && onToggleCheck(itemKey)}
+            aria-label={`${item.name}を移動対象に選ぶ`}
+            className="w-4 h-4 accent-primary-600"
+          />
+        </label>
+      ) : !confirmDelete && (
         <button
           type="button"
-          aria-label={`${item.name}をメモ帳から削除`}
+          aria-label={`${item.name}をスクラップブックから削除`}
           onClick={() => onConfirmDeleteShow && onConfirmDeleteShow()}
           className={`absolute top-2 right-2 z-10 card-action-btn card-action-btn--delete`}
         >
@@ -1428,20 +1428,23 @@ function MemochoCard({
  * スクラップブックの切り替え・管理バー。
  *
  * 操作は1行構成: ブック切替セレクト（flex-1・min-w-0）＋反映・コピーの
- * アイコンボタン＋「冊子管理」ドロップダウンボタン。セレクトは残り幅を使う。
+ * アイコンボタン。セレクトは残り幅を使う。セレクトの下に「冊子の管理」
+ * 折りたたみフォームを置く（既定は閉状態）。
  * 下の小さな注記行に公開状態・無効化理由・最終同期時刻／「未同期」を表示する。
  *
  * - セレクトボックス: 「すべて」＋各ブック（「デフォルト」を先頭に）。単一選択で、
  *   選択中のブックのメモだけリスト・マップに表示される（「すべて」なら全部）。
  *   選択は localStorage（BOOK_FILTER_STORAGE_KEY）に保存され次回も維持される。
- *   見た目はメモ帳の絞り込みセレクト（FilterSelect）と同じ
- * - 「冊子管理」ボタン（文字ラベルに「▾」を付けたドロップダウン）:
- *   新規作成・名前を変更・説明文・公開設定・削除のメニュー。
- *   - 新規作成: 名前を入力して作成し、作ったらそのブックを選択状態にする
- *   - 名前を変更: 選択中のブックの名前を変更する（「すべて」選択中は不可）
- *   - 説明文: 選択中のブックの説明文（複数行）を設定する（「すべて」選択中は不可）。
+ *   見た目はスクラップブックの絞り込みセレクト（FilterSelect）と同じ
+ * - 「冊子の管理」折りたたみフォーム（セレクトの下・「冊子の管理」見出しで開閉）:
+ *   新規作成・名前を変更・説明文・公開設定・削除。
+ *   - 新規作成: 選択状態によらず常時表示。名前を入力して作成し、作ったら
+ *     そのブックを選択状態にする
+ *   - 以下は選択中のブックが対象。「すべて」選択中は出さない
+ *   - 名前を変更: 選択中のブックの名前を変更する
+ *   - 説明文: 選択中のブックの説明文（複数行・6行以上の高さ）を設定する。
  *     空保存で説明文を消せる。公開マップの冊子カード・詳細に表示される
- *   - 公開設定: 選択中のブックの公開（public）を切り替える（「すべて」選択中は不可）。
+ *   - 公開設定: 選択中のブックの公開（public）を切り替える。
  *     「デフォルト」ブックも対象。ボタンラベルが現在状態を示す（公開なら
  *     「非公開にする」、非公開なら「公開にする」）。タップで即座に保存される
  *   - 削除: 選択中のブックを削除し、そのブックのメモはすべて「デフォルト」へ
@@ -1449,7 +1452,7 @@ function MemochoCard({
  * - 公開ブックはセレクトのラベルに「（公開）」が付く
  * - (U3) 選択中の冊子の状態はセレクトの右に文字で表示（非公開は「非公開」、
  *   公開設定済みは「公開設定済み」。「すべて」選択中は出さない）。
- *   メニューの公開設定には「公開設定だけでは公開されない」「非公開にしても
+ *   公開設定には「公開設定だけでは公開されない」「非公開にしても
  *   反映するまで公開マップに残る」の注記を出す
  * - 「公開地図へ反映」ボタン: 認証が有効ならすぐに同期し、必要なときは認証画面へ進む。
  *   同期中は無効化されラベルが「同期中…」に変わる。最終同期時刻がある場合、
@@ -1458,8 +1461,11 @@ function MemochoCard({
  * - 「公開地図へ反映」ボタン: 公開冊子が1つ以上ある限り「すべて」選択中や
  *   非公開冊子選択中でも 有効（同期は公開冊子すべてが対象のため）。公開冊子が
  *   ゼロのときだけ無効化し、「公開冊子がありません」の注記を表示する
- * - 「公開マップのURLをコピー」と「自分の公開マップを開く」は従来どおり
- *   公開冊子を選択中のみ有効。最終同期時刻の表示はそのまま
+ * - 「公開マップのURLをコピー」と「自分の公開マップを開く」: 公開冊子が1つ以上
+ *   あれば選択状態（すべて／非公開冊子／公開冊子）によらず有効。公開冊子が
+ *   ゼロのときだけ無効。URLは公開冊子選択中ならその冊子のURL（従来どおり）、
+ *   「すべて」または非公開冊子選択中なら冊子一覧のURL（book_keyなし・useridのみ）
+ * - 最終同期時刻の表示はそのまま
  * - (バックグラウンド同期) アプリ起動時（このコンポーネントの初回マウント）に
  *   ログイン済みなら、既存の同期経路で静かに1回同期する（結果パネルもエラーも
  *   出さない。最終同期時刻は更新される）。未ログイン時は何もしない
@@ -1487,26 +1493,24 @@ function ScrapbookBar({
   bookCount,
   onSyncClick, onTakedownClick, loginError, syncing, lastSyncAt, syncResult, onSyncClose, lastUserId
 }) {
-  const [menuOpen, setMenuOpen] = useState(false)
+  // 冊子の管理フォーム（折りたたみ）の開閉。既定は閉じた状態
+  const [manageOpen, setManageOpen] = useState(false)
   const [newName, setNewName] = useState('')
   const [renameName, setRenameName] = useState('')
   const [renameDesc, setRenameDesc] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [copyFeedback, setCopyFeedback] = useState('')
-  const rootRef = useRef(null)
 
   const selected = bookFilter === 'all' ? null : (books.find((b) => b.id === bookFilter) ?? null)
-  const canRename = selected != null
-  const canPublish = selected != null
   const canDelete = selected != null && selected.id !== DEFAULT_BOOK_ID
   const bookList = Array.isArray(books) ? books : []
   // 公開設定済みの冊子が1つでもあるか（同期ボタン・取り下げ導線で共用）
   const hasPublicBook = bookList.some((b) => b != null && b.public === true)
-  // 公開冊子を選択中のみ有効なボタン（URLコピー・公開マップを開く）の条件。
-  // 非公開冊子選択中と「すべて」選択中は無効化（従来どおり・ユーザー判断 2026-11-26）
-  const isPrivateSelected = selected != null && !selected.public
-  const isAllSelected = selected == null
-  const publishDisabled = isPrivateSelected || isAllSelected
+  // URLコピー・公開マップを開くボタンの条件: 公開冊子が1つ以上ある限り
+  // 選択状態（すべて／非公開冊子／公開冊子）によらず有効。公開冊子ゼロのときだけ無効
+  const publishDisabled = !hasPublicBook
+  // リンク先: 公開冊子を選択中ならその冊子、それ以外は冊子一覧（book_keyなし）
+  const linkBook = selected != null && selected.public ? selected : null
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）に達しているか
   const atBookLimit = bookList.length >= MAX_BOOKS
   // (V5) 公開取り下げ導線の表示条件: 冊子が1つ以上存在し、公開設定の冊子が1つもない、
@@ -1514,63 +1518,44 @@ function ScrapbookBar({
   const hasSyncRecord = lastSyncAt != null
   const showTakedown = bookList.length >= 1 && !hasPublicBook && hasSyncRecord
 
-  const closeMenu = () => {
-    setMenuOpen(false)
-    setNewName('')
-    setRenameName('')
-    setRenameDesc('')
-  }
-
-  const toggleMenu = () => {
-    if (menuOpen) {
-      closeMenu()
-      return
-    }
-    setConfirmDelete(false)
-    setNewName('')
+  // 選択中の冊子の名前・説明文を管理フォームの入力欄にあらかじめ入れておく
+  // （旧「冊子管理」ドロップダウンでは開くときに入れていたものを、
+  // 選択が変われば随時リセットする方式に置き換えている）
+  useEffect(() => {
     setRenameName(selected ? selected.name : '')
     setRenameDesc(selected && typeof selected.description === 'string' ? selected.description : '')
-    setMenuOpen(true)
-  }
-
-  // メニュー外をタップしたら閉じる（HeaderMenu と同じ方式。確認状態もリセット）
-  useEffect(() => {
-    if (!menuOpen) return
-    const onPointerDown = (e) => {
-      if (rootRef.current && !rootRef.current.contains(e.target)) closeMenu()
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [menuOpen])
+  }, [selected])
 
   const handleCreate = () => {
     const name = newName.trim()
     if (!name) return
     const book = onCreate(name)
-    // (ピースH) 上限到達などで作成できない場合は選択・閉じを行わない
+    // (ピースH) 上限到達などで作成できない場合は選択を行わない
     if (!book) return
     onSelectBook(book.id)
-    closeMenu()
+    // 入力欄だけ空にする（フォームは開いたまま）
+    setNewName('')
   }
 
   const handleRename = () => {
     if (!selected) return
     const name = renameName.trim()
     if (!name) return
-    if (onRename(selected.id, name)) closeMenu()
+    // 成功するとブック名が変わり、上の effect で入力欄が新しい名前に更新される
+    onRename(selected.id, name)
   }
 
-  // 説明文の保存（空文字可＝説明文の消去）。保存できたらメニューを閉じる
+  // 説明文の保存（空文字可＝説明文の消去）
   const handleSaveDescription = () => {
     if (!selected) return
-    if (onSetDescription(selected.id, renameDesc)) closeMenu()
+    onSetDescription(selected.id, renameDesc)
   }
 
   // 公開設定の切替。現在状態がボタンラベルに出ている（公開なら非公開へ、逆もまた然り）。
   // タップで即座に保存される（2段階確認はない）
   const handleSetPublic = () => {
     if (!selected) return
-    if (onSetPublic(selected.id, !selected.public)) closeMenu()
+    onSetPublic(selected.id, !selected.public)
   }
 
   // 削除の実行（確認モーダルの「削除する」から呼ばれる）
@@ -1581,13 +1566,6 @@ function ScrapbookBar({
       if (bookFilter === selected.id) onSelectBook('all')
       setConfirmDelete(false)
     }
-  }
-
-  // 削除ボタン: メニューを閉じて確認モーダルを開く（メニュー内の
-  // インライン確認は幅が狭く読みにくいため。ユーザー指摘 2026-12-07）
-  const openDeleteConfirm = () => {
-    setMenuOpen(false)
-    setConfirmDelete(true)
   }
 
   const actionButtonClass =
@@ -1613,7 +1591,7 @@ function ScrapbookBar({
         : '公開マップのURLは、『公開地図へ反映』をした後にコピーできます')
       return
     }
-    const url = publicMapUrl(lastUserId, selected)
+    const url = publicMapUrl(lastUserId, linkBook)
     if (url == null) {
       setCopyFeedback('メールアドレス形式のIDでは公開マップのURLを作れません')
       return
@@ -1632,7 +1610,7 @@ function ScrapbookBar({
       setCopyFeedback('公開マップは、『公開地図へ反映』をした後に開けます')
       return
     }
-    const url = publicMapUrl(lastUserId, selected)
+    const url = publicMapUrl(lastUserId, linkBook)
     if (url == null) {
       setCopyFeedback('メールアドレス形式のIDでは公開マップのURLを作れません')
       return
@@ -1641,10 +1619,11 @@ function ScrapbookBar({
   }
 
   return (
-    <div ref={rootRef} className="relative">
-      {/* 操作を1行にまとめ、その下に公開状態・同期時刻などの注記を置く */}
+    <div className="relative">
+      {/* 操作を1行にまとめ、その下に「冊子の管理」折りたたみフォームと
+          公開状態・同期時刻などの注記を置く */}
       <div className="scrap-paper p-2 flex flex-col gap-2">
-        {/* 操作行: ブック切替＋反映＋コピー＋冊子管理 */}
+        {/* 操作行: ブック切替＋反映＋コピー */}
         <div className="flex items-center gap-2">
           {/* ブック切替セレクト: 「すべて」＋各ブック（デフォルト先頭）。
               見た目は絞り込みセレクト（FIELD_CLASS）と揃える */}
@@ -1731,15 +1710,152 @@ function ScrapbookBar({
               <path d="M10 14L21 3" />
             </svg>
           </button>
+        </div>
+        {/* 冊子の管理（折りたたみフォーム）: 旧「冊子管理」ドロップダウンの内容を
+            セレクトの下に置く。新規作成は常時表示、名前変更・説明文・公開設定・
+            削除は選択中の冊子が対象（「すべて」選択中は出さない） */}
+        <div>
           <button
             type="button"
-            onClick={toggleMenu}
-            aria-label="冊子管理"
-            aria-expanded={menuOpen}
-            className="shrink-0 min-h-[44px] px-3 text-sm font-semibold rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition-colors"
+            onClick={() => setManageOpen((v) => !v)}
+            aria-expanded={manageOpen}
+            className="flex w-full min-h-[36px] items-center gap-1 text-left text-[11px] font-semibold tracking-wider text-slate-500 hover:text-slate-700"
           >
-            冊子管理▾
+            <span aria-hidden="true">{manageOpen ? '▾' : '▸'}</span>
+            冊子の管理
           </button>
+          {manageOpen && (
+            <div className="mt-1.5 space-y-3">
+              {/* 新規作成（選択状態によらず常時表示） */}
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold tracking-wider text-slate-400">冊子の新規作成</p>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="冊子名"
+                    aria-label="新規冊子の名前"
+                    disabled={atBookLimit}
+                    className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-40"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleCreate}
+                    disabled={atBookLimit || !newName.trim()}
+                    className={actionButtonClass}
+                  >
+                    作成
+                  </button>
+                </div>
+                {atBookLimit && (
+                  <p className="text-[10px] text-amber-600" role="status">
+                    冊子の上限（{MAX_BOOKS}冊）に達しているため、新しい冊子を作れません。
+                  </p>
+                )}
+              </div>
+
+              {/* 以下は選択中の冊子が対象。「すべて」選択中は出さない */}
+              {selected && (
+                <>
+                  <div className="border-t border-slate-200" />
+
+                  {/* 名前を変更 */}
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold tracking-wider text-slate-400">
+                      名前を変更（{selected.name}）
+                    </p>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        value={renameName}
+                        onChange={(e) => setRenameName(e.target.value)}
+                        placeholder="新しい名前"
+                        aria-label="冊子の名前"
+                        className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleRename}
+                        disabled={!renameName.trim()}
+                        className={actionButtonClass}
+                      >
+                        変更
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-200" />
+
+                  {/* 説明文（複数行）。公開マップの冊子カード・詳細に表示される。空保存で消去。
+                      編集欄は6行以上の高さを確保する */}
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold tracking-wider text-slate-400">説明文</p>
+                    <textarea
+                      value={renameDesc}
+                      onChange={(e) => setRenameDesc(e.target.value)}
+                      placeholder="冊子の説明（複数行入力できます）"
+                      aria-label="冊子の説明文"
+                      rows={6}
+                      className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveDescription}
+                      className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
+                    >
+                      説明文を保存
+                    </button>
+                    <p className="text-[10px] leading-relaxed text-slate-400">
+                      説明文は公開マップの冊子カードと詳細に表示されます（Markdown 対応、画像は不可）。空のまま保存すると非表示になります。
+                    </p>
+                  </div>
+
+                  <div className="border-t border-slate-200" />
+
+                  {/* 公開設定（CMM への公開）。現在状態がラベルに出る。即座に保存 */}
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold tracking-wider text-slate-400">公開設定</p>
+                    <button
+                      type="button"
+                      onClick={handleSetPublic}
+                      className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
+                    >
+                      {selected.public ? '非公開にする' : '公開にする'}
+                    </button>
+                    {/* (U3) 公開設定だけでは公開されないことの注記 */}
+                    <p className="text-[10px] leading-relaxed text-slate-400">
+                      公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。
+                    </p>
+                    {/* (U3) 非公開にしても反映するまで公開マップに残る（取り下げ説明） */}
+                    {!selected.public && (
+                      <p className="text-[10px] leading-relaxed text-slate-400">
+                        非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="border-t border-slate-200" />
+
+                  {/* 削除（確認はモーダルで出す）。「デフォルト」は削除不可 */}
+                  {canDelete ? (
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold tracking-wider text-slate-400">削除</p>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(true)}
+                        className="w-full min-h-[44px] px-3 text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg"
+                      >
+                        「{selected.name}」を削除
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-slate-400">「デフォルト」は削除できません（名前変更はできます）。</p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </div>
         {/* 注記行: 公開状態・無効化理由・最終同期時刻 */}
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -1793,156 +1909,6 @@ function ScrapbookBar({
       {syncResult != null && (
         <div className="mt-1.5">
           <CmmSyncResultPanel result={syncResult} book={selected} publicMapUserId={lastUserId} onClose={onSyncClose} />
-        </div>
-      )}
-
-      {menuOpen && (
-        <div
-          role="menu"
-          aria-label="冊子管理"
-          className="absolute right-0 top-full mt-1.5 w-64 z-40 scrap-paper shadow-lg p-3 space-y-3"
-        >
-          {/* 新規作成 */}
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold tracking-wider text-slate-400">冊子の新規作成</p>
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="冊子名"
-                aria-label="新規冊子の名前"
-                disabled={atBookLimit}
-                className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-40"
-              />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleCreate}
-                disabled={atBookLimit || !newName.trim()}
-                className={actionButtonClass}
-              >
-                作成
-              </button>
-            </div>
-            {atBookLimit && (
-              <p className="text-[10px] text-amber-600" role="status">
-                冊子の上限（{MAX_BOOKS}冊）に達しているため、新しい冊子を作れません。
-              </p>
-            )}
-          </div>
-
-          <div className="border-t border-slate-200" />
-
-          {/* 名前を変更 */}
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold tracking-wider text-slate-400">
-              {canRename ? `名前を変更（${selected.name}）` : '名前を変更'}
-            </p>
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={renameName}
-                onChange={(e) => setRenameName(e.target.value)}
-                placeholder="新しい名前"
-                aria-label="冊子の名前"
-                disabled={!canRename}
-                className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-40"
-              />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleRename}
-                disabled={!canRename || !renameName.trim()}
-                className={actionButtonClass}
-              >
-                変更
-              </button>
-            </div>
-            {!canRename && (
-              <p className="text-[10px] text-slate-400">変更するブックを選択してください。</p>
-            )}
-          </div>
-
-          <div className="border-t border-slate-200" />
-
-          {/* 説明文（複数行）。公開マップの冊子カード・詳細に表示される。空保存で消去 */}
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold tracking-wider text-slate-400">説明文</p>
-            <textarea
-              value={renameDesc}
-              onChange={(e) => setRenameDesc(e.target.value)}
-              placeholder="冊子の説明（複数行入力できます）"
-              aria-label="冊子の説明文"
-              rows={3}
-              disabled={!canRename}
-              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-40 resize-y"
-            />
-            <button
-              type="button"
-              role="menuitem"
-              onClick={handleSaveDescription}
-              disabled={!canRename}
-              className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              説明文を保存
-            </button>
-            <p className="text-[10px] leading-relaxed text-slate-400">
-              説明文は公開マップの冊子カードと詳細に表示されます（Markdown 対応、画像は不可）。空のまま保存すると非表示になります。
-            </p>
-          </div>
-
-          <div className="border-t border-slate-200" />
-
-          {/* 公開設定（CMM への公開）。現在状態がラベルに出る。即座に保存 */}
-          <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold tracking-wider text-slate-400">公開設定</p>
-            {selected ? (
-              <>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handleSetPublic}
-                  className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
-                >
-                  {selected.public ? '非公開にする' : '公開にする'}
-                </button>
-                {/* (U3) 公開設定だけでは公開されないことの注記 */}
-                <p className="text-[10px] leading-relaxed text-slate-400">
-                  公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。
-                </p>
-                {/* (U3) 非公開にしても反映するまで公開マップに残る（取り下げ説明） */}
-                {!selected.public && (
-                  <p className="text-[10px] leading-relaxed text-slate-400">
-                    非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className="text-[10px] text-slate-400">公開設定を変更するブックを選択してください。</p>
-            )}
-          </div>
-
-          <div className="border-t border-slate-200" />
-
-          {/* 削除（確認はモーダルで出す） */}
-          {canDelete ? (
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-semibold tracking-wider text-slate-400">削除</p>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={openDeleteConfirm}
-                className="w-full min-h-[44px] px-3 text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg"
-              >
-                「{selected.name}」を削除
-              </button>
-            </div>
-          ) : selected ? (
-            <p className="text-[10px] text-slate-400">「デフォルト」は削除できません（名前変更はできます）。</p>
-          ) : (
-            <p className="text-[10px] text-slate-400">削除するブックを選択してください。</p>
-          )}
         </div>
       )}
 

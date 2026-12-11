@@ -1,40 +1,86 @@
-@media (min-width: 1024px) and (orientation: landscape) {
-  .public-map-layout {
-    flex-direction: row;
-  }
+/* (ピースA: 公開マップ重ね表示) 地図を全面に表示し、その上にリスト側パネルを重ねる。
+   座標を持たない（地図を出さない）ときはこれらのクラスが付かず、従来どおりの通常表示。 */
 
-  .public-map-pane {
-    flex: 1 1 0%;
-    min-width: 0;
-    padding-bottom: 0.75rem;
-  }
+/* 地図ペイン: main 全体を覆う全面表示 */
+.public-map-pane--full {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  z-index: 0;
+}
 
-  .public-map-pane .results-map-panel:has(.results-map) {
-    display: flex;
-    flex-direction: column;
+/* 全面表示では地図パネルの見出し行（🗺️ 公開マップ）は不要 */
+.public-map-pane--full .results-map-panel > div:first-child {
+  display: none;
+}
+
+/* 地図キャンバスが高さ100%になるよう、パネルは全面いっぱいに広げる。
+   （fillHeight prop でパネルが flex col + h-full、body が flex-1 min-h-0 になり、
+     MobileResultsMap 側が高さ100%で追従する） */
+.public-map-pane--full .results-map-panel {
+  height: 100%;
+  border: none;
+  border-radius: 0;
+}
+
+/* リスト側パネル: モバイル幅では下部に高さ45%程度のシート。
+   半透明でない紙色の背景＋影で地図と区別する */
+.public-map-list-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 45%;
+  z-index: 10;
+  background: #fffdf7;
+  border-top: 1px solid #eadfc6;
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -6px 16px rgba(60, 50, 30, 0.25);
+}
+
+/* PC幅: 左側に幅 min(400px, 44vw)・上下いっぱいの縦パネル */
+@media (min-width: 1024px) {
+  .public-map-list-panel {
+    left: 0;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    width: min(400px, 44vw);
     height: 100%;
+    border-top: none;
+    border-right: 1px solid #eadfc6;
+    border-radius: 0 12px 12px 0;
+    box-shadow: 6px 0 16px rgba(60, 50, 30, 0.25);
   }
+}
 
-  .public-map-pane .results-map-body {
-    display: flex;
-    flex: 1 1 0%;
-    flex-direction: column;
-    min-height: 0;
-  }
+/* 一覧は1列リスト（card-grid の複数列を廃止。ピースA） */
+.public-map-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+/* (ピースB) コンパクト行: 選択された行の詳細部分だけを平滑に展開する。
+   grid-template-rows: 0fr → 1fr のトランジションで高さをアニメーションする
+   （内側の div が min-height:0 + overflow:hidden で高さを収める）。 */
+.pm-row-details {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.25s ease;
+}
 
-  .public-map-pane .results-map {
-    display: flex;
-    flex: 1 1 0%;
-    flex-direction: column;
-    min-height: 0;
-  }
+.pm-row-details.pm-row-details--open {
+  grid-template-rows: 1fr;
+}
 
-  .public-map-pane .results-map-canvas {
-    flex: 1 1 0%;
-    min-height: 0;
-  }
+.pm-row-details > div {
+  min-height: 0;
+  overflow: hidden;
+}
 
-  .public-map-pane .results-map-height-handle {
-    display: none;
+/* モーション低減設定のときのみ高さは即時切替 */
+@media (prefers-reduced-motion: reduce) {
+  .pm-row-details {
+    transition: none;
   }
 }

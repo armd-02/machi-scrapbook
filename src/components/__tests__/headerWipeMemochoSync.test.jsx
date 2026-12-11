@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * ヘッダーメニューからの全消去 → メモ帳タブが即座に0件表示になる（統合）
+ * ヘッダーメニューからの全消去 → スクラップブックタブが即座に0件表示になる（統合）
  *
  * ヘッダーのハンバーガーメニュー（AppHeader 内の HeaderMenu）で
- * まちメモ帳を全消去すると、メモ帳タブ（MemochoSection）のリストは
+ * スクラップブックを全消去すると、スクラップブックタブ（MemochoSection）のリストは
  * 即座に0件（空状態の案内文）になる。
  *
  * 両コンポーネントは useMemocho（モジュールレベルストア＋購読）を共用するため、
@@ -64,20 +64,20 @@ afterEach(() => {
   resetMemochoStore()
 })
 
-describe('ヘッダーメニュー全消去 → メモ帳タブ即座に0件', () => {
+describe('ヘッダーメニュー全消去 → スクラップブックタブ即座に0件', () => {
   it('2段階確認で実行すると、MemochoSection が空状態を表示し localStorage も空になる', () => {
     seedMemocho()
     renderShell()
 
-    // 初期: 登録1件がメモ帳リストに表示される
+    // 初期: 登録1件がスクラップブックリストに表示される
     expect(screen.getByText('テスト珈琲店')).toBeTruthy()
 
     // ヘッダーメニューを開き、2段階削除を実行
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳をすべて削除/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' }))
 
-    // メモ帳タブが即座に0件（空状態の案内文）になる
+    // スクラップブックタブが即座に0件（空状態の案内文）になる
     expect(screen.getByText(/まだ登録がありません/)).toBeTruthy()
     expect(screen.queryByText('テスト珈琲店')).toBeNull()
 
@@ -91,10 +91,10 @@ describe('ヘッダーメニュー全消去 → メモ帳タブ即座に0件', (
     renderShell()
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /まちメモ帳をすべて削除/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' }))
 
-    // まちメモ帳だけが消え、他キーはそのまま
+    // スクラップブックだけが消え、他キーはそのまま
     expect(JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))).toEqual([])
     expect(localStorage.getItem('mapHeight.resultsBf')).toBe('320')
   })

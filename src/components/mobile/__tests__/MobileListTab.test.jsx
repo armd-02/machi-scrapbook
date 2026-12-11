@@ -771,26 +771,26 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     const power = screen.getByRole('checkbox', { name: '電源' })
     const wheelchair = screen.getByRole('checkbox', { name: '車椅子' })
     fireEvent.click(cuisineHeader())
-    expect(screen.getByRole('button', { name: '和食（1件）' })).toBeTruthy()
+    expect(cuisineCheck('和食（1件）')).toBeTruthy()
     fireEvent.click(wifi)
     await expectPins('node/30')
-    expect(screen.queryByRole('button', { name: '和食（1件）' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: '和食（1件）' })).toBeNull()
     fireEvent.click(power)
     await expectPins()
     fireEvent.click(wifi)
     await expectPins('node/31')
-    expect(screen.getByRole('button', { name: '和食（1件）' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: '和食（1件）' })).toBeTruthy()
     fireEvent.click(power)
     fireEvent.click(wheelchair)
     await expectPins('node/30')
-    expect(screen.queryByRole('button', { name: '和食（1件）' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: '和食（1件）' })).toBeNull()
     fireEvent.click(wheelchair)
-    const japanese = screen.getByRole('button', { name: '和食（1件）' })
+    const japanese = cuisineCheck('和食（1件）')
     fireEvent.click(japanese)
     await expectPins('node/31')
     fireEvent.click(wifi)
     await expectPins()
-    fireEvent.click(screen.getByRole('button', { name: '和食（0件）' }))
+    fireEvent.click(cuisineCheck('和食（0件）'))
     await expectPins('node/30')
     fireEvent.click(wifi)
     await expectPins('node/30', 'node/31')
@@ -1078,98 +1078,99 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
   })
 })
 
-// ===== 料理ジャンルチップ（cuisine、POI一覧） =====
+// ===== 料理ジャンルセレクト（cuisine、POI一覧） =====
 const ramenCafe = { type: 'node', id: 140, name: 'ラーメン店A', tags: { amenity: 'restaurant', cuisine: 'ramen', name: 'ラーメン店A' } }
 const sushiShop = { type: 'node', id: 141, name: '寿司屋B', tags: { amenity: 'restaurant', cuisine: 'sushi', name: '寿司屋B' } }
 const multiShop = { type: 'node', id: 142, name: 'ラーメン&Sushi C', tags: { amenity: 'restaurant', cuisine: 'ramen;sushi', name: 'ラーメン&Sushi C' } }
 const CUISINE_RESULTS = [ramenCafe, sushiShop, multiShop]
 
-// 折りたたみ見出し行（「料理ジャンル」＋開閉トグル）。選択中ラベル有無の両方で一致する。
+// セレクトボックス風ボタン（「料理ジャンル: …」＋ ▾）。aria-label「料理ジャンルで絞り込む」
 const cuisineHeader = () => screen.queryByRole('button', { name: /料理ジャンル/ })
+// ドロップダウン内の選択肢グループ（チェックボックス群）
+const cuisinePanel = () => screen.queryByRole('group', { name: '料理ジャンルの選択肢' })
+// 選択肢のチェックボックス（件数付きラベル）
+const cuisineCheck = (name) => within(cuisinePanel()).getByRole('checkbox', { name })
 
-describe('MobileListTab: 料理ジャンルチップ（POI一覧）', () => {
-  it('結果にcuisineタグがあれば、見出し行から展開して日本語ラベルと件数付きチップ行が表示される', () => {
+describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
+  it('結果にcuisineタグがあれば、ボタンから開くと日本語ラベルと件数付きのチェックボックス選択肢が出る', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
 
-    // 初期状態: 見出し行は表示されるがチップ群は折りたたみ（group が DOM に無い）
+    // 初期状態: セレクト風ボタンは表示されるがドロップダウンは閉じている（group が DOM に無い）
     expect(cuisineHeader()).toBeTruthy()
-    expect(screen.queryByRole('group', { name: '料理ジャンル' })).toBeNull()
-    // 見出し行をタップして展開するとチップ行が表示される
+    expect(cuisinePanel()).toBeNull()
+    // ボタンをタップして開くと選択肢が表示される
     fireEvent.click(cuisineHeader())
-    const group = screen.getByRole('group', { name: '料理ジャンル' })
     // ramenは2件（ラーメン店A + C）、sushiも2件（寿司屋B + C）
-    const ramenChip = within(group).getByRole('button', { name: /ラーメン（2件）/ })
-    expect(ramenChip).toBeTruthy()
-    expect(within(group).getByRole('button', { name: /寿司（2件）/ })).toBeTruthy()
+    expect(cuisineCheck('ラーメン（2件）')).toBeTruthy()
+    expect(cuisineCheck('寿司（2件）')).toBeTruthy()
     // 初期状態: 何も選択されていない
-    expect(ramenChip.getAttribute('aria-pressed')).toBe('false')
+    expect(cuisineCheck('ラーメン（2件）').checked).toBe(false)
   })
 
-  it('チップを選ぶと該当する結果だけ残る（aria-pressedも更新される）', () => {
+  it('チェックボックスを選ぶと該当する結果だけ残る（チェックも更新される）', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
 
     fireEvent.click(cuisineHeader())
-    fireEvent.click(screen.getByRole('button', { name: /ラーメン（2件）/ }))
+    fireEvent.click(cuisineCheck('ラーメン（2件）'))
 
     expect(screen.getByText('ラーメン店A')).toBeTruthy()
     expect(screen.getByText('ラーメン&Sushi C')).toBeTruthy()
     expect(screen.queryByText('寿司屋B')).toBeNull()
     expect(screen.getByText(/3件中、2件を表示/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /ラーメン（2件）/ }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('button', { name: /寿司（2件）/ }).getAttribute('aria-pressed')).toBe('false')
+    expect(cuisineCheck('ラーメン（2件）').checked).toBe(true)
+    expect(cuisineCheck('寿司（2件）').checked).toBe(false)
   })
 
-  it('選択済みチップを再び押すと解除され全件に戻る', async () => {
+  it('選択済みの選択肢を外すと解除され全件に戻る', async () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
 
     fireEvent.click(cuisineHeader())
-    fireEvent.click(screen.getByRole('button', { name: /ラーメン（2件）/ }))
+    fireEvent.click(cuisineCheck('ラーメン（2件）'))
     expect(screen.queryByText('寿司屋B')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: /ラーメン（2件）/ }))
+    fireEvent.click(cuisineCheck('ラーメン（2件）'))
     await waitFor(() => {
       expect(screen.getByText('寿司屋B')).toBeTruthy()
     })
     expect(screen.getByText(/3件中、3件を表示/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /ラーメン（2件）/ }).getAttribute('aria-pressed')).toBe('false')
+    expect(cuisineCheck('ラーメン（2件）').checked).toBe(false)
   })
 
-  it('結果にcuisineタグが無ければチップ行は表示されない（見出し行も含めて行ごと非表示）', () => {
+  it('結果にcuisineタグが無ければセレクト行は表示されない', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
     expect(cuisineHeader()).toBeNull()
-    expect(screen.queryByRole('group', { name: '料理ジャンル' })).toBeNull()
+    expect(cuisinePanel()).toBeNull()
   })
 
-  it('折りたたみ状態で料理ジャンルを選択済みの場合、見出し行に選択中ジャンルのラベルが表示される', () => {
+  it('ドロップダウンを閉じた状態で料理ジャンルを選択済みの場合、ボタンに選択中ジャンルのラベルが表示される', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
       { type: 'SET_STATUS', payload: 'success' },
       { type: 'SET_RESULT_FILTERS', payload: { cuisine: 'ramen' } }
     ]} />)
 
-    // 折りたたみ＋選択中: 見出し行は「料理ジャンル：ラーメン」・チップ群は DOM に無い
+    // 閉じた状態＋選択中: ボタンは「料理ジャンル: ラーメン」・ドロップダウンは DOM に無い
     const header = cuisineHeader()
     expect(header).toBeTruthy()
-    expect(header.textContent).toContain('料理ジャンル：ラーメン')
-    expect(screen.queryByRole('group', { name: '料理ジャンル' })).toBeNull()
+    expect(header.textContent).toContain('料理ジャンル: ラーメン')
+    expect(cuisinePanel()).toBeNull()
     expect(header.getAttribute('aria-expanded')).toBe('false')
 
-    // 展開するとチップ行が出て、選択中チップは押下表示のまま
+    // 開くと選択肢が出て、選択中はチェックされたまま
     fireEvent.click(header)
-    const group = screen.getByRole('group', { name: '料理ジャンル' })
-    expect(within(group).getByRole('button', { name: 'ラーメン（2件）' }).getAttribute('aria-pressed')).toBe('true')
+    expect(cuisineCheck('ラーメン（2件）').checked).toBe(true)
     expect(header.getAttribute('aria-expanded')).toBe('true')
   })
 
@@ -1374,7 +1375,7 @@ describe('MobileListTab: 作業スペース系の電源・Wi-Fi 集計', () => {
 
 // ===== (共通フィルタバー) POI一覧の新規チップ行 =====
 //
-// WiFi・電源・車椅子対応の3行は検索一覧とまちメモ帳で共用の
+// WiFi・電源・車椅子対応の3行は検索一覧とスクラップブックで共用の
 // ResultFilterBar コンポーネント（ResultFilterBar.jsx）で描画される。
 // ここでは POI 一覧側で正しく表示され、3状態判定（wifiStatus /
 // powerStatus / matchesWheelchair）に従って絞り込みが効くことを検証する。
@@ -1488,17 +1489,19 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
 
-    // キーワード入力行: 見出し（🔍アイコンのみ・文言は除去）＋入力が同じ flex 行、
-    // 右側にフィルタクリアシンボルの固定スロットを確保
+    // キーワード入力行: 見出し（🔍アイコンのみ・文言は除去）＋入力が同じ flex 行。
+    // 入力は relative のラッパーで包まれ、フィルタクリアシンボルはボックス内右端に出る
     const kw = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
-    expect(kw.parentElement.className).toContain('flex')
-    expect(kw.parentElement.className).toContain('min-h-[44px]')
-    const kwHeading = kw.previousElementSibling
+    expect(kw.parentElement.className).toContain('relative')
+    const kwRow = kw.parentElement.parentElement
+    expect(kwRow.className).toContain('flex')
+    expect(kwRow.className).toContain('min-h-[44px]')
+    const kwHeading = kw.parentElement.previousElementSibling
     expect(kwHeading).toBeTruthy()
     expect(kwHeading.textContent).toContain('🔍')
     expect(kwHeading.textContent).not.toContain('キーワード')
-    // クリアスロット（w-9）が入力欄の右側に常時確保される
-    expect(kw.parentElement.lastElementChild.className).toContain('w-9')
+    // 入力文字と重ならないよう右パディングが入力欄に確保される
+    expect(kw.className).toContain('pr-10')
 
     // カテゴリ・並び順セレクト: 見出しはアイコンのみ（文言はセレクト自体の
     // 表示と重複するため除去。ユーザー決定 2026-12-01）
@@ -1544,9 +1547,11 @@ describe('MobileListTab: キーワード行のフィルタクリアシンボル�
     fireEvent.change(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }), { target: { value: 'ラーメン' } })
     const clearBtn = screen.getByRole('button', { name: 'フィルタをクリア' })
     expect(clearBtn).toBeTruthy()
-    // キーワード行の右端の確保済みスロット内・ツールチップと aria-label で「フィルタをクリア」
-    const kwRow = screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).parentElement
-    expect(clearBtn.parentElement).toBe(kwRow.lastElementChild)
+    // シンボルはテキストボックス内の右端に重ねて配置・ツールチップと aria-label で
+    // 「フィルタをクリア」であることを示す（入力と重ならないよう pr-10 を確保）
+    const kwInput = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
+    expect(clearBtn.parentElement).toBe(kwInput.parentElement)
+    expect(kwInput.className).toContain('pr-10')
     expect(clearBtn.title).toBe('フィルタをクリア')
 
     // クリック → 全フィルタが一度にリセットされる
@@ -1563,20 +1568,20 @@ describe('MobileListTab: キーワード行のフィルタクリアシンボル�
   it('バリアフリー一覧: キーワード行の右側にもシンボルが出る（カテゴリ・目的は検索条件なので集計しない）', () => {
     render(<Harness preActions={bfMobileActions()} />)
 
-    // 絞り込みなし: シンボルは出ない・スロットは確保済み
+    // 絞り込みなし: シンボルは出ない・入力欄の右パディングは確保済み
     expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
-    expect(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).parentElement.lastElementChild.className).toContain('w-9')
+    expect(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).className).toContain('pr-10')
 
     // 要素種別で絞り込む（way: 歩道1件が残る）→ シンボルが出る
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'way' } })
     const clearBtn = screen.getByRole('button', { name: 'フィルタをクリア' })
     expect(clearBtn).toBeTruthy()
-    const kwRow = screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).parentElement
-    expect(clearBtn.parentElement).toBe(kwRow.lastElementChild)
+    const kwInput = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
+    expect(clearBtn.parentElement).toBe(kwInput.parentElement)
   })
 })
 
-describe('MobileListTab: メモ帳の登録先', () => {
+describe('MobileListTab: スクラップブックの登録先', () => {
   const preActions = [
     { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
     { type: 'SET_STATUS', payload: 'success' },
@@ -1599,14 +1604,14 @@ describe('MobileListTab: メモ帳の登録先', () => {
   it('カードの直前で登録先を選び、選択した冊子に追加する', () => {
     render(<Harness preActions={preActions} />)
 
-    const destination = screen.getByRole('combobox', { name: /メモ帳の登録先/ })
+    const destination = screen.getByRole('combobox', { name: /スクラップブックの登録先/ })
     const card = document.getElementById('facility-card-node/1')
     expect(card.parentElement.previousElementSibling.contains(destination)).toBe(true)
     expect(destination.value).toBe('default')
     fireEvent.change(destination, { target: { value: 'outing' } })
-    fireEvent.click(within(card).getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
     expect(loadMemocho()).toEqual([expect.objectContaining({ id: 1, bookId: 'outing' })])
-    expect(within(card).getByRole('button', { name: /メモ帳から削除/ })).toBeTruthy()
+    expect(within(card).getByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
   })
 
   it('ごみ箱にある施設を選択した冊子に復元し、元のメモを引き継ぐ', () => {
@@ -1618,11 +1623,11 @@ describe('MobileListTab: メモ帳の登録先', () => {
     }]))
     render(<Harness preActions={preActions} />)
 
-    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), {
+    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), {
       target: { value: 'outing' },
     })
     const card = document.getElementById('facility-card-node/1')
-    fireEvent.click(within(card).getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
 
     const [item] = loadMemocho()
     expect(loadMemocho()).toHaveLength(1)
@@ -1639,11 +1644,11 @@ describe('MobileListTab: メモ帳の登録先', () => {
     }]))
     render(<Harness preActions={preActions} />)
 
-    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), {
+    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), {
       target: { value: 'outing' },
     })
     const card = document.getElementById('facility-card-node/1')
-    fireEvent.click(within(card).getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
 
     const items = loadMemocho()
     expect(items).toHaveLength(2)
@@ -1692,7 +1697,7 @@ describe('MobileListTab: 一括追加・一括削除（「全て追加」「全�
       { ...cafeWithWeb, bookId: 'outing', memo: '既存のメモ' },
     ]))
     render(<Harness preActions={bulkPreActions} />)
-    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), { target: { value: 'outing' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), { target: { value: 'outing' } })
 
     fireEvent.click(screen.getByRole('button', { name: '全て追加' }))
     expect(screen.getByText('1件を『遊ぶ・巡る』に追加しました')).toBeTruthy()
@@ -1714,7 +1719,7 @@ describe('MobileListTab: 一括追加・一括削除（「全て追加」「全�
       { ...cafeWithWeb, bookId: 'default', memo: '他冊子のメモ' },
     ]))
     render(<Harness preActions={bulkPreActions} />)
-    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), { target: { value: 'outing' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), { target: { value: 'outing' } })
 
     fireEvent.click(screen.getByRole('button', { name: '全て削除' }))
     // 確認表示の段階ではまだ何も削除されない（確認文に件数と冊子名が含まれる）
@@ -1748,10 +1753,10 @@ describe('MobileListTab: 一括追加・一括削除（「全て追加」「全�
     expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(false)
 
     // 他の冊子（outing）には登録済みだが、現在の登録先（default）には未登録 → 全て削除は無効のまま
-    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), { target: { value: 'outing' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), { target: { value: 'outing' } })
     expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(true)
     // 登録先を default に戻すと、追加済み2件がアクティブなので全て削除が有効になる
-    fireEvent.change(screen.getByRole('combobox', { name: /メモ帳の登録先/ }), { target: { value: 'default' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), { target: { value: 'default' } })
     expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(false)
   })
 })
@@ -1776,7 +1781,7 @@ describe('MobileListTab: カード列数の仕様を3画面で統一しCSSを共
   })
 })
 
-describe('MobileListTab: まちメモ帳の保存フィードバック (#73 U2)', () => {
+describe('MobileListTab: スクラップブックの保存フィードバック (#73 U2)', () => {
   beforeEach(() => {
     localStorage.clear()
     resetMemochoStore()
@@ -1789,7 +1794,7 @@ describe('MobileListTab: まちメモ帳の保存フィードバック (#73 U2)'
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
     const card = document.getElementById('facility-card-node/1')
-    fireEvent.click(within(card).getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
     expect(screen.getByText('『デフォルト』に保存しました')).toBeTruthy()
   })
 
@@ -1805,7 +1810,7 @@ describe('MobileListTab: まちメモ帳の保存フィードバック (#73 U2)'
         { type: 'SET_STATUS', payload: 'success' },
       ]} />)
       const card = document.getElementById('facility-card-node/1')
-      fireEvent.click(within(card).getByRole('button', { name: /メモ帳に追加/ }))
+      fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
       expect(screen.getByText('保存できませんでした。容量不足の可能性があります')).toBeTruthy()
     } finally {
       spy.mockRestore()

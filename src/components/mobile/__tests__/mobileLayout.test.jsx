@@ -529,7 +529,7 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
     // 旧構成の中央寄せmax-widthコンテナ（max-w-[520px]）は存在しない
     expect(container.querySelector('.max-w-\\[520px\\]')).toBeNull()
 
-    // (#72) PCの2ペインレイアウト: 左ペイン（検索＋フッター）+ 右ペイン（メモ帳）
+    // (#72) PCの2ペインレイアウト: 左ペイン（検索＋フッター）+ 右ペイン（スクラップブック）
     // + その他（右ペイン内、hidden）
     const left = container.querySelector('[data-testid="pc-left-pane"]')
     const right = container.querySelector('[data-testid="pc-right-pane"]')
@@ -541,15 +541,15 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
     expect(other).toBeTruthy()
     expect(other.hasAttribute('hidden')).toBe(true)
 
-    // 下部ナビ（3タブ: 検索/メモ帳/その他）は左ペインの列内に常時表示。activeは右ペインの内容（メモ帳）に従う
+    // 下部ナビ（3タブ: 検索/スクラップブック/その他）は左ペインの列内に常時表示。activeは右ペインの内容（スクラップブック）に従う
     const nav = screen.getByRole('navigation', { name: 'モバイルナビゲーション' })
     expect(left.contains(nav)).toBe(true)
-    for (const label of ['検索', 'メモ帳', 'その他']) {
+    for (const label of ['検索', 'スクラップブック', 'その他']) {
       expect(within(nav).getByRole('button', { name: label })).toBeTruthy()
     }
     // 「一覧」ボタンは出ない
     expect(within(nav).queryByRole('button', { name: '一覧' })).toBeNull()
-    expect(tabIsCurrent('メモ帳')).toBe(true)
+    expect(tabIsCurrent('スクラップブック')).toBe(true)
 
     // 左ペイン: 一般向けトップ表示（目的タイル＋検索ボタンが在席）
     expect(screen.getByRole('region', { name: '目的から探す' })).toBeTruthy()
@@ -1094,11 +1094,11 @@ describe('(#59) エラー表示の継続性', () => {
   }, IT_TIMEOUT)
 })
 
-describe('StatusBanner: まちメモ帳タブ表示中は出さない', () => {
-  // 仕様: メモ帳タブ表示中は StatusBanner を出さない（loading/error/success 全バリアント）。
+describe('StatusBanner: スクラップブックタブ表示中は出さない', () => {
+  // 仕様: スクラップブックタブ表示中は StatusBanner を出さない（loading/error/success 全バリアント）。
   // 検索・一覧・その他の3タブでは従来どおり表示される。状態は reducer に保持される
-  // ため、メモ帳を離れると再び表示される。
-  it('成功バナー: メモ帳タブでは出ず、検索・一覧・その他タブでは従来どおり出る', async () => {
+  // ため、スクラップブックを離れると再び表示される。
+  it('成功バナー: スクラップブックタブでは出ず、検索・一覧・その他タブでは従来どおり出る', async () => {
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから検索
@@ -1122,9 +1122,9 @@ describe('StatusBanner: まちメモ帳タブ表示中は出さない', () => {
     expect(tabIsCurrent('その他')).toBe(true)
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy() // その他タブ ✓
 
-    // まちメモ帳タブへ → StatusBanner（成功バナー）は表示されない
-    clickTab('メモ帳')
-    expect(tabIsCurrent('メモ帳')).toBe(true)
+    // スクラップブックタブへ → StatusBanner（成功バナー）は表示されない
+    clickTab('スクラップブック')
+    expect(tabIsCurrent('スクラップブック')).toBe(true)
     expect(screen.queryByText('3件の結果を取得しました')).toBeNull()
 
     // 一覧タブへ戻る → バナーが再び表示される
@@ -1160,9 +1160,9 @@ describe('StatusBanner: まちメモ帳タブ表示中は出さない', () => {
     expect(tabIsCurrent('その他')).toBe(true)
     expect(within(searchTab()).getByText(/場所がまだ設定されていません/).closest('[hidden]')).toBeTruthy() // その他タブ ✓
 
-    // まちメモ帳タブへ → 同様に非表示
-    clickTab('メモ帳')
-    expect(tabIsCurrent('メモ帳')).toBe(true)
+    // スクラップブックタブへ → 同様に非表示
+    clickTab('スクラップブック')
+    expect(tabIsCurrent('スクラップブック')).toBe(true)
     expect(within(searchTab()).getByText(/場所がまだ設定されていません/).closest('[hidden]')).toBeTruthy()
 
     // 検索タブへ戻る → ボタンの直下が再び表示される（状態が保持されるため）
@@ -1407,7 +1407,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
 
     const guide = screen.getByRole('complementary', { name: '検索サンプルの案内' })
     expect(within(guide).getByText(place)).toBeTruthy()
-    expect(within(guide).getByText(/まちメモ帳に保存/)).toBeTruthy()
+    expect(within(guide).getByText(/スクラップブックに保存/)).toBeTruthy()
     fireEvent.click(within(guide).getByRole('button', { name: '検索サンプルの案内を閉じる' }))
     expect(screen.queryByRole('complementary', { name: '検索サンプルの案内' })).toBeNull()
 
@@ -2397,7 +2397,7 @@ describe('ヘッダーのハンバーガーメニュー (#75)', () => {
     const menu = screen.getByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: /一覧を保存（CSV）/ }).disabled).toBe(true)
     expect(within(menu).getByRole('menuitem', { name: /GeoJSON（高度な形式）/ }).disabled).toBe(true)
-    expect(within(menu).getByRole('menuitem', { name: /まちメモ帳をすべて削除/ }).disabled).toBe(true)
+    expect(within(menu).getByRole('menuitem', { name: /スクラップブックをすべて削除/ }).disabled).toBe(true)
 
     // 再度クリックで閉じる
     fireEvent.click(menuBtn)
@@ -2407,7 +2407,7 @@ describe('ヘッダーのハンバーガーメニュー (#75)', () => {
   it('どのタブ（検索/一覧/その他）を表示していてもメニューが開け、3項目が表示される (#77-3)', () => {
     renderApp()
 
-    for (const label of ['検索', 'メモ帳', 'その他']) {
+    for (const label of ['検索', 'スクラップブック', 'その他']) {
       clickTab(label)
       expect(tabIsCurrent(label)).toBe(true)
 
@@ -2417,7 +2417,7 @@ describe('ヘッダーのハンバーガーメニュー (#75)', () => {
       const menu = screen.getByRole('menu')
       expect(within(menu).getByRole('menuitem', { name: /一覧を保存（CSV）/ })).toBeTruthy()
       expect(within(menu).getByRole('menuitem', { name: /GeoJSON（高度な形式）/ })).toBeTruthy()
-      expect(within(menu).getByRole('menuitem', { name: /まちメモ帳をすべて削除/ })).toBeTruthy()
+      expect(within(menu).getByRole('menuitem', { name: /スクラップブックをすべて削除/ })).toBeTruthy()
 
       // 閉じて次のタブへ
       fireEvent.click(menuBtn)

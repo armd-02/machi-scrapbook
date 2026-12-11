@@ -21,7 +21,7 @@ import { REGISTRATION_BOOK_STORAGE_KEY, resetRegistrationBookStore } from '../..
  * - カテゴリ別追加項目（keyInfoFor の items を基本4項目・wheelchair で除外）
  * - メール・FAX（登録時のみ）・SNSリンク（タグがある場合のみ）
  * - OSMリンク。タグ一覧（<details>折りたたみ）は廃止
- * - フッター: 「経路検索」（座標がある場合のみ）・「メモ帳に追加」。「閉じる」は右上の✕ボタン
+ * - フッター: 「経路検索」（座標がある場合のみ）・「スクラップブックに追加」。「閉じる」は右上の✕ボタン
  * (#62)
  * - 座標がある場合、ヘッダーと情報エリアの間（スクロール領域の外）に位置マップ
  *   （MiniLocationMap）＋マーカーを表示。地図エリアは flex-1（最小高さ220px）で
@@ -544,26 +544,26 @@ describe('MobileFacilityDetail: SNSリンク', () => {
   })
 })
 
-describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
-  it('フッターに「メモ帳に追加」ボタンがあり、既存ボタンと同じ並び', () => {
+describe('スクラップブックボタン（第2ピース・フッター）', () => {
+  it('フッターに「スクラップブックに追加」ボタンがあり、既存ボタンと同じ並び', () => {
     renderDetail()
     const dialog = screen.getByRole('dialog')
-    // 経路検索・メモ帳に追加 の2アクションが並ぶ
+    // 経路検索・スクラップブックに追加 の2アクションが並ぶ
     expect(within(dialog).getByRole('link', { name: /経路検索/ })).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
   })
 
   it('押すと追加され「保存済み」に変わり、もう一度押すと元に戻る（toggle）', () => {
     renderDetail()
     const dialog = screen.getByRole('dialog')
-    const btn = within(dialog).getByRole('button', { name: /メモ帳に追加/ })
-    expect(within(dialog).queryByRole('button', { name: /メモ帳から削除/ })).toBeNull()
+    const btn = within(dialog).getByRole('button', { name: /スクラップブックに追加/ })
+    expect(within(dialog).queryByRole('button', { name: /スクラップブックから削除/ })).toBeNull()
 
     fireEvent.click(btn)
-    // (#73 U1) 表示が即座に「保存済み」に変わる（メモ帳から削除にはしない）。
+    // (#73 U1) 表示が即座に「保存済み」に変わる（スクラップブックから削除にはしない）。
     // (#76 V3) 登録先は既定（default）で、追加先も default なので所属冊子名「デフォルト」が出る
     expect(within(dialog).getByRole('button', { name: /保存済み（デフォルト）/ })).toBeTruthy()
-    expect(within(dialog).queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /スクラップブックに追加/ })).toBeNull()
     // localStorage にも保存される
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored).toHaveLength(1)
@@ -571,10 +571,10 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
 
     // (#73 U2) もう一度押すと確認表示が出る（即削除しない）
     fireEvent.click(within(dialog).getByRole('button', { name: /保存済み/ }))
-    expect(within(dialog).getByText('メモ帳から削除しますか？')).toBeTruthy()
-    // 確認表示の「削除する」で初めてごみ箱へ移動され「メモ帳に追加」に戻る
+    expect(within(dialog).getByText('スクラップブックから削除しますか？')).toBeTruthy()
+    // 確認表示の「削除する」で初めてごみ箱へ移動され「スクラップブックに追加」に戻る
     fireEvent.click(within(dialog).getByRole('button', { name: '削除する' }))
-    expect(within(dialog).getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
     // アイテムはごみ箱としてストアに残る（deletedAt が付く）
     const stored2 = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored2).toHaveLength(1)
@@ -596,7 +596,7 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
     const dialog = screen.getByRole('dialog')
     // 登録先（sb_travel）にアクティブ登録があるため「保存済み（旅行）」
     expect(within(dialog).getByRole('button', { name: /保存済み（旅行）/ })).toBeTruthy()
-    expect(within(dialog).queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /スクラップブックに追加/ })).toBeNull()
   })
 
   it('登録先冊子に未登録だが他冊子に登録がある場合は「登録済みの冊子」行が出る', () => {
@@ -610,14 +610,14 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
     // (#76 V3) 登録先は既定（default）。施設は sb_travel にのみ登録済み
     renderDetail()
     const dialog = screen.getByRole('dialog')
-    // 登録先（default）に未登録なので「メモ帳に追加」ボタン（保存済みではない）
-    expect(within(dialog).getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+    // 登録先（default）に未登録なので「スクラップブックに追加」ボタン（保存済みではない）
+    expect(within(dialog).getByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
     expect(within(dialog).queryByRole('button', { name: /保存済み/ })).toBeNull()
     // 他冊子（旅行）に登録済みなので案内行が出る
     expect(within(dialog).getByText('登録済みの冊子：旅行')).toBeTruthy()
   })
 
-  it('既存アクション（経路検索・閉じる）はメモ帳ボタンの追加後も維持される', () => {
+  it('既存アクション（経路検索・閉じる）はスクラップブックボタンの追加後も維持される', () => {
     renderDetail()
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByRole('link', { name: /経路検索/ })).toBeTruthy()
@@ -633,17 +633,17 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
     // bookId が未指定なので読み込み時に 'default' に正規化され、
     // 所属冊子名はデフォルトブックの名前（デフォルト）が出る
     expect(within(dialog).getByRole('button', { name: /保存済み（デフォルト）/ })).toBeTruthy()
-    expect(within(dialog).queryByRole('button', { name: /メモ帳に追加/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: /スクラップブックに追加/ })).toBeNull()
   })
 
   it('保存済みボタンの1回タップでは確認表示が出る（削除されない）', () => {
     renderDetail()
     const dialog = screen.getByRole('dialog')
     // 追加
-    fireEvent.click(within(dialog).getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /スクラップブックに追加/ }))
     // (#73 U2) 保存済みボタンのタップで確認表示が出る
     fireEvent.click(within(dialog).getByRole('button', { name: /保存済み/ }))
-    expect(within(dialog).getByText('メモ帳から削除しますか？')).toBeTruthy()
+    expect(within(dialog).getByText('スクラップブックから削除しますか？')).toBeTruthy()
     // まだ削除されていない（localStorage に残る）
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored).toHaveLength(1)
@@ -653,12 +653,12 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
   it('確認表示のキャンセルで削除されない（確認表示が消える）', () => {
     renderDetail()
     const dialog = screen.getByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /スクラップブックに追加/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: /保存済み/ }))
-    expect(within(dialog).getByText('メモ帳から削除しますか？')).toBeTruthy()
+    expect(within(dialog).getByText('スクラップブックから削除しますか？')).toBeTruthy()
     // キャンセルで確認表示が消え、削除されない
     fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }))
-    expect(within(dialog).queryByText('メモ帳から削除しますか？')).toBeNull()
+    expect(within(dialog).queryByText('スクラップブックから削除しますか？')).toBeNull()
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(stored).toHaveLength(1)
     expect(stored[0].deletedAt).toBeUndefined()
@@ -667,7 +667,7 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
   it('保存成功時は「『デフォルト』に保存しました」のフィードバックが表示される', () => {
     renderDetail()
     const dialog = screen.getByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: /メモ帳に追加/ }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /スクラップブックに追加/ }))
     expect(within(dialog).getByText('『デフォルト』に保存しました')).toBeTruthy()
   })
 
@@ -680,7 +680,7 @@ describe('まちメモ帳ボタン（第2ピース・フッター）', () => {
     try {
       renderDetail()
       const dialog = screen.getByRole('dialog')
-      fireEvent.click(within(dialog).getByRole('button', { name: /メモ帳に追加/ }))
+      fireEvent.click(within(dialog).getByRole('button', { name: /スクラップブックに追加/ }))
       expect(within(dialog).getByText('保存できませんでした。容量不足の可能性があります')).toBeTruthy()
     } finally {
       spy.mockRestore()
@@ -721,7 +721,7 @@ describe('MobileFacilityDetail: 固定高さシート（h-[85dvh]）', () => {
     expect(within(dialog).getByText(/バリアフリー情報/)).toBeTruthy()
     // フッター2ボタン＋閉じる
     expect(within(dialog).getByRole('link', { name: /経路検索/ })).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: /メモ帳に追加/ })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: '閉じる' })).toBeTruthy()
   })
 
@@ -735,7 +735,7 @@ describe('MobileFacilityDetail: 固定高さシート（h-[85dvh]）', () => {
     // フッターはシート（dialog）の最後の直接子要素（最下部に固定）
     const footer = dialog.lastElementChild
     expect(footer.className).toContain('border-t')
-    expect(within(footer).getByRole('button', { name: /メモ帳/ })).toBeTruthy()
+    expect(within(footer).getByRole('button', { name: /スクラップブック/ })).toBeTruthy()
   })
 
   it('✕と背景タップで閉じる挙動は現行どおり', () => {

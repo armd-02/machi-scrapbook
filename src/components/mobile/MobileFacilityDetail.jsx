@@ -160,7 +160,7 @@ export default function MobileFacilityDetail({ detail, onClose }) {
     return () => { cancelled = true }
   }, [wikiLang, wikiTitle])
 
-  // まちメモ帳（第2ピース）: この施設が登録済みかどうか（フッターボタンで切替）
+  // スクラップブック（第2ピース）: この施設が登録済みかどうか（フッターボタンで切替）
   const { has, toggle, items } = useMemocho()
   const { books } = useScrapbooks()
   const { registrationBookId } = useRegistrationBook()
@@ -549,8 +549,8 @@ export default function MobileFacilityDetail({ detail, onClose }) {
               🧭 経路検索
             </a>
           )}
-          {/* まちメモ帳（第2ピース）: 追加/削除トグル（既存ボタンの見た目に合わせる）
-              (#73 U1) 保存済みは「メモ帳から削除」ではなく「保存済み（所属冊子名）」を
+          {/* スクラップブック（第2ピース）: 追加/削除トグル（既存ボタンの見た目に合わせる）
+              (#73 U1) 保存済みは「スクラップブックから削除」ではなく「保存済み（所属冊子名）」を
               表示。(#73 U2) 保存済みボタンのタップで確認表示に切り替え（削除は
               「削除する」で実行）。 */}
           {/* (#77 第1段階-4) ローカル施設の編集フォーム。OSM 地物には出さない */}
@@ -564,7 +564,7 @@ export default function MobileFacilityDetail({ detail, onClose }) {
 
           {confirmDelete ? (
             <div className="flex-1 min-h-[44px] px-3 flex items-center gap-2 bg-rose-50 border border-rose-200 rounded-lg">
-              <span className="text-sm text-rose-800">メモ帳から削除しますか？</span>
+              <span className="text-sm text-rose-800">スクラップブックから削除しますか？</span>
               <div className="ml-auto flex gap-1.5">
                 <button
                   type="button"
@@ -587,9 +587,9 @@ export default function MobileFacilityDetail({ detail, onClose }) {
               type="button"
               onClick={onToggleMemo}
               className="flex-1 min-h-[44px] px-4 flex items-center justify-center bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-sm font-medium rounded-lg"
-              title="この施設をまちメモ帳に登録/解除する"
+              title="この施設をスクラップブックに登録/解除する"
             >
-              {registered ? (bookName ? `保存済み（${bookName}）` : '保存済み') : '📝 メモ帳に追加'}
+              {registered ? (bookName ? `保存済み（${bookName}）` : '保存済み') : '📝 スクラップブックに追加'}
             </button>
           )}
         </div>

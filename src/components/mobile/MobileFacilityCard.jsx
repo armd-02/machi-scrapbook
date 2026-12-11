@@ -115,7 +115,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   // 電源・Wi-Fi の3状態を表示する。対象外は行ごとに出さない。
   const pwStatus = isWorkspaceFacility(tags) ? powerWifiStatus(tags) : null
 
-  // まちメモ帳（第2ピース）: この施設が登録済みかどうか
+  // スクラップブック（第2ピース）: この施設が登録済みかどうか
   const { has, toggle } = useMemocho()
   const { books } = useScrapbooks()
   const osmId = memochoKeyOf(result)
@@ -236,21 +236,21 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
     <button
       type="button"
       onClick={onToggleMemo}
-      aria-label={registered ? 'メモ帳から削除' : 'メモ帳に追加'}
+      aria-label={registered ? 'スクラップブックから削除' : 'スクラップブックに追加'}
       aria-pressed={registered}
       className={`shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}${compact && hasThumbnail ? ' absolute right-1 top-1 z-20' : ''}`}
     >
       {registered ? '✕' : '＋'}
     </button>
   )
-  // (#73 U2) 保存済みボタンの確認帯: 「メモ帳から削除しますか？」＋2ボタン。
+  // (#73 U2) 保存済みボタンの確認帯: 「スクラップブックから削除しますか？」＋2ボタン。
   // 帯本体クリックでも確認をキャンセルする（カード選択に渡さない）。
   const memoConfirmBand = confirmDelete && (
     <div
       className="mt-1.5 flex items-center justify-between gap-2 px-2 py-1.5 bg-rose-50 border border-rose-200 rounded-lg"
       onClick={(e) => { e.stopPropagation(); cancelDeleteMemo() }}
     >
-      <span className="text-xs text-rose-800">メモ帳から削除しますか？</span>
+      <span className="text-xs text-rose-800">スクラップブックから削除しますか？</span>
       <div className="flex shrink-0 gap-1.5">
         <button
           type="button"

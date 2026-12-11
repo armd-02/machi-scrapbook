@@ -208,6 +208,29 @@ function selectedKeyFilter(selection) {
   return ['==', ['get', 'key'], selection?.key ?? '']
 }
 
+// 座標が現在の地図範囲（LngLatBounds形式）内か。実MapLibreとテストモック
+// 両方の {_southWest: {lat, lng}, _northEast: {lat, lng}} 形式を読む。
+function isLngLatInBounds(bounds, lon, lat) {
+  const sw = bounds?._southWest
+  const ne = bounds?._northEast
+  if (!sw || !ne) return false
+  return lon >= sw.lng && lon <= ne.lng && lat >= sw.lat && lat <= ne.lat
+}
+
+// (ピースB) panSelectionOnlyWhenOffscreen のとき、点選択でピンが既に地図範囲内に
+// いるならカメラを動かさない（false なら従来どおり常にフォーカスする）。
+function shouldFocusSelection(map, selection, panOnlyWhenOffscreen) {
+  if (!panOnlyWhenOffscreen) return true
+  if (
+    selection?.geometry == null &&
+    Number.isFinite(selection?.lon) && Number.isFinite(selection?.lat) &&
+    isLngLatInBounds(map.getBounds?.(), selection.lon, selection.lat)
+  ) {
+    return false
+  }
+  return true
+}
+
 function focusSelection(map, selection) {
   const geometry = selection?.geometry
   if (geometry?.type === 'LineString') {
@@ -365,7 +388,7 @@ function poiFitOptions(features) {
 // 安定した参照にすると applyData は実際にデータが変わるときのみ再実行される。
 const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 
-export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null }) {
+export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, panSelectionOnlyWhenOffscreen = false }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -439,8 +462,12 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
     // 保留フィット等はここでは触れない。
     const isFromPinTap = selection?.key === tappedKeyRef.current
     tappedKeyRef.current = null
-    if (!isFromPinTap && visibleRef.current) focusSelection(map, selection)
-  }, [kind, selection])
+    if (isFromPinTap || !visibleRef.current) return
+    // (ピースB) 選択されたピンが既に見えていればカメラは動かさない
+    if (shouldFocusSelection(map, selection, panSelectionOnlyWhenOffscreen)) {
+      focusSelection(map, selection)
+    }
+  }, [kind, selection, panSelectionOnlyWhenOffscreen])
 
   // 最新の結果をソースに反映し、結果範囲にカメラを合わせる
   // (修正) fitBounds はコンテナに実際の表示サイズがあるときだけ行う。
@@ -476,12 +503,15 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
     const fitOptions = adjustPoiZoom ? poiFitOptions(fc.features) : FIT_OPTIONS
     if (target && visibleRef.current) {
       map.fitBounds(target, fitOptions)
-      focusSelection(map, selectionRef.current)
+      // (ピースB) 範囲内のピンへの再フォーカスはスキップ（fitBounds のみで行う）
+      if (shouldFocusSelection(map, selectionRef.current, panSelectionOnlyWhenOffscreen)) {
+        focusSelection(map, selectionRef.current)
+      }
       pendingFitRef.current = null
     } else {
       pendingFitRef.current = target ? { target, fitOptions } : null
     }
-  }, [kind, adjustPoiZoom, keyOf])
+  }, [kind, adjustPoiZoom, keyOf, panSelectionOnlyWhenOffscreen])
 
   // マップ生成（kind 変化時は remount されるため、ここでは kind ごとに
   // 必要なソース/レイヤだけを作る）
@@ -589,7 +619,10 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
           if (pendingFitRef.current) {
             const { target, fitOptions } = pendingFitRef.current
             m.fitBounds(target, fitOptions)
-            focusSelection(m, selectionRef.current)
+            // (ピースB) 範囲内のピンへの再フォーカスはスキップ（fitBounds のみで行う）
+            if (shouldFocusSelection(m, selectionRef.current, panSelectionOnlyWhenOffscreen)) {
+              focusSelection(m, selectionRef.current)
+            }
             pendingFitRef.current = null
           }
         } else if (isVisible && wasVisible) {
@@ -641,9 +674,10 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
       {!fillHeight && (
         <div
           {...mapHeight.handleProps}
-          className="results-map-height-handle h-7 bg-slate-100 border-t border-slate-200 flex items-center justify-center"
+          className="results-map-height-handle h-7 bg-primary-50 border-t border-[#eadfc6] flex items-center justify-center"
         >
-          <span className="w-8 h-1 rounded-full bg-slate-300" />
+          {/* 見た目のバーは細く（4px）・茶系の薄色。タップ領域は外枠 h-7 のまま */}
+          <span className="w-8 h-1 rounded-full bg-primary-300" />
         </div>
       )}
     </div>

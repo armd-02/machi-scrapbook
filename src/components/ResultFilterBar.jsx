@@ -36,9 +36,9 @@ const ROW_CLASS = 'min-h-[44px] flex items-center gap-2'
 const INLINE_HEADING_CLASS =
   'shrink-0 flex items-center gap-1.5 min-h-[44px] text-sm font-medium text-slate-700'
 
-export function PairedFilterRow({ children }) {
+export function PairedFilterRow({ children, className = '' }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 [&_select]:px-1.5 [&_select]:text-xs">
+    <div className={`${className} flex flex-wrap items-center gap-2 [&_select]:px-1.5 [&_select]:text-xs`}>
       {children}
     </div>
   )
@@ -150,9 +150,9 @@ export function FilterHeading({ icon = null, heading = null }) {
  *   見出し文言を外し、右側をフィルタクリアのシンボル用に確保する。
  * @param {boolean} [showClearAll=false] - フィルタ全クリアのシンボル（✕）を表示するか
  * @param {Function} [onClearAll] - クリアシンボルのクリックハンドラ（フィルタ全クリア）。
- *   指定すると入力欄の右側に固定幅のスロット（w-9）を常時確保する。シンボルは
- *   showClearAll で出し入れされるがスロット幅は不変なので、表示・非表示でレイアウト
- *   がずれない。
+ *   指定するとシンボルはテキストボックス内の右端に重ねて配置する（入力文字と
+ *   重ならないよう右パディング pr-10 を常に確保するため、表示・非表示で
+ *   レイアウトがずれない）。
  * @param {string} [clearAllLabel='フィルタをクリア'] - クリアシンボルの aria-label と
  *   ツールチップ（title）。シンボル単体だと「キーワードだけを消す」ようにも読めるため、
  *   このラベルで「フィルタをクリア」であることを示す。
@@ -164,32 +164,31 @@ export function FilterInput({ label, value, onChange, className = 'w-full', filt
   return (
     <div className={`${className} ${ROW_CLASS}`}>
       <FilterHeading icon={meta.icon} heading={finalHeading} />
-      <input
-        type="text"
-        value={value}
-        onChange={onChange}
-        placeholder={label}
-        aria-label={label}
-        className={`flex-1 min-w-0 ${FIELD_CLASS}`}
-      />
-      {hasClearAll && (
-        /* フィルタ全クリアのスロット: 固定幅（w-9）を常時確保し、シンボルは
-           showClearAll で出し入れする（未使用時は空のまま幅だけ維持）。幅が変わらない
-           ためシンボルの出現でレイアウトがずれない */
-        <div className="shrink-0 w-9 flex items-center justify-center">
-          {showClearAll && (
-            <button
-              type="button"
-              onClick={onClearAll}
-              aria-label={clearAllLabel}
-              title={clearAllLabel}
-              className="w-9 h-9 rounded-full border border-slate-300 bg-white text-slate-500 flex items-center justify-center hover:bg-slate-50 hover:text-slate-700 hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            >
-              <span aria-hidden="true" className="text-sm leading-none">✕</span>
-            </button>
-          )}
-        </div>
-      )}
+      {/* クリアシンボル用: テキストボックスを relative のラッパーで包み、シンボルは
+          ボックス内の右端に重ねる。入力文字と重ならないよう hasClearAll のときは
+          右パディング（pr-10）を常に確保するため、シンボルの出し入れでレイアウトが
+          ずれない */}
+      <div className="relative flex-1 min-w-0">
+        <input
+          type="text"
+          value={value}
+          onChange={onChange}
+          placeholder={label}
+          aria-label={label}
+          className={`w-full min-w-0 ${FIELD_CLASS} ${hasClearAll ? 'pr-10' : ''}`}
+        />
+        {hasClearAll && showClearAll && (
+          <button
+            type="button"
+            onClick={onClearAll}
+            aria-label={clearAllLabel}
+            title={clearAllLabel}
+            className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-400 flex items-center justify-center hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+          >
+            <span aria-hidden="true" className="text-sm leading-none">✕</span>
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -437,62 +436,81 @@ export function RatingStarsRow({ value, onChange, filter = 'rating', className =
 }
 
 /**
- * 料理ジャンルのチップ行（折りたたみ式）。一覧・まちメモ帳で共用。
+ * 料理ジャンルのセレクト（セレクトボックス風ドロップダウン＋チェックボックス）。
+ * 一覧・まちメモ帳・公開マップで共用。種別（CategorySelect）と同じ流儀に
+ * 揃えた見た目・操作:
  *
- * - 初期状態は折りたたみ（チップ群非表示）。トグル（「料理ジャンル」＋開閉表示）は
- *   常に表示され、タップでチップ群を展開／収納する（トグルに aria-expanded）。
- * - 展開中はトグルの下にチップを並べる。表示領域の幅で2列と3列を切り替える。
- * - facets が空（料理タグのある結果・アイテムが無い）ときは、見出し行も含め行ごと非表示。
- * - チップ自体の挙動（単一選択・再タップで解除・件数表示）は従来どおり。
+ * - セレクトボックス風のボタン（summary ＋ ▾）を常に表示し、タップで
+ *   ドロップダウンを開閉する（aria-expanded / aria-controls）。
+ *   ボタンの summary は種別と同じ表記（「料理ジャンル: すべて」／
+ *   「料理ジャンル: ラーメン」）。
+ * - ドロップダウン内はチェックボックスの選択肢（件数付き）。
+ *   1つにチェック → そのジャンルで絞り込む（他は自動で unchecked）。
+ *   チェック中のものを外す → 解除（すべて）。
+ * - 「すべて解除」ボタンで選択を消せる。
+ * - facets が空（料理タグのある結果・アイテムが無い）ときは行ごと非表示。
+ * - 状態は従来どおり単一値（'' = 未選択）のままなので、絞り込みロジック
+ *   （resultFilters.js / memochoFilters.js）と URL 状態は変更しない。
  *
  * @param {Array<{value: string, label: string, count: number}>} facets
  *   cuisineFacetValues で集計したファセット（label は日本語ラベル済み）
  * @param {string} value - 現在選択中のジャンル値（'' = 未選択）
  * @param {(value: string) => void} onChange - 新値（'' = 解除）を渡して呼ばれる
  */
-export function CuisineChips({ facets, value, onChange }) {
+export function CuisineChips({ facets, value, onChange, className = '' }) {
   const [open, setOpen] = useState(false)
+  const rootRef = useRef(null)
+  const buttonRef = useRef(null)
+  const panelId = useId()
+
+  useEffect(() => {
+    if (!open) return
+    const outside = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
 
   if (!Array.isArray(facets) || facets.length === 0) return null
 
-  // 選択中ジャンルのラベル（折りたたみ中でも見出し行に表示）。
-  // まず該当ファセットのラベルを使う。ファセットが消失した場合（例: 新規検索で
-  // 結果セットが替わった stale な選択）は CUISINE_LABELS 辞書のラベル、それも無い
-  // ときは生の値にフォールバックする（チップのラベル解決と同一の辞書を共用）。
+  // 選択中ジャンルのラベル（ボタン summary に表示）。まず該当ファセットの
+  // ラベルを使う。ファセットが消失した場合（例: 新規検索で結果セットが替わった
+  // stale な選択）は CUISINE_LABELS 辞書のラベル、それも無いときは生の値に
+  // フォールバックする（cuisineLabelOf と同じ辞書を共用）。
   let selectedLabel = null
   if (value) {
     const f = facets.find((x) => x.value === value)
     selectedLabel = f ? f.label : cuisineLabelOf(value)
   }
+  const summary = `料理ジャンル: ${selectedLabel || 'すべて'}`
 
   return (
-    <div className="@container/cuisine space-y-2">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="w-full min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50"
-      >
-        <span className="flex items-center gap-2 min-w-0">
-          <span aria-hidden="true" className="shrink-0 leading-none">{FILTER_META.cuisine.icon}</span>
-          <span className="truncate">料理ジャンル{selectedLabel ? `：${selectedLabel}` : ''}</span>
-        </span>
-        <span className="shrink-0 text-xs text-slate-500">{open ? '折りたたむ' : '展開'}</span>
+    <div ref={rootRef} className={`${className} ${ROW_CLASS} relative`} onKeyDown={(event) => {
+      if (event.key === 'Escape') { setOpen(false); buttonRef.current?.focus() }
+    }}>
+      <FilterHeading icon={FILTER_META.cuisine.icon} heading={FILTER_META.cuisine.heading} />
+      <button ref={buttonRef} type="button" aria-label="料理ジャンルで絞り込む" aria-expanded={open} aria-controls={panelId}
+        className={`flex-1 min-w-0 text-left ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
+        {summary}<span aria-hidden="true"> ▾</span>
       </button>
       {open && (
-        <div
-          className="grid grid-cols-[repeat(2,minmax(min(7rem,40%),1fr))] gap-2 @[24rem]/cuisine:grid-cols-[repeat(3,minmax(7rem,1fr))]"
-          role="group"
-          aria-label="料理ジャンル"
-        >
-          {facets.map((f) => (
-            <FilterChip
-              key={f.value}
-              label={`${f.label}（${f.count.toLocaleString('ja-JP')}件）`}
-              selected={value === f.value}
-              onPress={() => onChange(value === f.value ? '' : f.value)}
-            />
-          ))}
+        <div id={panelId} role="group" aria-label="料理ジャンルの選択肢" className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">
+          <div className="flex gap-2 p-2 border-b border-slate-200">
+            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange('')}>すべて解除</button>
+          </div>
+          <div className="max-h-64 overflow-y-auto">
+            {facets.map((f) => (
+              <label key={f.value} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
+                <input type="checkbox" checked={value === f.value} onChange={(event) => {
+                  // 単一選択: チェック → その値を選択（他は自動で外れる）、
+                  // チェック中を解除 → ''（未選択＝すべて）
+                  onChange(event.target.checked ? f.value : '')
+                }} />
+                <span>{f.label}（{f.count.toLocaleString('ja-JP')}件）</span>
+              </label>
+            ))}
+          </div>
         </div>
       )}
     </div>

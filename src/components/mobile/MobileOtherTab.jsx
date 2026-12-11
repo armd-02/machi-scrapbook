@@ -57,8 +57,8 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
               onClick={() => setSub(t.id)}
               className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
                 sub === t.id
-                  ? 'bg-primary-50 text-primary-700 font-medium'
-                  : 'text-slate-500 hover:text-slate-700'
+                  ? 'bg-primary-600 text-white font-bold shadow-sm border-b-2 border-primary-800'
+                  : 'text-slate-500 border-b-2 border-slate-200 hover:text-slate-700'
               }`}
             >
               {t.label}
