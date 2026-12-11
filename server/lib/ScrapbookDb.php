@@ -98,6 +98,38 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
     created_at TEXT NOT NULL
 )
 SQL);
+        // MCP OAuth 認可サーバー用（server/api/oauth.php）。oauth_pending は
+        // OSM 認可待ち、oauth_codes はクライアントへ渡す認可コード。
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id     TEXT PRIMARY KEY,
+    redirect_uris TEXT NOT NULL,
+    client_name   TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL
+)
+SQL);
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS oauth_pending (
+    state            TEXT PRIMARY KEY,
+    client_id        TEXT NOT NULL,
+    redirect_uri     TEXT NOT NULL,
+    code_challenge   TEXT NOT NULL,
+    client_state     TEXT NULL,
+    osm_code_verifier TEXT NOT NULL,
+    created_at       TEXT NOT NULL
+)
+SQL);
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS oauth_codes (
+    code           TEXT PRIMARY KEY,
+    client_id      TEXT NOT NULL,
+    redirect_uri   TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    osm_id         INTEGER NOT NULL REFERENCES users(osm_id),
+    expires_at     TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+)
+SQL);
     }
 
     /* ------------------------------------------------------------------ */
@@ -374,5 +406,143 @@ SQL);
         $stmt->execute([hash('sha256', $token), $now]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* oauth_clients                                                       */
+    /* ------------------------------------------------------------------ */
+
+    /** OAuth クライアントを登録する。redirect_uris は JSON 配列で保存する */
+    public function createOAuthClient(string $clientId, array $redirectUris, string $clientName = ''): void
+    {
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO oauth_clients (client_id, redirect_uris, client_name, created_at) VALUES (?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $clientId,
+            json_encode(array_values($redirectUris), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            $clientName,
+            self::now(),
+        ]);
+    }
+
+    /** OAuth クライアントを取得する。redirect_uris は配列にデコード済み。無ければ null */
+    public function getOAuthClient(string $clientId): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM oauth_clients WHERE client_id = ?');
+        $stmt->execute([$clientId]);
+        $row = $stmt->fetch();
+        if ($row === false) {
+            return null;
+        }
+        $uris = json_decode((string) $row['redirect_uris'], true);
+        $row['redirect_uris'] = is_array($uris) ? $uris : [];
+        return $row;
+    }
+
+    /** OAuth クライアントを削除する。成功時 true（存在しなければ false） */
+    public function deleteOAuthClient(string $clientId): bool
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM oauth_clients WHERE client_id = ?');
+        $stmt->execute([$clientId]);
+        return $stmt->rowCount() === 1;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* oauth_pending（OSM 認可待ち）                                       */
+    /* ------------------------------------------------------------------ */
+
+    public function createOAuthPending(
+        string $state,
+        string $clientId,
+        string $redirectUri,
+        string $codeChallenge,
+        ?string $clientState,
+        string $osmCodeVerifier
+    ): void {
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO oauth_pending (state, client_id, redirect_uri, code_challenge, client_state, osm_code_verifier, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([$state, $clientId, $redirectUri, $codeChallenge, $clientState, $osmCodeVerifier, self::now()]);
+    }
+
+    /** OSM 認可待ちの行を取得する。無ければ null */
+    public function getOAuthPending(string $state): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM oauth_pending WHERE state = ?');
+        $stmt->execute([$state]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** OSM 認可待ちの行を削除する。成功時 true（存在しなければ false） */
+    public function deleteOAuthPending(string $state): bool
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM oauth_pending WHERE state = ?');
+        $stmt->execute([$state]);
+        return $stmt->rowCount() === 1;
+    }
+
+    /** 期限切れ（作成から $ttlSeconds 超）の oauth_pending を掃除し、削除件数を返す */
+    public function purgeExpiredOAuthPending(int $ttlSeconds = 600): int
+    {
+        $cutoff = gmdate('Y-m-d\TH:i:s\Z', time() - $ttlSeconds);
+        $stmt = $this->pdo->prepare('DELETE FROM oauth_pending WHERE created_at <= ?');
+        $stmt->execute([$cutoff]);
+        return $stmt->rowCount();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* oauth_codes（クライアントへ渡す認可コード）                          */
+    /* ------------------------------------------------------------------ */
+
+    /** 認可コードを保存する（有効期限は $ttlSeconds 後）。 */
+    public function createOAuthCode(
+        string $code,
+        string $clientId,
+        string $redirectUri,
+        string $codeChallenge,
+        int $osmId,
+        int $ttlSeconds = 600
+    ): void {
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO oauth_codes (code, client_id, redirect_uri, code_challenge, osm_id, expires_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $code,
+            $clientId,
+            $redirectUri,
+            $codeChallenge,
+            $osmId,
+            gmdate('Y-m-d\TH:i:s\Z', time() + $ttlSeconds),
+            self::now(),
+        ]);
+    }
+
+    /** 認可コードの行を取得する。無ければ null（期限チェックは呼出側） */
+    public function getOAuthCode(string $code): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM oauth_codes WHERE code = ?');
+        $stmt->execute([$code]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** 認可コードを削除する。成功時 true（存在しなければ false） */
+    public function deleteOAuthCode(string $code): bool
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM oauth_codes WHERE code = ?');
+        $stmt->execute([$code]);
+        return $stmt->rowCount() === 1;
+    }
+
+    /** 期限切れの oauth_codes を掃除し、削除件数を返す */
+    public function purgeExpiredOAuthCodes(): int
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM oauth_codes WHERE expires_at <= ?');
+        $stmt->execute([self::now()]);
+        return $stmt->rowCount();
     }
 }

@@ -113,6 +113,31 @@
       <p class="note">施設情報を再利用・再配布する際は、OpenStreetMapのライセンス（ODbL）の条件（帰属表示・シェアアルイク）に従ってください。</p>
     </section>
 
+    <section>
+      <h2>AIアシスタントから使う（MCP）</h2>
+      <p>まちのスクラップブックでは、OpenStreetMapのお店や施設をログインなしで探せます。まとめた冊子は公開地図に反映してURLで共有できます。MCPに対応しているので、ふだん使っているAIアシスタントからも施設を探したり、冊子に追加したりできます。</p>
+
+      <h3>AIアシスタントに登録する</h3>
+      <p>お使いのAIアシスタントで、次のMCPサーバーのURLを貼り付けて登録します。</p>
+      <p class="note" style="overflow-wrap: anywhere;"><code>https://armd-01.sakura.ne.jp/machi-scrapbook-server/mcp.php</code></p>
+      <ul>
+        <li><strong>Claude</strong>では、「カスタマイズ」→「コネクタ」からカスタムコネクタを追加し、URLを貼り付けます。「必要なときにサインイン」と「自動登録」を選び、会話でコネクタを有効にします。</li>
+        <li><strong>ChatGPT</strong>では、プラグインの追加メニューからカスタムMCPサーバーを追加し、「Server URL」にURLを貼り付けます。認証の設定では「OAuth または認証なし」を選び、作成したプラグインをインストールします。</li>
+        <li><strong>Cursor</strong>では、<code>.cursor/mcp.json</code> の <code>mcpServers</code> に <code>"machi-scrapbook": {"url": "上記のURL"}</code> を追加します。</li>
+      </ul>
+      <p>冊子に書き込むとき、まだ認可していなければ認可画面が開きます。OpenStreetMapアカウントでログインし、画面の案内に沿って許可します。</p>
+
+      <h3>AIアシスタントに頼めること</h3>
+      <ul>
+        <li>検索に使える施設の種別一覧を見る</li>
+        <li>場所と条件を指定してお店や施設を探す</li>
+        <li>公開用のユーザーIDを指定して、その人の公開冊子とメモの一覧を見る</li>
+        <li>見つけた施設を自分の冊子に追加する</li>
+      </ul>
+      <p>たとえば「十三の居酒屋を駅から近い順で5軒メモ帳に登録しておいて」と頼めます。</p>
+      <p class="note">非公開の冊子や、公開地図にまだ反映していないメモは、MCPの一覧からは見えません。AIアシスタントから新しく作る冊子は公開されます。</p>
+    </section>
+
     <footer>
       <a class="top-link" href="/">まちのスクラップブック（アプリ本体を開く）</a><br />
       <a href="/privacy/">プライバシーポリシー</a>

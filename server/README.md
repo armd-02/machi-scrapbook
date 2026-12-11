@@ -9,3 +9,14 @@
 既定の DB は `private/scrapbook.sqlite3` です。別の場所に置く場合は、cron の実行環境で `SCRAPBOOK_DB_PATH` を指定してください。DB と同じディレクトリの `backups/` に、日本時間の日時を付けたスナップショットを作成し、新しい14世代を保持します。
 
 復旧時はアプリからの DB アクセスとバックアップの実行を止めます。使用するスナップショットを `private/scrapbook.sqlite3`（または設定済みの DB パス）にコピーして差し替え、元の DB の `-wal` と `-shm` ファイルが残っていれば削除してからアプリを再開してください。
+
+## MCP OAuth のメタデータ
+
+デプロイ時は、さくらのドキュメントルート `www` 直下の `.well-known` に、次の公開パスで各スクリプトの JSON 応答が返るように配置します。
+
+| 生成スクリプト | 公開パスに対応する配置先 |
+| --- | --- |
+| `server/well-known/oauth-protected-resource.php` | `www/.well-known/oauth-protected-resource/machi-scrapbook-server/mcp.php` |
+| `server/well-known/oauth-authorization-server.php` | `www/.well-known/oauth-authorization-server/machi-scrapbook-server` |
+
+認可サーバーメタデータの公開パスには拡張子がありません。このパスで PHP が実行されるように設定するか、スクリプトが出力した JSON を上記の場所に置いて `Content-Type: application/json` で配信します。

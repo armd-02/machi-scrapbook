@@ -77,6 +77,11 @@ if ($response === null) {
     exit;
 }
 
-http_response_code(200);
+if (isset($response['result']['_meta']['mcp/www_authenticate'])) {
+    http_response_code(401);
+    header('WWW-Authenticate: ' . McpServer::AUTH_CHALLENGE);
+} else {
+    http_response_code(200);
+}
 header('Content-Type: application/json');
 echo json_encode($response, JSON_UNESCAPED_UNICODE);

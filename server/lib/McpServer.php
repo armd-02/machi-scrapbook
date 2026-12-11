@@ -17,6 +17,7 @@ final class McpServer
     public const PROTOCOL_VERSION_DEFAULT = '2025-03-26';
     public const SERVER_NAME = 'machi-scrapbook';
     public const SERVER_VERSION = '0.1.0';
+    public const AUTH_CHALLENGE = 'Bearer resource_metadata="https://armd-01.sakura.ne.jp/.well-known/oauth-protected-resource/machi-scrapbook-server/mcp.php"';
 
     /** 検索結果の返す件数の上限 */
     public const MAX_RESULTS = 50;
@@ -102,13 +103,15 @@ final class McpServer
             return $this->toolError('未知の道具です: ' . var_export($name, true));
         }
         $args = $params['arguments'] ?? [];
+        if ($name === 'add_to_book') {
+            return $this->executeAddToBook($args, $token);
+        }
         if (!is_array($args)) {
             return $this->toolError('arguments はオブジェクトでなければなりません。');
         }
         return match ($name) {
             'list_categories' => $this->executeListCategories(),
             'search_facilities' => $this->executeSearchFacilities($args),
-            'add_to_book' => $this->executeAddToBook($args, $token),
             'list_memos' => $this->executeListMemos($args),
         };
     }
@@ -248,27 +251,30 @@ final class McpServer
         ]);
     }
 
-    private function executeAddToBook(array $args, ?string $token): array
+    private function executeAddToBook(mixed $args, ?string $token): array
     {
-        $type = $args['type'] ?? null;
-        $id = $args['id'] ?? null;
-        if (!is_string($type) || !in_array($type, ['node', 'way', 'relation'], true)) {
-            return $this->toolError('type は node / way / relation のいずれでなければなりません。');
-        }
-        if ((!is_int($id) && !is_string($id)) || filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
-            return $this->toolError('id は正の整数でなければなりません。');
-        }
         if ($token === null || $token === '') {
-            return $this->toolError('認証が必要です。Authorization: Bearer <token> を付けてください。');
+            return $this->authError('認証が必要です。Authorization: Bearer <token> を付けてください。');
         }
 
-        $osmid = $type . '/' . (int) $id;
-        $bookName = is_string($args['book'] ?? null) ? $args['book'] : '';
         try {
             $user = $this->db->verifyAuthToken($token);
             if ($user === null) {
-                return $this->toolError('認証が必要です。Bearer トークンが無効か期限切れです。');
+                return $this->authError('認証が必要です。Bearer トークンが無効か期限切れです。');
             }
+            if (!is_array($args)) {
+                return $this->toolError('arguments はオブジェクトでなければなりません。');
+            }
+            $type = $args['type'] ?? null;
+            $id = $args['id'] ?? null;
+            if (!is_string($type) || !in_array($type, ['node', 'way', 'relation'], true)) {
+                return $this->toolError('type は node / way / relation のいずれでなければなりません。');
+            }
+            if ((!is_int($id) && !is_string($id)) || filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+                return $this->toolError('id は正の整数でなければなりません。');
+            }
+            $osmid = $type . '/' . (int) $id;
+            $bookName = is_string($args['book'] ?? null) ? $args['book'] : '';
             $owner = (int) $user['osm_id'];
             $facility = $this->lookupFacility($type, (int) $id);
             $fields = $facility;
@@ -365,11 +371,13 @@ final class McpServer
         return [
             [
                 'name' => 'list_categories',
+                'securitySchemes' => [['type' => 'noauth']],
                 'description' => '施設種別と種別詳細の一覧（id と label）を取得する。',
                 'inputSchema' => ['type' => 'object', 'properties' => new stdClass(), 'additionalProperties' => false],
             ],
             [
                 'name' => 'search_facilities',
+                'securitySchemes' => [['type' => 'noauth']],
                 'description' => '施設を検索する。bbox（{south, west, north, east}）または lat/lon/radius_m のどちらかを指定し、category_id・keyword・wifi/power/wheelchair（bool）で絞り込める。最大 50 件を返す（総件数は total に含まれる）。',
                 'inputSchema' => [
                     'type' => 'object',
@@ -398,6 +406,7 @@ final class McpServer
             ],
             [
                 'name' => 'add_to_book',
+                'securitySchemes' => [['type' => 'oauth2', 'scopes' => []]],
                 'description' => 'OSM 施設（node/way/relation）をまちのスクラップブックの冊子に追加する。認証トークン（Authorization: Bearer）が必要。',
                 'inputSchema' => [
                     'type' => 'object',
@@ -413,6 +422,7 @@ final class McpServer
             ],
             [
                 'name' => 'list_memos',
+                'securitySchemes' => [['type' => 'noauth']],
                 'description' => '指定ユーザーの公開登録（冊子とメモ）一覧を取得する。userid（OSM 表示名または ID）必須、book（冊子名）または book_key で絞り込める。公開冊子のみ（非公開・未同期の冊子は含まれない）。',
                 'inputSchema' => [
                     'type' => 'object',
@@ -449,6 +459,15 @@ final class McpServer
                 'text' => json_encode($data, JSON_UNESCAPED_UNICODE),
             ]],
             'isError' => false,
+        ];
+    }
+
+    private function authError(string $message): array
+    {
+        return $this->toolError($message) + [
+            '_meta' => ['mcp/www_authenticate' => [
+                self::AUTH_CHALLENGE . ', error="invalid_token", error_description="Sign in to add to a book"',
+            ]],
         ];
     }
 
