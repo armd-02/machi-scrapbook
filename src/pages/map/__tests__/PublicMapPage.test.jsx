@@ -1139,6 +1139,68 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     }, 3000)
     restore()
   })
+
+  it('カード行のタップでその行がリスト一番上へスクロールされ、タップ起因のスクロール中は選択が戻らない', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+
+    const row1 = document.getElementById('map-card-node/1001')
+    const row2 = document.getElementById('map-card-node/2002')
+    const scrollCalls = []
+    row2.scrollIntoView = (arg) => scrollCalls.push(arg)
+
+    // リスト下部の行をタップ → 選択＋その行が最上部へスクロール
+    fireEvent.click(row2.querySelector('.pm-row-head'))
+    await waitFor(() => {
+      expect(row2.className).toContain('facility-card--selected')
+    })
+    expect(scrollCalls).toEqual([{ behavior: 'smooth', block: 'start' }])
+
+    // タップ起因のスクロール中（対象行がまだ最上部に到達していない）は
+    // 選択追随を止める: 通過中の一行（まだ画面内に一部見えている）が
+    // 最上行でも選択は row2 のまま戻らない
+    const panel = document.querySelector('.public-map-list-panel')
+    stubPanelRect(panel, 0)
+    row1.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 100, width: 100, height: 40 })
+    row2.getBoundingClientRect = () => ({ top: 40, bottom: 120, left: 0, right: 100, width: 100, height: 80 })
+    fireEvent.scroll(panel)
+    expect(row2.className).toContain('facility-card--selected')
+    expect(row1.className).not.toContain('facility-card--selected')
+
+    // 対象行が最上部に来た → 追随を解除（選択は変わらない）
+    row1.getBoundingClientRect = () => ({ top: -60, bottom: -20, left: 0, right: 100, width: 100, height: 40 })
+    row2.getBoundingClientRect = () => ({ top: 0, bottom: 80, left: 0, right: 100, width: 100, height: 80 })
+    fireEvent.scroll(panel)
+    expect(row2.className).toContain('facility-card--selected')
+
+    // 解除後は通常のスクロール追随が働く（一行目が一部見えていれば一行目を選択）
+    row1.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 100, width: 100, height: 40 })
+    row2.getBoundingClientRect = () => ({ top: 200, bottom: 280, left: 0, right: 100, width: 100, height: 80 })
+    fireEvent.scroll(panel)
+    await waitFor(() => {
+      expect(row1.className).toContain('facility-card--selected')
+    })
+  })
+
+  it('ピンタップでも対応カードがリスト一番上へスクロールされる（行タップと同じ経路）', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+    const map = await getMap()
+    await waitFor(() => {
+      expect(map._lastGeoJSON.data.features).toHaveLength(2)
+    }, 3000)
+
+    const row2 = document.getElementById('map-card-node/2002')
+    const scrollCalls = []
+    row2.scrollIntoView = (arg) => scrollCalls.push(arg)
+
+    // ピン（poi-icon レイヤ）をクリック → 選択＋カードが最上部へスクロール
+    map.fire('click', 'poi-icon', { features: [{ properties: { key: 'node/2002' } }] })
+    await waitFor(() => {
+      expect(row2.className).toContain('facility-card--selected')
+    })
+    expect(scrollCalls).toEqual([{ behavior: 'smooth', block: 'start' }])
+  })
 })
 
 describe('Issue #76 第2段階: このスクラップブックを複製する', () => {

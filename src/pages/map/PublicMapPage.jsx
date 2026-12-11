@@ -540,14 +540,15 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   filteredRef.current = filtered
   const selectedKeyRef = useRef(selectedKey)
   selectedKeyRef.current = selectedKey
-  // ピンタップによるスクロール中、対象行が最上部に来るまで選択追随を抑制する
-  // （スクロール途中で通過する行まで選択/カメラ移動しないため）
+  // ピン/カード行タップによるスクロール中、対象行が最上部に来るまで
+  // 選択追随を抑制する（スクロール途中で通過する行まで選択/カメラ移動しないため）
   const suppressTopKeyRef = useRef(null)
 
-  // 地図のピンタップ: カードへスクロールして選択する（スクラップブックと同じ挙動）
-  const handlePinSelect = useCallback((item) => {
-    const key = selectPin(item)
-    if (!key) return
+  // 行をリストの一番上までスクロールし、到達するまで選択追随を抑制する。
+  // ピンタップとカード行タップの両方が同じ経路を使う。
+  // suppressTopKeyRef により、スクロール中に通過する行まで
+  // 選択/カメラ移動しない（タップ起因のスクロールで選択が戻らない）。
+  const scrollRowToTop = useCallback((key) => {
     suppressTopKeyRef.current = key
     const el = document.getElementById(`map-card-${key}`)
     if (el && typeof el.scrollIntoView === 'function') {
@@ -556,7 +557,23 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       // スクロールしない場合は抑制を解除（次のスクロールから追随する）
       suppressTopKeyRef.current = null
     }
-  }, [selectPin])
+  }, [])
+
+  // 地図のピンタップ: カードへスクロールして選択する（スクラップブックと同じ挙動）
+  const handlePinSelect = useCallback((item) => {
+    const key = selectPin(item)
+    if (!key) return
+    scrollRowToTop(key)
+  }, [selectPin, scrollRowToTop])
+
+  // (実機報告 2026-12-12) カード行タップ: その行を一番上へスクロールして
+  // 選択・詳細展開する（リスト下部の行をタップしてもスクロールされないまま
+  // 詳細が画面外になる問題を修正）。選択同期の追随は抑止する。
+  const handleRowSelect = useCallback((item) => {
+    const key = memochoKeyOf(item)
+    selectFacility(item)
+    scrollRowToTop(key)
+  }, [selectFacility, scrollRowToTop])
 
   // (ピースB) スクロール位置から最上行を判定して選択する。
   // 判定: パネル見口中にまだ見えている最初の行（上端から8pxの余裕を持つ）。
@@ -775,7 +792,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
               <li key={memochoKeyOf(item)}>
                 <PublicMapRow
                   item={item}
-                  onSelect={selectFacility}
+                  onSelect={handleRowSelect}
                   selected={selectedKey === memochoKeyOf(item)}
                 />
               </li>
