@@ -46,6 +46,16 @@ final class MapView
   }
   .pin { transform: translate(-50%, -50%); border: 2px solid white; }
   .pin.selected { z-index: 1; background: #9a3412; outline: 2px solid #9a3412; }
+  .center-symbol { color: #b91c1c; font-weight: bold; }
+  .search-center {
+    position: absolute; z-index: 1; transform: translate(-50%, -50%);
+    background: white; border-radius: 50%; font-size: 22px; line-height: 1;
+    pointer-events: none;
+  }
+  .legend {
+    position: absolute; z-index: 2; top: 8px; right: 8px; padding: 2px 6px;
+    border-radius: 4px; background: white; color: #17252b; font-size: 12px;
+  }
   .attribution {
     position: absolute; z-index: 2; bottom: 0; right: 0; padding: 1px 4px;
     background: white; color: #17252b; font-size: 11px;
@@ -71,6 +81,7 @@ final class MapView
       <button type="button" id="zoom-in" aria-label="拡大">＋</button>
       <button type="button" id="zoom-out" aria-label="縮小">−</button>
     </div>
+    <span id="legend" class="legend" hidden><span class="center-symbol">◎</span> 検索中心</span>
     <span class="attribution">© OpenStreetMap contributors</span>
   </div>
   <ul id="results" aria-label="施設一覧"></ul>
@@ -84,6 +95,7 @@ const status = document.querySelector('#status');
 const map = document.querySelector('#map');
 const tiles = document.querySelector('#tiles');
 const pins = document.querySelector('#pins');
+const legend = document.querySelector('#legend');
 const results = document.querySelector('#results');
 const tileSize = 256;
 const maxZoom = 19;
@@ -273,6 +285,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 
 function render(result) {
   const facilities = result.structuredContent?.facilities;
+  const searchCenter = result.structuredContent?.center;
   const rows = [];
   points = [];
   selected = null;
@@ -332,6 +345,17 @@ function render(result) {
         row.setAttribute('aria-pressed', 'true');
       });
     });
+  }
+
+  legend.hidden = true;
+  if (!result.isError && Number.isFinite(searchCenter?.lat) && Math.abs(searchCenter.lat) <= 90
+    && Number.isFinite(searchCenter.lon) && Math.abs(searchCenter.lon) <= 180) {
+    const pin = document.createElement('span');
+    pin.className = 'search-center center-symbol';
+    pin.textContent = '◎';
+    pin.setAttribute('aria-hidden', 'true');
+    points.push({...project(searchCenter), pin});
+    legend.hidden = false;
   }
 
   results.replaceChildren(...rows);

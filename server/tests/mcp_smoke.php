@@ -144,6 +144,11 @@ $data = toolText($resp);
 check('search(bbox): 6 件', ($data['total'] ?? null) === 6 && ($data['returned'] ?? null) === 6);
 check('search: structuredContent が従来のテキスト JSON と一致',
     ($resp['result']['structuredContent'] ?? null) === $data);
+$bboxCenter = $resp['result']['structuredContent']['center'] ?? [];
+check('search(bbox): structuredContent.center は bbox の中心',
+    isset($bboxCenter['lat'], $bboxCenter['lon'])
+    && abs($bboxCenter['lat'] - 35.678) < 1e-9
+    && abs($bboxCenter['lon'] - 139.756) < 1e-9);
 foreach ([2 => 2, 0 => 1] as $limit => $returned) {
     $limited = $server->handle(['jsonrpc' => '2.0', 'id' => 5, 'method' => 'tools/call',
         'params' => ['name' => 'search_facilities', 'arguments' => ['bbox' => $bbox, 'limit' => $limit]]]);
@@ -169,6 +174,8 @@ check('search(wifi=true): 2 件（カフェ・図書館のみ）', ($data['total
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 8, 'method' => 'tools/call', 'params' => ['name' => 'search_facilities', 'arguments' => ['lat' => 35.6784, 'lon' => 139.7553, 'radius_m' => 150]]]);
 $data = toolText($resp);
 check('search(近傍 150m): 3 件（カフェ・ラーメン・薬局）', ($data['total'] ?? null) === 3);
+check('search(近傍): structuredContent.center は指定した座標',
+    ($resp['result']['structuredContent']['center'] ?? null) === ['lat' => 35.6784, 'lon' => 139.7553]);
 
 $resp = $server->handle(['jsonrpc' => '2.0', 'id' => 9, 'method' => 'tools/call', 'params' => ['name' => 'search_facilities', 'arguments' => ['keyword' => 'カフェ']]]);
 check('search: 範囲指定なしは isError', ($resp['result']['isError'] ?? null) === true);

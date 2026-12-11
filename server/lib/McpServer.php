@@ -158,9 +158,9 @@ final class McpServer
         $bbox = $args['bbox'] ?? null;
         $hasBbox = is_array($bbox)
             && array_reduce(['south', 'west', 'north', 'east'], fn ($ok, $k) => $ok && is_numeric($bbox[$k] ?? null), true);
-        $hasCenter = is_numeric($args['lat'] ?? null) && is_numeric($args['lon'] ?? null)
-            && is_numeric($args['radius_m'] ?? null) && (float) $args['radius_m'] > 0;
-        if (!$hasBbox && !$hasCenter) {
+        $hasCenter = is_numeric($args['lat'] ?? null) && is_numeric($args['lon'] ?? null);
+        $hasRadius = is_numeric($args['radius_m'] ?? null) && (float) $args['radius_m'] > 0;
+        if (!$hasBbox && !($hasCenter && $hasRadius)) {
             return $this->toolError('bbox または lat/lon/radius_m のいずれかを指定してください。');
         }
 
@@ -179,6 +179,10 @@ final class McpServer
         $total = count($results);
         $facilities = array_map(fn ($f) => $this->formatFacility(is_array($f) ? $f : []), array_slice($results, 0, $limit));
         $data = [
+            'center' => $hasCenter
+                ? ['lat' => (float) $args['lat'], 'lon' => (float) $args['lon']]
+                : ['lat' => ((float) $bbox['south'] + (float) $bbox['north']) / 2,
+                   'lon' => ((float) $bbox['west'] + (float) $bbox['east']) / 2],
             'total' => $total,
             'returned' => count($facilities),
             'facilities' => $facilities,
