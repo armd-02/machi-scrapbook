@@ -66,11 +66,16 @@ final class SearchService
         if (is_numeric($args['lat'] ?? null) && is_numeric($args['lon'] ?? null)) {
             $center = ['lat' => (float) $args['lat'], 'lon' => (float) $args['lon']];
         }
+        $keyword = is_string($args['keyword'] ?? null) ? $args['keyword'] : '';
+        if (str_contains($keyword, '点字ブロック') && !preg_match('/(なし|無い|ない|未記録)/u', $keyword)) {
+            $filters['tactile_paving'] = true;
+            $keyword = trim(str_replace('点字ブロック', '', $keyword));
+        }
         $result = $this->search([
             'bbox' => $bbox,
             'center' => $center,
             'categoryId' => $categoryId,
-            'keyword' => is_string($args['keyword'] ?? null) ? $args['keyword'] : '',
+            'keyword' => $keyword,
             'filters' => $filters,
         ]);
         return $result['facilities'] ?? [];
