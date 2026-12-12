@@ -164,13 +164,19 @@ final class McpServer
                 return $this->toolError('place には地名を文字列で指定してください。');
             }
             $place = trim($args['place']);
-            $match = $place === '' ? null : ($this->fetchNominatim)($place)[0] ?? null;
-            if (!is_numeric($match['lat'] ?? null) || !is_numeric($match['lon'] ?? null)
-                || abs((float) $match['lat']) > 90 || abs((float) $match['lon']) > 180
-                || !is_string($match['display_name'] ?? null)) {
+            // Nominatim候補は名前（name / display_name）が検索語と一致・部分一致する
+            // ものだけ採用する（実測 2026-12-12: 「福岡大学」で岡山県新見市の
+            // 「大穴（日咩坂鐘乳穴）」が返り、一致確認なしに採用され結果0件になった）
+            $match = $place === '' ? null : self::matchPlaceCandidate($place, ($this->fetchNominatim)($place));
+            if ($match === null && $place !== '') {
+                // 採用できる候補が無ければ Overpass（armd-01）の名前検索へフォールバック
+                $match = $this->searchPlaceByName($place);
+            }
+            if ($match === null) {
+                // 無関係な場所で検索しない
                 return $this->toolError('地名が見つかりません: ' . $place);
             }
-            $placeName = $match['display_name'];
+            $placeName = $match['display_name'] ?? $place;
             $args['lat'] = (float) $match['lat'];
             $args['lon'] = (float) $match['lon'];
             $args['radius_m'] ??= 1000;
@@ -217,7 +223,8 @@ final class McpServer
 
     private static function fetchNominatim(string $place): array
     {
-        $url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' . rawurlencode($place);
+        // 1件目が一致とは限らないため複数候補取的（一致する最初の候補を採用する）
+        $url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=' . rawurlencode($place);
         $context = stream_context_create(['http' => [
             'user_agent' => 'machi-scrapbook-mcp/0.1',
             'timeout' => 5,
@@ -225,6 +232,80 @@ final class McpServer
         $body = @file_get_contents($url, false, $context);
         $matches = $body === false ? null : json_decode($body, true);
         return is_array($matches) ? $matches : [];
+    }
+
+    /**
+     * Nominatim候補のうち、名前（name / display_name）が検索語と一致・部分一致
+     * する最初の候補を採用する。合わない候補は捨てる（座標が不正なものも捨てる）。
+     *
+     * @param mixed $candidates fetchNominatim の返り値
+     */
+    private static function matchPlaceCandidate(string $place, mixed $candidates): ?array
+    {
+        if (!is_array($candidates)) {
+            return null;
+        }
+        $needle = self::normalizePlaceText($place);
+        if ($needle === '') {
+            return null;
+        }
+        foreach ($candidates as $candidate) {
+            if (!is_array($candidate)
+                || !is_numeric($candidate['lat'] ?? null) || !is_numeric($candidate['lon'] ?? null)
+                || abs((float) $candidate['lat']) > 90 || abs((float) $candidate['lon']) > 180
+                || !is_string($candidate['display_name'] ?? null)) {
+                continue;
+            }
+            $name = is_string($candidate['name'] ?? null) ? $candidate['name'] : '';
+            if (self::placeTextMatches($needle, $name) || self::placeTextMatches($needle, $candidate['display_name'])) {
+                return $candidate;
+            }
+        }
+        return null;
+    }
+
+    /** 比較用の正規化（小文字化・空白除去） */
+    private static function normalizePlaceText(string $s): string
+    {
+        return preg_replace('/\s+/u', '', mb_strtolower(trim($s))) ?? '';
+    }
+
+    /** 一致・部分一致（どちらか一方がもう一方を含む）。空名の候補は常に不一致 */
+    private static function placeTextMatches(string $needle, string $haystack): bool
+    {
+        $hay = self::normalizePlaceText($haystack);
+        if ($hay === '') {
+            return false;
+        }
+        return str_contains($hay, $needle) || str_contains($needle, $hay);
+    }
+
+    /**
+     * Nominatimフォールバック: Overpass（armd-01エンドポイント）で日本全体の
+     * 同名施設を探し、最初の座標の取れる施設を使う。見つからなければ null。
+     */
+    private function searchPlaceByName(string $place): ?array
+    {
+        $escaped = str_replace(['\\', '"'], ['\\\\', '\\"'], $place);
+        // 日本のおおよそ全域の bbox（24°N–46°N, 122°E–146°E）で完全一致検索
+        $query = '[out:json][timeout:25];nwr["name"="' . $escaped . '"](24,122,46,146);out center 5;';
+        try {
+            $response = ($this->fetchOverpass)($query);
+        } catch (Throwable $e) {
+            return null;
+        }
+        $elements = (is_array($response) && is_array($response['elements'] ?? null)) ? $response['elements'] : [];
+        foreach ($elements as $el) {
+            if (!is_array($el)) {
+                continue;
+            }
+            $lat = $el['lat'] ?? ($el['center']['lat'] ?? null);
+            $lon = $el['lon'] ?? ($el['center']['lon'] ?? null);
+            if (is_numeric($lat) && is_numeric($lon) && abs((float) $lat) <= 90 && abs((float) $lon) <= 180) {
+                return ['lat' => $lat, 'lon' => $lon];
+            }
+        }
+        return null;
     }
 
     /** 施設を AI が読む形に整える: name / label / lat / lon / attributes のみ */

@@ -224,6 +224,9 @@ function callTool(McpServer $server, string $name, array $arguments, ?string $to
 $placeCenter = ['lat' => 34.837, 'lon' => 135.593];
 $placeName = '摂津富田駅, 高槻市, 大阪府, 日本';
 $placeServer = new McpServer($taxonomy, $searchSpy, $db,
+    // 名前一致フォールバック（Overpass）もテストでは空応答に差し替え
+    // （ネットワークに依存しない）
+    fetchOverpass: static fn (string $query): array => ['elements' => []],
     fetchNominatim: static fn (string $place): array => $place === '摂津富田駅'
         ? [['lat' => '34.837', 'lon' => '135.593', 'display_name' => $placeName]]
         : []);
@@ -244,6 +247,60 @@ $missing = callTool($placeServer, 'search_facilities', ['place' => '不明な駅
 check('search(place): 解決できなければ検索せず isError と地名を返す',
     ($missing['result']['isError'] ?? null) === true
     && ($missing['result']['content'][0]['text'] ?? null) === '地名が見つかりません: 不明な駅'
+    && $searchSpy->arguments === []);
+
+/* (実測 2026-12-12) 名前一致チェック: Nominatim が无关な场所を返しても採用しない */
+$wrongPlaceName = '大穴（日咩坂鐘乳穴）, 新見市, 岡山県, 日本';
+$mismatchNominatim = static fn (string $place): array => [[
+    'lat' => '34.85', 'lon' => '133.53', 'display_name' => $wrongPlaceName,
+]];
+
+// 1) 不一致候補は捨て、Overpass の名前検索フォールバックで同名施設の座標を使う
+$fallbackQueries = [];
+$fallbackServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchOverpass: static function (string $query) use (&$fallbackQueries): array {
+        $fallbackQueries[] = $query;
+        return ['elements' => [
+            ['type' => 'node', 'id' => 9001, 'lat' => 33.5853, 'lon' => 130.3633, 'tags' => ['name' => '福岡大学']],
+        ]];
+    },
+    fetchNominatim: $mismatchNominatim);
+$searchSpy->arguments = [];
+$fallbackData = callTool($fallbackServer, 'search_facilities', ['place' => '福岡大学', 'category_id' => 'cafe'])['result']['structuredContent'] ?? [];
+check('search(place): 名前が合わない候補は捨て、Overpass の名前検索フォールバックで同名施設の座標を使う',
+    ($fallbackData['center'] ?? null) === ['lat' => 33.5853, 'lon' => 130.3633]
+    && ($fallbackData['place_name'] ?? null) === '福岡大学'
+    && count($fallbackQueries) === 1
+    && str_contains($fallbackQueries[0], '"name"="福岡大学"')
+    && $searchSpy->arguments == ['lat' => 33.5853, 'lon' => 130.3633, 'category_id' => 'cafe', 'radius_m' => 1000]);
+
+// 2) 名前一致する候補があればそちらを採用する（Overpass は呼ばない）
+$mixedServerOverpassCalls = 0;
+$mixedServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchOverpass: static function (string $query) use (&$mixedServerOverpassCalls): array {
+        $mixedServerOverpassCalls++;
+        return ['elements' => []];
+    },
+    fetchNominatim: static fn (string $place): array => [
+        ['lat' => '34.85', 'lon' => '133.53', 'display_name' => $wrongPlaceName],
+        ['lat' => '33.5853', 'lon' => '130.3633', 'name' => '福岡大学',
+         'display_name' => '福岡大学, 早良区, 福岡市, 福岡県, 日本'],
+    ]);
+$mixedData = callTool($mixedServer, 'search_facilities', ['place' => '福岡大学', 'category_id' => 'cafe'])['result']['structuredContent'] ?? [];
+check('search(place): 名前一致する候補があればそれを採用し Overpass を呼ばない',
+    ($mixedData['place_name'] ?? null) === '福岡大学, 早良区, 福岡市, 福岡県, 日本'
+    && ($mixedData['center'] ?? null) === ['lat' => 33.5853, 'lon' => 130.3633]
+    && $mixedServerOverpassCalls === 0);
+
+// 3) Nominatim も Overpass も一致が無ければ検索せず isError を返す
+$noneServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchOverpass: static fn (string $query): array => ['elements' => []],
+    fetchNominatim: $mismatchNominatim);
+$searchSpy->arguments = [];
+$none = callTool($noneServer, 'search_facilities', ['place' => '福岡大学', 'category_id' => 'cafe']);
+check('search(place): 一致する地名が無ければ検索せず isError と地名を返す（无关な场所で検索しない）',
+    ($none['result']['isError'] ?? null) === true
+    && ($none['result']['content'][0]['text'] ?? null) === '地名が見つかりません: 福岡大学'
     && $searchSpy->arguments === []);
 
 $searchSpy->facilities = array_fill(0, 55, $first);
