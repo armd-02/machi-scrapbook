@@ -1717,3 +1717,33 @@ describe('専用サーバーの冊子メタ情報', () => {
     expect(result.deleted).toEqual(['sqlite:17'])
   })
 })
+
+it.each([false, true])('削除した冊子を古い端末が再送しても同期しない（サーバー確認済み=%s）', async (confirmed) => {
+  const book = { id: 'local-book', bookKey: 'deleted-book', name: '削除済み', public: true }
+  const writeBatch = vi.fn(async () => ({ created: [], updated: [], deleted: [] }))
+  const session = {
+    userid: 'user1',
+    writeBatch,
+    readSnapshot: async () => ({
+      books: [{ book_key: book.bookKey, name: book.name, is_public: 1 }],
+      activities: [{ id: 'act/7', osmid: 'node/55', book_key: book.bookKey }],
+      deletedBookKeys: confirmed ? [book.bookKey] : [],
+    }),
+  }
+  const result = await syncMemos({
+    books: [book],
+    memos: [{ type: 'node', id: 55, bookId: book.id }],
+    deletedBookKeys: confirmed ? [] : [book.bookKey],
+    session,
+  })
+  expect(result.importedBooks).toEqual([])
+  expect(result.imported).toEqual([])
+  if (confirmed) {
+    expect(result.deletedBookKeys).toEqual([book.bookKey])
+    expect(writeBatch).not.toHaveBeenCalled()
+  } else {
+    expect(writeBatch).toHaveBeenCalledWith({
+      deleted_books: [book.bookKey], creates: [], updates: [], deletes: [],
+    })
+  }
+})

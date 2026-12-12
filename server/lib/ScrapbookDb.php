@@ -50,9 +50,9 @@ class ScrapbookDb
     /* スキーマ                                                            */
     /* ------------------------------------------------------------------ */
 
-    private function hasBookTheme(): bool
+    private function hasBookColumn(string $column): bool
     {
-        return in_array('theme', $this->pdo->query('PRAGMA table_info(books)')->fetchAll(PDO::FETCH_COLUMN, 1), true);
+        return in_array($column, $this->pdo->query('PRAGMA table_info(books)')->fetchAll(PDO::FETCH_COLUMN, 1), true);
     }
 
     private function createSchema(): void
@@ -74,17 +74,21 @@ CREATE TABLE IF NOT EXISTS books (
     description  TEXT NOT NULL DEFAULT '',
     theme        TEXT NOT NULL DEFAULT 'natural',
     is_public    INTEGER NOT NULL DEFAULT 1,
+    deleted_at   TEXT NULL,
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL,
     UNIQUE(owner_osm_id, book_key)
 )
 SQL);
         // 旧DBを初めて開いた時だけ移行する。同時アクセス時はロック取得後に再確認。
-        if (!$this->hasBookTheme()) {
+        if (!$this->hasBookColumn('theme') || !$this->hasBookColumn('deleted_at')) {
             $this->pdo->exec('BEGIN IMMEDIATE');
             try {
-                if (!$this->hasBookTheme()) {
+                if (!$this->hasBookColumn('theme')) {
                     $this->pdo->exec("ALTER TABLE books ADD COLUMN theme TEXT NOT NULL DEFAULT 'natural'");
+                }
+                if (!$this->hasBookColumn('deleted_at')) {
+                    $this->pdo->exec('ALTER TABLE books ADD COLUMN deleted_at TEXT NULL');
                 }
                 $this->pdo->exec('COMMIT');
             } catch (Throwable $e) {
@@ -220,7 +224,7 @@ SQL);
             $pub = array_key_exists('is_public', $fields) ? (int) (bool) $fields['is_public'] : (int) $existing['is_public'];
             $stmt = $this->pdo->prepare(
                 'UPDATE books SET name = ?, description = ?, theme = ?, is_public = ?, updated_at = ?
-                 WHERE owner_osm_id = ? AND book_key = ?'
+                 WHERE owner_osm_id = ? AND book_key = ? AND deleted_at IS NULL'
             );
             $stmt->execute([$name, $desc, $fields['theme'] ?? $existing['theme'], $pub, $now, $ownerOsmId, $bookKey]);
         }
@@ -229,6 +233,27 @@ SQL);
             throw new RuntimeException("book not found after upsert: $bookKey");
         }
         return $book;
+    }
+
+    /** 冊子が未登録でも、古い端末からの登録を防ぐため削除を記録する。 */
+    public function softDeleteBook(int $ownerOsmId, string $bookKey): void
+    {
+        $now = self::now();
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO books (owner_osm_id, book_key, is_public, created_at, updated_at, deleted_at)
+             VALUES (?, ?, 0, ?, ?, ?)
+             ON CONFLICT(owner_osm_id, book_key) DO UPDATE SET
+                 is_public = 0, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
+             WHERE books.deleted_at IS NULL'
+        );
+        $stmt->execute([$ownerOsmId, $bookKey, $now, $now, $now]);
+    }
+
+    public function deletedBookKeys(int $ownerOsmId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT book_key FROM books WHERE owner_osm_id = ? AND deleted_at IS NOT NULL');
+        $stmt->execute([$ownerOsmId]);
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
     /** 冊子を 1 件取得する。無ければ null */
@@ -249,7 +274,7 @@ SQL);
         $sql = 'SELECT b.*, u.display_name AS owner_display_name,
                        (SELECT COUNT(*) FROM memos m WHERE m.book_id = b.id AND m.deleted_at IS NULL) AS memo_count
                 FROM books b JOIN users u ON u.osm_id = b.owner_osm_id';
-        $where = [];
+        $where = ['b.deleted_at IS NULL'];
         $params = [];
         if ($ownerOsmId !== null) {
             $where[] = 'b.owner_osm_id = ?';
@@ -377,7 +402,7 @@ SQL);
     {
         $sql = 'SELECT m.*, b.book_key AS book_key, b.name AS book_name
                 FROM memos m JOIN books b ON b.id = m.book_id
-                WHERE b.owner_osm_id = ?';
+                WHERE b.owner_osm_id = ? AND b.deleted_at IS NULL';
         $params = [$ownerOsmId];
         if ($publicOnly) {
             $sql .= ' AND b.is_public = 1';

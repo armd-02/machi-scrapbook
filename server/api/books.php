@@ -69,6 +69,9 @@ class BooksApi
             $fields['is_public'] = $body['is_public'] ? 1 : 0;
         }
         $book = $this->db->upsertBook((int) $user['osm_id'], $bookKey, $fields);
+        if ($book['deleted_at'] !== null) {
+            return [409, ['error' => 'この冊子は削除されています']];
+        }
         $book['owner_display_name'] = $user['display_name'];
         $book['memo_count'] = count($this->db->listMemosByBook((int) $book['id']));
         return [200, ['book' => HttpUtil::bookView($book)]];

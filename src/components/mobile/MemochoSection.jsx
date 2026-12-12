@@ -1,3 +1,4 @@
+import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { BookThemePicker, NewBookDialog } from './BookThemePicker'
 import { bookTheme } from '../../utils/bookThemes'
@@ -386,8 +387,14 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // (スクラップブックバー) ブックを削除する: そのブックのメモ（ごみ箱含む）をすべて
   // 「デフォルト」へ移してからブックを削除する
   const handleDeleteBook = (bookId) => {
-    if (bookId !== DEFAULT_BOOK_ID) moveBook(bookId, DEFAULT_BOOK_ID)
-    return removeBook(bookId)
+    const book = books.find((entry) => entry.id === bookId)
+    if (!book || bookId === DEFAULT_BOOK_ID || cmmSync.syncing) return false
+    if (!queueDeletedBookKey(book.bookKey)) return false
+    moveBook(bookId, DEFAULT_BOOK_ID)
+    if (!removeBook(bookId)) return false
+    const session = getCmmOsmSession()
+    if (session) cmmSync.runSync(session, { silent: true })
+    return true
   }
 
   // (Issue #76) 冊子編集モード中のカード側ブック変更。setBook は衝突（指定ブックに

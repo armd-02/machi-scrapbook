@@ -144,18 +144,20 @@ async function finishLogin(callback, pending) {
       }
       return {
         books: result.books,
+        ...(Array.isArray(result.deleted_books) && { deletedBookKeys: result.deleted_books }),
         activities: result.memos.map(({ id, book_name, tags, ...memo }) => ({
           ...memo, id: localSyncId(id), book: book_name,
           tags: tags == null ? undefined : JSON.stringify(tags),
         })),
       }
     },
-    async writeBatch({ books = [], creates, updates, deletes }) {
+    async writeBatch({ books = [], creates, updates, deletes, deleted_books = [] }) {
       const result = await request('/api/sync.php', {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify({
           books,
+          ...(deleted_books.length > 0 && { deleted_books }),
           creates: creates.map(memoPayload),
           updates: updates.map((entry) => ({ ...memoPayload(entry), id: serverSyncId(entry.id) })),
           deletes: deletes.map(serverSyncId),

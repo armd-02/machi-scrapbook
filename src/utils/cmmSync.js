@@ -265,14 +265,14 @@ export async function fetchActivities({ since = null, userid = null, book = null
  * created / updated / deleted はサーバーが適用した変更から構成する。
  * @returns {Promise<{created: Array, updated: Array, deleted: Array, errors: Array}>}
  */
-export async function saveBatch({ books = [], creates = [], updates = [], deletes = [] } = {}, session = null) {
+export async function saveBatch({ books = [], creates = [], updates = [], deletes = [], deletedBookKeys = [] } = {}, session = null) {
   // (Issue #76 W3) localBookId は API ペイロードには含めない（送信前に除去）
   const createsList = asArray(creates).map((entry) => stripLocalBookId(entry))
   const updatesList = asArray(updates).map((entry) => stripLocalBookId(entry))
   const deletesList = asArray(deletes)
   const result = { created: [], updated: [], deleted: [], errors: [] }
   const total = createsList.length + updatesList.length + deletesList.length
-  if (total === 0 && books.length === 0) return result
+  if (total === 0 && books.length === 0 && deletedBookKeys.length === 0) return result
   if (!hasSession(session)) {
     result.errors.push(toErrorObject(new CmmError({ kind: 'auth', message: 'OpenStreetMap ログインが必要です' })))
     return result
@@ -286,6 +286,7 @@ export async function saveBatch({ books = [], creates = [], updates = [], delete
       const payload = await session.writeBatch({
         ...chunk,
         ...(books.length > 0 ? { books } : {}),
+        ...(deletedBookKeys.length > 0 ? { deleted_books: deletedBookKeys } : {}),
         updates: chunk.updates.map(({ replaceBook, ...entry }) => entry),
         deletes: [...new Set([...chunk.deletes, ...movedIds])],
       })
@@ -571,7 +572,7 @@ function indexActivities(list) {
  * Bearer で取得した全件スナップショットから同期差分を計画する。
  * 旧投稿 ID が見つからない場合は冊子と osmid で再リンクする。
  */
-export async function syncMemos({ memos = [], books = [], tombstones = [], session = null } = {}) {
+export async function syncMemos({ memos = [], books = [], tombstones = [], deletedBookKeys = [], session = null } = {}) {
   const result = { created: [], updated: [], deleted: [], imported: [], importedBooks: [],
     errors: [], unresolved: 0, lastSyncAt: null }
   result.excludedLocal = (Array.isArray(memos) ? memos : [])
@@ -591,14 +592,26 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     return result
   }
   result.accountVerified = true
-  const remote = snapshot.activities
+  if (deletedBookKeys.length > 0 && !Array.isArray(snapshot.deletedBookKeys)) {
+    result.errors.push(toErrorObject(new CmmError({ message: '同期サーバーが冊子の削除に対応していません。' })))
+    return result
+  }
+  const confirmed = asArray(snapshot.deletedBookKeys)
+  const deletedKeys = new Set([...deletedBookKeys, ...confirmed])
+  const pending = deletedBookKeys.filter((key) => !confirmed.includes(key))
+  if (confirmed.length > 0) result.deletedBookKeys = confirmed
+  const deletedLocalIds = new Set(books.filter((book) => deletedKeys.has(book.bookKey)).map((book) => book.id))
+  books = books.filter((book) => !deletedLocalIds.has(book.id))
+  memos = asArray(memos).filter((memo) => !deletedLocalIds.has(memo?.bookId))
+  const activeRemoteBooks = snapshot.books.filter((book) => !deletedKeys.has(book.book_key))
+  const remote = snapshot.activities.filter((memo) => !deletedKeys.has(memo?.book_key))
   const idx = indexActivities(remote)
-  const remoteBooks = new Map(snapshot.books.map((book) => [book.book_key, book]))
+  const remoteBooks = new Map(activeRemoteBooks.map((book) => [book.book_key, book]))
   const localBooksByKey = new Map(books.filter((book) => book.bookKey).map((book) => [book.bookKey, book]))
   const claimedBookIds = new Set(books.filter((book) => remoteBooks.has(book.bookKey)).map((book) => book.id))
-  for (const book of snapshot.books) {
+  for (const book of activeRemoteBooks) {
     const matches = books.filter((local) => local.name === book.name)
-    const uniqueName = snapshot.books.filter((other) => other.name === book.name).length === 1
+    const uniqueName = activeRemoteBooks.filter((other) => other.name === book.name).length === 1
     const keyed = localBooksByKey.get(book.book_key)
     const named = uniqueName && matches.length === 1 && !claimedBookIds.has(matches[0].id) ? matches[0] : null
     const remotePublic = book.is_public === 1
@@ -772,8 +785,8 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
       || book.is_public !== (remoteBook.is_public === 1)
   })
   const deletes = [...deleteSet].filter((id) => idx.remoteById.has(id))
-  if (bookChanges.length || creates.length || updates.length || deletes.length) {
-    const batch = await saveBatch({ books: bookChanges, creates, updates, deletes }, session)
+  if (bookChanges.length || creates.length || updates.length || deletes.length || pending.length) {
+    const batch = await saveBatch({ books: bookChanges, creates, updates, deletes, deletedBookKeys: pending }, session)
     // (Issue #76 W3) server 応答のエントリに送信元メモの bookId（localBookId）を
     // 付与する（API ペイロードには含めない。送信前に stripLocalBookId で除去済み）
     result.created.push(...attachLocalBookId(batch.created, creates, updates))

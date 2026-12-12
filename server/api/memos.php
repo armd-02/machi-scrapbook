@@ -37,7 +37,7 @@ class MemosApi
             return [404, ['error' => '利用者が見つかりません']];
         }
         $book = $this->db->getBook((int) $u['osm_id'], $bookKey);
-        if ($book === null || (int) $book['is_public'] !== 1) {
+        if ($book === null || $book['deleted_at'] !== null || (int) $book['is_public'] !== 1) {
             return [404, ['error' => '冊子が見つからないか非公開です']];
         }
         $rows = $this->db->listMemosByBook((int) $book['id']);
@@ -74,6 +74,7 @@ class MemosApi
         }
         $osmId = (int) $user['osm_id'];
         return [200, [
+            'deleted_books' => $this->db->deletedBookKeys($osmId),
             'books' => array_map([HttpUtil::class, 'bookView'], $this->db->listBooks($osmId, false)),
             'memos' => array_map([HttpUtil::class, 'memoView'], $this->db->listMemosByOwner($osmId, false, false)),
         ]];

@@ -4,7 +4,8 @@ import { useScrapbooks } from './useScrapbooks'
 import { syncMemos, cmmToMs, cmmToRfc3339Z, toErrorObject, CmmError } from '../utils/cmmSync'
 import { loadCmmTombstones, saveCmmTombstones, isValidCmmId } from '../utils/cmmTombstones'
 import { loadMemocho, memochoKeyOf } from '../utils/memocho'
-import { DEFAULT_BOOK_ID, loadScrapbooks } from '../utils/scrapbooks'
+import { loadDeletedBookKeys, clearConfirmedBookKeys } from '../utils/deletedBookKeys'
+import { DEFAULT_BOOK_ID, generateBookKey, loadScrapbooks } from '../utils/scrapbooks'
 
 /** 最終同期時刻（RFC3339 文字列）の保存キー */
 export const CMM_LAST_SYNC_KEY = 'machi-cmm-last-sync-v1'
@@ -127,6 +128,7 @@ export function useCmmSync() {
         memos: memocho.items,
         books: scrapbooks.books,
         tombstones: loadCmmTombstones(),
+        deletedBookKeys: loadDeletedBookKeys(),
         session,
       })
     } catch (error) {
@@ -181,7 +183,23 @@ export function useCmmSync() {
  * 純粋な syncMemos の戻り値と、ストア操作フックを引数に取る。
  */
 function applySyncResult(result, { memocho, scrapbooks }) {
+  const confirmed = result.deletedBookKeys ?? []
+  const deletedKeys = new Set([...confirmed, ...loadDeletedBookKeys()])
+  for (const book of loadScrapbooks()) {
+    if (!confirmed.includes(book.bookKey)) continue
+    if (book.id === DEFAULT_BOOK_ID) {
+      scrapbooks.setPublic(book.id, false)
+      scrapbooks.setBookKey(book.id, generateBookKey())
+    } else {
+      memocho.moveBook(book.id, DEFAULT_BOOK_ID)
+      scrapbooks.remove(book.id)
+    }
+  }
+  if (confirmed.length > 0) {
+    try { clearConfirmedBookKeys(confirmed) } catch { /* 次回の同期で再試行 */ }
+  }
   for (const book of result.importedBooks ?? []) {
+    if (deletedKeys.has(book.bookKey)) continue
     const existing = loadScrapbooks().find((entry) => entry.bookKey === book.bookKey || entry.id === book.id)
     const target = existing ?? scrapbooks.create(book.name)
     if (!target) continue
@@ -229,7 +247,7 @@ function applySyncResult(result, { memocho, scrapbooks }) {
 
   // ③ 取り込み → 既存メモの更新／新規メモの追加（ブックが無くれば作成して公開）
   for (const entry of result.imported) {
-    if (entry == null || typeof entry.key !== 'string') continue
+    if (entry == null || typeof entry.key !== 'string' || deletedKeys.has(entry.inheritBookKey)) continue
 
     if (entry.type === 'new-memo') {
       const bookId = resolveImportedBook(entry, scrapbooks)

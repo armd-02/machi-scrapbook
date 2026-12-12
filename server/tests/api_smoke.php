@@ -223,6 +223,21 @@ try {
     check('sync: 存在しない book_key の creates は 404', $syncApi->sync($token, [
         'creates' => [['book_key' => 'no-such', 'osmid' => 'node/1']],
     ])[0] === 404);
+    $db->upsertBook(2002, 'book-2', ['name' => '別アカウントの同じキー']);
+    check('冊子削除は正常に反映される', $syncApi->sync($token, ['deleted_books' => ['book-2']])[0] === 200);
+    [$status, $stale] = $syncApi->sync($token, [
+        'books' => [['book_key' => 'book-2', 'name' => '古い端末の冊子', 'is_public' => true]],
+        'creates' => [['book_key' => 'book-2', 'osmid' => 'node/3333']],
+    ]);
+    check('古い端末から冊子とメモを再送しても復活しない', $status === 200
+        && $stale['created'] === [] && $memosApi->listByBook('SakaYama', 'book-2')[0] === 404);
+    [, $snapshot] = $memosApi->mine($token);
+    check('認証済みの同期取得は削除キーを返し、削除冊子とメモを除く',
+        $snapshot['deleted_books'] === ['book-2']
+        && !in_array('book-2', array_column($snapshot['books'], 'book_key'), true)
+        && !in_array('book-2', array_column($snapshot['memos'], 'book_key'), true));
+    check('別アカウントの同じ冊子キーには影響しない',
+        $memosApi->listByBook('OtherUser', 'book-2')[0] === 200);
     check('sync: トークンなしは 401', $syncApi->sync(null, [])[0] === 401);
     check('sync: 無効トークンは 401', $syncApi->sync('nope', [])[0] === 401);
 } finally {

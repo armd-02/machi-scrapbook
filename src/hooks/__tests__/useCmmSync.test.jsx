@@ -90,6 +90,22 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it('別端末で削除された冊子を取り除き、その端末に残るメモはデフォルトに移す', async () => {
+  seedBooks([
+    { id: 'default', name: 'デフォルト', bookKey: 'default-key' },
+    { id: 'old-local', name: '削除済み', bookKey: 'deleted-book', public: true },
+  ])
+  seedMemos([makeMemo({ bookId: 'old-local', memo: 'この端末で追加したメモ' })])
+  syncMemos.mockResolvedValue(okResult({ deletedBookKeys: ['deleted-book'] }))
+
+  const { result } = renderHook(() => useCmmSync())
+  await act(async () => { await result.current.runSync({ userid: 'user' }) })
+
+  const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+  expect(books.map((book) => book.bookKey)).toEqual(['default-key'])
+  expect(loadMemocho()).toEqual([expect.objectContaining({ bookId: 'default', memo: 'この端末で追加したメモ' })])
+})
+
 describe('runSync の引数', () => {
   it('現在のメモ・冊子・墓碑・認証情報を syncMemos に渡す', async () => {
     seedMemos([makeMemo()])
@@ -106,6 +122,7 @@ describe('runSync の引数', () => {
       memos: expect.arrayContaining([expect.objectContaining({ type: 'node', id: 1001 })]),
       books: expect.arrayContaining([expect.objectContaining({ id: 'default', public: true })]),
       tombstones: ['act/9'],
+      deletedBookKeys: [],
       session: { userid: 'user' },
     })
   })

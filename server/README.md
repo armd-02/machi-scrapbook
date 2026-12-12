@@ -20,3 +20,8 @@
 | `server/well-known/oauth-authorization-server.php` | `www/.well-known/oauth-authorization-server/machi-scrapbook-server` |
 
 認可サーバーメタデータの公開パスには拡張子がありません。このパスで PHP が実行されるように設定するか、スクリプトが出力した JSON を上記の場所に置いて `Content-Type: application/json` で配信します。
+
+
+## 同期時の冊子削除
+
+認証済みの `POST /api/sync.php` で `deleted_books` に削除する冊子キーの配列を送ります。サーバーはアカウントと冊子キーの組み合わせで削除を保持し、古い端末から同じキーの冊子や施設が届いても公開データを復活させません。認証済みの `GET /api/memos.php` は確認済みの削除キーを `deleted_books` で返します。既存のSQLiteデータベースには初回アクセス時に `books.deleted_at` が追加されます。

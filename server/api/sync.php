@@ -7,7 +7,8 @@
  *   books:   [{book_key, name, description, theme, is_public}],
  *   creates: [{book_key, osmid, name, memo, rating, tags, latitude, longitude}],
  *   updates: [{id, book_key, osmid, name, memo, rating, tags, latitude, longitude}],
- *   deletes: [id, ...]
+ *   deletes: [id, ...],
+ *   deleted_books: [book_key, ...]
  * }
  * - books を先に upsert する（creates/updates の book_key 解決のため）。
  * - creates/updates は upsertMemo で反映し、結果の id を返す。
@@ -40,6 +41,19 @@ class SyncApi
             return [401, ['error' => '認証が必要です']];
         }
         $osmId = (int) $user['osm_id'];
+
+        $deletedBooks = $body['deleted_books'] ?? [];
+        if (!is_array($deletedBooks)) {
+            return [400, ['error' => 'deleted_books は冊子キーの配列で指定してください']];
+        }
+        foreach ($deletedBooks as $key) {
+            if (!is_string($key) || !HttpUtil::isValidBookKey($key)) {
+                return [400, ['error' => 'deleted_books の book_key が不正です']];
+            }
+        }
+        foreach (array_unique($deletedBooks) as $key) {
+            $this->db->softDeleteBook($osmId, $key);
+        }
 
         // 1. 冊子を先に upsert（book_key 解決のため）
         foreach ((array) ($body['books'] ?? []) as $book) {
@@ -118,6 +132,9 @@ class SyncApi
             $book = $this->db->getBook($osmId, $bookKey);
             if ($book === null) {
                 return [[], [404, ['error' => "冊子が見つかりません: {$bookKey}"]]];
+            }
+            if ($book['deleted_at'] !== null) {
+                continue;
             }
             // updates の id が他者のメモを指している場合は拒否する
             if (!$isCreate && array_key_exists('id', $item) && is_scalar($item['id'])) {
