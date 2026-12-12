@@ -267,11 +267,12 @@ $fallbackServer = new McpServer($taxonomy, $searchSpy, $db,
     fetchNominatim: $mismatchNominatim);
 $searchSpy->arguments = [];
 $fallbackData = callTool($fallbackServer, 'search_facilities', ['place' => '福岡大学', 'category_id' => 'cafe'])['result']['structuredContent'] ?? [];
-check('search(place): 名前が合わない候補は捨て、Overpass の名前検索フォールバックで同名施設の座標を使う',
+check('search(place): 名前が合わない候補は捨て、Overpass の部分一致フォールバックで近い名前の施設を選ぶ',
     ($fallbackData['center'] ?? null) === ['lat' => 33.5853, 'lon' => 130.3633]
     && ($fallbackData['place_name'] ?? null) === '福岡大学'
     && count($fallbackQueries) === 1
-    && str_contains($fallbackQueries[0], '"name"="福岡大学"')
+    && str_contains($fallbackQueries[0], '"name"~"福岡大学"')
+    && !str_contains($fallbackQueries[0], '"name"="福岡大学"')
     && $searchSpy->arguments == ['lat' => 33.5853, 'lon' => 130.3633, 'category_id' => 'cafe', 'radius_m' => 1000]);
 
 // 2) 名前一致する候補があればそちらを採用する（Overpass は呼ばない）
@@ -292,7 +293,47 @@ check('search(place): 名前一致する候補があればそれを採用し Ove
     && ($mixedData['center'] ?? null) === ['lat' => 33.5853, 'lon' => 130.3633]
     && $mixedServerOverpassCalls === 0);
 
-// 3) Nominatim も Overpass も一致が無ければ検索せず isError を返す
+// 3) 部分一致の複数ヒット時は前方一致・短い名前のものを選ぶ
+// （本番実測 2026-12-12: name=福岡大学の要素が無い為、キャンパス名等から選ぶ）
+$multiServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchOverpass: static fn (string $query): array => ['elements' => [
+        ['type' => 'node', 'id' => 1, 'lat' => 1.0, 'lon' => 1.0, 'tags' => ['name' => '福岡大学医学部']],
+        ['type' => 'node', 'id' => 2, 'lat' => 2.0, 'lon' => 2.0, 'tags' => ['name' => '九州福岡大学']],
+        ['type' => 'node', 'id' => 3, 'lat' => 3.0, 'lon' => 3.0], // 名前なしは対象外
+        ['type' => 'node', 'id' => 4, 'lat' => 4.0, 'lon' => 4.0, 'tags' => ['name' => '福岡大学本館']],
+        ['type' => 'node', 'id' => 5, 'lat' => 5.0, 'lon' => 5.0, 'tags' => ['name' => '福岡大学']],
+    ]],
+    fetchNominatim: $mismatchNominatim);
+$multiData = callTool($multiServer, 'search_facilities', ['place' => '福岡大学', 'category_id' => 'cafe'])['result']['structuredContent'] ?? [];
+check('search(place): 複数ヒット時は前方一致・短い名前の候補を選ぶ',
+    ($multiData['center'] ?? null) === ['lat' => 5.0, 'lon' => 5.0]);
+
+// 3b) 検索語の正規表現エスケープとクォートエスケープを忘れない
+$escapeQueries = [];
+$escapeServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchOverpass: static function (string $query) use (&$escapeQueries): array {
+        $escapeQueries[] = $query;
+        return ['elements' => []];
+    },
+    fetchNominatim: $mismatchNominatim);
+$escapeData = callTool($escapeServer, 'search_facilities', ['place' => '店(ア)＋*B?', 'category_id' => 'cafe']);
+check('search(place): 検索語の正規表現メタ文字をエスケープして部分一致検索する',
+    ($escapeData['result']['isError'] ?? null) === true
+    && str_contains($escapeQueries[0] ?? '', '\\(ア\\)＋')
+    && str_contains($escapeQueries[0] ?? '', '\\*B\\?'));
+
+$quoteQueries = [];
+$quoteServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchOverpass: static function (string $query) use (&$quoteQueries): array {
+        $quoteQueries[] = $query;
+        return ['elements' => []];
+    },
+    fetchNominatim: $mismatchNominatim);
+callTool($quoteServer, 'search_facilities', ['place' => '店"ア"', 'category_id' => 'cafe']);
+check('search(place): 検索語の引用符を Overpass QL 文字列としてエスケープする',
+    str_contains($quoteQueries[0] ?? '', '"店\\"ア\\""'));
+
+// 4) Nominatim も Overpass も一致が無ければ検索せず isError を返す
 $noneServer = new McpServer($taxonomy, $searchSpy, $db,
     fetchOverpass: static fn (string $query): array => ['elements' => []],
     fetchNominatim: $mismatchNominatim);

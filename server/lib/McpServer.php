@@ -282,30 +282,57 @@ final class McpServer
 
     /**
      * Nominatimフォールバック: Overpass（armd-01エンドポイント）で日本全体の
-     * 同名施設を探し、最初の座標の取れる施設を使う。見つからなければ null。
+     * 名前の部分一致（name~検索語）を探す。複数ヒット時は名前が検索語に
+     * 最も近いもの（前方一致優先・短い名前順）を使う。
+     *
+     * 背景: 本番実測 2026-12-12 で place「福岡大学」は OSM に名前が完全一致
+     * する要素が無いため完全一致フォールバックだと「地名が見つかりません」
+     * になっていた。
      */
     private function searchPlaceByName(string $place): ?array
     {
-        $escaped = str_replace(['\\', '"'], ['\\\\', '\\"'], $place);
-        // 日本のおおよそ全域の bbox（24°N–46°N, 122°E–146°E）で完全一致検索
-        $query = '[out:json][timeout:25];nwr["name"="' . $escaped . '"](24,122,46,146);out center 5;';
+        // 正規表現メタ文字をエスケープしてから Overpass QL の文字列リテラル用
+        // にバックスラッシュと引用符をエスケープする（どちらかを忘れると構文エラー）
+        $regex = (string) preg_replace('/[\\\\.+*?()\[\]^${}|]/', '\\\\$0', $place);
+        $pattern = str_replace(['\\', '"'], ['\\\\', '\\"'], $regex);
+        // 日本のおおよそ全域の bbox（24°N–46°N, 122°E–146°E）で部分一致検索
+        $query = '[out:json][timeout:25];nwr["name"~"' . $pattern . '", i](24,122,46,146);out center 20;';
         try {
             $response = ($this->fetchOverpass)($query);
         } catch (Throwable $e) {
             return null;
         }
         $elements = (is_array($response) && is_array($response['elements'] ?? null)) ? $response['elements'] : [];
+        $needle = self::normalizePlaceText($place);
+        $best = null;
+        $bestPrefix = false;
+        $bestLen = PHP_INT_MAX;
         foreach ($elements as $el) {
             if (!is_array($el)) {
                 continue;
             }
+            $name = is_string($el['tags']['name'] ?? null) ? $el['tags']['name'] : '';
+            if ($name === '') {
+                continue;
+            }
             $lat = $el['lat'] ?? ($el['center']['lat'] ?? null);
             $lon = $el['lon'] ?? ($el['center']['lon'] ?? null);
-            if (is_numeric($lat) && is_numeric($lon) && abs((float) $lat) <= 90 && abs((float) $lon) <= 180) {
-                return ['lat' => $lat, 'lon' => $lon];
+            if (!is_numeric($lat) || !is_numeric($lon) || abs((float) $lat) > 90 || abs((float) $lon) > 180) {
+                continue;
+            }
+            $norm = self::normalizePlaceText($name);
+            $prefix = $needle !== '' && str_starts_with($norm, $needle);
+            $len = mb_strlen($norm);
+            // 前方一致を優先し、同じ条件なら短い名前（検索語に最も近い）を選ぶ
+            if ($best === null
+                || ($prefix && !$bestPrefix)
+                || ($prefix === $bestPrefix && $len < $bestLen)) {
+                $best = ['lat' => $lat, 'lon' => $lon];
+                $bestPrefix = $prefix;
+                $bestLen = $len;
             }
         }
-        return null;
+        return $best;
     }
 
     /** 施設を AI が読む形に整える: name / label / lat / lon / attributes のみ */
