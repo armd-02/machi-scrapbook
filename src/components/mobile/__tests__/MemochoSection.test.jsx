@@ -438,7 +438,7 @@ describe('MemochoSection: 地図サムネイル', () => {
   })
 })
 
-describe('MemochoSection: カードの✕（2段階確認・論理削除）', () => {
+describe('MemochoSection: カードのごみ箱ボタン（2段階確認・論理削除）', () => {
   it('1回目で確認帯が出て、2回目で実行しごみ箱へ移動する（通常一覧は0件）', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()
@@ -446,12 +446,12 @@ describe('MemochoSection: カードの✕（2段階確認・論理削除）', ()
     // スクラップブック内では「登録済み」トグルは出ない
     expect(screen.queryByRole('button', { name: /登録済み/ })).toBeNull()
 
-    // 1回目の✕タップ: 確認帯のみ表示。ストアは変わらない
+    // 1回目のごみ箱タップ: 確認帯のみ表示。ストアは変わらない
     const deleteBtn = screen.getByRole('button', { name: 'テスト珈琲店をスクラップブックから削除' })
     // 見た目は施設カードの「登録済み」ボタンと同一（共通クラス card-action-btn--delete、index.css に定義）
     expect(deleteBtn.className).toContain('card-action-btn')
     expect(deleteBtn.className).toContain('card-action-btn--delete')
-    expect(deleteBtn.textContent).toBe('✕')
+    expect(deleteBtn.querySelector('svg')).toBeTruthy()
     fireEvent.click(deleteBtn)
     expect(screen.getByText(/削除しますか？/)).toBeTruthy()
     expect(screen.getByText(/ごみ箱へ移動します/)).toBeTruthy()
@@ -1098,6 +1098,15 @@ describe('MemochoSection: 横長コンパクトフィルタバー（id 28。1行
 })
 
 describe('MemochoSection: メモマップ（保存済み施設を地図で表示）', () => {
+  it('メモマップと絞り込みは同じ紙のスタイルを使う', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
+    renderSection()
+    const panel = memoMapToggle().closest('.results-map-panel')
+    expect(panel.classList.contains('scrap-paper')).toBe(true)
+    expect(panel.classList.contains('bg-white')).toBe(false)
+    expect(screen.getByRole('button', { name: /絞り込み/ }).closest('.scrap-paper')).toBeTruthy()
+  })
+
   it('座標を持つアイテムが施設アイコンピンで地図に表示される（既定は折りたたみ・展開でピンが出る）', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem(), PARK]))
     renderSection()
@@ -1460,7 +1469,7 @@ describe('MemochoSection: コンテキストメニューと最大化（ピース
     openMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: '最大化' }))
     expect(screen.getByRole('button', { name: '閉じる' })).toBeTruthy()
-    // カードの✕（2段階確認）で削除
+    // カードのごみ箱ボタン（2段階確認）で削除
     fireEvent.click(screen.getByRole('button', { name: 'テスト珈琲店をスクラップブックから削除' }))
     fireEvent.click(screen.getByRole('button', { name: '削除' }))
     expect(screen.queryByRole('button', { name: '閉じる' })).toBeNull()
@@ -1574,7 +1583,7 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     // 未設定（全選択）なので、最初選択肢以外を外すと最初の選択肢だけが残る
     checks.slice(1).forEach((c) => fireEvent.click(c))
     fireEvent.click(toggle)
-    expect(toggle.textContent).toContain(`電源・車椅子・★5以上・種別: ${label}・料理: ラーメン`)
+    expect(screen.getByText(`電源・車椅子・★5以上・種別: ${label}・料理: ラーメン`)).toBeTruthy()
   })
 
   it('初期状態は閉じており、開閉後も適用条件の要約と絞り込み結果を保持する', () => {
@@ -1588,17 +1597,17 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     fireEvent.change(keywordInput(), { target: { value: 'カフェ' } })
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
     fireEvent.click(ratingStar(3))
-    expect(toggle.textContent).toContain('キーワード「カフェ」・Wi-Fi・★3以上')
+    expect(screen.getByText('キーワード「カフェ」・Wi-Fi・★3以上')).toBeTruthy()
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
-    expect(toggle.textContent).toContain('キーワード「カフェ」・Wi-Fi・★3以上')
+    expect(screen.getByText('キーワード「カフェ」・Wi-Fi・★3以上')).toBeTruthy()
     fireEvent.change(screen.getByRole('combobox', { name: '並び順' }), { target: { value: 'asc' } })
     expect(toggle.textContent).not.toContain('名前あ行順')
     fireEvent.click(toggle)
     expect(keywordInput().value).toBe('カフェ')
     fireEvent.click(screen.getByRole('button', { name: 'フィルタをクリア' }))
-    expect(toggle.textContent.trim()).toBe('絞り込み ▾')
+    expect(screen.queryByText('キーワード「カフェ」・Wi-Fi・★3以上')).toBeNull()
   })
 })
 

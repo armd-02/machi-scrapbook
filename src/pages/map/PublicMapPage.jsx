@@ -14,7 +14,7 @@ import { fetchPublicBooks, fetchPublicBookMemos, fetchPublicOwnerMemos } from '.
 import { loadLastUserId } from '../../hooks/useCmmSync'
 import { getCmmOsmSession } from '../../utils/cmmOsmSession'
 import { memoToMapItem } from '../../utils/publicMapItems'
-import { memochoKeyOf, hasMemocho, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
+import { memochoKeyOf, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { memoViewUrl } from '../../utils/memoViewUrl'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import { cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
@@ -22,9 +22,9 @@ import { facilityTypeLabel, formatAddress, safeWebsite } from '../../utils/facil
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
-import BookCopyDialog from '../../components/BookCopyDialog'
 import AppIcon from '../../components/mobile/AppIcon'
 import { booksToGroups, filterBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
+import useListDragScroll from './useListDragScroll'
 import FacilityListHandle from './FacilityListHandle'
 import './publicMapLayout.css'
 
@@ -91,7 +91,7 @@ export default function PublicMapPage() {
   // userid のみ・探索モード: 公開冊子一覧（books.php）を表示し、冊子を選ぶと
   // その冊子のメモを遅延取得して詳細表示する。
   const showDirectDetail = !!(userid && (bookKey || book))
-  // 自分の冊子かどうか（複製ボタンの出し分け）: ログイン中セッションの userid、
+  // 自分の冊子かどうか（メニューからのコピー可否）: ログイン中セッションの userid、
   // 無ければこの端末で最後に同期した userid と、対象の userid を比べる
   // （アカウント変更ガードと同じ記録・同じ大文字小文字を区別しない比較）
   const ownUserid = getCmmOsmSession()?.userid ?? loadLastUserId()
@@ -260,7 +260,7 @@ export default function PublicMapPage() {
       && bookDetail?.key === selectedBookKey
       && bookDetail.items && bookDetail.items.length > 0 && !bookDetail.error)
   // メニューのコピー項目のシグナル（押下ごとにインクリメント）。詳細表示側で
-  // マウント後の変化だけを監視し、既存の複製ダイアログを開くのに使う
+  // マウント後の変化だけを監視し、メニューからコピーするのに使う
   const [copyRequest, setCopyRequest] = useState(0)
 
   // タブタイトルもページタイトルに合わせる
@@ -479,16 +479,9 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   ].filter(Boolean).join('・')
 
   // (Issue #76 第2段階) このスクラップブックを複製する
-  const { items: memoItems, copyBookMemos } = useMemocho()
+  const { copyBookMemos } = useMemocho()
   const { create, remove } = useScrapbooks()
-  const [showCopyDialog, setShowCopyDialog] = useState(false)
   const [copyResult, setCopyResult] = useState(null)
-
-  // そのうち、自分のスクラップブックにすでに登録済みの施設数（冊子を問わず）
-  const alreadyRegistered = useMemo(
-    () => listItems.filter((item) => hasMemocho(memoItems, memochoKeyOf(item))).length,
-    [listItems, memoItems]
-  )
 
   // (Issue #76 第2段階) この冊子の施設を新しいスクラップブックにコピーする。
   // 成功時 true を返し、失敗・特殊時は copyResult にメッセージを設定して false。
@@ -544,7 +537,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       setCopyResult({ type: 'error', message: '自分のマップのためコピーできません。' })
       return
     }
-    // 自分以外のマップ: 複製ダイアログと同じ既定名でコピーし、
+    // 自分以外のマップ: 既定名でコピーし、
     // 成功したらアプリ本体へ遷移する（失敗は copyResult に表示される）
     if (performCopy(bookName ? `${bookName}のコピー` : '公開マップのコピー')) {
       window.location.replace(memoViewUrl())
@@ -577,6 +570,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   // (ピースB) リストスクロール連動: パネル最上部に来た行を「選択中」として選択する
   const [collapsed, setCollapsed] = useState(false)
   const listPanelRef = useRef(null)
+  const listDrag = useListDragScroll()
   const filteredRef = useRef(filtered)
   filteredRef.current = filtered
   const selectedKeyRef = useRef(selectedKey)
@@ -718,7 +712,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
 
       <div className={hasMap ? 'pm-window' : 'contents'} data-collapsed={hasMap && collapsed}>
         {hasMap && <FacilityListHandle count={count} collapsed={collapsed} setCollapsed={setCollapsed} />}
-      <div id="pm-facilities" ref={listPanelRef} className={`${hasMap ? 'public-map-list-panel ' : ''}flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none] min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]`}>
+      <div id="pm-facilities" ref={listPanelRef} {...listDrag} className={`${hasMap ? 'public-map-list-panel ' : ''}flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none] min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]`}>
         {/* 冊子の説明文（空なら非表示） */}
         {bookDescription && (
           <div className="notebook-paper scrapbook-tape p-3 mt-2">
@@ -771,27 +765,16 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         {/* (ピースG2) フィルタバー（スクラップブック画面と同じ構成・部品を再利用）。
             見出しボタンで開閉でき、初期状態は閉じている（スクラップブックと同じ） */}
         {listItems.length > 0 && <div className="scrap-paper px-2 py-1 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-x-2">
           <button
             type="button"
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
-            className="flex items-center gap-2 min-h-10 flex-auto text-left text-sm font-medium text-slate-700"
+            className="flex items-center gap-2 min-h-10 w-full text-left text-sm font-medium text-slate-700"
           >
             <svg aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" /></svg>
             <span className="shrink-0">絞り込み <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span></span>
             {filterSummary && <span className="min-w-0 text-xs font-normal text-slate-500">{filterSummary}</span>}
           </button>
-          {bookName && !isOwnBook && (
-            <button
-              type="button"
-              onClick={() => setShowCopyDialog(true)}
-              className="min-h-10 rounded-md border border-slate-200 bg-white/60 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
-            >
-              このスクラップブックを複製する
-            </button>
-          )}
-          </div>
           {filtersOpen && <>
           {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
               種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま */}
@@ -870,20 +853,6 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         )}
       </div>
       </div>
-
-      {/* (Issue #76 第2段階) 「このスクラップブックを複製する」確認ダイアログ
-          （絞り込み横の複製ボタンからのみ開く。自分の冊子では複製ボタンが出ない。
-           メニューのコピー項目はダイアログを経由せず直接コピーする） */}
-      {showCopyDialog && (
-        <BookCopyDialog
-          defaultBookName={`${bookName}のコピー`}
-          totalToImport={listItems.length}
-          alreadyRegistered={alreadyRegistered}
-          facilities={listItems}
-          onCopy={performCopy}
-          onCancel={() => setShowCopyDialog(false)}
-        />
-      )}
     </main>
   )
 }

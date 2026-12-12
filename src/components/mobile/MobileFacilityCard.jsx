@@ -520,12 +520,12 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
             className="pointer-events-none absolute inset-0 z-10 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
           />
         )}
-        <div className={`flex-1 min-w-0 p-3 space-y-1.5${bare && !hasThumbnail ? ' pr-10' : ''}`}>
+        <div className={`flex-1 min-w-0 p-3 ${bare ? 'space-y-1' : 'space-y-1.5'}`}>
           {content}
           {footer}
         </div>
         {hasThumbnail && (
-          <div className="relative w-[118px] shrink-0 self-stretch min-h-[112px]">
+          <div className={`relative w-[118px] shrink-0 self-stretch min-h-[112px]${bare ? ' memo-thumbnail' : ''}`}>
             <Thumbnail {...thumbAction} className="absolute inset-0 w-full cursor-pointer">
               <img src={thumbnail} alt="" className="absolute inset-0 w-full h-full object-cover" />
             </Thumbnail>

@@ -73,6 +73,7 @@ function renderSection(overrides = {}) {
   // 同期ボタンは公開冊子が1つ以上ある限り常に有効（公開冊子ゼロのみ無効）。
   // このファイルは同期フローが目的なので、公開のデフォルトを選んでから操作する
   fireEvent.change(screen.getByRole('combobox', { name: 'スクラップブック' }), { target: { value: 'default' } })
+  fireEvent.click(screen.getByRole('button', { name: '共有' }))
   return utils
 }
 
@@ -405,7 +406,7 @@ describe('同期実行', () => {
     expect(btn).toBeTruthy()
     expect(btn.disabled).toBe(true)
     expect(btn.getAttribute('aria-label')).toBe('公開地図へ反映中')
-    expect(btn.textContent).toBe('')
+    expect(btn.textContent).toBe('反映中…')
 
     // 引数検証: 認証情報・メモ・ブックが渡る
     expect(syncMemos).toHaveBeenCalledWith(

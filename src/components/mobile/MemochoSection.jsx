@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import MemoIcon from './MemoIcon'
 import MobileFacilityCard from './MobileFacilityCard'
 import MemochoTrash from './MemochoTrash'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
@@ -35,7 +36,7 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *   フォーカスを外すと setMemo で保存される
  * - 各カードに星5つの評価行（メモ欄の上）: 星をタップして 1〜5 を設定できる。
  *   現在の値と同じ星をタップすると 0（未評価）に解除される
- * - カード右上の✕ボタンは2段階確認（1回目で「削除しますか？（ごみ箱へ移動します）」
+ * - カードごみ箱ボタンボタンは2段階確認（1回目で「削除しますか？（ごみ箱へ移動します）」
  *   の確認_stripが出、2回目で実行）。実行すると論理削除（deletedAt を付け
  *   ごみ箱へ移動）され、通常の一覧からは消える（自動で期限切れ削除されない）
  * - ごみ箱ビュー（view='trash'）: ヘッダーメニューの「ごみ箱」から入ると
@@ -81,14 +82,8 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *     そのブックのメモはすべて「デフォルト」へ移動。「デフォルト」は削除不可。
  *   - ごみ箱ビュー（view='trash'）にはバーを出さない
  *
- * - 冊子編集モード（ピース3）: カード一覧の直前で開始・終了する。
- *   モード ON のとき、各メモカードの下部に所属
- *   ブックの変更 UI（「冊子」ラベル＋セレクトボックス）が出る。現在の
- *   ブック名がセレクトに表示され、「デフォルト」を含む全ブックから選べる。
- *   変更は即座に保存される（setBook → updateBook → localStorage）。カードの
- *   通常のタップ動作（詳細を開く）と干渉しない位置（施設カードのクリック領域の
- *   外）にある。特定のブック表示中に別のブックへ移すとその場で一覧から消え、
- *   「すべて」表示中は消えず所属表示だけが変わる。モード OFF のときは出さない
+ * - 「選択」でカードのごみ箱ボタンをチェックボックスに切り替える。
+ *   1件以上選ぶと、一覧の上に移動先と「移動する」が表示される。
  *
  * - コンテキストメニュー＋最大化表示（(ピースO)）: カードを右クリック（PC）または
  *   長押し（モバイル、約550ms。iOS Safari は contextmenu が発火しないため）すると、
@@ -179,6 +174,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // (スクラップブック絞り込み) フィルタ状態はスクラップブックローカル。
   // アプリ全体の resultFilters（App reducer）とは混ぜない（検索一覧・書き出しに影響しない）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
+  const listRef = useRef(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const selectedCategoryLabels = normalizeCategoryFilter(memoFilters.catFilter) || []
   const filterSummary = [
@@ -425,6 +421,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         : `${moved}件を「${destName}」へ移動しました`,
     )
     setCheckedKeys(new Set())
+    setMoveDest('')
   }
 
   // (Issue #76) 冊子移動モードを開始・終了する。終了時は選択とメッセージを消す
@@ -433,6 +430,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       setBookChangeError(null)
       setCheckedKeys(new Set())
     }
+    setMoveDest('')
     setCategoryEdit((editing) => !editing)
   }
 
@@ -641,7 +639,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     // レイアウトは検索結果画面（MobileListTab）に合わせる: フル高さ flex（h-full flex flex-col）で
     // 見出し・件数・並び順、冊子バー、メモマップを固定し、
     // その下の flex-1 overflow-y-auto エリアでフィルタ・カードリストがスクロールする
-    <section aria-label="スクラップブック" className="relative h-full flex flex-col scrapbook-bg [container-type:size]">
+    <section aria-label="スクラップブック" className="relative h-full flex flex-col scrapbook-bg memo-section [container-type:size]">
       {/* 見出し・件数・並び順を最上部に固定 */}
       <div className="shrink-0 px-3 pt-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
@@ -795,23 +793,59 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         </div>
       )}
 
-      {/* (メモマップ) スクラップブックバーの下（フィルタより上）に固定。
-          検索結果マップと同じ折りたたみ式。ピンタップで対応カードへスクロール＋選択。
-          座標を持つアイテムが1件以上あるときだけ表示される（ごみ箱ビューには地図を出さない）。
-          (スクラップブックバー) バーが地図の上部に固定領域として入るため、地図の
-          最大高さの計算からバーの高さ（約5rem）を引いて従来とほぼ同じ表示面積を維持する */}
-      {mapItems.length > 0 && (
-        <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem_-_5rem))]">
-          <CollapsibleResultsMap
-            title="メモマップ"
-            results={mapItems}
-            onMarkerClick={handlePinSelect}
-            selection={selection}
-            heightStorageKey="mapHeight.memocho"
-            showWindowControls
-            // (Issue #76) 選択用キーは bookId を含む複合キーで管理（カードとの 1:1 対応）
-            keyOf={memochoItemKey}
-          />
+      {active.length > 0 && (
+        <div className="memo-tools shrink-0 flex flex-wrap items-center gap-2 px-3 pt-2">
+          {mapItems.length > 0 && (
+            <CollapsibleResultsMap
+              title="メモマップ"
+              panelClassName="scrap-paper memo-map-panel"
+              results={mapItems}
+              onMarkerClick={handlePinSelect}
+              selection={selection}
+              heightStorageKey="mapHeight.memocho"
+              showWindowControls
+              // (Issue #76) 選択用キーは bookId を含む複合キーで管理（カードとの 1:1 対応）
+              keyOf={memochoItemKey}
+            />
+          )}
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => {
+              if (!filtersOpen) listRef.current.scrollTop = 0
+              setFiltersOpen(!filtersOpen)
+            }}
+            className="scrap-paper memo-tool flex-1 min-w-0"
+          >
+            <MemoIcon name="filter" />
+            <span className="shrink-0">絞り込み</span>
+            <MemoIcon name={filtersOpen ? 'up' : 'down'} />
+          </button>
+          {(filtered.length > 0 || categoryEdit) && (
+            <button type="button" aria-pressed={categoryEdit} onClick={toggleCategoryEdit}
+              className="memo-tool rounded-md px-2 text-primary-700 hover:bg-amber-100">
+              <MemoIcon name={categoryEdit ? 'close' : 'select'} />
+              {categoryEdit ? '解除' : '選択'}
+            </button>
+          )}
+        </div>
+      )}
+      {categoryEdit && (
+        <div className="flex shrink-0 items-center gap-2 px-3 pt-2 text-sm text-slate-700">
+          <span aria-live="polite">{checkedKeys.size}件選択中</span>
+          {checkedKeys.size > 0 ? (
+            <>
+              <select value={moveDest} onChange={(e) => setMoveDest(e.target.value)}
+                aria-label="移動先の冊子" className="flex-1 min-w-0 min-h-11 px-2 border border-slate-200 rounded-lg bg-white">
+                <option value="">移動先の冊子</option>
+                {books.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <button type="button" onClick={handleBulkMove} disabled={!moveDest}
+                className="min-h-11 px-3 font-semibold text-white bg-primary-600 rounded-lg disabled:opacity-40">
+                移動する
+              </button>
+            </>
+          ) : <span className="text-xs text-slate-500">移動する施設を選んでください</span>}
         </div>
       )}
 
@@ -827,7 +861,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       </button>
 
       {/* フィルタ・カードリスト: 独立スクロール（地図は上部に固定される） */}
-      <div className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
+      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
         {/* (#77 第1段階-2) 「追加しました」通知 */}
         {addToast && (
           <p role="status" className="text-xs text-green-700">{addToast}</p>
@@ -836,18 +870,9 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         {/* (共通フィルタバー) コントロール・選択肢・CSSクラス構成は ResultFilterBar に集約
             （検索一覧と共用）。状態はスクラップブックローカルで、検索結果の resultFilters とは
             独立している（キー名は resultFilters と統一） */}
-        {active.length > 0 && (
+        {filterSummary && <p className="text-xs text-slate-600 break-words">{filterSummary}</p>}
+        {active.length > 0 && filtersOpen && (
           <div className="scrap-paper p-3 space-y-2">
-            <button
-              type="button"
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen((open) => !open)}
-              className="flex items-center gap-2 w-full text-left text-sm font-medium text-slate-700"
-            >
-              <span className="shrink-0">絞り込み <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span></span>
-              {filterSummary && <span className="min-w-0 text-xs font-normal text-slate-500">{filterSummary}</span>}
-            </button>
-            {filtersOpen && <>
               {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
                   種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま。
                   キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
@@ -897,47 +922,6 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                 onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
               />
               </div>
-            </>}
-          </div>
-        )}
-
-        {(filtered.length > 0 || categoryEdit) && (
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={toggleCategoryEdit}
-              className={`min-h-[44px] rounded-lg border px-3 text-sm font-medium ${
-                categoryEdit
-                  ? 'border-primary-600 bg-primary-600 text-white hover:bg-primary-700'
-                  : 'border-primary-200 bg-white text-primary-700 hover:bg-primary-50'
-              }`}
-            >
-              {categoryEdit ? '移動を終了' : '別の冊子へ移動'}
-            </button>
-          </div>
-        )}
-        {categoryEdit && (
-          <div className="scrap-paper p-2 flex flex-wrap items-center gap-2">
-            <span className="text-sm text-slate-700">{checkedKeys.size}件選択中</span>
-            <select
-              value={moveDest}
-              onChange={(e) => setMoveDest(e.target.value)}
-              aria-label="移動先の冊子"
-              className="flex-1 min-w-[10rem] min-h-[44px] px-2 border border-slate-200 rounded-lg text-sm bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
-            >
-              <option value="">移動先の冊子を選んでください</option>
-              {books.map((b) => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleBulkMove}
-              disabled={checkedKeys.size === 0 || !moveDest}
-              className="shrink-0 min-h-[44px] px-4 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              移動する
-            </button>
           </div>
         )}
         {/* 一覧（0件のときは案内文、絞り込みで0件のときはリセット案内） */}
@@ -1193,10 +1177,10 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
  * - 施設部分とサムネイルは MobileFacilityCard で選択する。
  * - 評価行（星5つ）はメモ欄の上に置く。タップでその値を設定し、現在の値と
  *   同じ星をタップすると 0（未評価）に解除される。状態は aria-pressed で表現する
- * - 右上の✕は2段階確認: 1回目で「削除しますか？（ごみ箱へ移動します）」の確認
+ * - ごみ箱ボタンは2段階確認: 1回目で「削除しますか？（ごみ箱へ移動します）」の確認
  *   帯がカード上部に出、削除で論理削除（ごみ箱へ）、キャンセルで戻す
  *   （window.confirm は使わない。HeaderMenu の全消去と同じ方式）。
- *   冊子移動モード中は、✕ の位置に移動対象のチェックボックスに置き換わる
+ *   冊子移動モード中は、ごみ箱ボタンの位置に移動対象のチェックボックスに置き換わる
  * - メモ欄は表示モード/編集モードの2状態: 未編集中（draft なし）はメモ文字を
  *   表示モードで描画（改行保持・http(s):// URL を target=_blank のリンク化、
  *   リンクタップは stopPropagation で編集開始を防止）。表示をタップ
@@ -1293,13 +1277,13 @@ function MemochoCard({
   }, [isEditing])
 
   const cardFooter = (
-    <div className="pt-1">
-
+    <div onClick={(event) => event.stopPropagation()}>
+      <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
         {/* 星5つの評価行（メモ欄の上）。施設カード本体のクリック領域の外 */}
         <div
           role="group"
           aria-label={`${item.name}の評価`}
-          className="flex items-center gap-0.5 mb-1.5"
+          className="flex items-center gap-0.5"
         >
           {[1, 2, 3, 4, 5].map((i) => (
             <button
@@ -1309,39 +1293,60 @@ function MemochoCard({
               aria-pressed={rating === i}
               // (Issue #76) bookId を渡して所属冊子のみを評価更新する
               onClick={() => onSetRating && onSetRating(key, rating === i ? 0 : i, item.bookId)}
-              className={`shrink-0 text-sm leading-none p-0.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-                i <= rating ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'
+              className={`shrink-0 text-base leading-none size-6 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+                i <= rating ? 'text-amber-500' : 'text-slate-500 hover:text-amber-500'
               }`}
             >
               {i <= rating ? '★' : '☆'}
             </button>
           ))}
         </div>
-        {/* 複数行メモ欄: 未編集中は表示モード（タップで編集開始）、編集中は textarea。
-            改行はそのまま文字列に保持される */}
-        {isEditing ? (
-          <textarea
-            ref={editRef}
-            value={draft}
-            placeholder="メモを追加"
-            aria-label={`${item.name}のメモ`}
-            rows={maximized ? 12 : 3}
-            // (Issue #76) 編集ドラフトは複合キーで管理する（各冊子のメモを独立に編集）
-            onChange={(e) => onDraftChange(itemKey, e.target.value)}
-            onBlur={(e) => onDraftCommit(itemKey, e.currentTarget.value)}
-            className={`w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-slate-600 resize-none leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
-              maximized ? 'text-sm' : 'text-xs'
-            }`}
-          />
-        ) : (
-          <div
-            onClick={() => onDraftChange(itemKey, memoValue)}
-            aria-label={`${item.name}のメモ`}
-            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-600 whitespace-pre-wrap break-words leading-relaxed cursor-pointer active:bg-slate-50"
+        {editMode && books.length > 0 && !confirmDelete ? (
+          <label className="shrink-0 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => onToggleCheck && onToggleCheck(itemKey)}
+              aria-label={`${item.name}を移動対象に選ぶ`}
+              className="w-4 h-4 accent-primary-600"
+            />
+          </label>
+        ) : !confirmDelete && (
+          <button
+            type="button"
+            aria-label={`${item.name}をスクラップブックから削除`}
+            onClick={() => onConfirmDeleteShow && onConfirmDeleteShow()}
+            className="shrink-0 card-action-btn card-action-btn--delete"
           >
-            {memoValue ? renderMemoWithLinks(memoValue) : <span className="text-slate-400">メモを追加</span>}
-          </div>
+            <MemoIcon name="trash" />
+          </button>
         )}
+      </div>
+      {/* 複数行メモ欄: 未編集中は表示モード（タップで編集開始）、編集中は textarea。
+          改行はそのまま文字列に保持される */}
+      {isEditing ? (
+        <textarea
+          ref={editRef}
+          value={draft}
+          placeholder="メモを追加"
+          aria-label={`${item.name}のメモ`}
+          rows={maximized ? 12 : 3}
+          // (Issue #76) 編集ドラフトは複合キーで管理する（各冊子のメモを独立に編集）
+          onChange={(e) => onDraftChange(itemKey, e.target.value)}
+          onBlur={(e) => onDraftCommit(itemKey, e.currentTarget.value)}
+          className={`w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-slate-600 resize-none leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 ${
+            maximized ? 'text-sm' : 'text-xs'
+          }`}
+        />
+      ) : (
+        <div
+          onClick={() => onDraftChange(itemKey, memoValue)}
+          aria-label={`${item.name}のメモ`}
+          className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-600 whitespace-pre-wrap break-words leading-relaxed cursor-pointer active:bg-slate-50"
+        >
+          {memoValue ? renderMemoWithLinks(memoValue) : <span className="inline-flex items-center gap-1 text-slate-500"><MemoIcon name="pencil" />メモを追加</span>}
+        </div>
+      )}
     </div>
   )
 
@@ -1360,7 +1365,7 @@ function MemochoCard({
       onClickCapture={handleClickCapture}
     >
       {/* 2段階確認中: 上部に確認帯を表示（カード内容を押下して配置）。
-          (ピースO) 状態はセクション側で管理（confirmDelete prop）: カードの✕ボタン
+          (ピースO) 状態はセクション側で管理（confirmDelete prop）: カードのごみ箱ボタン
           でなくても、コンテキストメニューの「登録削除」からも表示できる */}
       {confirmDelete && (
         <div className="flex items-center gap-1.5 bg-red-50 border-b border-red-200 px-2 py-1.5">
@@ -1405,29 +1410,6 @@ function MemochoCard({
         onSelect={onSelect}
         footer={cardFooter}
       />
-      {editMode && books.length > 0 && !confirmDelete ? (
-        /* (冊子移動モード) 削除ボタン（✕）の位置に移動対象のチェックボックスを
-           置く（同じ位置・同じ大きさ感: card-action-btn と同じ 32×32 の丸背景）。
-           チェックの動作・選択件数表示・移動実行は従来どおり */
-        <label className="absolute top-2 right-2 z-10 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={checked}
-            onChange={() => onToggleCheck && onToggleCheck(itemKey)}
-            aria-label={`${item.name}を移動対象に選ぶ`}
-            className="w-4 h-4 accent-primary-600"
-          />
-        </label>
-      ) : !confirmDelete && (
-        <button
-          type="button"
-          aria-label={`${item.name}をスクラップブックから削除`}
-          onClick={() => onConfirmDeleteShow && onConfirmDeleteShow()}
-          className={`absolute top-2 right-2 z-10 card-action-btn card-action-btn--delete`}
-        >
-          ✕
-        </button>
-      )}
     </div>
   )
 }
@@ -1436,10 +1418,8 @@ function MemochoCard({
  * (スクラップブックバー) メモマップの上（スクロールしない固定領域）に置く、
  * スクラップブックの切り替え・管理バー。
  *
- * 操作は1行構成: ブック切替セレクト（flex-1・min-w-0）＋反映・コピーの
- * アイコンボタン。セレクトは残り幅を使う。セレクトの下に「冊子の管理」
- * 折りたたみフォームを置く（既定は閉状態）。
- * 下の小さな注記行に公開状態・無効化理由・最終同期時刻／「未同期」を表示する。
+ * 冊子選択、共有、管理を1行にまとめる。共有と管理は排他的に開き、
+ * 公開状態、無効化理由、同期時刻も開いたときだけ表示する。
  *
  * - セレクトボックス: 「すべて」＋各ブック（「デフォルト」を先頭に）。単一選択で、
  *   選択中のブックのメモだけリスト・マップに表示される（「すべて」なら全部）。
@@ -1503,7 +1483,9 @@ function ScrapbookBar({
   onSyncClick, onTakedownClick, loginError, syncing, lastSyncAt, syncResult, onSyncClose, lastUserId
 }) {
   // 冊子の管理フォーム（折りたたみ）の開閉。既定は閉じた状態
-  const [manageOpen, setManageOpen] = useState(false)
+  const [openPanel, setOpenPanel] = useState(null)
+  const manageOpen = openPanel === 'manage'
+  const shareOpen = openPanel === 'share'
   const [newName, setNewName] = useState('')
   const [renameName, setRenameName] = useState('')
   const [renameDesc, setRenameDesc] = useState('')
@@ -1632,7 +1614,7 @@ function ScrapbookBar({
       {/* 操作を1行にまとめ、その下に「冊子の管理」折りたたみフォームと
           公開状態・同期時刻などの注記を置く */}
       <div className="scrap-paper p-2 flex flex-col gap-2">
-        {/* 操作行: ブック切替＋反映＋コピー */}
+        {/* 操作行: 冊子選択、共有、管理 */}
         <div className="flex items-center gap-2">
           {/* ブック切替セレクト: 「すべて」＋各ブック（デフォルト先頭）。
               見た目は絞り込みセレクト（FIELD_CLASS）と揃える */}
@@ -1642,276 +1624,280 @@ function ScrapbookBar({
             aria-label="スクラップブック"
             className="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
           >
-            <option value="all">すべて</option>
+            <option value="all">すべての冊子</option>
             {books.map((b) => (
               <option key={b.id} value={b.id}>{b.name}{b.public ? '（公開）' : ''}</option>
             ))}
           </select>
-          <button
-            type="button"
-            onClick={onSyncClick}
-            disabled={syncing || !hasPublicBook}
-            aria-label={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
-            title={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
-            className="shrink-0 flex items-center justify-center min-w-[44px] min-h-[44px] text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {syncing ? (
-              <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
-            ) : (
-              <svg
-                viewBox="0 0 24 24"
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <path d="M17 8l-5-5-5 5" />
-                <path d="M12 3v12" />
-              </svg>
-            )}
+          <button type="button" className="memo-tool px-2 rounded-lg border border-slate-200 bg-white"
+            aria-expanded={shareOpen} onClick={() => { setCopyFeedback(''); setOpenPanel(shareOpen ? null : 'share') }}>
+            <MemoIcon name="share" />共有
           </button>
-          <button
-            type="button"
-            onClick={handleCopyClick}
-            aria-label="公開マップのURLをコピー"
-            title="公開マップのURLをコピー"
-            disabled={publishDisabled}
-            className="shrink-0 flex items-center justify-center min-w-[44px] min-h-[44px] text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            onClick={handleOpenPublicMapClick}
-            aria-label="自分の公開マップを開く"
-            title="自分の公開マップを開く"
-            disabled={publishDisabled}
-            className="shrink-0 flex items-center justify-center min-w-[44px] min-h-[44px] text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-              <path d="M15 3h6v6" />
-              <path d="M10 14L21 3" />
-            </svg>
+          <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white"
+            aria-label="冊子の管理" title="冊子の管理" aria-expanded={manageOpen}
+            onClick={() => setOpenPanel(manageOpen ? null : 'manage')}>
+            <MemoIcon name="settings" />
           </button>
         </div>
-        {/* 冊子の管理（折りたたみフォーム）: 旧「冊子管理」ドロップダウンの内容を
-            セレクトの下に置く。新規作成は常時表示、名前変更・説明文・公開設定・
-            削除は選択中の冊子が対象（「すべて」選択中は出さない） */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setManageOpen((v) => !v)}
-            aria-expanded={manageOpen}
-            /* 開閉トグルの見た目はスクラップブックの「絞り込み」と同じCSSに揃える
-               （実機報告 2026-12-12: 小さくタップしにくい） */
-            className="flex items-center gap-2 w-full text-left text-sm font-medium text-slate-700"
-          >
-            <span className="shrink-0">冊子の管理 <span aria-hidden="true">{manageOpen ? '▾' : '▸'}</span></span>
-          </button>
-          {manageOpen && (
-            <div className="mt-1.5 space-y-3">
-              {/* 新規作成（選択状態によらず常時表示） */}
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold tracking-wider text-slate-400">冊子の新規作成</p>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    placeholder="冊子名"
-                    aria-label="新規冊子の名前"
-                    disabled={atBookLimit}
-                    className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-40"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleCreate}
-                    disabled={atBookLimit || !newName.trim()}
-                    className={actionButtonClass}
+        {openPanel && (
+          <div className="memo-book-options space-y-2 overflow-y-auto overscroll-contain">
+            {shareOpen && (
+              <div className="flex flex-wrap gap-x-2 border-t border-amber-100 pt-1">
+                <button
+                  type="button"
+                  onClick={onSyncClick}
+                  disabled={syncing || !hasPublicBook}
+                  aria-label={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
+                  title={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
+                  className="memo-tool px-2 rounded-md hover:bg-amber-100 disabled:opacity-50"
+                >
+                  {syncing ? (
+                    <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                  ) : (
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <path d="M17 8l-5-5-5 5" />
+                      <path d="M12 3v12" />
+                    </svg>
+                  )}
+                  {syncing ? '反映中…' : '公開地図へ反映'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyClick}
+                  aria-label="公開マップのURLをコピー"
+                  title="公開マップのURLをコピー"
+                  disabled={publishDisabled}
+                  className="memo-tool px-2 rounded-md hover:bg-amber-100 disabled:opacity-50"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
                   >
-                    作成
-                  </button>
-                </div>
-                {atBookLimit && (
-                  <p className="text-[10px] text-amber-600" role="status">
-                    冊子の上限（{MAX_BOOKS}冊）に達しているため、新しい冊子を作れません。
-                  </p>
-                )}
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                  </svg>
+                  公開マップのURLをコピー
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenPublicMapClick}
+                  aria-label="自分の公開マップを開く"
+                  title="自分の公開マップを開く"
+                  disabled={publishDisabled}
+                  className="memo-tool px-2 rounded-md hover:bg-amber-100 disabled:opacity-50"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-4 h-4"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                    <path d="M15 3h6v6" />
+                    <path d="M10 14L21 3" />
+                  </svg>
+                  自分の公開マップを開く
+                </button>
               </div>
-
-              {/* 以下は選択中の冊子が対象。「すべて」選択中は出さない */}
-              {selected && (
-                <>
-                  <div className="border-t border-slate-200" />
-
-                  {/* 名前を変更 */}
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-semibold tracking-wider text-slate-400">
-                      名前を変更（{selected.name}）
-                    </p>
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        value={renameName}
-                        onChange={(e) => setRenameName(e.target.value)}
-                        placeholder="新しい名前"
-                        aria-label="冊子の名前"
-                        className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleRename}
-                        disabled={!renameName.trim()}
-                        className={actionButtonClass}
-                      >
-                        変更
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="border-t border-slate-200" />
-
-                  {/* 説明文（複数行）。公開マップの冊子カード・詳細に表示される。空保存で消去。
-                      編集欄は6行以上の高さを確保する */}
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-semibold tracking-wider text-slate-400">説明文</p>
-                    <textarea
-                      value={renameDesc}
-                      onChange={(e) => setRenameDesc(e.target.value)}
-                      placeholder="冊子の説明（複数行入力できます）"
-                      aria-label="冊子の説明文"
-                      rows={6}
-                      className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
+            )}
+            {manageOpen && (
+              <div className="space-y-3 p-1">
+                {/* 新規作成（選択状態によらず常時表示） */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold tracking-wider text-slate-400">冊子の新規作成</p>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      placeholder="冊子名"
+                      aria-label="新規冊子の名前"
+                      disabled={atBookLimit}
+                      className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-40"
                     />
                     <button
                       type="button"
-                      onClick={handleSaveDescription}
-                      className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
+                      onClick={handleCreate}
+                      disabled={atBookLimit || !newName.trim()}
+                      className={actionButtonClass}
                     >
-                      説明文を保存
+                      作成
                     </button>
-                    <p className="text-[10px] leading-relaxed text-slate-400">
-                      説明文は公開マップの冊子カードと詳細に表示されます（Markdown 対応、画像は不可）。空のまま保存すると非表示になります。
-                    </p>
                   </div>
-
-                  <div className="border-t border-slate-200" />
-
-                  {/* 公開設定（CMM への公開）。現在状態がラベルに出る。即座に保存 */}
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-semibold tracking-wider text-slate-400">公開設定</p>
-                    <button
-                      type="button"
-                      onClick={handleSetPublic}
-                      className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
-                    >
-                      {selected.public ? '非公開にする' : '公開にする'}
-                    </button>
-                    {/* (U3) 公開設定だけでは公開されないことの注記 */}
-                    <p className="text-[10px] leading-relaxed text-slate-400">
-                      公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。
+                  {atBookLimit && (
+                    <p className="text-[10px] text-amber-600" role="status">
+                      冊子の上限（{MAX_BOOKS}冊）に達しているため、新しい冊子を作れません。
                     </p>
-                    {/* (U3) 非公開にしても反映するまで公開マップに残る（取り下げ説明） */}
-                    {!selected.public && (
-                      <p className="text-[10px] leading-relaxed text-slate-400">
-                        非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。
-                      </p>
-                    )}
-                  </div>
+                  )}
+                </div>
 
-                  <div className="border-t border-slate-200" />
+                {/* 以下は選択中の冊子が対象。「すべて」選択中は出さない */}
+                {selected && (
+                  <>
+                    <div className="border-t border-slate-200" />
 
-                  {/* 削除（確認はモーダルで出す）。「デフォルト」は削除不可 */}
-                  {canDelete ? (
+                    {/* 名前を変更 */}
                     <div className="space-y-1.5">
-                      <p className="text-[11px] font-semibold tracking-wider text-slate-400">削除</p>
+                      <p className="text-[11px] font-semibold tracking-wider text-slate-400">
+                        名前を変更（{selected.name}）
+                      </p>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={renameName}
+                          onChange={(e) => setRenameName(e.target.value)}
+                          placeholder="新しい名前"
+                          aria-label="冊子の名前"
+                          className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleRename}
+                          disabled={!renameName.trim()}
+                          className={actionButtonClass}
+                        >
+                          変更
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-slate-200" />
+
+                    {/* 説明文（複数行）。公開マップの冊子カード・詳細に表示される。空保存で消去。
+                        編集欄は6行以上の高さを確保する */}
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold tracking-wider text-slate-400">説明文</p>
+                      <textarea
+                        value={renameDesc}
+                        onChange={(e) => setRenameDesc(e.target.value)}
+                        placeholder="冊子の説明（複数行入力できます）"
+                        aria-label="冊子の説明文"
+                        rows={6}
+                        className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
+                      />
                       <button
                         type="button"
-                        onClick={() => setConfirmDelete(true)}
-                        className="w-full min-h-[44px] px-3 text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg"
+                        onClick={handleSaveDescription}
+                        className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
                       >
-                        「{selected.name}」を削除
+                        説明文を保存
                       </button>
+                      <p className="text-[10px] leading-relaxed text-slate-400">
+                        説明文は公開マップの冊子カードと詳細に表示されます（Markdown 対応、画像は不可）。空のまま保存すると非表示になります。
+                      </p>
                     </div>
-                  ) : (
-                    <p className="text-[10px] text-slate-400">「デフォルト」は削除できません（名前変更はできます）。</p>
-                  )}
-                </>
+
+                    <div className="border-t border-slate-200" />
+
+                    {/* 公開設定（CMM への公開）。現在状態がラベルに出る。即座に保存 */}
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold tracking-wider text-slate-400">公開設定</p>
+                      <button
+                        type="button"
+                        onClick={handleSetPublic}
+                        className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
+                      >
+                        {selected.public ? '非公開にする' : '公開にする'}
+                      </button>
+                      {/* (U3) 公開設定だけでは公開されないことの注記 */}
+                      <p className="text-[10px] leading-relaxed text-slate-400">
+                        公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。
+                      </p>
+                      {/* (U3) 非公開にしても反映するまで公開マップに残る（取り下げ説明） */}
+                      {!selected.public && (
+                        <p className="text-[10px] leading-relaxed text-slate-400">
+                          非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="border-t border-slate-200" />
+
+                    {/* 削除（確認はモーダルで出す）。「デフォルト」は削除不可 */}
+                    {canDelete ? (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold tracking-wider text-slate-400">削除</p>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(true)}
+                          className="w-full min-h-[44px] px-3 text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg"
+                        >
+                          「{selected.name}」を削除
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-[10px] text-slate-400">「デフォルト」は削除できません（名前変更はできます）。</p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              {/* (U3) 選択中冊子の状態表示。非公開は「非公開」、公開設定済みは「公開設定済み」。
+                  「すべて」選択中は出さない */}
+              {selected && (
+                <span
+                  className={selected.public
+                    ? 'shrink-0 text-[11px] font-medium whitespace-nowrap text-primary-600'
+                    : 'shrink-0 text-[11px] font-medium whitespace-nowrap text-slate-500'}
+                >
+                  {selected.public ? '公開設定済み' : '非公開'}
+                </span>
+              )}
+              {/* 同期ボタンが無効（公開冊子ゼロ）のときの理由 */}
+              {!hasPublicBook && (
+                <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
+                  公開冊子がありません
+                </span>
+              )}
+              {lastSyncAt != null && formatLastSyncAt(lastSyncAt) != null ? (
+                <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
+                  最終: {formatLastSyncAt(lastSyncAt)}
+                </span>
+              ) : (
+                <span className="shrink-0 text-[11px] text-slate-400 whitespace-nowrap">未同期</span>
               )}
             </div>
-          )}
-        </div>
-        {/* 注記行: 公開状態・無効化理由・最終同期時刻 */}
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          {/* (U3) 選択中冊子の状態表示。非公開は「非公開」、公開設定済みは「公開設定済み」。
-              「すべて」選択中は出さない */}
-          {selected && (
-            <span
-              className={selected.public
-                ? 'shrink-0 text-[11px] font-medium whitespace-nowrap text-primary-600'
-                : 'shrink-0 text-[11px] font-medium whitespace-nowrap text-slate-500'}
-            >
-              {selected.public ? '公開設定済み' : '非公開'}
-            </span>
-          )}
-          {/* 同期ボタンが無効（公開冊子ゼロ）のときの理由 */}
-          {!hasPublicBook && (
-            <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
-              公開冊子がありません
-            </span>
-          )}
-          {lastSyncAt != null && formatLastSyncAt(lastSyncAt) != null ? (
-            <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
-              最終: {formatLastSyncAt(lastSyncAt)}
-            </span>
-          ) : (
-            <span className="shrink-0 text-[11px] text-slate-400 whitespace-nowrap">未同期</span>
-          )}
-        </div>
-        {/* (V5) 公開取り下げ導線: 公開中の冊子がゼロで同期記録があるときだけ出す。 */}
-        {showTakedown && (
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-[11px] text-slate-500">
-              公開中の冊子がありません。以前に反映した内容が公開マップに残っている場合は、取り下げることができます。
-            </p>
-            <button
-              type="button"
-              onClick={onTakedownClick}
-              disabled={syncing}
-              className="shrink-0 min-h-[44px] px-3 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              公開を取り下げる
-            </button>
+            {/* (V5) 公開取り下げ導線: 公開中の冊子がゼロで同期記録があるときだけ出す。 */}
+            {showTakedown && (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[11px] text-slate-500">
+                  公開中の冊子がありません。以前に反映した内容が公開マップに残っている場合は、取り下げることができます。
+                </p>
+                <button
+                  type="button"
+                  onClick={onTakedownClick}
+                  disabled={syncing}
+                  className="shrink-0 min-h-[44px] px-3 text-sm font-medium rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  公開を取り下げる
+                </button>
+              </div>
+            )}
           </div>
         )}
         {loginError && <p role="alert" className="text-xs text-red-700">{loginError}</p>}
-        {copyFeedback && <p role="status" className="text-xs text-slate-600">{copyFeedback}</p>}
+        {shareOpen && copyFeedback && <p role="status" className="text-xs text-slate-600">{copyFeedback}</p>}
       </div>
 
       {/* (CMM同期、ピースC) 直近の同期結果: 成功は件数サマリー（role=status）、

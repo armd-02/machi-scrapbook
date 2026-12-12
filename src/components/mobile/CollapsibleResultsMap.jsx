@@ -50,6 +50,7 @@ export default function CollapsibleResultsMap({
   onMarkerClick = null,
   selection = null,
   title = '検索結果マップ',
+  panelClassName = 'bg-white border border-slate-200 rounded-xl',
   results = null,
   fitPoiDensity,
   bbox = null,
@@ -122,7 +123,7 @@ export default function CollapsibleResultsMap({
   const panel = (
     <div className={maximized
       ? 'results-map-panel bg-white border border-slate-200 overflow-hidden fixed inset-0 z-50 flex flex-col'
-      : `results-map-panel bg-white border border-slate-200 rounded-xl overflow-hidden${fillHeight ? ' h-full flex flex-col' : ''}`}>
+      : `results-map-panel ${panelClassName} overflow-hidden${fillHeight ? ' h-full flex flex-col' : ''}`}>
       <div className="flex items-center shrink-0">
         {(!collapsible || showWindowControls) && visible ? (
           <div className="flex-1 min-h-[44px] px-3 py-2 flex items-center gap-2 text-sm font-medium text-slate-700">

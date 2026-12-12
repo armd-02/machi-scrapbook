@@ -95,6 +95,11 @@
   flex-direction: column;
   gap: 0.75rem;
 }
+#pm-facilities[data-dragging] .public-map-list,
+#pm-facilities[data-dragging] .pm-row-head {
+  cursor: grabbing;
+}
+
 /* 選択変更の直後にカードの高さを測定するため、詳細は即時に開閉する。 */
 .pm-row-details {
   display: grid;

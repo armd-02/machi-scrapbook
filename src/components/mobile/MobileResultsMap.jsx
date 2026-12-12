@@ -246,7 +246,7 @@ function focusSelection(map, selection) {
   const [lon, lat] = geometry?.coordinates ?? [selection?.lon, selection?.lat]
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return
   if (selection?.centerOnly) {
-    map.jumpTo({ center: [lon, lat] })
+    map.panTo([lon, lat], { duration: 400 })
     return
   }
   map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), SELECTED_POI_MIN_ZOOM) })

@@ -910,12 +910,12 @@ describe('ピースG2: フィルタ・スクラップブック追加', () => {
     expect(screen.queryByRole('button', { name: 'このスクラップブックを複製する' })).toBeNull()
   })
 
-  it('他人の冊子では複製ボタンが出る', async () => {
+  it('他人の冊子でも複製ボタンが出ない', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
-    expect(screen.getByRole('button', { name: 'このスクラップブックを複製する' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'このスクラップブックを複製する' })).toBeNull()
   })
 
   it('フィルタは初期状態で閉じていて、見出しボタンで開ける', async () => {
@@ -1137,6 +1137,30 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     }, 3000)
   })
 
+  it('施設行の左ドラッグで一覧をスクロールし、離した時のクリックだけを抑止する', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+    const panel = document.querySelector('.public-map-list-panel')
+    const head = document.querySelector('#pm-facilities li:nth-child(2) .pm-row-head')
+    head.setPointerCapture = vi.fn()
+    const pointer = (type, clientY) => fireEvent(head, Object.assign(
+      new MouseEvent(type, { bubbles: true, clientY }), { pointerId: 1, pointerType: 'mouse' }
+    ))
+    pointer('pointerdown', 150)
+    pointer('pointermove', 147)
+    expect(panel.scrollTop).toBe(0)
+    pointer('pointermove', 60)
+    pointer('pointerup', 60)
+    fireEvent.click(head, { detail: 1 })
+    expect(panel.scrollTop).toBe(90)
+    expect(head.getAttribute('aria-pressed')).toBe('false')
+
+    pointer('pointerdown', 60)
+    pointer('pointerup', 60)
+    fireEvent.click(head, { detail: 1 })
+    expect(head.getAttribute('aria-pressed')).toBe('true')
+  })
+
   it.each([true, false])('見出しドラッグでPCは位置、モバイルは高さを変える（PC=%s）', async (desktop) => {
     renderTwoFacilities()
     await screen.findByText('テスト珈琲店')
@@ -1200,7 +1224,7 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     restore()
   })
 
-  it.each([[34.86, 135.51], [35.5, 136.5]])('一覧から施設を開くとズームを指定せず中心だけ移す（%s, %s）', async (latitude, longitude) => {
+  it.each([[34.86, 135.51], [35.5, 136.5]])('一覧から施設を開くとズームを維持してパンする（%s, %s）', async (latitude, longitude) => {
     mockFetch({
       books: [makeBook()],
       memos: [
@@ -1221,7 +1245,7 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     expect(map._layers.find(({ id }) => id === 'poi-selected-background')?.filter).toEqual(['==', ['get', 'key'], 'node/2002'])
     await act(async () => { fireEvent.click(head) })
     expect(head.getAttribute('aria-pressed')).toBe('false')
-    expect(cameraCalls().slice(before)).toEqual([{ name: 'jumpTo', args: [{ center: [longitude, latitude] }] }])
+    expect(cameraCalls().slice(before)).toEqual([{ name: 'panTo', args: [[longitude, latitude], { duration: 400 }] }])
   })
 
   it('スクロールで範囲外のピンが選択されると、地図がそのピンを中心へパンする', async () => {
@@ -1342,7 +1366,7 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
   })
 })
 
-describe('Issue #76 第2段階: このスクラップブックを複製する', () => {
+describe('公開マップのメニューからスクラップブックをコピーする', () => {
   // 複製はスクラップブック＋ブックストアを変更するため、テスト間で隔離する
   beforeEach(() => {
     localStorage.clear()
@@ -1373,58 +1397,28 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     await screen.findByText('テスト珈琲店')
   }
 
-  it('探索モードの冊子詳細で「このスクラップブックを複製する」ボタンが表示される', async () => {
+  it('探索モードの冊子詳細でも複製ボタンは表示しない', async () => {
     await openBookDetail()
-    expect(screen.getByText('このスクラップブックを複製する')).toBeTruthy()
+    expect(screen.queryByText('このスクラップブックを複製する')).toBeNull()
   })
 
-  it('確認ダイアログに初期の冊子名・施設数・施設一覧が表示される', async () => {
-    await openBookDetail()
-    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-
-    const dialog = screen.getByRole('dialog')
-    expect(dialog).toBeTruthy()
-    // 名前欄の初期値: 「元の冊子名のコピー」
-    const input = within(dialog).getByRole('textbox', { name: '新しいブックの名前' })
-    expect(input.value).toBe('本集のコピー')
-    // 施設一覧（2件）
-    expect(within(dialog).getByText('テスト珈琲店')).toBeTruthy()
-    expect(within(dialog).getByText('テスト図書館')).toBeTruthy()
-    // 評価・メモの表示
-    expect(within(dialog).getByText('窓際がおすすめ')).toBeTruthy()
-  })
-
-  it('キャンセルでは何も作成されない', async () => {
-    await openBookDetail()
-    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-    const dialog = screen.getByRole('dialog')
-
-    // 名前を入れてもキャンセルなら無視
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }))
-
-    // ダイアログが閉じる・ブックが追加されない
-    expect(screen.queryByRole('dialog')).toBeNull()
-    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
-    expect(books).toHaveLength(1) // デフォルトのみ
-    expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
-  })
+  function copyFromMenu() {
+    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /自分のスクラップブックへコピーする/ }))
+  }
 
   it('複製すると非公開の新しい冊子が作られ、全施設が cmmId なしで登録される', async () => {
     await openBookDetail()
-    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-    const dialog = screen.getByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+    copyFromMenu()
 
     // 成功メッセージ
-    expect(await screen.findByText(/「複製本集」に2件を追加しました/)).toBeTruthy()
+    expect(await screen.findByText(/「本集のコピー」に2件を追加しました/)).toBeTruthy()
 
     // 新しいブックが非公開で作られている
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     const newBook = books[books.length - 1]
     expect(newBook).toBeTruthy()
-    expect(newBook.name).toBe('複製本集')
+    expect(newBook.name).toBe('本集のコピー')
     expect(newBook.public).toBe(false)
 
     // 全施設が新しいブックに cmmId なしで登録される
@@ -1446,17 +1440,10 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     ]))
     resetMemochoStore()
     await openBookDetail()
-    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-    const dialog = screen.getByRole('dialog')
-    // ダイアログに登録済み件数（1件: node/1001）を表示（値は span に分かれている）
-    expect(within(dialog).getByText(/すでに登録済みの施設が/)).toBeTruthy()
-    expect(within(dialog).getByText('1件')).toBeTruthy()
-
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+    copyFromMenu()
 
     // 全2件が新しいブックに入っている（node/1001 も）
-    expect(await screen.findByText(/「複製本集」に2件を追加しました/)).toBeTruthy()
+    expect(await screen.findByText(/「本集のコピー」に2件を追加しました/)).toBeTruthy()
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     const newBook = books[books.length - 1]
@@ -1481,13 +1468,10 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     await screen.findByText('本集')
     fireEvent.click(screen.getByText('本集').closest('button'))
     await screen.findByText('テスト珈琲店')
-    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-    const dialog = screen.getByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+    copyFromMenu()
 
     // node/1001 は1件のみ
-    expect(await screen.findByText(/「複製本集」に2件を追加しました/)).toBeTruthy()
+    expect(await screen.findByText(/「本集のコピー」に2件を追加しました/)).toBeTruthy()
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     const newBook = books[books.length - 1]
@@ -1505,10 +1489,7 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify(books))
     resetScrapbooksStore()
     await openBookDetail()
-    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-    const dialog = screen.getByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+    copyFromMenu()
 
     // 作成できない案内
     expect(await screen.findByText('ブックの数が上限に達しているため複製できません。')).toBeTruthy()
@@ -1525,10 +1506,7 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
       throw new Error('quota exceeded')
     })
     try {
-      fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-      const dialog = screen.getByRole('dialog')
-      fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
-      fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+      copyFromMenu()
 
       // 失敗の表示
       expect(await screen.findByText('スクラップブックへの保存に失敗しました。')).toBeTruthy()
@@ -1549,10 +1527,7 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
       throw new Error('quota exceeded')
     })
     try {
-      fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-      const dialog = screen.getByRole('dialog')
-      fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
-      fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+      copyFromMenu()
 
       expect(await screen.findByText('スクラップブックへの保存に失敗しました。')).toBeTruthy()
       // 冊子は永続化されていない（デフォルトのみ）
@@ -1569,10 +1544,7 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
     // addCopiedBookMemos が何もしない（追加 0 件）を再現
     const spy = vi.spyOn(memocho, 'addCopiedBookMemos').mockImplementation((items) => items)
     try {
-      fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-      const dialog = screen.getByRole('dialog')
-      fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
-      fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+      copyFromMenu()
 
       expect(await screen.findByText('追加できる施設がなかったため、冊子は作成しませんでした。')).toBeTruthy()
       // 作成した冊子は削除されている（デフォルトのみ）
@@ -1586,12 +1558,9 @@ describe('Issue #76 第2段階: このスクラップブックを複製する', 
 
   it('「スクラップブックで開く」で新しい冊子をフィルタに設定し、スクラップブック画面の導線がある', async () => {
     await openBookDetail()
-    fireEvent.click(screen.getByText('このスクラップブックを複製する'))
-    const dialog = screen.getByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '新しいブックの名前' }), { target: { value: '複製本集' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: '複製する' }))
+    copyFromMenu()
 
-    expect(await screen.findByText(/「複製本集」に2件を追加しました/)).toBeTruthy()
+    expect(await screen.findByText(/「本集のコピー」に2件を追加しました/)).toBeTruthy()
     // 新しい冊子の ID を取得
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     const newBook = books[books.length - 1]

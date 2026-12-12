@@ -138,7 +138,7 @@ describe('バーの表示', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    expect(optionTexts()).toEqual(['すべて', 'デフォルト'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト'])
     expect(bookSelect().value).toBe('all')
     // 折りたたみは既定で閉じており、開くと管理フォームの内容が現れる
     expect(manageToggle().getAttribute('aria-expanded')).toBe('false')
@@ -148,13 +148,13 @@ describe('バーの表示', () => {
     expect(screen.getByText('冊子の新規作成')).toBeTruthy()
   })
 
-  it('「冊子の管理」トグルは「絞り込み」と同じCSSクラスを使う（見た目のタップ領域を揃える）', () => {
+  it('管理と絞り込みには共通の操作ボタンのスタイルを使う', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    // 実機報告 2026-12-12: 小さくタップしにくい → 「絞り込み」と同じCSS
     const filterToggle = screen.getByRole('button', { name: /絞り込み/ })
-    expect(manageToggle().className).toBe(filterToggle.className)
+    expect(manageToggle().classList.contains('memo-tool')).toBe(true)
+    expect(filterToggle.classList.contains('memo-tool')).toBe(true)
   })
 
   it('作成したブックはセレクトの選択肢に現れる（デフォルトを先頭に並ぶ）', () => {
@@ -162,7 +162,7 @@ describe('バーの表示', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    expect(optionTexts()).toEqual(['すべて', 'デフォルト', 'カフェ', '公園'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'カフェ', '公園'])
   })
 
   it('ごみ箱ビューにはバーは出ない', () => {
@@ -173,25 +173,19 @@ describe('バーの表示', () => {
     expect(screen.queryByRole('button', { name: '冊子の管理' })).toBeNull()
   })
 
-  it('セレクトと反映ボタンは同じ操作行、同期時刻は注記行にある', () => {
+  it('冊子選択と共有と管理を並べ、共有と管理は一方だけ開く', () => {
     seedMemos([makeItem()])
     renderSection()
-
-    const select = bookSelect()
-    const syncBtn = screen.getByRole('button', { name: '公開地図へ反映' })
-
-    // 操作行: セレクト＋反映・コピー（「冊子の管理」トグルは操作行の下にある）
-    const row1 = select.closest('div.flex')
-    expect(row1).toBeTruthy()
-    expect(row1.contains(screen.getByRole('button', { name: '冊子の管理' }))).toBe(false)
-    expect(row1.contains(syncBtn)).toBe(true)
-
-    // 注記行: 未同期表示。操作は入らない
-    const row2 = screen.getByText('未同期').parentElement
-    expect(row2).toBeTruthy()
-    expect(row2).not.toBe(row1)
-    expect(row2.contains(screen.getByText('未同期'))).toBe(true)
-    expect(row2.contains(select)).toBe(false)
+    const share = screen.getByRole('button', { name: '共有' })
+    expect(Array.from(bookSelect().parentElement.children)).toEqual([bookSelect(), share, manageToggle()])
+    expect(screen.queryByText('未同期')).toBeNull()
+    expect(screen.queryByText('公開冊子がありません')).toBeNull()
+    openManage()
+    expect(screen.getByText('未同期')).toBeTruthy()
+    expect(screen.getByText('公開冊子がありません')).toBeTruthy()
+    fireEvent.click(share)
+    expect(manageToggle().getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('button', { name: '公開地図へ反映' })).toBeTruthy()
   })
 })
 
@@ -340,7 +334,7 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     fireEvent.click(createBtn)
 
     // 新ブック「桜」が選択肢に現れ選択状態に（前後空白はトリムされる）
-    expect(optionTexts()).toEqual(['すべて', 'デフォルト', '桜'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', '桜'])
     // localStorage に保存される
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.some((b) => b.name === '桜' && b.id !== 'default')).toBe(true)
@@ -394,7 +388,7 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     fireEvent.click(screen.getByRole('button', { name: '変更' }))
 
     // 名前が変わり、選択状態（sb_cafe）は維持される
-    expect(optionTexts()).toEqual(['すべて', 'デフォルト', 'コーヒー'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'コーヒー'])
     expect(bookSelect().value).toBe('sb_cafe')
     // localStorage に反映される
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
@@ -437,7 +431,7 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     // モーダルの「削除する」で実行
     fireEvent.click(within(dialog).getByRole('button', { name: '削除する' }))
     await waitFor(() => {
-      expect(optionTexts()).toEqual(['すべて', 'デフォルト'])
+      expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト'])
     })
 
     // メモは「デフォルト」へ移動された（localStorage を直接検証）
@@ -522,7 +516,7 @@ describe('公開設定（CMM への公開）', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    expect(optionTexts()).toEqual(['すべて', 'デフォルト', 'カフェ（公開）', '公園'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'カフェ（公開）', '公園'])
   })
 
   it('公開設定: 非公開ブックは「公開にする」ボタンが現れ、タップで公開される', () => {
@@ -543,7 +537,7 @@ describe('公開設定（CMM への公開）', () => {
     // ボタンラベルが現在状態を示すように切り替わる
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.find((b) => b.id === 'sb_cafe').public).toBe(true)
-    expect(optionTexts()).toEqual(['すべて', 'デフォルト', 'カフェ（公開）'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'カフェ（公開）'])
     expect(bookSelect().value).toBe('sb_cafe') // 選択状態は維持される
     expect(screen.getByRole('button', { name: '非公開にする' })).toBeTruthy()
   })
@@ -563,7 +557,7 @@ describe('公開設定（CMM への公開）', () => {
 
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.find((b) => b.id === 'sb_cafe').public).toBe(false)
-    expect(optionTexts()).toEqual(['すべて', 'デフォルト', 'カフェ'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'カフェ'])
     expect(screen.getByRole('button', { name: '公開にする' })).toBeTruthy()
   })
 
@@ -578,7 +572,7 @@ describe('公開設定（CMM への公開）', () => {
 
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.find((b) => b.id === 'default').public).toBe(true)
-    expect(optionTexts()).toEqual(['すべて', 'デフォルト（公開）'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト（公開）'])
     expect(bookSelect().value).toBe('default')
   })
 
@@ -606,13 +600,13 @@ describe('公開設定（CMM への公開）', () => {
 
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.find((b) => b.name === '桜').public).toBe(false)
-    expect(optionTexts()).toEqual(['すべて', 'デフォルト', '桜'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', '桜'])
   })
 })
 
 describe('別の冊子へ移動（チェック＋移動先指定）', () => {
   const enterEditMode = () => {
-    fireEvent.click(screen.getByRole('button', { name: '別の冊子へ移動' }))
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
   }
   const check = (name) => fireEvent.click(screen.getByRole('checkbox', { name: `${name}を移動対象に選ぶ` }))
   const moveTo = (bookId) => {
@@ -624,19 +618,20 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    const editButton = screen.getByRole('button', { name: '別の冊子へ移動' })
+    const editButton = screen.getByRole('button', { name: '選択' })
 
     // 管理フォームを開いても、その中に移動モードのボタンは入っていない
     // （「別の冊子へ移動」はフォーム外のカード一覧側にある）
     openManage()
     expect(screen.getByText('冊子の新規作成')).toBeTruthy()
     const manageBlock = manageToggle().parentElement
-    expect(within(manageBlock).queryByRole('button', { name: '別の冊子へ移動' })).toBeNull()
+    expect(within(manageBlock).queryByRole('button', { name: '選択' })).toBeNull()
     fireEvent.click(manageToggle())
 
     fireEvent.click(editButton)
     expect(screen.getByRole('checkbox', { name: 'テスト珈琲店を移動対象に選ぶ' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '移動を終了' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '解除' })).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: '移動先の冊子' })).toBeNull()
   })
 
   it('移動モード中も冊子の管理フォームを開閉でき、ボタンから終了できる', () => {
@@ -648,8 +643,8 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     expect(screen.getByText('冊子の新規作成')).toBeTruthy()
     fireEvent.click(manageToggle())
 
-    fireEvent.click(screen.getByRole('button', { name: '移動を終了' }))
-    expect(screen.getByRole('button', { name: '別の冊子へ移動' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '解除' }))
+    expect(screen.getByRole('button', { name: '選択' })).toBeTruthy()
     expect(screen.queryByRole('checkbox', { name: /を移動対象に選ぶ/ })).toBeNull()
   })
 
@@ -790,31 +785,24 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
 })
 
 describe('冊子バーの操作行と注記行', () => {
-  it('反映・コピー・公開マップを開くを44pxのアイコンボタンにまとめ、公開状態は注記行に表示する', () => {
+  it('反映・コピー・公開マップを開くを共有メニューにまとめ、公開状態は注記行に表示する', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: true }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
     selectBook('sb_cafe')
 
     const select = screen.getByRole('combobox', { name: 'スクラップブック' })
     const sync = screen.getByRole('button', { name: '公開地図へ反映' })
     const copy = screen.getByRole('button', { name: '公開マップのURLをコピー' })
     const open = screen.getByRole('button', { name: '自分の公開マップを開く' })
-    // 操作行はセレクト＋アイコン3つ。「冊子の管理」トグルは操作行の下に置く
-    expect(Array.from(select.parentElement.children)).toEqual([select, sync, copy, open])
+    expect(select.parentElement.contains(sync)).toBe(false)
     for (const button of [sync, copy, open]) {
-      expect(button.textContent).toBe('')
-      expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'))
+      expect(button.textContent).toBe(button.getAttribute('aria-label'))
       expect(button.querySelector('svg')).toBeTruthy()
-      expect(button.classList.contains('min-w-[44px]')).toBe(true)
-      expect(button.classList.contains('min-h-[44px]')).toBe(true)
+      expect(button.classList.contains('memo-tool')).toBe(true)
     }
-    expect(sync.querySelector('path').getAttribute('d')).toBe('M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4')
-    // 操作行の下は「冊子の管理」トグル、その下が注記行
-    const manageBlock = select.parentElement.nextElementSibling
-    expect(manageBlock.contains(manageToggle())).toBe(true)
     const notes = screen.getByText('公開設定済み').parentElement
-    expect(manageBlock.nextElementSibling).toBe(notes)
     expect(notes.contains(screen.getByText('未同期'))).toBe(true)
     expect(notes.classList.contains('text-[11px]')).toBe(true)
   })
@@ -828,6 +816,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
     ])
     seedMemos([makeItem()])
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
 
     selectBook('sb_park')
 
@@ -844,6 +833,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
     ])
     seedMemos([makeItem()])
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
 
     // 既定は「すべて」選択
     expect(bookSelect().value).toBe('all')
@@ -857,6 +847,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
 
     const syncBtn = screen.getByRole('button', { name: '公開地図へ反映' })
     expect(syncBtn.disabled).toBe(true)
@@ -874,6 +865,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: true }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
 
     selectBook('sb_cafe')
 
@@ -887,6 +879,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
 
     selectBook('sb_cafe')
 
@@ -900,6 +893,7 @@ describe('公開状態の説明と表示（U3）', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
+    openManage()
 
     selectBook('sb_cafe')
 
@@ -911,6 +905,7 @@ describe('公開状態の説明と表示（U3）', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: true }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
+    openManage()
 
     selectBook('sb_cafe')
 
@@ -925,6 +920,7 @@ describe('公開状態の説明と表示（U3）', () => {
     ])
     seedMemos([makeItem()])
     renderSection()
+    openManage()
 
     selectBook('all')
 
