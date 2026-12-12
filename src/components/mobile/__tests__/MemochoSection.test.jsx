@@ -151,6 +151,24 @@ describe('MemochoSection: 基本表示', () => {
     expect(screen.getByLabelText('みらい公園のメモ').textContent).toBe('メモを追加')
   })
 
+  it('osmDeletedAt 付きの施設には「OpenStreetMapから削除された可能性があります」の案内が出る', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      makeItem({ osmDeletedAt: '2026-12-12T00:00:00.000Z' }),
+      makeItem({ id: 1002, name: 'みらい公園' }),
+    ]))
+    renderSection()
+
+    // マーク付きの施設だけに案内が出る（自動でのメモ削除はしない: カードは通常どおり残る）
+    expect(screen.getByText(/OpenStreetMapから削除された可能性があります/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
+  })
+
+  it('osmDeletedAt の無い施設には削除の案内が出ない', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
+    renderSection()
+    expect(screen.queryByText(/OpenStreetMapから削除された可能性があります/)).toBeNull()
+  })
+
   it('施設カードを押すとメモマップが開いて、対応するピンを強調する', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()

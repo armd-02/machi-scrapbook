@@ -8,6 +8,7 @@ import { BatchMatchProvider } from './context/BatchMatchContext.jsx'
 import { appReducer, createInitialState } from './state/appReducer'
 import { sweepUnsentLocalFacilities } from './utils/guildIntake'
 import { sweepGuildResolutions } from './utils/guildResolve'
+import { runMemochoPresenceCheck } from './utils/memochoPresence'
 import { deriveAchievements } from './utils/achievements'
 import { getMemochoStoreItems } from './hooks/useMemocho'
 import { loadScrapbooks } from './utils/scrapbooks'
@@ -82,6 +83,17 @@ function App() {
     } catch {
       // 実績判定の失敗は無視
     }
+  }, [])
+
+  // OSM側で消えた施設の検知: 起動時に一度、メモ帳のOSM施設（node/way/relation）が
+  // まだ存在するか Overpass（armd-01）の ID 一括クエリでまとめて確認する。
+  // 確認間隔（1日）と件数上限（200件）は memochoPresence 側で制御し、
+  // 失敗時は静かに諦める（チェック時刻を記録しないため次回起動で再試行）
+  const presenceSweptRef = useRef(false)
+  useEffect(() => {
+    if (presenceSweptRef.current) return
+    presenceSweptRef.current = true
+    void runMemochoPresenceCheck().catch(() => {})
   }, [])
 
   // (#80) 画面 ↔ URL同期（ブックマーク・戻る／進む対応）

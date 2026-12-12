@@ -5,7 +5,7 @@
  * React 非依存の純粋な関数群。
  *
  * アイテムの形:
- *   { type, id, name, lat, lon, tags, memo, addedAt, mapImage?, rating, deletedAt?, bookId?, cmmId?, cmmUpdatedAt? }
+ *   { type, id, name, lat, lon, tags, memo, addedAt, mapImage?, rating, deletedAt?, bookId?, cmmId?, cmmUpdatedAt?, osmDeletedAt? }
  *   - type: 'node' | 'way' | 'relation' | 'local'
  *   - id:   数値（'local' のみ UUID 文字列）
  *   - mapImage?: 地図サムネイル（dataURL）。未設定なら省略
@@ -22,6 +22,9 @@
  * 正規化（normalizeBookId）して行う。多くの関数は任意パラメータ bookId を
  * 持ち、未指定の場合は従来どおりキー一致の全アイテムが対象（後方互換）。
  *
+ *   - osmDeletedAt?: OSM側で削除された可能性のマーク（ISO 文字列）。
+ *     起動時の存在チェック（memochoPresence.js）が付与・解除する。
+ *     無い（または空）＝削除の疑いはない。自動でのメモ削除はしない
  *   - cmmId? / cmmUpdatedAt?: CMM 同期用のフィールド（任意）。
  *     cmmId: 同期済み投稿の ID（文字列）。cmmUpdatedAt: 最終同期時刻（文字列）。
  *     値が無いメモは従来どおり（同期未対象）。正規化・書き出し・読み込みで
@@ -809,6 +812,11 @@ function normalizeItem(item) {
   // スクラップブックの所属 ID。欠落・不正は 'default'（デフォルトブック）にする
   const bookId = normalizeBookId(item.bookId)
 
+  // OSM側削除マーク（任意）。空でない文字列なら保持する（書き出し・読み込みで
+  // マークが復元されるようにするため）
+  const osmDeletedAt =
+    typeof item.osmDeletedAt === 'string' && item.osmDeletedAt !== '' ? item.osmDeletedAt : null
+
   // CMM 同期フィールド（任意）。空でない文字列なら保持する（正規化で落とさない）
   const cmmId =
     typeof item.cmmId === 'string' && item.cmmId !== '' ? item.cmmId : null
@@ -829,6 +837,7 @@ function normalizeItem(item) {
   if (deletedAt) normalized.deletedAt = deletedAt
   normalized.rating = rating
   normalized.bookId = bookId
+  if (osmDeletedAt) normalized.osmDeletedAt = osmDeletedAt
   if (cmmId) normalized.cmmId = cmmId
   if (cmmUpdatedAt) normalized.cmmUpdatedAt = cmmUpdatedAt
   return normalized

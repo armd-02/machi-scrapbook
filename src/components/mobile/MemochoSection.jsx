@@ -1387,6 +1387,15 @@ function MemochoCard({
           </button>
         </div>
       )}
+      {/* OSM側削除マーク（osmDeletedAt・memochoPresence.js の起動時チェックが付与）:
+          OpenStreetMapから削除された可能性の案内。自動でのメモ削除はしない */}
+      {typeof item.osmDeletedAt === 'string' && item.osmDeletedAt !== '' && item.type !== 'local' && (
+        <div className="flex items-center gap-1.5 bg-amber-50 border-b border-amber-200 px-2 py-1.5">
+          <span className="flex-1 min-w-0 text-[11px] leading-tight text-amber-700">
+            ⚠️ この施設はOpenStreetMapから削除された可能性があります
+          </span>
+        </div>
+      )}
       <MobileFacilityCard
         bare
         hideMemoToggle

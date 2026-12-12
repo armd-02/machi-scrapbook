@@ -802,6 +802,35 @@ describe('memocho', () => {
     })
   })
 
+  describe('osmDeletedAt（OSM側削除マーク）', () => {
+    const wrap = (items) => JSON.stringify({ app: 'machi-memocho', version: 1, items })
+
+    it('parseMemochoJSON: 空でない文字列の osmDeletedAt は保持される', () => {
+      const { items } = parseMemochoJSON(wrap([
+        { ...makeItem(), osmDeletedAt: '2026-12-12T00:00:00.000Z' },
+      ]))
+      expect(items[0].osmDeletedAt).toBe('2026-12-12T00:00:00.000Z')
+    })
+
+    it('parseMemochoJSON: 欠落・空文字・型違いの osmDeletedAt は落とされる', () => {
+      const { items } = parseMemochoJSON(wrap([
+        makeItem(), // 欠落
+        { ...makeItem({ id: 2 }), osmDeletedAt: '' }, // 空文字
+        { ...makeItem({ id: 3 }), osmDeletedAt: 42 }, // 型違い
+      ]))
+      for (const item of items) {
+        expect('osmDeletedAt' in item).toBe(false)
+      }
+    })
+
+    it('loadMemocho: 保存済みの osmDeletedAt は保持される', () => {
+      localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+        { ...makeItem(), osmDeletedAt: '2026-12-12T00:00:00.000Z' },
+      ]))
+      expect(loadMemocho()[0].osmDeletedAt).toBe('2026-12-12T00:00:00.000Z')
+    })
+  })
+
   describe('多冊子登録モデル（Issue #76 第1段階）', () => {
     const result = () => makeResult() // node/123
     const inBook = (bookId, overrides = {}) =>
