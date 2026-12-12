@@ -186,7 +186,7 @@ export function useScrapbooks() {
       const next = setBookDescription(current, id, description)
       if (next === current) return false
       setStore(next)
-      return true
+      return isLastSaveOk()
     }
   }
 }

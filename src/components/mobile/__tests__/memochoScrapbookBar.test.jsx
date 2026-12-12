@@ -347,6 +347,28 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     expect(screen.getByText('全1件中、0件を表示')).toBeTruthy()
   })
 
+  it('説明文の保存結果を示し、編集再開で消し、設定下部から一覧に戻れる', () => {
+    renderSection()
+    selectBook('default')
+    openManage()
+    const input = screen.getByLabelText('冊子の説明文')
+    fireEvent.change(input, { target: { value: '散歩の記録' } })
+    const save = screen.getByRole('button', { name: '説明文を保存' })
+    const failure = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+    try {
+      fireEvent.click(save)
+      expect(screen.getByRole('alert').textContent).toContain('保存できませんでした')
+    } finally {
+      failure.mockRestore()
+    }
+    fireEvent.click(save)
+    expect(screen.getByRole('status').textContent).toContain('この端末に保存しました')
+    fireEvent.change(input, { target: { value: '追記' } })
+    expect(screen.queryByText('✓ 保存しました')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '設定を閉じて一覧に戻る' }))
+    expect(manageToggle().getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('本＋からテーマ付き冊子を作り、設定でテーマを変更できる', () => {
     seedMemos([makeItem()])
     renderSection()

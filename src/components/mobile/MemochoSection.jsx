@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { BookThemePicker, NewBookDialog } from './BookThemePicker'
 import { bookTheme } from '../../utils/bookThemes'
 import MemoIcon from './MemoIcon'
+import { createPortal } from 'react-dom'
 import MobileFacilityCard from './MobileFacilityCard'
 import MemochoTrash from './MemochoTrash'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
@@ -833,7 +834,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         </div>
       )}
       {categoryEdit && (
-        <div className="flex shrink-0 items-center gap-2 px-3 pt-2 text-sm text-slate-700">
+        <div className="memo-move-bar flex shrink-0 items-center gap-2 px-3 pt-2 text-sm text-slate-700">
           <span aria-live="polite">{checkedKeys.size}件選択中</span>
           {checkedKeys.size > 0 ? (
             <>
@@ -863,7 +864,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       </button>
 
       {/* フィルタ・カードリスト: 独立スクロール（地図は上部に固定される） */}
-      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
+      <div ref={listRef} className="memo-list flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
         {/* (#77 第1段階-2) 「追加しました」通知 */}
         {addToast && (
           <p role="status" className="text-xs text-green-700">{addToast}</p>
@@ -1489,6 +1490,16 @@ function ScrapbookBar({
   const shareOpen = openPanel === 'share'
   const [creating, setCreating] = useState(false)
   const [renameName, setRenameName] = useState('')
+  const [descriptionStatus, setDescriptionStatus] = useState(null)
+  const manageButton = useRef(null)
+  useEffect(() => {
+    setDescriptionStatus(null)
+  }, [bookFilter, manageOpen])
+  useEffect(() => {
+    if (descriptionStatus !== 'saved') return
+    const timer = setTimeout(() => setDescriptionStatus(null), 3500)
+    return () => clearTimeout(timer)
+  }, [descriptionStatus])
   const [renameDesc, setRenameDesc] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [copyFeedback, setCopyFeedback] = useState('')
@@ -1537,7 +1548,7 @@ function ScrapbookBar({
   // 説明文の保存（空文字可＝説明文の消去）
   const handleSaveDescription = () => {
     if (!selected) return
-    onSetDescription(selected.id, renameDesc)
+    setDescriptionStatus(onSetDescription(selected.id, renameDesc) ? 'saved' : 'error')
   }
 
   // 公開設定の切替。現在状態がボタンラベルに出ている（公開なら非公開へ、逆もまた然り）。
@@ -1636,13 +1647,13 @@ function ScrapbookBar({
             <MemoIcon name="share" />共有
           </button>
           <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white"
-            aria-label="冊子の管理" title="冊子の管理" aria-expanded={manageOpen}
+            ref={manageButton} aria-label="冊子の管理" title="冊子の管理" aria-expanded={manageOpen}
             onClick={() => setOpenPanel(manageOpen ? null : 'manage')}>
             <MemoIcon name="settings" />
           </button>
         </div>
         {openPanel && (
-          <div className="memo-book-options space-y-2 overflow-y-auto overscroll-contain">
+          <div className="memo-book-options space-y-3">
             {shareOpen && (
               <div className="flex flex-wrap gap-x-2 border-t border-amber-100 pt-1">
                 <button
@@ -1723,13 +1734,13 @@ function ScrapbookBar({
               </div>
             )}
             {manageOpen && (
-              <div className="space-y-3 p-1">
+              <div className="memo-settings space-y-3 p-1">
                 {!selected && <p className="text-sm text-slate-600">管理する冊子を上の一覧から選んでください。</p>}
                 {selected && (
                   <>
                     {/* 名前を変更 */}
                     <div className="space-y-1.5">
-                      <p className="text-[11px] font-semibold tracking-wider text-slate-400">
+                      <p className="text-xs font-semibold text-slate-700 break-words">
                         名前を変更（{selected.name}）
                       </p>
                       <div className="flex gap-1.5">
@@ -1761,67 +1772,78 @@ function ScrapbookBar({
                     {/* 説明文（複数行）。公開マップの冊子カード・詳細に表示される。空保存で消去。
                         編集欄は6行以上の高さを確保する */}
                     <div className="space-y-1.5">
-                      <p className="text-[11px] font-semibold tracking-wider text-slate-400">説明文</p>
+                      <p className="text-xs font-semibold text-slate-700 break-words">説明文</p>
                       <textarea
                         value={renameDesc}
-                        onChange={(e) => setRenameDesc(e.target.value)}
+                        onChange={(e) => { setRenameDesc(e.target.value); setDescriptionStatus(null) }}
                         placeholder="冊子の説明（複数行入力できます）"
                         aria-label="冊子の説明文"
                         rows={6}
-                        className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
+                        className="block w-full bg-white px-2.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
                       />
-                      <button
-                        type="button"
-                        onClick={handleSaveDescription}
-                        className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
-                      >
-                        説明文を保存
-                      </button>
-                      <p className="text-[10px] leading-relaxed text-slate-400">
-                        説明文は公開マップの冊子カードと詳細に表示されます（Markdown 対応、画像は不可）。空のまま保存すると非表示になります。
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="flex-[1_1_14rem] text-xs leading-relaxed text-slate-600">
+                          説明文は公開マップの冊子カードと詳細に表示されます（Markdown 対応、画像は不可）。空のまま保存すると非表示になります。
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleSaveDescription}
+                          disabled={descriptionStatus === 'saved'}
+                          className={descriptionStatus === 'saved'
+                            ? 'ml-auto min-h-11 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white'
+                            : `${actionButtonClass} ml-auto`}
+                        >
+                          {descriptionStatus === 'saved' ? '✓ 保存しました' : '説明文を保存'}
+                        </button>
+                      </div>
+                      {descriptionStatus === 'saved' && (
+                        <p role="status" className="text-xs font-medium text-emerald-800">
+                          この端末に保存しました。{selected.public && '公開マップへの反映は「共有」から行えます。'}
+                        </p>
+                      )}
+                      {descriptionStatus === 'error' && (
+                        <p role="alert" className="text-sm text-red-700">説明文を保存できませんでした。端末の空き容量やブラウザーの保存設定を確認して、もう一度お試しください。</p>
+                      )}
                     </div>
 
                     <div className="border-t border-slate-200" />
 
                     {/* 公開設定（CMM への公開）。現在状態がラベルに出る。即座に保存 */}
                     <div className="space-y-1.5">
-                      <p className="text-[11px] font-semibold tracking-wider text-slate-400">公開設定</p>
-                      <button
-                        type="button"
-                        onClick={handleSetPublic}
-                        className="w-full min-h-[44px] px-3 text-sm font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 rounded-lg"
-                      >
-                        {selected.public ? '非公開にする' : '公開にする'}
-                      </button>
+                      <p className="text-xs font-semibold text-slate-700 break-words">公開設定</p>
+                      <div className="grid grid-cols-2 gap-3 max-w-sm">
+                        <button
+                          type="button"
+                          onClick={handleSetPublic}
+                          className="min-h-11 rounded-lg border border-primary-500 bg-white px-2 text-sm font-semibold text-primary-800 shadow-sm hover:bg-primary-50"
+                        >
+                          {selected.public ? '非公開にする' : '公開にする'}
+                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            aria-label={`「${selected.name}」を削除`}
+                            onClick={() => setConfirmDelete(true)}
+                            className="memo-tool rounded-lg border border-red-300 bg-white text-red-700 shadow-sm hover:bg-red-50"
+                          >
+                            <MemoIcon name="trash" />冊子を削除
+                          </button>
+                        )}
+                      </div>
                       {/* (U3) 公開設定だけでは公開されないことの注記 */}
-                      <p className="text-[10px] leading-relaxed text-slate-400">
+                      <p className="text-xs leading-relaxed text-slate-600">
                         公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。
                       </p>
                       {/* (U3) 非公開にしても反映するまで公開マップに残る（取り下げ説明） */}
                       {!selected.public && (
-                        <p className="text-[10px] leading-relaxed text-slate-400">
+                        <p className="text-xs leading-relaxed text-slate-600">
                           非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。
                         </p>
                       )}
                     </div>
 
-                    <div className="border-t border-slate-200" />
-
-                    {/* 削除（確認はモーダルで出す）。「デフォルト」は削除不可 */}
-                    {canDelete ? (
-                      <div className="space-y-1.5">
-                        <p className="text-[11px] font-semibold tracking-wider text-slate-400">削除</p>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDelete(true)}
-                          className="w-full min-h-[44px] px-3 text-sm font-semibold text-red-600 bg-red-50 hover:bg-red-100 rounded-lg"
-                        >
-                          「{selected.name}」を削除
-                        </button>
-                      </div>
-                    ) : (
-                      <p className="text-[10px] text-slate-400">「デフォルト」は削除できません（名前変更はできます）。</p>
+                    {!canDelete && (
+                      <p className="text-xs text-slate-500">「デフォルト」は削除できません（名前変更はできます）。</p>
                     )}
                   </>
                 )}
@@ -1869,6 +1891,17 @@ function ScrapbookBar({
                 </button>
               </div>
             )}
+            {manageOpen && (
+              <div className="flex justify-center border-t border-slate-200 pt-3">
+                <button type="button" className="memo-tool rounded-lg border border-slate-300 bg-white px-5 shadow-sm"
+                  onClick={() => {
+                    setOpenPanel(null)
+                    manageButton.current?.focus()
+                  }}>
+                  設定を閉じて一覧に戻る
+                </button>
+              </div>
+            )}
           </div>
         )}
         {loginError && <p role="alert" className="text-xs text-red-700">{loginError}</p>}
@@ -1888,7 +1921,7 @@ function ScrapbookBar({
       )}
 
       {/* 冊子削除の確認モーダル（公開取り下げ確認などと同形式） */}
-      {confirmDelete && selected && (
+      {confirmDelete && selected && createPortal(
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
           <div role="dialog" aria-modal="true" aria-labelledby="book-delete-title"
             className="w-full max-w-md scrap-paper shadow-lg">
@@ -1917,7 +1950,8 @@ function ScrapbookBar({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )

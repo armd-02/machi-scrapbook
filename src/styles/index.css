@@ -416,17 +416,18 @@ body {
 }
 
 .memo-tools { --results-map-max-height: max(140px, calc(100cqh - 21rem)); }
-.memo-book-options {
-  max-height: min(45cqh, 28rem);
-  scrollbar-gutter: stable;
-  /* 重ねて表示されるスクロールバーにも操作ボタンが接しないようにする。 */
-  padding-inline-end: 0.75rem;
-}
-.memo-section:has(.memo-map-panel .results-map-body) .memo-book-options { max-height: 34cqh; }
-.memo-section:has(.memo-book-options) .memo-tools {
-  --results-map-max-height: max(140px, calc(66cqh - 20rem));
-}
 .memo-section { overflow-y: auto; }
+/* 設定・共有を展開中は親だけをスクロールさせ、操作欄の中にスクロールバーを作らない。 */
+.memo-section:has(.memo-book-options) > .memo-list {
+  flex: none;
+  overflow: visible;
+}
+.memo-book-options { max-width: 54rem; margin-inline: auto; width: 100%; }
+.memo-settings input[type="text"] { background: white; }
+.memo-section:has(.memo-settings) > :is(.memo-tools, .memo-move-bar, .memo-list),
+.memo-section:has(.memo-book-options) > button[aria-label="施設を追加"] {
+  display: none;
+}
 
 /* 冊子、作成ダイアログ、選択見本、公開マップで同じ配色を使う。 */
 [data-book-theme="natural"] {
@@ -520,3 +521,10 @@ body {
   border-radius: 50%;
 }
 .book-swatch:focus-within { outline: 2px solid var(--book-ink); outline-offset: 1px; }
+
+.memo-settings .book-themes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@container (min-width: 600px) {
+  .memo-settings .book-themes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
