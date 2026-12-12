@@ -51,7 +51,7 @@ describe('filterGroupsByCounts', () => {
     expect(labels).toContain('cafe')
     expect(labels).toContain('park')
     expect(labels).not.toContain('restaurant')
-    // 出現しないグループ（買う・学ぶ・仕事・病院・薬局 ほか）はグループごと除外
+    // 出現しないグループ（買う・学ぶ・仕事・医療・福祉 ほか）はグループごと除外
     const groupNames = filtered.map((g) => g.group)
     expect(groupNames).toEqual(['食べる', '遊ぶ・巡る'])
     // count が付与される
@@ -64,7 +64,7 @@ describe('filterGroupsByCounts', () => {
     const labels = filtered.flatMap((g) => g.categories.map((c) => c.id))
     expect(labels).toContain('cafe')
     expect(labels).toContain('hospital')
-    const hosp = filtered.find((g) => g.group === '病院・薬局').categories.find((c) => c.id === 'hospital')
+    const hosp = filtered.find((g) => g.group === '医療・福祉').categories.find((c) => c.id === 'hospital')
     expect(hosp.count).toBe(0)
   })
 

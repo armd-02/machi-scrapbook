@@ -2442,6 +2442,150 @@
   },
   {
     "tags": {
+      "emergency": "ambulance_station"
+    },
+    "label": "救急車の基地"
+  },
+  {
+    "tags": {
+      "emergency": "assembly_point"
+    },
+    "label": "避難所"
+  },
+  {
+    "tags": {
+      "emergency": "defibrillator"
+    },
+    "label": "AED"
+  },
+  {
+    "tags": {
+      "emergency": "disaster_response"
+    },
+    "label": "防災組織の拠点"
+  },
+  {
+    "tags": {
+      "emergency": "fire_alarm_box"
+    },
+    "label": "火災報知機"
+  },
+  {
+    "tags": {
+      "emergency": "fire_extinguisher"
+    },
+    "label": "消火器"
+  },
+  {
+    "tags": {
+      "emergency": "fire_hose"
+    },
+    "label": "消火ホース"
+  },
+  {
+    "tags": {
+      "emergency": "fire_hydrant"
+    },
+    "label": "消火栓/消防水利"
+  },
+  {
+    "tags": {
+      "emergency": "fire_hydrant",
+      "fire_hydrant:type": "pillar"
+    },
+    "label": "地上式消火栓"
+  },
+  {
+    "tags": {
+      "emergency": "fire_hydrant",
+      "fire_hydrant:type": "underground"
+    },
+    "label": "地下式消火栓"
+  },
+  {
+    "tags": {
+      "emergency": "fire_service_inlet"
+    },
+    "label": "消防用送水口"
+  },
+  {
+    "tags": {
+      "emergency": "first_aid_kit"
+    },
+    "label": "救命キット"
+  },
+  {
+    "tags": {
+      "emergency": "landing_site"
+    },
+    "label": "緊急離着陸場"
+  },
+  {
+    "tags": {
+      "emergency": "life_ring"
+    },
+    "label": "救命浮き輪"
+  },
+  {
+    "tags": {
+      "emergency": "water_rescue"
+    },
+    "label": "水難救助の拠点"
+  },
+  {
+    "tags": {
+      "emergency": "lifeguard"
+    },
+    "label": "ライフガード"
+  },
+  {
+    "tags": {
+      "emergency": "mountain_rescue"
+    },
+    "label": "山岳救助"
+  },
+  {
+    "tags": {
+      "emergency": "phone"
+    },
+    "label": "緊急電話"
+  },
+  {
+    "tags": {
+      "emergency": "siren"
+    },
+    "label": "サイレン"
+  },
+  {
+    "tags": {
+      "emergency": "water_tank",
+      "natural": "water",
+      "water": "reservoir"
+    },
+    "label": "消防水利（池）"
+  },
+  {
+    "tags": {
+      "emergency": "water_tank",
+      "man_made": "reservoir_covered"
+    },
+    "label": "防火水槽（地下）"
+  },
+  {
+    "tags": {
+      "emergency": "water_tank",
+      "man_made": "storage_tank"
+    },
+    "label": "防火水槽"
+  },
+  {
+    "tags": {
+      "emergency": "emergency_ward_entrance"
+    },
+    "label": "出入口（救急外来）"
+  },
+  {
+    "tags": {
       "healthcare": "alternative"
     },
     "label": "代替医療"

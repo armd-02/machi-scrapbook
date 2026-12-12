@@ -18,6 +18,6 @@ export function categoryMatchesElement(categoryId, element) {
   }
   const tags = (element && element.tags) || {}
   const matches = ({ key, values }) =>
-    Array.isArray(values) ? values.includes(tags[key]) : tags[key] === values
+    values.length === 0 ? Object.hasOwn(tags, key) : values.includes(tags[key])
   return cat.logic === 'and' ? cat.tags.every(matches) : cat.tags.some(matches)
 }

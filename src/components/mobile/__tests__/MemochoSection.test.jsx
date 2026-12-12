@@ -151,6 +151,17 @@ describe('MemochoSection: 基本表示', () => {
     expect(screen.getByLabelText('みらい公園のメモ').textContent).toBe('メモを追加')
   })
 
+  it.each([
+    [{ amenity: 'funeral_hall' }, '葬儀場'],
+    [{ shop: 'funeral_directors' }, '葬儀社'],
+    [{ amenity: 'public_bath' }, '公衆浴場'],
+    [{ shop: 'hairdresser' }, '理美容店']
+  ])('暮らしに移った保存済み施設 %o の種別を表示する', (tags, label) => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem({ tags })]))
+    renderSection()
+    expect(screen.getByText(label)).toBeTruthy()
+  })
+
   it('osmDeletedAt 付きの施設には「OpenStreetMapから削除された可能性があります」の案内が出る', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       makeItem({ osmDeletedAt: '2026-12-12T00:00:00.000Z' }),

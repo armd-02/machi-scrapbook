@@ -248,7 +248,7 @@ export function preferredFacilityLink(tags) {
 // （旧手書き辞書の TAG_SOURCES の解決順と同じ）。
 const TAG_KEY_PRIORITY = [
   'amenity', 'shop', 'tourism', 'leisure', 'healthcare', 'office',
-  'craft', 'sport', 'railway', 'aeroway', 'highway'
+  'craft', 'sport', 'railway', 'aeroway', 'emergency', 'highway'
 ]
 
 /** 施設のタグが指定タグのすべてを含むか（iD の照合と同じ考え方） */
@@ -311,7 +311,10 @@ const CATEGORY_MATCH_ORDER = [
   'cafe', 'restaurant', 'fast_food', 'bar_izakaya', 'convenience',
   'retail', 'pharmacy', 'hospital', 'school', 'bank', 'toilets', 'telephone',
   'public_facility', 'park', 'sports', 'museum', 'worship',
-  'accommodation', 'transport', 'food_drink'
+  'accommodation', 'transport', 'food_drink',
+  'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental',
+  'venue', 'entertainment', 'evacuation', 'aed', 'water_supply', 'emergency_phone',
+  'fire_hydrant', 'fire_extinguisher', 'disaster_response', 'craft'
 ]
 
 /**

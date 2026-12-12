@@ -141,7 +141,8 @@ $data = toolText($resp);
 check('list_categories: isError が false', ($resp['result']['isError'] ?? null) === false);
 check('list_categories: categories 件数が taxonomy と一致', count($data['categories'] ?? []) === count($taxonomy['categories'] ?? []));
 check('list_categories: 最初の種別に id/label', isset($data['categories'][0]['id'], $data['categories'][0]['label']));
-check('list_categories: groups がある', is_array($data['groups'] ?? null) && count($data['groups']) > 0);
+check('list_categories: 12種別と所属する種別詳細が taxonomy と一致',
+    count($data['groups'] ?? []) === 12 && $data['groups'] === $taxonomy['groups']);
 
 /* 5. search_facilities ---------------------------------------------------- */
 $bbox = ['south' => 35.676, 'west' => 139.754, 'north' => 35.68, 'east' => 139.758];

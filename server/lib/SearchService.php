@@ -12,13 +12,16 @@ final class SearchService
     private const LIMIT = 500;
     private const TAG_PRIORITY = [
         'amenity', 'shop', 'tourism', 'leisure', 'healthcare', 'office',
-        'craft', 'sport', 'railway', 'aeroway', 'highway',
+        'craft', 'sport', 'railway', 'aeroway', 'emergency', 'highway',
     ];
     private const CATEGORY_ORDER = [
         'cafe', 'restaurant', 'fast_food', 'bar_izakaya', 'convenience',
         'retail', 'pharmacy', 'hospital', 'school', 'bank', 'toilets', 'telephone',
         'public_facility', 'park', 'sports', 'museum', 'worship',
         'accommodation', 'transport', 'food_drink',
+        'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental',
+        'venue', 'entertainment', 'evacuation', 'aed', 'water_supply', 'emergency_phone',
+        'fire_hydrant', 'fire_extinguisher', 'disaster_response', 'craft',
     ];
 
     private Closure $fetch;
@@ -463,6 +466,9 @@ final class SearchService
             }
             $category = $categories[$id];
             $matches = array_filter($category['tags'], static function (array $rule) use ($tags): bool {
+                if ($rule['values'] === []) {
+                    return isset($tags[$rule['key']]);
+                }
                 return in_array($tags[$rule['key']] ?? null, $rule['values'], true);
             });
             if ($matches && ($category['logic'] !== 'and' || count($matches) === count($category['tags']))) {

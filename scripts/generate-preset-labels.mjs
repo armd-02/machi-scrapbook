@@ -14,7 +14,7 @@
  * 対象の絞り込み（バンドルサイズ抑制のため）:
  *   - プリセットのタグに、アプリが扱う主要キー（amenity / shop / tourism /
  *     leisure / healthcare / office / craft / sport / railway / aeroway /
- *     highway）のいずれかを1つ以上含むもの
+ *     highway / emergency）のいずれかを1つ以上含むもの
  *   - 日本語名（translations の name）があるもの
  *   - ワイルドカード値（'*'）を含むタグのもの以外（汎用プリセットや
  *     補助キーの unrestricted 定義を除外）
@@ -38,10 +38,10 @@ const jaJson = require('@openstreetmap/id-tagging-schema/dist/translations/ja.js
 const PRESETS = presets
 const JA_NAMES = jaJson.ja.presets.presets
 
-// 主要キー（facilityLabels.js の従来対応と同じ範囲 + highway）。
+// 主要キー（facilityLabels.js の従来対応と同じ範囲 + highway + emergency / emergency）。
 const PRIMARY_KEYS = [
   'amenity', 'shop', 'tourism', 'leisure', 'healthcare', 'office',
-  'craft', 'sport', 'railway', 'aeroway', 'highway'
+  'craft', 'sport', 'railway', 'aeroway', 'highway', 'emergency'
 ]
 
 // iD が付ける機械的な注記（表示名の一部ではない）

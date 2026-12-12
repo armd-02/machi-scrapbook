@@ -24,10 +24,10 @@ describe('QUICK_TILES: タイルデータ', () => {
     expect(QUICK_TILES).toEqual(expected)
   })
 
-  it('タイルの表示順・ラベル・アイコンは CATEGORY_GROUPS と同一（全10種別）', () => {
+  it('タイルの表示順・ラベル・アイコンは CATEGORY_GROUPS と同一（全12種別）', () => {
     expect(QUICK_TILES.map((t) => t.label)).toEqual([
       '食べる', '買う', '遊ぶ・巡る', '学ぶ・仕事',
-      '病院・薬局', '公共施設', '銀行・金融', '会社・事務所', '移動・交通', 'バリアフリー'
+      '医療・福祉', '公共施設', '防災・緊急', '暮らし', '銀行・金融', '会社・事務所', '移動・交通', 'バリアフリー'
     ])
     for (const tile of QUICK_TILES) {
       const group = CATEGORY_GROUPS.find((g) => g.name === tile.purpose)

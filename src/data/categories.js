@@ -6,7 +6,7 @@
  * - label: 日本語表示名
  * - tags: タグ条件の配列
  *   - 各タグは { key, values } 
- *   - values が配列の場合 → 同一キーの複数値を OR
+ *   - values は同一キーの複数値を OR。空配列はキーの存在のみを条件とする
  * - logic: 複数tags間をどう組み合わせるか
  *   - 'or'  : いずれかのtagsが一致すればOK（デフォルト）
  *   - 'and' : 全てのtagsが一致する場合のみ
@@ -67,7 +67,7 @@ export const CATEGORIES = [
     id: 'retail',
     label: '小売店',
     tags: [
-      { key: 'shop', values: ['clothes', 'shoes', 'department_store', 'gift', 'stationery', 'convenience', 'supermarket', 'bakery', 'confectionery', 'butcher', 'greengrocer', 'florist', 'jewelry', 'hairdresser', 'beauty', 'car', 'motorcycle', 'bicycle', 'sports', 'toys', 'books', 'music', 'newsagent', 'alcohol', 'tobacco', 'variety_store', 'hardware', 'furniture', 'carpet', 'diary', 'leather', 'optician', 'tattoo', 'car_repair', 'pet', 'office_supplies', 'outdoor', 'computer', 'hifi', 'charity', 'composite', 'covered_market', 'dry_cleaning', 'laundry', 'electronics', 'mobile_phone', 'doityourself', 'mall', 'second_hand', 'chemist', 'storage_rental'] },
+      { key: 'shop', values: ['clothes', 'shoes', 'department_store', 'gift', 'stationery', 'convenience', 'supermarket', 'bakery', 'confectionery', 'butcher', 'greengrocer', 'florist', 'jewelry', 'car', 'motorcycle', 'bicycle', 'sports', 'toys', 'books', 'music', 'newsagent', 'alcohol', 'tobacco', 'variety_store', 'hardware', 'furniture', 'carpet', 'diary', 'leather', 'optician', 'pet', 'office_supplies', 'outdoor', 'computer', 'hifi', 'charity', 'composite', 'covered_market', 'electronics', 'mobile_phone', 'doityourself', 'mall', 'second_hand', 'chemist'] },
       { key: 'amenity', values: ['marketplace'] }
     ],
     logic: 'or',
@@ -126,10 +126,11 @@ export const CATEGORIES = [
         'notary', 'publisher', 'property_management', 'security', 'surveyor',
         'tax_advisor', 'transport', 'travel_agent', 'union', 'visa',
         'water_utility', 'yes'
-      ] }
+      ] },
+      { key: 'amenity', values: ['research_institute', 'studio'] }
     ],
     logic: 'or',
-    description: '民間の会社・専門事務所・団体（役所系・教育系を除く）'
+    description: '民間の会社・専門事務所・団体・研究所・スタジオ'
   },
   {
     id: 'park',
@@ -216,10 +217,11 @@ export const CATEGORIES = [
     tags: [
       { key: 'railway', values: ['station', 'subway_entry', 'tram_stop'] },
       { key: 'highway', values: ['bus_stop', 'platform'] },
-      { key: 'amenity', values: ['fuel', 'parking', 'bicycle_rental', 'bicycle_parking', 'taxi', 'bus_station', 'ferry_terminal', 'car_rental', 'charging_station', 'car_wash'] }
+      { key: 'amenity', values: ['fuel', 'parking', 'bicycle_rental', 'bicycle_parking', 'taxi', 'bus_station', 'ferry_terminal', 'car_rental', 'charging_station', 'car_wash'] },
+      { key: 'leisure', values: ['marina'] }
     ],
     logic: 'or',
-    description: '駅・バス停・ガソリンスタンド・駐車場・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車'
+    description: '駅・バス停・ガソリンスタンド・駐車場・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車・マリーナ'
   },
   {
     id: 'accommodation',
@@ -308,12 +310,12 @@ export const CATEGORIES = [
   {
     id: 'museum',
     label: '美術館・博物館',
-    tags: [{ key: 'tourism', values: ['museum', 'art_gallery', 'viewpoint'] }],
+    tags: [{ key: 'tourism', values: ['museum', 'art_gallery', 'viewpoint', 'attraction'] }],
     logic: 'or',
-    description: '博物館・美術館・展望台'
+    description: '博物館・美術館・展望台・観光名所'
   },
   {
-    // (#再編) 「買う」へ: 葬儀場・葬儀社
+    // (#再編) 「暮らし」へ: 葬儀場・葬儀社
     id: 'funeral',
     label: '葬儀',
     tags: [
@@ -361,15 +363,15 @@ export const CATEGORIES = [
     id: 'entertainment',
     label: '映画・娯楽',
     tags: [
-      { key: 'amenity', values: ['cinema', 'theatre', 'karaoke_box'] },
+      { key: 'amenity', values: ['cinema', 'theatre', 'karaoke_box', 'nightclub', 'casino', 'internet_cafe'] },
       { key: 'leisure', values: ['amusement_arcade', 'adult_gaming_centre'] },
       { key: 'tourism', values: ['zoo', 'theme_park'] }
     ],
     logic: 'or',
-    description: '映画・劇場・カラオケ・ゲームセンター・パチンコ・動物園・テーマパーク'
+    description: '映画・劇場・カラオケ・ゲームセンター・パチンコ・動物園・テーマパーク・ナイトクラブ・カジノ・ネットカフェ'
   },
   {
-    // (#再編) 「遊ぶ・巡る」へ: 銭湯・サウナ
+    // (#再編) 「暮らし」へ: 銭湯・サウナ
     id: 'bath',
     label: '銭湯・サウナ',
     tags: [
@@ -380,7 +382,7 @@ export const CATEGORIES = [
     description: '銭湯・サウナ'
   },
   {
-    // (#再編) 「病院・薬局」へ: 動物病院
+    // (#再編) 「医療・福祉」へ: 動物病院
     id: 'veterinary',
     label: '動物病院',
     tags: [{ key: 'amenity', values: ['veterinary'] }],
@@ -388,12 +390,127 @@ export const CATEGORIES = [
     description: '動物病院'
   },
   {
-    // (#再編) 「病院・薬局」へ: 福祉施設
+    // (#再編) 「医療・福祉」へ: 福祉施設
     id: 'welfare',
     label: '福祉施設',
     tags: [{ key: 'amenity', values: ['social_facility', 'nursing_home'] }],
     logic: 'or',
     description: '社会福祉施設・老人ホーム'
+  },
+  {
+    id: 'venue',
+    label: '会場・ホール',
+    tags: [{ key: 'amenity', values: ['events_venue', 'arts_centre', 'exhibition_centre', 'conference_centre', 'social_centre'] }],
+    logic: 'or',
+    description: '会場・ホール'
+  },
+  {
+    id: 'evacuation',
+    label: '避難場所',
+    tags: [
+      { key: 'emergency', values: ['assembly_point'] },
+      { key: 'amenity', values: ['shelter'] }
+    ],
+    logic: 'or',
+    description: '避難場所'
+  },
+  {
+    id: 'fire_station',
+    label: '消防署',
+    tags: [{ key: 'amenity', values: ['fire_station'] }],
+    logic: 'or',
+    description: '消防署'
+  },
+  {
+    // 検索サンプルのタイルを一意に復元できるよう、公共施設の aed と ID を分ける。
+    id: 'emergency_aed',
+    label: 'AED',
+    tags: [{ key: 'emergency', values: ['defibrillator'] }],
+    logic: 'or',
+    description: 'AED'
+  },
+  {
+    id: 'water_supply',
+    label: '給水・防火水槽',
+    tags: [
+      { key: 'emergency', values: ['water_tank'] },
+      { key: 'amenity', values: ['drinking_water'] }
+    ],
+    logic: 'or',
+    description: '給水・防火水槽'
+  },
+  {
+    id: 'emergency_phone',
+    label: '公衆電話・非常電話',
+    tags: [
+      { key: 'amenity', values: ['telephone'] },
+      { key: 'emergency', values: ['phone'] }
+    ],
+    logic: 'or',
+    description: '公衆電話・非常電話'
+  },
+  {
+    id: 'fire_hydrant',
+    label: '消火栓',
+    tags: [{ key: 'emergency', values: ['fire_hydrant'] }],
+    logic: 'or',
+    description: '消火栓'
+  },
+  {
+    id: 'fire_extinguisher',
+    label: '消火器',
+    tags: [{ key: 'emergency', values: ['fire_extinguisher'] }],
+    logic: 'or',
+    description: '消火器'
+  },
+  {
+    id: 'disaster_response',
+    label: '防災拠点',
+    tags: [{ key: 'emergency', values: ['disaster_response', 'siren'] }],
+    logic: 'or',
+    description: '防災拠点'
+  },
+  {
+    id: 'hair_beauty',
+    label: '美容・理容',
+    tags: [{ key: 'shop', values: ['hairdresser', 'beauty'] }],
+    logic: 'or',
+    description: '美容・理容'
+  },
+  {
+    id: 'cleaning',
+    label: 'クリーニング',
+    tags: [{ key: 'shop', values: ['dry_cleaning', 'laundry'] }],
+    logic: 'or',
+    description: 'クリーニング'
+  },
+  {
+    id: 'car_repair',
+    label: '車修理',
+    tags: [{ key: 'shop', values: ['car_repair'] }],
+    logic: 'or',
+    description: '車修理'
+  },
+  {
+    id: 'tattoo',
+    label: 'タトゥー',
+    tags: [{ key: 'shop', values: ['tattoo'] }],
+    logic: 'or',
+    description: 'タトゥー'
+  },
+  {
+    id: 'storage_rental',
+    label: 'トランクルーム',
+    tags: [{ key: 'shop', values: ['storage_rental'] }],
+    logic: 'or',
+    description: 'トランクルーム'
+  },
+  {
+    id: 'craft',
+    label: '工房',
+    tags: [{ key: 'craft', values: [] }],
+    logic: 'or',
+    description: '工房'
   }
 ]
 // 注1: 旧スーパーマーケット(shop=supermarket)・ガソリンスタンド(amenity=fuel)エントリは、
@@ -420,28 +537,28 @@ export function getCategoryById(id) {
  * (#44 改訂 2026-10-28、再編) 目的ベースの施設グループ — 「生活者目線UI」
  *
  * OSMタグキー（amenity=…など）を上位カテゴリにしない代わりに、利用目的で
- * グループ化する: 食べる／買う／遊ぶ・巡る／学ぶ・仕事／病院・薬局／公共施設／
- * 銀行・金融／会社・事務所／移動・交通／バリアフリー。
+ * グループ化する: 食べる／買う／遊ぶ・巡る／学ぶ・仕事／医療・福祉／公共施設／
+ * 防災・緊急／暮らし／銀行・金融／会社・事務所／移動・交通／バリアフリー。
  * PCのカテゴリselectの <optgroup> ラベル、モバイルの目的チップ、トップ画面の
  * タイルで同じ定義を共有する（単一データソース）。
  * 各カテゴリはちょうど1つのグループにだけ所属する（重複所属はない）。
  * icon は目的チップ・タイル表示用（emoji）。
  * グループ内の順序はここで制御する（CATEGORIES 配列の順序に依存しない）。
  * 表示順は「すること」系（食べる・買う・遊ぶ・巡る・学ぶ・仕事）→「生活の施設」系
- * （病院・薬局・公共施設・銀行・金融・会社・事務所・移動・交通）で、
+ * （医療・福祉・公共施設・防災・緊急・暮らし・銀行・金融・会社・事務所・移動・交通）で、
  * チップ・セレクト・タイルすべてでこの定義順をそのまま使う。
  */
 export const CATEGORY_GROUPS = [
   { name: '食べる', icon: '🍜', ids: ['food_drink', 'cafe', 'restaurant', 'fast_food', 'bar_izakaya'] },
-  { name: '買う', icon: '🛍️', ids: ['retail', 'convenience', 'funeral', 'vending_machine'] },
-  // (#再編) 「遊ぶ・公園」を「遊ぶ・巡る」に改名（表示名のみ）。entertainment・bath を追加。
-  { name: '遊ぶ・巡る', icon: '🎠', ids: ['park', 'sports', 'museum', 'worship', 'accommodation', 'entertainment', 'bath'] },
+  { name: '買う', icon: '🛍️', ids: ['retail', 'convenience', 'vending_machine'] },
+  { name: '遊ぶ・巡る', icon: '🎠', ids: ['park', 'sports', 'museum', 'worship', 'accommodation', 'venue', 'entertainment'] },
   // (#再編) 「学ぶ」を「学ぶ・仕事」に改名（表示名のみ）。coworking・community_centre・lessons を追加。
   { name: '学ぶ・仕事', icon: '📚', ids: ['kindergarten', 'primary_school', 'university', 'prep_school', 'school', 'library', 'coworking', 'community_centre', 'lessons'] },
-  { name: '病院・薬局', icon: '🏥', ids: ['hospital', 'pharmacy', 'veterinary', 'welfare'] },
+  { name: '医療・福祉', icon: '🏥', ids: ['hospital', 'pharmacy', 'veterinary', 'welfare'] },
   // (#再編) 「公共設備」を「公共施設」に改名（表示名のみ）。public_facility を移入（旧「役所・手続き」廃止）。
   { name: '公共施設', icon: '🏛️', ids: ['toilets', 'telephone', 'drinking_water', 'aed', 'post_box', 'public_facility'] },
-  // (#再編) 「銀行・金融」は独立した種別（旧「役所・手続き」から分離）。公共施設の次・会社・事務所の前。
+  { name: '防災・緊急', icon: '⛑️', ids: ['evacuation', 'fire_station', 'emergency_aed', 'water_supply', 'emergency_phone', 'fire_hydrant', 'fire_extinguisher', 'disaster_response'] },
+  { name: '暮らし', icon: '🧺', ids: ['funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental', 'craft'] },
   { name: '銀行・金融', icon: '🏦', ids: ['bank'] },
   { name: '会社・事務所', icon: '🏢', ids: ['company_office'] },
   { name: '移動・交通', icon: '🚉', ids: ['transport'] },
@@ -485,7 +602,7 @@ export function isFoodCategory(id) {
 
 /**
  * (#44) 目的グループ名（'食べる'など）からカテゴリ一覧を取得
- * @param {string} purposeName - '食べる' | '買う' | '遊ぶ・巡る' | '学ぶ・仕事' | '病院・薬局' | '公共施設' | '銀行・金融' | '会社・事務所' | '移動・交通' | 'バリアフリー'
+ * @param {string} purposeName - '食べる' | '買う' | '遊ぶ・巡る' | '学ぶ・仕事' | '医療・福祉' | '公共施設' | '防災・緊急' | '暮らし' | '銀行・金融' | '会社・事務所' | '移動・交通' | 'バリアフリー'
  * @returns {Array<object>|null} カテゴリ配列、未知の目的ならnull
  */
 export function getCategoriesForPurpose(purposeName) {
@@ -535,7 +652,7 @@ export function getPurposeUnionFilters(purposeName) {
 
 /**
  * (#44) 目的グループの施設種類ラベルを「・」区切りで返す（UI案内文用）
- * 例: getPurposeLabelList('遊ぶ・巡る') → '公園・広場・スポーツ施設・美術館・博物館・寺院・神社・宿泊施設・映画・娯楽・銭湯・サウナ'
+ * 例: getPurposeLabelList('遊ぶ・巡る') → '公園・広場・スポーツ施設・美術館・博物館・寺院・神社・宿泊施設・会場・ホール・映画・娯楽'
  */
 export function getPurposeLabelList(purposeName) {
   const cats = getCategoriesForPurpose(purposeName)

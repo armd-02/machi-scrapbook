@@ -2,6 +2,7 @@ import { CATEGORIES, getCategoryById } from '../data/categories'
 
 const PRIMARY_TAG_OVERRIDES = new Map([
   ['food_drink', { key: 'amenity', value: 'restaurant' }],
+  ['craft', { key: 'craft', value: 'yes' }],
   ['retail', { key: 'shop', value: 'yes' }],
   ['transport', { key: 'railway', value: 'station' }],
   ['convenience', { key: 'shop', value: 'convenience' }],

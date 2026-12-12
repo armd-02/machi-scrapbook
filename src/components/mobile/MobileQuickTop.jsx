@@ -6,7 +6,7 @@
  *
  * - QuickTopIntro: 一文の説明 ＋ 場所指定（地名・駅名入力）
  *   （トップ画面には地図を描画しない #63。「地図で見る」は結果側の導線）
- * - QuickTopTiles: 種別（目的グループ）タイル10種
+ * - QuickTopTiles: 種別（目的グループ）タイル12種
  *   → タップで「選択」だけ（タップで検索しない）。
  *   タイルはすべて目的（purpose）単位で、詳しく探すの種別選択
  *   （CATEGORY_GROUPS）と同一の体系・表示順を使う（単一データソース）。
@@ -55,7 +55,7 @@ import PlaceNameInput from '../PlaceNameInput'
 import PurposeTile from '../PurposeTile'
 import { CATEGORY_GROUPS } from '../../data/categories'
 
-// 種別（目的グループ）タイル10種。
+// 種別（目的グループ）タイル12種。
 // CATEGORY_GROUPS から組み立てる（単一データソース）: ラベル・表示順・アイコン・
 // 所属はすべて groups 側の定義に由来し、タイル側に複製した定義を持たない。
 // すべて purpose（グループ名）単位（単一カテゴリのタイルは廃止）。

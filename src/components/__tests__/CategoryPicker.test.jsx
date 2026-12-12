@@ -48,7 +48,7 @@ function renderControlledPickerLegacy(initialValue, onChange = vi.fn()) {
 }
 
 describe('CategoryPicker（mobile: 目的チップ）', () => {
-  it('10の種別グループ（グリッド内のチップ10）を表示する', () => {
+  it('12の種別グループを表示する', () => {
     renderPicker()
     for (const g of CATEGORY_GROUPS) {
       const btn = screen.getByRole('button', { name: g.name })
@@ -204,13 +204,13 @@ describe('CategoryPicker（pc: グループ付きselect）', () => {
 })
 
 describe('CategoryPicker（mobile: 種類別の表示順・バリアフリー）', () => {
-  it('目的チップは「すること」系（食べる・買う・遊ぶ・巡る・学ぶ・仕事）→「生活の施設」系（病院・薬局・公共施設・銀行・金融・会社・事務所・移動・交通・バリアフリー）の順で表示される', () => {
+  it('目的チップは「すること」系（食べる・買う・遊ぶ・巡る・学ぶ・仕事）→「生活の施設」系（医療・福祉・公共施設・防災・緊急・暮らし・銀行・金融・会社・事務所・移動・交通・バリアフリー）の順で表示される', () => {
     const { container } = renderPicker()
     const grid = container.querySelector('div.grid')
     const chips = [...grid.querySelectorAll('button')]
     expect(chips.map((b) => b.textContent)).toEqual([
       '🍜食べる', '🛍️買う', '🎠遊ぶ・巡る', '📚学ぶ・仕事',
-      '🏥病院・薬局', '🏛️公共施設', '🏦銀行・金融', '🏢会社・事務所', '🚉移動・交通', '♿バリアフリー'
+      '🏥医療・福祉', '🏛️公共施設', '⛑️防災・緊急', '🧺暮らし', '🏦銀行・金融', '🏢会社・事務所', '🚉移動・交通', '♿バリアフリー'
     ])
   })
 

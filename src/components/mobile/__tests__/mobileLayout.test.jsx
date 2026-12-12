@@ -59,7 +59,7 @@ const OVERPASS_ELEMENTS = [
   { type: 'way', id: 2001, center: { lat: 34.87, lon: 135.52 }, tags: { name: 'テスト書店', shop: 'books' } },
 ]
 
-// (#63) 複合タイル「病院・薬局」検証用の要素（病院＋薬局＋グループ外の書店）
+// (#63) 複合タイル「医療・福祉」検証用の要素（病院＋薬局＋グループ外の書店）
 const MEDICAL_ELEMENTS = [
   { type: 'node', id: 4001, lat: 34.85, lon: 135.5, tags: { name: 'テスト病院', amenity: 'hospital' } },
   { type: 'node', id: 4002, lat: 34.86, lon: 135.51, tags: { name: 'テスト薬局', amenity: 'pharmacy' } },
@@ -1329,8 +1329,8 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
     expect(screen.getByRole('region', { name: 'どこで探すか' })).toBeTruthy()
 
-    // 目的（種別）タイル10種（バリアフリー含む）が揃って表示される
-    for (const label of ['食べる', '買う', '遊ぶ・巡る', '学ぶ・仕事', '病院・薬局', '公共施設', '銀行・金融', '会社・事務所', '移動・交通', 'バリアフリー']) {
+    // 目的（種別）タイル12種（バリアフリー含む）が揃って表示される
+    for (const label of ['食べる', '買う', '遊ぶ・巡る', '学ぶ・仕事', '医療・福祉', '公共施設', '防災・緊急', '暮らし', '銀行・金融', '会社・事務所', '移動・交通', 'バリアフリー']) {
       expect(screen.getByRole('button', { name: label })).toBeTruthy()
     }
 
@@ -1577,18 +1577,18 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(screen.queryByRole('heading', { name: /テスト書店/ })).toBeNull()
   }, IT_TIMEOUT)
 
-  it('複合タイル（病院・薬局）: 病院＋薬局のunionクエリが送出され、両カテゴリのみ表示される', async () => {
+  it('複合タイル（医療・福祉）: 病院＋薬局のunionクエリが送出され、両カテゴリのみ表示される', async () => {
     renderApp()
     overpassElements = MEDICAL_ELEMENTS_UMEDA
     // (#63) タイル選択前に検索エリアを設定（ジオコード）する
     await setAreaByGeocode()
 
     // タイルを選択して「検索する」で検索を実行
-    fireEvent.click(screen.getByRole('button', { name: '病院・薬局' }))
+    fireEvent.click(screen.getByRole('button', { name: '医療・福祉' }))
     fireEvent.click(getTopSearchButton())
 
     await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })
-    // 「病院・薬局」= 病院・クリニック＋薬局・ドラッグストア カテゴリのunion
+    // 「医療・福祉」= 病院・クリニック＋薬局・ドラッグストア カテゴリのunion
     expect(facilityOverpassCalls()[0]).toContain('amenity=pharmacy')
     expect(facilityOverpassCalls()[0]).toContain('shop=drugstore')
     expect(facilityOverpassCalls()[0]).toContain('hospital|clinic')

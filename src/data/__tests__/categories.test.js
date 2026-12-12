@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { categoryMatchesElement } from '../../utils/categoryMatch'
 import {
   CATEGORIES,
   CATEGORY_GROUPS,
@@ -14,16 +15,16 @@ import {
   getPurposeLabelList
 } from '../../data/categories'
 
-// 新構成（再編）の10種別: 「すること」系→「生活の施設」系の順
+// 新構成（再編）の12種別: 「すること」系→「生活の施設」系の順
 const GROUP_NAMES = [
-  '食べる', '買う', '遊ぶ・巡る', '学ぶ・仕事', '病院・薬局', '公共施設',
+  '食べる', '買う', '遊ぶ・巡る', '学ぶ・仕事', '医療・福祉', '公共施設', '防災・緊急', '暮らし',
   '銀行・金融', '会社・事務所', '移動・交通', 'バリアフリー'
 ]
 
 describe('カテゴリの目的ベースグループ化（#44 生活者目線UI・再編）', () => {
-  it('10の種別グループ（カテゴリの重複所属なし）を新しい順序で返す', () => {
+  it('12の種別グループ（カテゴリの重複所属なし）を新しい順序で返す', () => {
     const grouped = getGroupedCategories()
-    expect(grouped.length).toBe(10)
+    expect(grouped.length).toBe(12)
     expect(grouped.map((g) => g.group)).toEqual(GROUP_NAMES)
     // 重複所属が廃止されたため、カテゴリ総数は CATEGORIES と一致
     const total = grouped.reduce((n, g) => n + g.categories.length, 0)
@@ -48,11 +49,13 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
   it('各グループの所属カテゴリが新しい構成と一致する', () => {
     const expected = {
       '食べる': ['food_drink', 'cafe', 'restaurant', 'fast_food', 'bar_izakaya'],
-      '買う': ['retail', 'convenience', 'funeral', 'vending_machine'],
-      '遊ぶ・巡る': ['park', 'sports', 'museum', 'worship', 'accommodation', 'entertainment', 'bath'],
+      '買う': ['retail', 'convenience', 'vending_machine'],
+      '遊ぶ・巡る': ['park', 'sports', 'museum', 'worship', 'accommodation', 'venue', 'entertainment'],
       '学ぶ・仕事': ['kindergarten', 'primary_school', 'university', 'prep_school', 'school', 'library', 'coworking', 'community_centre', 'lessons'],
-      '病院・薬局': ['hospital', 'pharmacy', 'veterinary', 'welfare'],
+      '医療・福祉': ['hospital', 'pharmacy', 'veterinary', 'welfare'],
       '公共施設': ['toilets', 'telephone', 'drinking_water', 'aed', 'post_box', 'public_facility'],
+      '防災・緊急': ['evacuation', 'fire_station', 'emergency_aed', 'water_supply', 'emergency_phone', 'fire_hydrant', 'fire_extinguisher', 'disaster_response'],
+      '暮らし': ['funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental', 'craft'],
       '銀行・金融': ['bank'],
       '会社・事務所': ['company_office'],
       '移動・交通': ['transport'],
@@ -139,7 +142,7 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
     expect(getPurposeOfCategory('convenience')).toBe('買う')
     expect(getPurposeOfCategory('park')).toBe('遊ぶ・巡る')
     expect(getPurposeOfCategory('accommodation')).toBe('遊ぶ・巡る')
-    expect(getPurposeOfCategory('hospital')).toBe('病院・薬局')
+    expect(getPurposeOfCategory('hospital')).toBe('医療・福祉')
     expect(getPurposeOfCategory('public_facility')).toBe('公共施設')
     expect(getPurposeOfCategory('bank')).toBe('銀行・金融')
     expect(getPurposeOfCategory('school')).toBe('学ぶ・仕事')
@@ -154,15 +157,15 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
     expect(getPurposeOfCategory('post_box')).toBe('公共施設')
     expect(getPurposeOfCategory('company_office')).toBe('会社・事務所')
     // (#再編) 新カテゴリの所属
-    expect(getPurposeOfCategory('funeral')).toBe('買う')
+    expect(getPurposeOfCategory('funeral')).toBe('暮らし')
     expect(getPurposeOfCategory('vending_machine')).toBe('買う')
     expect(getPurposeOfCategory('entertainment')).toBe('遊ぶ・巡る')
-    expect(getPurposeOfCategory('bath')).toBe('遊ぶ・巡る')
+    expect(getPurposeOfCategory('bath')).toBe('暮らし')
     expect(getPurposeOfCategory('coworking')).toBe('学ぶ・仕事')
     expect(getPurposeOfCategory('community_centre')).toBe('学ぶ・仕事')
     expect(getPurposeOfCategory('lessons')).toBe('学ぶ・仕事')
-    expect(getPurposeOfCategory('veterinary')).toBe('病院・薬局')
-    expect(getPurposeOfCategory('welfare')).toBe('病院・薬局')
+    expect(getPurposeOfCategory('veterinary')).toBe('医療・福祉')
+    expect(getPurposeOfCategory('welfare')).toBe('医療・福祉')
     expect(getPurposeOfCategory('transport')).toBe('移動・交通')
     expect(getPurposeOfCategory('barrier_free')).toBe('バリアフリー')
     expect(getPurposeOfCategory('ramen')).toBeNull()
@@ -215,7 +218,8 @@ describe('既存カテゴリの変更（ラベル・transportタグ）', () => {
     expect(f.unionFilters).toEqual([
       'railway~"^(station|subway_entry|tram_stop)$"',
       'highway~"^(bus_stop|platform)$"',
-      'amenity~"^(fuel|parking|bicycle_rental|bicycle_parking|taxi|bus_station|ferry_terminal|car_rental|charging_station|car_wash)$"'
+      'amenity~"^(fuel|parking|bicycle_rental|bicycle_parking|taxi|bus_station|ferry_terminal|car_rental|charging_station|car_wash)$"',
+      'leisure=marina'
     ])
     expect(getCategoryById('transport').label).toBe('交通・駅')
   })
@@ -224,15 +228,17 @@ describe('既存カテゴリの変更（ラベル・transportタグ）', () => {
 describe('#44 目的スコープ検索（getPurposeUnionFilters / getPurposeLabelList）', () => {
   it('getPurposeUnionFilters: グループ内全カテゴリのタグ条件を重複除去してunion化できる', () => {
     const filters = getPurposeUnionFilters('遊ぶ・巡る')
-    // 公園2 + スポーツ1 + 博物館1 + 寺院神社2 + 宿泊2 + 娯楽3 + 銭湯2 = 13条件
-    expect(filters).toHaveLength(13)
+    // 公園2 + スポーツ1 + 博物館1 + 寺院神社2 + 宿泊2 + 娯楽3 + 会場1 = 12条件
+    expect(filters).toHaveLength(12)
     expect(filters).toContain('leisure~"^(park|playground|garden|pitch)$"')
     expect(filters).toContain('leisure~"^(sports_centre|stadium|swimming_pool|pitch|golf_course|tennis_court|basketball_court|volleyball_court|dance|fitness_centre|sports_hall)$"')
     expect(filters).toContain('amenity=plaza')
     expect(filters).toContain('amenity=place_of_worship')
     expect(filters).toContain('building=hotel')
-    expect(filters).toContain('amenity~"^(cinema|theatre|karaoke_box)$"')
-    expect(filters).toContain('amenity=public_bath')
+    expect(filters).toContain('amenity~"^(cinema|theatre|karaoke_box|nightclub|casino|internet_cafe)$"')
+    expect(filters).toContain('amenity~"^(events_venue|arts_centre|exhibition_centre|conference_centre|social_centre)$"')
+    expect(filters).toContain('tourism~"^(museum|art_gallery|viewpoint|attraction)$"')
+    expect(filters).not.toContain('amenity=public_bath')
     // 単一カテゴリ（カフェ）のフィルタが混入しない
     expect(filters).not.toContain('amenity=cafe')
   })
@@ -247,8 +253,8 @@ describe('#44 目的スコープ検索（getPurposeUnionFilters / getPurposeLabe
     expect(filters).toEqual([])
   })
 
-  it('getPurposeUnionFilters: 病院・薬局 = 病院・クリニック + 薬局・ドラッグストア + 動物病院 + 福祉施設 のunion', () => {
-    expect(getPurposeUnionFilters('病院・薬局')).toEqual([
+  it('getPurposeUnionFilters: 医療・福祉 = 病院・クリニック + 薬局・ドラッグストア + 動物病院 + 福祉施設 のunion', () => {
+    expect(getPurposeUnionFilters('医療・福祉')).toEqual([
       'amenity~"^(hospital|clinic|doctors|dentist)$"',
       'shop=massage',
       'amenity=pharmacy',
@@ -314,7 +320,7 @@ describe('会社・事務所カテゴリ', () => {
     expect(cat).toBeTruthy()
     expect(cat.label).toBe('会社・事務所')
     expect(cat.logic).toBe('or')
-    expect(cat.tags).toHaveLength(1)
+    expect(cat.tags).toHaveLength(2)
     expect(cat.tags[0].key).toBe('office')
   })
 
@@ -335,7 +341,8 @@ describe('会社・事務所カテゴリ', () => {
   it('categoryToQueryFilter: office の値列挙 regex フィルタ（OR）を返す', () => {
     const f = categoryToQueryFilter(getCategoryById('company_office'))
     expect(f.andFilters).toEqual([])
-    expect(f.unionFilters).toHaveLength(1)
+    expect(f.unionFilters).toHaveLength(2)
+    expect(f.unionFilters[1]).toBe('amenity~"^(research_institute|studio)$"')
     expect(f.unionFilters[0]).toBe('office~"^(company|lawyer|financial|it|research|accounting|marketing|telecommunication|accountant|advertising_agency|airline|architect|association|broadcaster|charity|construction_company|consulting|courier|employment_agency|energy_supplier|engineer|estate_agent|event_management|financial_advisor|foundation|graphic_design|insurance|logistics|moving_company|newspaper|ngo|notary|publisher|property_management|security|surveyor|tax_advisor|transport|travel_agent|union|visa|water_utility|yes)$"')
   })
 
@@ -355,10 +362,10 @@ describe('#再編 新カテゴリ（コワーキング・公民館・習い事�
       { id: 'community_centre', label: '公民館・コミュニティ', purpose: '学ぶ・仕事' },
       { id: 'lessons', label: '習い事・教習', purpose: '学ぶ・仕事' },
       { id: 'entertainment', label: '映画・娯楽', purpose: '遊ぶ・巡る' },
-      { id: 'bath', label: '銭湯・サウナ', purpose: '遊ぶ・巡る' },
-      { id: 'veterinary', label: '動物病院', purpose: '病院・薬局' },
-      { id: 'welfare', label: '福祉施設', purpose: '病院・薬局' },
-      { id: 'funeral', label: '葬儀', purpose: '買う' }
+      { id: 'bath', label: '銭湯・サウナ', purpose: '暮らし' },
+      { id: 'veterinary', label: '動物病院', purpose: '医療・福祉' },
+      { id: 'welfare', label: '福祉施設', purpose: '医療・福祉' },
+      { id: 'funeral', label: '葬儀', purpose: '暮らし' }
     ]
     for (const e of expected) {
       const cat = getCategoryById(e.id)
@@ -404,5 +411,30 @@ describe('#再編 新カテゴリ（コワーキング・公民館・習い事�
     expect(CATEGORY_GROUPS.find((g) => g.name === '公共設備')).toBeUndefined()
     expect(CATEGORY_GROUPS.find((g) => g.name === '遊ぶ・公園')).toBeUndefined()
     expect(CATEGORY_GROUPS.find((g) => g.name === '学ぶ')).toBeUndefined()
+  })
+})
+
+describe('防災・緊急と暮らしの検索条件', () => {
+  it('防災・緊急の8詳細をまとめて検索できる', () => {
+    expect(getPurposeUnionFilters('防災・緊急')).toEqual([
+      'emergency=assembly_point', 'amenity=shelter', 'amenity=fire_station',
+      'emergency=defibrillator', 'emergency=water_tank', 'amenity=drinking_water',
+      'amenity=telephone', 'emergency=phone', 'emergency=fire_hydrant',
+      'emergency=fire_extinguisher', 'emergency~"^(disaster_response|siren)$"'
+    ])
+  })
+
+  it.each(['hairdresser', 'beauty', 'dry_cleaning', 'laundry', 'car_repair', 'tattoo', 'storage_rental', 'funeral_directors'])(
+    'shop=%s は暮らしに含まれ、買うには含まれない', (shop) => {
+      const matches = (cat) => categoryMatchesElement(cat.id, { tags: { shop } })
+      expect(getCategoriesForPurpose('暮らし').some(matches)).toBe(true)
+      expect(getCategoriesForPurpose('買う').some(matches)).toBe(false)
+    }
+  )
+
+  it('工房は craft キーの存在で検索・絞り込みする', () => {
+    expect(getPurposeUnionFilters('暮らし')).toContain('craft')
+    expect(categoryMatchesElement('craft', { tags: { craft: 'woodcarver' } })).toBe(true)
+    expect(categoryMatchesElement('craft', { tags: { shop: 'books' } })).toBe(false)
   })
 })

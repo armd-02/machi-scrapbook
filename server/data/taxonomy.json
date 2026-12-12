@@ -120,8 +120,6 @@
             "greengrocer",
             "florist",
             "jewelry",
-            "hairdresser",
-            "beauty",
             "car",
             "motorcycle",
             "bicycle",
@@ -139,8 +137,6 @@
             "diary",
             "leather",
             "optician",
-            "tattoo",
-            "car_repair",
             "pet",
             "office_supplies",
             "outdoor",
@@ -149,15 +145,12 @@
             "charity",
             "composite",
             "covered_market",
-            "dry_cleaning",
-            "laundry",
             "electronics",
             "mobile_phone",
             "doityourself",
             "mall",
             "second_hand",
-            "chemist",
-            "storage_rental"
+            "chemist"
           ]
         },
         {
@@ -292,10 +285,17 @@
             "water_utility",
             "yes"
           ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "research_institute",
+            "studio"
+          ]
         }
       ],
       "logic": "or",
-      "description": "民間の会社・専門事務所・団体（役所系・教育系を除く）"
+      "description": "民間の会社・専門事務所・団体・研究所・スタジオ"
     },
     {
       "id": "park",
@@ -511,10 +511,16 @@
             "charging_station",
             "car_wash"
           ]
+        },
+        {
+          "key": "leisure",
+          "values": [
+            "marina"
+          ]
         }
       ],
       "logic": "or",
-      "description": "駅・バス停・ガソリンスタンド・駐車場・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車"
+      "description": "駅・バス停・ガソリンスタンド・駐車場・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車・マリーナ"
     },
     {
       "id": "accommodation",
@@ -702,12 +708,13 @@
           "values": [
             "museum",
             "art_gallery",
-            "viewpoint"
+            "viewpoint",
+            "attraction"
           ]
         }
       ],
       "logic": "or",
-      "description": "博物館・美術館・展望台"
+      "description": "博物館・美術館・展望台・観光名所"
     },
     {
       "id": "funeral",
@@ -796,7 +803,10 @@
           "values": [
             "cinema",
             "theatre",
-            "karaoke_box"
+            "karaoke_box",
+            "nightclub",
+            "casino",
+            "internet_cafe"
           ]
         },
         {
@@ -815,7 +825,7 @@
         }
       ],
       "logic": "or",
-      "description": "映画・劇場・カラオケ・ゲームセンター・パチンコ・動物園・テーマパーク"
+      "description": "映画・劇場・カラオケ・ゲームセンター・パチンコ・動物園・テーマパーク・ナイトクラブ・カジノ・ネットカフェ"
     },
     {
       "id": "bath",
@@ -865,6 +875,239 @@
       ],
       "logic": "or",
       "description": "社会福祉施設・老人ホーム"
+    },
+    {
+      "id": "venue",
+      "label": "会場・ホール",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "events_venue",
+            "arts_centre",
+            "exhibition_centre",
+            "conference_centre",
+            "social_centre"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "会場・ホール"
+    },
+    {
+      "id": "evacuation",
+      "label": "避難場所",
+      "tags": [
+        {
+          "key": "emergency",
+          "values": [
+            "assembly_point"
+          ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "shelter"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "避難場所"
+    },
+    {
+      "id": "fire_station",
+      "label": "消防署",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "fire_station"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "消防署"
+    },
+    {
+      "id": "emergency_aed",
+      "label": "AED",
+      "tags": [
+        {
+          "key": "emergency",
+          "values": [
+            "defibrillator"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "AED"
+    },
+    {
+      "id": "water_supply",
+      "label": "給水・防火水槽",
+      "tags": [
+        {
+          "key": "emergency",
+          "values": [
+            "water_tank"
+          ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "drinking_water"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "給水・防火水槽"
+    },
+    {
+      "id": "emergency_phone",
+      "label": "公衆電話・非常電話",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "telephone"
+          ]
+        },
+        {
+          "key": "emergency",
+          "values": [
+            "phone"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "公衆電話・非常電話"
+    },
+    {
+      "id": "fire_hydrant",
+      "label": "消火栓",
+      "tags": [
+        {
+          "key": "emergency",
+          "values": [
+            "fire_hydrant"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "消火栓"
+    },
+    {
+      "id": "fire_extinguisher",
+      "label": "消火器",
+      "tags": [
+        {
+          "key": "emergency",
+          "values": [
+            "fire_extinguisher"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "消火器"
+    },
+    {
+      "id": "disaster_response",
+      "label": "防災拠点",
+      "tags": [
+        {
+          "key": "emergency",
+          "values": [
+            "disaster_response",
+            "siren"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "防災拠点"
+    },
+    {
+      "id": "hair_beauty",
+      "label": "美容・理容",
+      "tags": [
+        {
+          "key": "shop",
+          "values": [
+            "hairdresser",
+            "beauty"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "美容・理容"
+    },
+    {
+      "id": "cleaning",
+      "label": "クリーニング",
+      "tags": [
+        {
+          "key": "shop",
+          "values": [
+            "dry_cleaning",
+            "laundry"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "クリーニング"
+    },
+    {
+      "id": "car_repair",
+      "label": "車修理",
+      "tags": [
+        {
+          "key": "shop",
+          "values": [
+            "car_repair"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "車修理"
+    },
+    {
+      "id": "tattoo",
+      "label": "タトゥー",
+      "tags": [
+        {
+          "key": "shop",
+          "values": [
+            "tattoo"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "タトゥー"
+    },
+    {
+      "id": "storage_rental",
+      "label": "トランクルーム",
+      "tags": [
+        {
+          "key": "shop",
+          "values": [
+            "storage_rental"
+          ]
+        }
+      ],
+      "logic": "or",
+      "description": "トランクルーム"
+    },
+    {
+      "id": "craft",
+      "label": "工房",
+      "tags": [
+        {
+          "key": "craft",
+          "values": []
+        }
+      ],
+      "logic": "or",
+      "description": "工房"
     }
   ],
   "groups": [
@@ -885,7 +1128,6 @@
       "ids": [
         "retail",
         "convenience",
-        "funeral",
         "vending_machine"
       ]
     },
@@ -898,8 +1140,8 @@
         "museum",
         "worship",
         "accommodation",
-        "entertainment",
-        "bath"
+        "venue",
+        "entertainment"
       ]
     },
     {
@@ -918,7 +1160,7 @@
       ]
     },
     {
-      "label": "病院・薬局",
+      "label": "医療・福祉",
       "icon": "🏥",
       "ids": [
         "hospital",
@@ -937,6 +1179,34 @@
         "aed",
         "post_box",
         "public_facility"
+      ]
+    },
+    {
+      "label": "防災・緊急",
+      "icon": "⛑️",
+      "ids": [
+        "evacuation",
+        "fire_station",
+        "emergency_aed",
+        "water_supply",
+        "emergency_phone",
+        "fire_hydrant",
+        "fire_extinguisher",
+        "disaster_response"
+      ]
+    },
+    {
+      "label": "暮らし",
+      "icon": "🧺",
+      "ids": [
+        "funeral",
+        "bath",
+        "hair_beauty",
+        "cleaning",
+        "car_repair",
+        "tattoo",
+        "storage_rental",
+        "craft"
       ]
     },
     {
