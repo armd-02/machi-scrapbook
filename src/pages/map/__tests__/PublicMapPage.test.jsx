@@ -1598,6 +1598,32 @@ it('公開冊子の種別チェックは複数選択でカードと地図ピン�
   await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
 })
 
+it('公開冊子の詳細を一括選択・解除し、複数の項目で絞り込める', async () => {
+  mockFetch({
+    books: [makeBook({ memo_count: 3 })],
+    memos: [
+      makeMemo({ name: 'ラーメン店', tags: { amenity: 'restaurant', cuisine: 'ramen' } }),
+      makeMemo({ id: 2, osmid: 'node/2002', name: '寿司店', tags: { amenity: 'restaurant', cuisine: 'sushi' } }),
+      makeMemo({ id: 3, osmid: 'node/3003', name: '詳細未登録の施設' }),
+    ],
+  })
+  setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+  render(<PublicMapPage />)
+  await screen.findByText('ラーメン店')
+  fireEvent.click(screen.getByRole('button', { name: /絞り込み/ }))
+  fireEvent.click(screen.getByRole('button', { name: '詳細で絞り込む' }))
+  const group = within(screen.getByRole('group', { name: '詳細の選択肢' }))
+  fireEvent.click(group.getByRole('button', { name: '全て解除' }))
+  expect(screen.queryByText('ラーメン店')).toBeNull()
+  fireEvent.click(group.getByRole('checkbox', { name: 'ラーメン（1件）' }))
+  expect(screen.getByText('ラーメン店')).toBeTruthy()
+  expect(screen.queryByText('寿司店')).toBeNull()
+  fireEvent.click(group.getByRole('button', { name: '全て選択' }))
+  expect(group.getAllByRole('checkbox').every((option) => option.checked)).toBe(true)
+  expect(screen.getByText('寿司店')).toBeTruthy()
+  expect(screen.getByText('詳細未登録の施設')).toBeTruthy()
+})
+
 // (著作権表示可见) 公開マップ重ね表示のレイアウトCSSのテスト。
 // jsdom は stylesheet を適用しないため、publicMapLayout.css のルール存在で検証する。
 describe('公開マップレイアウトCSS: 地図の著作権表示を隠さない', () => {

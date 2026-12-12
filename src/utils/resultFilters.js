@@ -422,7 +422,7 @@ export function hasActiveFilters(filters) {
     (f.typeFilter && f.typeFilter !== 'all') ||
     normalizeCategoryFilter(f.catFilter) !== null ||
     (f.purposeFilter || '') ||
-    ((f.cuisine || '').trim() !== '') ||
+    (Array.isArray(f.cuisine) || (f.cuisine || '').trim() !== '') ||
     (f.wifi && f.wifi !== 'all') ||
     (f.power && f.power !== 'all') ||
     wheelchairActive(f) ||
@@ -473,12 +473,15 @@ export function applyResultFilters(results, filters) {
   }
 
   // 料理ジャンル: tags.cuisine（';' 区切り）に値を含む結果だけ残す（部分一致・大小文字無視）
-  const cuisine = (f.cuisine || '').trim().toLowerCase()
+  const cuisine = Array.isArray(f.cuisine) ? f.cuisine : (f.cuisine || '').trim().toLowerCase()
   if (cuisine) {
     out = out.filter((r) => {
       const raw = r && r.tags ? r.tags.cuisine : null
       if (raw == null || raw === '') return false
-      return String(raw).split(';').some((part) => part.trim().toLowerCase().includes(cuisine))
+      return String(raw).split(';').some((part) => {
+        const token = part.trim().toLowerCase()
+        return Array.isArray(cuisine) ? cuisine.includes(token) : token.includes(cuisine)
+      })
     })
   }
 

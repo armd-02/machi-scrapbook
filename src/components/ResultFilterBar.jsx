@@ -449,15 +449,14 @@ export function RatingStarsRow({ value, onChange, filter = 'rating', className =
  *   チェック中のものを外す → 解除（すべて）。
  * - 「すべて解除」ボタンで選択を消せる。
  * - facets が空（料理タグのある結果・アイテムが無い）ときは行ごと非表示。
- * - 状態は従来どおり単一値（'' = 未選択）のままなので、絞り込みロジック
- *   （resultFilters.js / memochoFilters.js）と URL 状態は変更しない。
+ * - multiple を指定すると、'' は全選択、配列は選択中の値（空配列は選択なし）。
  *
  * @param {Array<{value: string, label: string, count: number}>} facets
  *   cuisineFacetValues で集計したファセット（label は日本語ラベル済み）
  * @param {string} value - 現在選択中のジャンル値（'' = 未選択）
  * @param {(value: string) => void} onChange - 新値（'' = 解除）を渡して呼ばれる
  */
-export function CuisineChips({ facets, value, onChange, className = '' }) {
+export function CuisineChips({ facets, value, onChange, className = '', label = FILTER_META.cuisine.heading, multiple = false }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   const buttonRef = useRef(null)
@@ -478,34 +477,40 @@ export function CuisineChips({ facets, value, onChange, className = '' }) {
   // ラベルを使う。ファセットが消失した場合（例: 新規検索で結果セットが替わった
   // stale な選択）は CUISINE_LABELS 辞書のラベル、それも無いときは生の値に
   // フォールバックする（cuisineLabelOf と同じ辞書を共用）。
-  let selectedLabel = null
-  if (value) {
-    const f = facets.find((x) => x.value === value)
-    selectedLabel = f ? f.label : cuisineLabelOf(value)
-  }
-  const summary = `料理ジャンル: ${selectedLabel || 'すべて'}`
+  const selected = Array.isArray(value) ? value : value ? [value] : multiple ? facets.map((facet) => facet.value) : []
+  const selectedLabel = selected.length === 0
+    ? (multiple ? '選択なし' : 'すべて')
+    : multiple && !value
+      ? 'すべて'
+      : (facets.find((facet) => facet.value === selected[0])?.label ?? cuisineLabelOf(selected[0])) + (selected.length > 1 ? ` ほか${selected.length - 1}件` : '')
+  const summary = `${label}: ${selectedLabel}`
 
   return (
     <div ref={rootRef} className={`${className} ${ROW_CLASS} relative`} onKeyDown={(event) => {
       if (event.key === 'Escape') { setOpen(false); buttonRef.current?.focus() }
     }}>
-      <FilterHeading icon={FILTER_META.cuisine.icon} heading={FILTER_META.cuisine.heading} />
-      <button ref={buttonRef} type="button" aria-label="料理ジャンルで絞り込む" aria-expanded={open} aria-controls={panelId}
+      <FilterHeading icon={FILTER_META.cuisine.icon} heading={label} />
+      <button ref={buttonRef} type="button" aria-label={`${label}で絞り込む`} aria-expanded={open} aria-controls={panelId}
         className={`flex-1 min-w-0 text-left ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
         {summary}<span aria-hidden="true"> ▾</span>
       </button>
       {open && (
-        <div id={panelId} role="group" aria-label="料理ジャンルの選択肢" className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">
+        <div id={panelId} role="group" aria-label={`${label}の選択肢`} className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">
           <div className="flex gap-2 p-2 border-b border-slate-200">
-            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange('')}>すべて解除</button>
+            {multiple && <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange('')}>全て選択</button>}
+            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(multiple ? [] : '')}>{multiple ? '全て解除' : 'すべて解除'}</button>
           </div>
           <div className="max-h-64 overflow-y-auto">
             {facets.map((f) => (
               <label key={f.value} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
-                <input type="checkbox" checked={value === f.value} onChange={(event) => {
-                  // 単一選択: チェック → その値を選択（他は自動で外れる）、
-                  // チェック中を解除 → ''（未選択＝すべて）
-                  onChange(event.target.checked ? f.value : '')
+                <input type="checkbox" checked={selected.includes(f.value)} onChange={(event) => {
+                  const checked = event.target.checked
+                  if (!multiple) {
+                    onChange(checked ? f.value : '')
+                    return
+                  }
+                  const next = checked ? [...selected, f.value] : selected.filter((entry) => entry !== f.value)
+                  onChange(facets.every((facet) => next.includes(facet.value)) ? '' : next)
                 }} />
                 <span>{f.label}（{f.count.toLocaleString('ja-JP')}件）</span>
               </label>

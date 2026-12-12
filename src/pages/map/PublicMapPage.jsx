@@ -478,7 +478,8 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
     memoFilters.wheelchair !== 'all' && '車椅子',
     /^(gte[1-4]|eq5)$/.test(memoFilters.rating) && `★${memoFilters.rating.slice(-1)}以上`,
     selectedCategoryLabels.length > 0 && `種別: ${selectedCategoryLabels.join('、')}`,
-    memoFilters.cuisine && `料理: ${cuisineLabelOf(memoFilters.cuisine)}`,
+    Array.isArray(memoFilters.cuisine) && `詳細: ${memoFilters.cuisine.length
+      ? memoFilters.cuisine.map(cuisineLabelOf).join('・') : '選択なし'}`,
   ].filter(Boolean).join('・')
 
   // (Issue #76 第2段階) このスクラップブックを複製する
@@ -562,7 +563,7 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
   // 料理の種別チップのファセット（他の条件を適用したアイテムから集計・
   // スクラップブックの CuisineChips と同じ流儀）
   const cuisineFacets = useMemo(
-    () => cuisineFacetValues(applyMemochoFilters(listItems, { ...memoFilters, cuisine: '' }), 10, memoFilters.cuisine),
+    () => cuisineFacetValues(applyMemochoFilters(listItems, { ...memoFilters, cuisine: '' }), Infinity),
     [listItems, memoFilters]
   )
   const filtersActive = isMemoFilterActive(memoFilters)
@@ -817,6 +818,8 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
             />
           </PairedFilterRow>
           <CuisineChips
+            label="詳細"
+            multiple
             className="flex-[1_1_14rem]"
             facets={cuisineFacets}
             value={memoFilters.cuisine || ''}
