@@ -1,3 +1,4 @@
+import { withMapFallback } from '../MapFallback'
 import React, { useEffect, useRef } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -20,7 +21,7 @@ const DEFAULT_CENTER = [135.5023, 34.6937]
  * - onCenterChange は load 時と move ごとに [経度, 緯度] で呼び出す（親が最新中心を保持）。
  * - アンマウント時に map を破棄する。
  */
-export default function LocalLocationPicker({ initialCenter = null, onCenterChange = null }) {
+function LocalLocationPicker({ initialCenter = null, onCenterChange = null }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const markerRef = useRef(null)
@@ -100,3 +101,5 @@ export default function LocalLocationPicker({ initialCenter = null, onCenterChan
     />
   )
 }
+
+export default withMapFallback(LocalLocationPicker)

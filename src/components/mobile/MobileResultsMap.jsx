@@ -1,3 +1,4 @@
+import { withMapFallback } from '../MapFallback'
 import React, { useCallback, useEffect, useRef } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -388,7 +389,7 @@ function poiFitOptions(features) {
 // 安定した参照にすると applyData は実際にデータが変わるときのみ再実行される。
 const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 
-export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, panSelectionOnlyWhenOffscreen = false }) {
+function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, panSelectionOnlyWhenOffscreen = false }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -683,3 +684,5 @@ export default function MobileResultsMap({ kind = 'poi', onMarkerClick = null, o
     </div>
   )
 }
+
+export default withMapFallback(MobileResultsMap)

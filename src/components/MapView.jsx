@@ -1,3 +1,4 @@
+import { withMapFallback } from './MapFallback'
 import React, { useEffect, useRef } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -931,4 +932,4 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
   )
 }
 
-export default MapView
+export default withMapFallback(MapView)

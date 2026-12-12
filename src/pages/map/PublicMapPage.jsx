@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { AppContext } from '../../context/AppContext'
 import { appReducer, createInitialState } from '../../state/appReducer'
 import CollapsibleResultsMap from '../../components/mobile/CollapsibleResultsMap'
@@ -77,7 +77,8 @@ import './publicMapLayout.css'
  */
 export default function PublicMapPage() {
   const { userid, book, bookKey } = useMemo(() => {
-    const params = new URLSearchParams(window.location.search)
+    const listUrl = window.history.state?.publicBookNavigation?.listUrl
+    const params = new URLSearchParams(listUrl ? new URL(listUrl, window.location.href).search : window.location.search)
     return {
       userid: params.get('userid')?.trim() || null,
       book: params.get('book') || null,
@@ -99,10 +100,11 @@ export default function PublicMapPage() {
 
   // 一覧モード（userid のみ・探索）: 公開冊子一覧（books.php）
   const [bookList, setBookList] = useState(null) // null = 読み込み中、[] = 完了
-  const [selectedBookKey, setSelectedBookKey] = useState(null)
+  const [selectedBookKey, setSelectedBookKey] = useState(() => window.history.state?.publicBookNavigation?.bookKey ?? null)
   // 選択中冊子のメモの遅延取得結果（memos.php?user&book_key）
   const [bookDetail, setBookDetail] = useState(null) // { key, items, error }
-  const [exploreKeyword, setExploreKeyword] = useState('')
+  const [exploreKeyword, setExploreKeyword] = useState(() => window.history.state?.publicBookNavigation?.keyword ?? '')
+  const listScroll = useRef(window.history.state?.publicBookNavigation?.scrollTop ?? 0)
   // 再取得用のリフレッシュキー
   const [refreshKey, setRefreshKey] = useState(0)
 
@@ -120,7 +122,6 @@ export default function PublicMapPage() {
       setBookMeta(null)
     } else {
       setBookList(null)
-      setSelectedBookKey(null)
       setBookDetail(null)
     }
     let cancelled = false
@@ -266,11 +267,34 @@ export default function PublicMapPage() {
     document.title = documentTitle
   }, [documentTitle])
 
-  // 一覧モードで詳細から一覧へ戻る（遅延取得結果も破棄）
-  const handleBackToList = useCallback(() => {
-    setSelectedBookKey(null)
-    setBookDetail(null)
-  }, [])
+  useEffect(() => {
+    if (showDirectDetail) return undefined
+    const restoreNavigation = (event) => {
+      const navigation = event.state?.publicBookNavigation
+      listScroll.current = navigation?.scrollTop ?? 0
+      setExploreKeyword(navigation?.keyword ?? '')
+      setSelectedBookKey(navigation?.bookKey ?? null)
+      setBookDetail(null)
+    }
+    window.addEventListener('popstate', restoreNavigation)
+    return () => window.removeEventListener('popstate', restoreNavigation)
+  }, [showDirectDetail])
+
+  const handleSelectBook = (group, scrollTop) => {
+    const owner = userid ?? group.userid
+    if (!owner) return
+    const listUrl = window.location.pathname + window.location.search + window.location.hash
+    const navigation = { listUrl, keyword: exploreKeyword, scrollTop }
+    const url = new URL(window.location.href)
+    url.searchParams.set('userid', owner)
+    url.searchParams.set('book_key', group.key)
+    url.searchParams.delete('book')
+    window.history.replaceState({ ...window.history.state, publicBookNavigation: navigation }, '')
+    window.history.pushState({ publicBookNavigation: { ...navigation, bookKey: group.key } }, '', url)
+    setSelectedBookKey(group.key)
+  }
+
+  const handleBackToList = () => window.history.back()
 
   return (
     <AppContext.Provider value={{ state, dispatch }}>
@@ -332,7 +356,7 @@ export default function PublicMapPage() {
             <div className="flex-1 min-h-0 grid place-items-center">
               <p className="text-sm text-slate-500">読み込み中…</p>
             </div>
-          ) : listItems.length === 0 ? (
+          ) : listItems.length === 0 && !bookMeta ? (
             <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6">
               <p className="text-sm text-slate-500">
                 {displayBookName ? `「${displayBookName}」の公開データが見つかりませんでした。` : `ユーザー「${userid}」の公開データが見つかりませんでした。`}
@@ -367,7 +391,7 @@ export default function PublicMapPage() {
           </div>
         ) : selectedBook ? (
           selectedBookKey != null && bookDetail?.key === selectedBookKey ? (
-            bookDetail.items === null ? (
+            bookDetail.items === null && !bookDetail.error ? (
               <div className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3">
                 <button
                   type="button"
@@ -420,7 +444,8 @@ export default function PublicMapPage() {
             keyword={exploreKeyword}
             onKeywordChange={setExploreKeyword}
             onResetFilters={resetExploreFilters}
-            onSelectBook={setSelectedBookKey}
+            onSelectBook={handleSelectBook}
+            initialScrollTop={listScroll.current}
           />
         )}
       </div>
@@ -711,7 +736,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         )}
         {/* (ピースG2) フィルタバー（スクラップブック画面と同じ構成・部品を再利用）。
             見出しボタンで開閉でき、初期状態は閉じている（スクラップブックと同じ） */}
-        <div className="scrap-paper p-3 space-y-2">
+        {listItems.length > 0 && <div className="scrap-paper p-3 space-y-2">
           <button
             type="button"
             aria-expanded={filtersOpen}
@@ -768,7 +793,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
           />
           </div>
           </>}
-        </div>
+        </div>}
 
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-slate-500">
@@ -778,7 +803,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
           </p>
           {/* (Issue #76 第2段階) 複製は補助的な操作なので、独立した大きなボタンにせず
               件数行の右端に小さく置く */}
-          {bookName && !isOwnBook && (
+          {listItems.length > 0 && bookName && !isOwnBook && (
             <button
               type="button"
               onClick={() => setShowCopyDialog(true)}
@@ -789,7 +814,9 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
           )}
         </div>
 
-        {filtered.length === 0 ? (
+        {listItems.length === 0 ? (
+          <p className="text-sm text-slate-600">この冊子にはまだ公開されている施設がありません</p>
+        ) : filtered.length === 0 ? (
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-2">
             <p className="text-sm text-amber-800">現在の絞り込み条件に一致するアイテムはありません。</p>
             <button
@@ -840,19 +867,23 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
  *   所有者表示に寄せる。施設数（メモ件数）と最終更新日時も表示する。
  * - 絞り込みはキーワードのみ（冊子の名前・説明文・所有者に部分一致）。
  *   施設単位の種別絞り込みは一覧画面では行わない（詳細表示内のフィルタは従来どおり）。
- * - 件数表示: 「公開中の全○冊子・○件を表示」（全件取得である旨を明示）。
- *   フィルタ適用中は絞り込み件数も表示する。
+ * - 該当冊子の数と、各冊子に収録されている施設の合計を表示する。
  */
 function ExploreBookList({
   groups, filteredGroups, totalItems, filteredTotalItems, filtersActive,
-  keyword, onKeywordChange, onResetFilters, onSelectBook
+  keyword, onKeywordChange, onResetFilters, onSelectBook, initialScrollTop
 }) {
+  const scrollRef = useRef(null)
+  useLayoutEffect(() => {
+    scrollRef.current.scrollTop = initialScrollTop
+  }, [initialScrollTop])
+
   return (
-    <main className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3 [container-type:inline-size]">
+    <main ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3 [container-type:inline-size]">
       {/* フィルタバー（キーワード） */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
         <FilterInput
-          label={KEYWORD_LABEL}
+          label="冊子名・説明文・所有者で絞り込む"
           value={keyword}
           onChange={(e) => onKeywordChange(e.target.value)}
           filter="keyword"
@@ -864,13 +895,14 @@ function ExploreBookList({
 
       <p className="text-xs text-slate-500">
         {filtersActive
-          ? `公開中の全${groups.length.toLocaleString()}冊子・${totalItems.toLocaleString()}件中、${filteredGroups.length.toLocaleString()}冊子・${filteredTotalItems.toLocaleString()}件を表示`
-          : `公開中の全${groups.length.toLocaleString()}冊子・${totalItems.toLocaleString()}件を表示`}
+          ? `公開中の全${groups.length.toLocaleString()}冊子のうち、該当する冊子 ${filteredGroups.length.toLocaleString()}冊（収録施設 合計${filteredTotalItems.toLocaleString()}件）`
+          : `公開中の全${groups.length.toLocaleString()}冊子（収録施設 合計${totalItems.toLocaleString()}件）`}
       </p>
 
       {filteredGroups.length === 0 ? (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-2">
           <p className="text-sm text-amber-800">該当する冊子はありません。</p>
+          <p className="text-sm text-slate-600">施設名やメモは冊子を開いてから検索できます。</p>
           <button
             type="button"
             onClick={onResetFilters}
@@ -883,7 +915,7 @@ function ExploreBookList({
         <ul className="card-grid">
           {filteredGroups.map((group) => (
             <li key={group.key}>
-              <ExploreBookCard group={group} onSelect={() => onSelectBook(group.key)} />
+              <ExploreBookCard group={group} onSelect={() => onSelectBook(group, scrollRef.current.scrollTop)} />
             </li>
           ))}
         </ul>

@@ -26,11 +26,15 @@ import { searchAreaFromGeocode } from '../../../utils/geo'
 // MapLibre GLはWebGLが必要でjsdomでは初期化できないためモジュール全体をモックする。
 // vi.mockファクトリはファイル先頭にホイスされるため、共通モックは動的importで参照。
 // マップインスタンスの操作は mockState.api._state.maps から取得できる。
-const mockState = vi.hoisted(() => ({ api: null }))
+const mockState = vi.hoisted(() => ({ api: null, failMap: false }))
 vi.mock('maplibre-gl', async () => {
   const mod = await import('../../../test/maplibreMock')
   mockState.api = mod.createMapLibreMock()
-  return mockState.api
+  const MockMap = mockState.api.Map
+  return { ...mockState.api, Map: function Map(options) {
+    if (mockState.failMap) throw new Error('WebGL2 is required to display this map')
+    return new MockMap(options)
+  } }
 })
 
 vi.mock('../../../utils/resultThumbs', () => ({
@@ -956,6 +960,23 @@ describe('(#59) 施設カードと詳細ボトムシート', () => {
 })
 
 describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
+  it('WebGL2がなくても地名で検索して施設一覧を表示できる', async () => {
+    mockState.failMap = true
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      overpassElements = OVERPASS_ELEMENTS_UMEDA
+      renderApp()
+      await setAreaByGeocode()
+      fireEvent.click(screen.getByRole('button', { name: '食べる' }))
+      fireEvent.click(getTopSearchButton())
+      await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+      expect(screen.getByText('テスト珈琲店')).toBeTruthy()
+    } finally {
+      mockState.failMap = false
+      consoleError.mockRestore()
+    }
+  }, IT_TIMEOUT)
+
   it('施設名フィルタでカードが絞られ、件数表示も更新される', async () => {
     renderApp()
 

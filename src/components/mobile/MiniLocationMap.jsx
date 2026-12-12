@@ -1,3 +1,4 @@
+import { withMapFallback } from '../MapFallback'
 import React, { useEffect, useRef } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -19,7 +20,7 @@ import { BASEMAP_STYLE } from '../../utils/mapStyle'
  *   （タイル利用規約上必須）。
  * - アンマウントまたは座標変更時に map を破棄する。
  */
-export default function MiniLocationMap({ lng, lat, height = 200, zoom = 15, className = '' }) {
+function MiniLocationMap({ lng, lat, height = 200, zoom = 15, className = '' }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
 
@@ -67,3 +68,5 @@ export default function MiniLocationMap({ lng, lat, height = 200, zoom = 15, cla
     />
   )
 }
+
+export default withMapFallback(MiniLocationMap)

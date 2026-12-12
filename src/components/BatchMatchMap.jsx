@@ -1,3 +1,4 @@
+import { withMapFallback } from './MapFallback'
 import React, { useRef, useEffect } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -12,7 +13,7 @@ import { BASEMAP_STYLE } from '../utils/mapStyle'
  * 共用する。#38（プレーンテキストポップアップ）・#39（対象なし時のマーカー
  * 削除＝残存防止）の挙動をここで一元管理する。
  */
-export default function BatchMatchMap({ matchResults, previewCandidate, activeRow }) {
+function BatchMatchMap({ matchResults, previewCandidate, activeRow }) {
   const mapContainerRef = useRef(null)
   const mapRef = useRef(null)
   const markerRef = useRef(null)
@@ -97,3 +98,5 @@ export default function BatchMatchMap({ matchResults, previewCandidate, activeRo
 
   return <div ref={mapContainerRef} className="w-full h-full" />
 }
+
+export default withMapFallback(BatchMatchMap)

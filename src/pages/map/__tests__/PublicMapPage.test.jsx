@@ -30,11 +30,15 @@ import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
 import * as scrapbooks from '../../../utils/scrapbooks'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 
-const mockState = vi.hoisted(() => ({ api: null }))
+const mockState = vi.hoisted(() => ({ api: null, failMap: false }))
 vi.mock('maplibre-gl', async () => {
   const mod = await import('../../../test/maplibreMock')
   mockState.api = mod.createMapLibreMock()
-  return mockState.api
+  const MockMap = mockState.api.Map
+  return { ...mockState.api, Map: function Map(options) {
+    if (mockState.failMap) throw new Error('WebGL2 is required to display this map')
+    return new MockMap(options)
+  } }
 })
 
 vi.mock('../../../utils/mapCapture', () => ({
@@ -48,7 +52,7 @@ function makeResponse(status, body) {
 // 専用サーバー API（books.php / memos.php）を模倣する fetch モック。
 // books は owner_display_name で、memos は所属冊子（books から所有権を解決）と
 // book_key で絞り込む（サーバー側の挙動と同じ）。calls にURLを記録する。
-function mockFetch({ books = [], memos = [], calls, status = 200, errorBody } = {}) {
+function mockFetch({ books = [], memos = [], calls, status = 200, memosStatus = 200, errorBody } = {}) {
   const mock = vi.fn(async (url) => {
     if (calls) calls.push(String(url))
     if (status !== 200) return makeResponse(status, errorBody ?? { error: 'エラー' })
@@ -59,6 +63,7 @@ function mockFetch({ books = [], memos = [], calls, status = 200, errorBody } = 
       return makeResponse(200, { books: list })
     }
     if (u.pathname.endsWith('/api/memos.php')) {
+      if (memosStatus !== 200) return makeResponse(memosStatus, errorBody ?? { error: 'エラー' })
       const user = u.searchParams.get('user')
       const bookKey = u.searchParams.get('book_key')
       let list = memos
@@ -371,12 +376,12 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     expect(screen.queryByText('説明文')).toBeNull()
   })
 
-  it('book_key 指定でデータが見つからない場合は冊子名の案内文が出る', async () => {
+  it('book_key 指定で公開施設がない冊子は空の案内を出す', async () => {
     mockFetch({ books: [makeBook()], memos: [] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
 
-    expect(await screen.findByText(`「${BOOK}」の公開データが見つかりませんでした。`)).toBeTruthy()
+    expect(await screen.findByText('この冊子にはまだ公開されている施設がありません')).toBeTruthy()
   })
 
   it('冊子メタも取れない場合はユーザー名の案内文が出る', async () => {
@@ -638,6 +643,24 @@ describe('userid のみ（冊子一覧・遅延詳細）', () => {
 })
 
 describe('探索モード（userid なし）', () => {
+  it.each([200, 503])('冊子の0件と取得失敗を区別し、一覧に戻れる（HTTP %s）', async (memosStatus) => {
+    mockFetch({ books: [makeBook({ memo_count: 0 })], memosStatus })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    fireEvent.click((await screen.findByText(BOOK)).closest('button'))
+
+    const emptyMessage = 'この冊子にはまだ公開されている施設がありません'
+    if (memosStatus === 200) {
+      expect(await screen.findByText(emptyMessage)).toBeTruthy()
+    } else {
+      expect((await screen.findByRole('alert')).textContent).toContain('読み込めませんでした')
+      expect(screen.queryByText(emptyMessage)).toBeNull()
+    }
+    expect(screen.queryByRole('button', { name: 'フィルタをリセット' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '← 一覧に戻る' }))
+    expect(await screen.findByText(BOOK)).toBeTruthy()
+  })
+
   it('全公開冊子がカードで一覧表示され、件数と所有者が出る', async () => {
     mockFetch({
       books: [
@@ -650,7 +673,7 @@ describe('探索モード（userid なし）', () => {
 
     expect(await screen.findByText('本集')).toBeTruthy()
     expect(screen.getByText('公園集')).toBeTruthy()
-    expect(screen.getByText('公開中の全2冊子・5件を表示')).toBeTruthy()
+    expect(screen.getByText('公開中の全2冊子（収録施設 合計5件）')).toBeTruthy()
     // 所有者表示（「最終更新者」の概念は廃止）
     expect(screen.getByText('u1')).toBeTruthy()
     expect(screen.getByText('u2')).toBeTruthy()
@@ -668,21 +691,71 @@ describe('探索モード（userid なし）', () => {
     render(<PublicMapPage />)
     await screen.findByText('カフェ集')
 
-    fireEvent.change(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: '冊子名・説明文・所有者で絞り込む' }), {
       target: { value: 'カフェ' },
     })
     expect(screen.queryByText('公園集')).toBeNull()
     expect(screen.getByText('カフェ集')).toBeTruthy()
-    expect(screen.getByText('公開中の全2冊子・5件中、1冊子・2件を表示')).toBeTruthy()
+    expect(screen.getByText('公開中の全2冊子のうち、該当する冊子 1冊（収録施設 合計2件）')).toBeTruthy()
 
     // 0件になるキーワード → 案内文と「条件をリセット」
-    fireEvent.change(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: '冊子名・説明文・所有者で絞り込む' }), {
       target: { value: 'ないない' },
     })
     expect(await screen.findByText('該当する冊子はありません。')).toBeTruthy()
+    expect(screen.getByText('施設名やメモは冊子を開いてから検索できます。')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
     expect(await screen.findByText('カフェ集')).toBeTruthy()
-    expect(screen.getByText('公開中の全2冊子・5件を表示')).toBeTruthy()
+    expect(screen.getByText('公開中の全2冊子（収録施設 合計5件）')).toBeTruthy()
+  })
+
+  it('冊子のURLを作り、再読み込みとブラウザの戻る・進むに対応する', async () => {
+    mockFetch({ books: [makeBook()], memos: [makeMemo()] })
+    setUrl('/map/')
+    const page = render(<PublicMapPage />)
+    const card = await screen.findByText(BOOK)
+    fireEvent.change(screen.getByRole('textbox', { name: '冊子名・説明文・所有者で絞り込む' }), {
+      target: { value: BOOK },
+    })
+    screen.getByRole('main').scrollTop = 75
+    fireEvent.click(card.closest('button'))
+
+    expect(window.location.search).toBe(`?userid=u1&book_key=${BOOK_KEY}`)
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    page.unmount()
+    render(<PublicMapPage />)
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+
+    window.history.back()
+    const filter = await screen.findByRole('textbox', { name: '冊子名・説明文・所有者で絞り込む' })
+    expect(filter.value).toBe(BOOK)
+    expect(screen.getByRole('main').scrollTop).toBe(75)
+    expect(window.location.search).toBe('')
+    window.history.forward()
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    expect(window.location.search).toBe(`?userid=u1&book_key=${BOOK_KEY}`)
+  })
+
+  it.each([false, true])('WebGL2なしでも施設と絞り込みを表示する（共有URL=%s）', async (direct) => {
+    mockState.failMap = true
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      mockFetch({ books: [makeBook()], memos: [makeMemo()] })
+      setUrl(direct ? `/map/?userid=u1&book_key=${BOOK_KEY}` : '/map/')
+      render(<PublicMapPage />)
+      if (!direct) fireEvent.click((await screen.findByText(BOOK)).closest('button'))
+      expect(await screen.findByText('この環境では地図を表示できません。')).toBeTruthy()
+      expect(screen.getByText('テスト珈琲店')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: '絞り込み' }))
+      expect(screen.getByRole('textbox', { name: '名前・メモで絞り込む' })).toBeTruthy()
+      if (!direct) {
+        fireEvent.click(screen.getByRole('button', { name: '← 一覧に戻る' }))
+        expect(await screen.findByText(BOOK)).toBeTruthy()
+      }
+    } finally {
+      mockState.failMap = false
+      consoleError.mockRestore()
+    }
   })
 
   it('所有者が不明な冊子は「不明」と表示され、詳細タイトルは冊子名のみの候補になる', async () => {
