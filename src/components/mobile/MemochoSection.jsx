@@ -1719,10 +1719,11 @@ function ScrapbookBar({
             type="button"
             onClick={() => setManageOpen((v) => !v)}
             aria-expanded={manageOpen}
-            className="flex w-full min-h-[36px] items-center gap-1 text-left text-[11px] font-semibold tracking-wider text-slate-500 hover:text-slate-700"
+            /* 開閉トグルの見た目はスクラップブックの「絞り込み」と同じCSSに揃える
+               （実機報告 2026-12-12: 小さくタップしにくい） */
+            className="flex items-center gap-2 w-full text-left text-sm font-medium text-slate-700"
           >
-            <span aria-hidden="true">{manageOpen ? '▾' : '▸'}</span>
-            冊子の管理
+            <span className="shrink-0">冊子の管理 <span aria-hidden="true">{manageOpen ? '▾' : '▸'}</span></span>
           </button>
           {manageOpen && (
             <div className="mt-1.5 space-y-3">

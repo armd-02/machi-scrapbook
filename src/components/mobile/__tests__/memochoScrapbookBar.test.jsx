@@ -148,6 +148,15 @@ describe('バーの表示', () => {
     expect(screen.getByText('冊子の新規作成')).toBeTruthy()
   })
 
+  it('「冊子の管理」トグルは「絞り込み」と同じCSSクラスを使う（見た目のタップ領域を揃える）', () => {
+    seedMemos([makeItem()])
+    renderSection()
+
+    // 実機報告 2026-12-12: 小さくタップしにくい → 「絞り込み」と同じCSS
+    const filterToggle = screen.getByRole('button', { name: /絞り込み/ })
+    expect(manageToggle().className).toBe(filterToggle.className)
+  })
+
   it('作成したブックはセレクトの選択肢に現れる（デフォルトを先頭に並ぶ）', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ' }, { id: 'sb_park', name: '公園' }])
     seedMemos([makeItem()])
