@@ -333,7 +333,73 @@ callTool($quoteServer, 'search_facilities', ['place' => '店"ア"', 'category_id
 check('search(place): 検索語の引用符を Overpass QL 文字列としてエスケープする',
     str_contains($quoteQueries[0] ?? '', '"店\\"ア\\""'));
 
-// 4) Nominatim も Overpass も一致が無ければ検索せず isError を返す
+// 5) bbox分割（プロキシのspan制限対策: 実測 2026-12-12「bbox latitude span exceeds the configured limit」）
+//    ヒットし無い場合はタイル全部（本土範囲 31–46N, 129–146E を 2°刻み = 8×9 = 72枚）を
+//    順に検索し、各クエリのbboxスパンは 2° 以下
+$tileQueries = [];
+$tileServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchOverpass: static function (string $query) use (&$tileQueries): array {
+        $tileQueries[] = $query;
+        return ['elements' => []];
+    },
+    fetchNominatim: $mismatchNominatim);
+$tileData = callTool($tileServer, 'search_facilities', ['place' => '福岡大学', 'category_id' => 'cafe']);
+$tileSpansOk = true;
+foreach ($tileQueries as $query) {
+    if (!preg_match('/\(([0-9.]+),([0-9.]+),([0-9.]+),([0-9.]+)\);/', $query, $m)) {
+        $tileSpansOk = false;
+        break;
+    }
+    if ((float) $m[3] - (float) $m[1] > 2 || (float) $m[4] - (float) $m[2] > 2) {
+        $tileSpansOk = false;
+        break;
+    }
+}
+check('search(place): フォールバックはspan制限に収まるbboxタイルに分割して順に検索する',
+    ($tileData['result']['isError'] ?? null) === true
+    && count($tileQueries) === 72
+    && $tileSpansOk);
+//    最初のタイルは地理中心（名古屋付近）＝日本本土優先
+$firstBoxOk = preg_match('/\(([0-9.]+),([0-9.]+),([0-9.]+),([0-9.]+)\);/', $tileQueries[0] ?? '', $m) === 1
+    && (float) $m[1] >= 33 && (float) $m[1] <= 37
+    && (float) $m[2] >= 133 && (float) $m[2] <= 139;
+check('search(place): タイルは日本本土（地理中心付近）から順に検索する', $firstBoxOk);
+
+// 5b) エラー応答（errorキー）は候補なしと扱わず次のタイルへ進む
+$errorSeen = false;
+$errorServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchOverpass: static function (string $query) use (&$errorSeen): array {
+        if (!$errorSeen) {
+            $errorSeen = true;
+            return ['error' => 'bbox latitude span exceeds the configured limit'];
+        }
+        return ['elements' => [
+            ['type' => 'node', 'id' => 7, 'lat' => 33.5853, 'lon' => 130.3633, 'tags' => ['name' => '福岡大学']],
+        ]];
+    },
+    fetchNominatim: $mismatchNominatim);
+$errorData = callTool($errorServer, 'search_facilities', ['place' => '福岡大学', 'category_id' => 'cafe'])['result']['structuredContent'] ?? [];
+check('search(place): Overpassのエラー応答は無視して次のタイルを続ける',
+    ($errorData['center'] ?? null) === ['lat' => 33.5853, 'lon' => 130.3633]);
+
+// 5c) タイルの取得が例外を投げても候補なしと扱わず次のタイルへ進む
+$throwCount = 0;
+$throwServer = new McpServer($taxonomy, $searchSpy, $db,
+    fetchOverpass: static function (string $query) use (&$throwCount): array {
+        if ($throwCount++ === 0) {
+            throw new RuntimeException('接続不可');
+        }
+        return ['elements' => [
+            ['type' => 'node', 'id' => 8, 'lat' => 35.0, 'lon' => 136.0, 'tags' => ['name' => '福岡大学']],
+        ]];
+    },
+    fetchNominatim: $mismatchNominatim);
+$throwData = callTool($throwServer, 'search_facilities', ['place' => '福岡大学', 'category_id' => 'cafe'])['result']['structuredContent'] ?? [];
+check('search(place): タイル取得の例外も無視して次のタイルを続ける',
+    ($throwData['center'] ?? null) === ['lat' => 35.0, 'lon' => 136.0]
+    && $throwCount === 2);
+
+// 6) Nominatim も Overpass も一致が無ければ検索せず isError を返す
 $noneServer = new McpServer($taxonomy, $searchSpy, $db,
     fetchOverpass: static fn (string $query): array => ['elements' => []],
     fetchNominatim: $mismatchNominatim);

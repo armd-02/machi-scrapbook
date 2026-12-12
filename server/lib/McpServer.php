@@ -280,10 +280,16 @@ final class McpServer
         return str_contains($hay, $needle) || str_contains($needle, $hay);
     }
 
+    /** placeフォールバックのタイルサイズ（度）。プロキシのspan制限に収まるよう小さめ（安全側） */
+    private const PLACE_FALLBACK_TILE_DEG = 2;
+
     /**
-     * Nominatimフォールバック: Overpass（armd-01エンドポイント）で日本全体の
-     * 名前の部分一致（name~検索語）を探す。複数ヒット時は名前が検索語に
-     * 最も近いもの（前方一致優先・短い名前順）を使う。
+     * Nominatimフォールバック: Overpass（armd-01エンドポイント）で日本本土を
+     * 名前の部分一致（name~検索語）で探す。日本全域を一度に取れないため
+     * （プロキシのspan制限で error: bbox latitude span exceeds the configured limit
+     * になる・実測 2026-12-12）、小さめのbboxのタイルに分割して順に検索し、
+     * ヒットしたら打ち切る。タイルは地理中心（名古屋付近）から順に日本本土を優先する。
+     * 複数ヒット時は名前が検索語に最も近いもの（前方一致優先・短い名前順）を使う。
      *
      * 背景: 本番実測 2026-12-12 で place「福岡大学」は OSM に名前が完全一致
      * する要素が無いため完全一致フォールバックだと「地名が見つかりません」
@@ -295,14 +301,56 @@ final class McpServer
         // にバックスラッシュと引用符をエスケープする（どちらかを忘れると構文エラー）
         $regex = (string) preg_replace('/[\\\\.+*?()\[\]^${}|]/', '\\\\$0', $place);
         $pattern = str_replace(['\\', '"'], ['\\\\', '\\"'], $regex);
-        // 日本のおおよそ全域の bbox（24°N–46°N, 122°E–146°E）で部分一致検索
-        $query = '[out:json][timeout:25];nwr["name"~"' . $pattern . '", i](24,122,46,146);out center 20;';
-        try {
-            $response = ($this->fetchOverpass)($query);
-        } catch (Throwable $e) {
-            return null;
+        foreach (self::japanFallbackTiles() as [$south, $west, $north, $east]) {
+            $bbox = $south . ',' . $west . ',' . $north . ',' . $east;
+            $query = '[out:json][timeout:15];nwr["name"~"' . $pattern . '", i](' . $bbox . ');out center 20;';
+            try {
+                $response = ($this->fetchOverpass)($query);
+            } catch (Throwable $e) {
+                // そのタイルの取得に失敗しても候補なしと扱わず、次のタイルへ進む
+                continue;
+            }
+            // エラー応答（errorキー）も候補なしとしては扱わず、次のタイルへ進む
+            if (!is_array($response) || isset($response['error'])) {
+                continue;
+            }
+            $best = self::pickPlaceMatch($place, is_array($response['elements'] ?? null) ? $response['elements'] : []);
+            if ($best !== null) {
+                return $best;
+            }
         }
-        $elements = (is_array($response) && is_array($response['elements'] ?? null)) ? $response['elements'] : [];
+        return null;
+    }
+
+    /**
+     * 日本本土（北海道・本州・四国・九州のおおよその範囲: 31°N–46°N, 129°E–146°E）を
+     * PLACE_FALLBACK_TILE_DEG 刻みの bbox タイルに分け、地理中心（名古屋付近）からの
+     * 距離が近い順（＝日本本土を優先する）に並べる。
+     *
+     * @return list<array{0:float,1:float,2:float,3:float}> [south, west, north, east]
+     */
+    private static function japanFallbackTiles(): array
+    {
+        $step = self::PLACE_FALLBACK_TILE_DEG;
+        $tiles = [];
+        for ($south = 31.0; $south < 46.0; $south += $step) {
+            $north = min($south + $step, 46.0);
+            for ($west = 129.0; $west < 146.0; $west += $step) {
+                $east = min($west + $step, 146.0);
+                $tiles[] = [
+                    'bbox' => [$south, $west, $north, $east],
+                    // 名古屋（35.7, 137.0）からの中心距離（日本中の地理中心に近く本土優先）
+                    'dist' => (($south + $north) / 2 - 35.7) ** 2 + (($west + $east) / 2 - 137.0) ** 2,
+                ];
+            }
+        }
+        usort($tiles, static fn (array $a, array $b): int => $a['dist'] <=> $b['dist']);
+        return array_map(static fn (array $t): array => $t['bbox'], $tiles);
+    }
+
+    /** 要素から名前が検索語に最も近いもの（前方一致優先・短い名前順）を選ぶ */
+    private static function pickPlaceMatch(string $place, array $elements): ?array
+    {
         $needle = self::normalizePlaceText($place);
         $best = null;
         $bestPrefix = false;
