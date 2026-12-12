@@ -1208,16 +1208,17 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
   })
 
   it.each([
-    [65, 0],
-    [115, 15],
-    [180, 40],
-  ])('カード開閉で必要な距離だけスクロールする（下端=%s）', async (bottom, delta) => {
+    [40, 65, 0],
+    [40, 115, 15],
+    [40, 180, 12],
+    [10, 180, 0],
+  ])('カード開閉で必要な距離だけスクロールする（上端=%s 下端=%s）', async (top, bottom, delta) => {
     renderTwoFacilities()
     await screen.findByText('テスト図書館')
     const panel = document.querySelector('.public-map-list-panel')
     panel.getBoundingClientRect = () => ({ top: 0, bottom: 100 })
     const row = document.getElementById('map-card-node/2002')
-    row.getBoundingClientRect = () => ({ top: 40, bottom })
+    row.getBoundingClientRect = () => ({ top, bottom })
     const head = row.querySelector('.pm-row-head')
     fireEvent.click(head)
     expect(panel.scrollTop).toBe(delta)

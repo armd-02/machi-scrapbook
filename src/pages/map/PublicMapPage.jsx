@@ -616,9 +616,14 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
     if (request.reveal && selectedKey === request.key) {
       const height = viewport.bottom - viewport.top
       if (height > 0) {
-        const delta = card.top < viewport.top || card.bottom - card.top > height
+        // 全文が収まらないカードは、見出しと冒頭が見えるところまでに留める。
+        const previewHeight = Math.min(height, 72)
+        const revealBottom = card.bottom - card.top > height
+          ? card.top + previewHeight
+          : card.bottom
+        const delta = card.top < viewport.top
           ? card.top - viewport.top
-          : Math.max(0, card.bottom - viewport.bottom)
+          : Math.max(0, revealBottom - viewport.bottom)
         if (delta !== 0) panel.scrollTop += delta
       }
     }
