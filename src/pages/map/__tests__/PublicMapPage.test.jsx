@@ -1165,6 +1165,30 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     restore()
   })
 
+  it('一覧から地図の表示範囲外の施設を開いても、ハイライトだけ変わる', async () => {
+    mockFetch({
+      books: [makeBook()],
+      memos: [
+        makeMemo(),
+        makeMemo({ id: 2, osmid: 'node/2002', name: '範囲外の施設', latitude: 35.5, longitude: 136.5 }),
+      ],
+    })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+    const head = (await screen.findByText('範囲外の施設')).closest('.pm-row-head')
+    const map = await getMap()
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
+    const cameraCalls = () => map._calls.filter(({ name }) => ['easeTo', 'fitBounds', 'flyTo', 'panTo'].includes(name)).length
+    const before = cameraCalls()
+
+    await act(async () => { fireEvent.click(head) })
+    expect(head.getAttribute('aria-pressed')).toBe('true')
+    expect(map._layers.find(({ id }) => id === 'poi-selected-background')?.filter).toEqual(['==', ['get', 'key'], 'node/2002'])
+    await act(async () => { fireEvent.click(head) })
+    expect(head.getAttribute('aria-pressed')).toBe('false')
+    expect(cameraCalls()).toBe(before)
+  })
+
   it('スクロールで範囲外のピンが選択されると、地図がそのピンを中心へパンする', async () => {
     mockFetch({
       books: [makeBook()],
@@ -1226,6 +1250,27 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     fireEvent.click(head)
     expect(panel.scrollTop).toBe(delta)
     expect(head.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('上のカードが閉じて高さが減っても、押した見出しは画面上の同じ位置に留まる', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト図書館')
+    const panel = document.querySelector('.public-map-list-panel')
+    panel.getBoundingClientRect = () => ({ top: 0, bottom: 300 })
+    panel.scrollTop = 127
+    const row = document.getElementById('map-card-node/2002')
+    const head = row.querySelector('.pm-row-head')
+    row.getBoundingClientRect = () => {
+      const expanded = head.getAttribute('aria-pressed') === 'true'
+      const top = (expanded ? 167 : 232) - panel.scrollTop
+      return { top, bottom: top + (expanded ? 100 : 45) }
+    }
+
+    fireEvent.click(head)
+    expect(panel.scrollTop).toBe(62)
+    expect(row.getBoundingClientRect().top).toBe(105)
+    fireEvent.scroll(panel)
+    expect(head.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('ピンで見えている行は動かさず、一覧外の行だけ表示する。次の手動スクロールは追随する', async () => {

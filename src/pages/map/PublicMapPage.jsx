@@ -597,9 +597,15 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
     const panel = listPanelRef.current
     const key = memochoKeyOf(item)
     if (panel) {
-      rowScrollRequest.current = { key, reveal: key !== selectedKey, previousTop: panel.scrollTop }
+      const row = document.getElementById(`map-card-${key}`)
+      rowScrollRequest.current = {
+        key,
+        reveal: key !== selectedKey,
+        previousTop: panel.scrollTop,
+        previousCardTop: row?.getBoundingClientRect().top,
+      }
     }
-    selectFacility(item)
+    selectFacility(item, null, { focusMap: false })
   }
 
   // 選択の反映後に測り、一覧だけを必要な距離だけ動かす。
@@ -621,9 +627,13 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         const revealBottom = card.bottom - card.top > height
           ? card.top + previewHeight
           : card.bottom
-        const delta = card.top < viewport.top
-          ? card.top - viewport.top
-          : Math.max(0, revealBottom - viewport.bottom)
+        // 上にあるカードが閉じても、押した見出しは元の画面位置を保つ。
+        const revealHeight = revealBottom - card.top
+        const desiredTop = Math.max(
+          viewport.top,
+          Math.min(request.previousCardTop ?? card.top, viewport.bottom - revealHeight)
+        )
+        const delta = card.top - desiredTop
         if (delta !== 0) panel.scrollTop += delta
       }
     }
@@ -677,7 +687,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
 
   // 地図ピンを出すのは座標を持つアイテムのみ（座標無いものはカードだけ）。
   // (ピースG2) フィルタで除外されたアイテムはピンにも出ない
-  const mapItems = filtered.filter((i) => i.lat != null && i.lon != null)
+  const mapItems = useMemo(() => filtered.filter((i) => i.lat != null && i.lon != null), [filtered])
   // (ピースA) 地図を出すときは全面表示＋リストパネルを重ねるレイアウト
   const hasMap = mapItems.length > 0
 
