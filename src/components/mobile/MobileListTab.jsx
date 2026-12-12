@@ -426,7 +426,7 @@ function PoiMobileList() {
         {visible.length > 0 && (
           <div className="scrap-paper flex flex-wrap items-center gap-2 p-2">
             <label className="flex min-w-0 max-w-full items-center gap-2 text-sm font-medium text-slate-700">
-              <span className="shrink-0">スクラップブックの登録先：</span>
+              <span className="shrink-0">登録冊子：</span>
               <select
                 value={targetBookId}
                 onChange={(event) => {

@@ -3,13 +3,13 @@
  * (#75) ヘッダーのハンバーガーメニュー（HeaderMenu）
  *
  * - ☰ ボタン（aria-label「メニュー」）でドロップダウンが開閉する
- * - 一覧を保存（CSV）: downloadCSV がフィルタ済み結果・fetchMeta・prefix で呼ばれる
- * - GeoJSON（高度な形式）: downloadGeoJSON が呼ばれる
+ * - CSVで保存: downloadCSV がフィルタ済み結果・fetchMeta・prefix で呼ばれる
+ * - GeoJSONで保存: downloadGeoJSON が呼ばれる
  * - 件数表記: CSV/GeoJSON 各項目に「N件を保存します」／フィルタ有効時
  *   「全M件中、N件を保存します」（無効なときは「0件を保存します」）
  * - 結果なし・フィルタで0件のとき保存系は disabled（クリックしても出力されない）
  * - 自治体モードではファイル名 prefix が osm-<自治体名> になる
- * - スクラップブックをすべて削除: 2段階確認。実行で store/localStorage が空に、
+ * - 登録施設を全件削除: 2段階確認。実行で store/localStorage が空に、
  *   成功メッセージ（role="status"）が出てメニューが閉じる。window.confirm を使わない
  * - スクラップブック0件のとき全消去・書き出し系は disabled（読み込みは常に有効）
  * - メニュー外タップで閉じ、2段階確認の状態もリセットされる
@@ -126,18 +126,18 @@ describe('HeaderMenu: メニューの開閉', () => {
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     expect(screen.getByRole('button', { name: 'メニュー' }).getAttribute('aria-expanded')).toBe('true')
     // 検索結果系（旧ExportBar 由来）
-    expect(screen.getByRole('menuitem', { name: /一覧を保存（CSV）/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /GeoJSON（高度な形式）/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /GeoJSONで保存/ })).toBeTruthy()
     // スクラップブック系（#79: MemochoSection の☰メニューから集約）
-    expect(screen.getByRole('menuitem', { name: /スクラップブックをJSONで書き出し/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /スクラップブックをCSVで書き出し/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /バックアップを保存（JSON）/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /登録施設をCSVで保存/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /バックアップを読み込む/ })).toBeTruthy()
     // (#75) 公開冊子の復元
     expect(screen.getByRole('menuitem', { name: /公開冊子を復元/ })).toBeTruthy()
     // ごみ箱（論理削除されたアイテムの表示・復元へ）
-    expect(screen.getByRole('menuitem', { name: /ごみ箱/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^🗑 ごみ箱/ })).toBeTruthy()
     // 全消去
-    expect(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /登録施設を全件削除/ })).toBeTruthy()
   })
 
   it('再度 ☰ をクリックするとメニューが閉じる', () => {
@@ -166,7 +166,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
   it('CSVクリックで downloadCSV がフィルタ済み結果・fetchMeta・既定prefixで呼ばれる', () => {
     render(<Harness preActions={[SET_RESULTS, SET_FETCH_META]}><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /一覧を保存（CSV）/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }))
     expect(exportUtils.downloadCSV).toHaveBeenCalledTimes(1)
     expect(exportUtils.downloadCSV).toHaveBeenCalledWith(RESULTS, FETCH_META, 'osm-results')
     expect(exportUtils.downloadGeoJSON).not.toHaveBeenCalled()
@@ -178,7 +178,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
   it('GeoJSONクリックで downloadGeoJSON が呼ばれる', () => {
     render(<Harness preActions={[SET_RESULTS, SET_FETCH_META]}><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /GeoJSON（高度な形式）/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /GeoJSONで保存/ }))
     expect(exportUtils.downloadGeoJSON).toHaveBeenCalledTimes(1)
     expect(exportUtils.downloadGeoJSON).toHaveBeenCalledWith(RESULTS, FETCH_META)
     expect(exportUtils.downloadCSV).not.toHaveBeenCalled()
@@ -193,7 +193,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
     render(<Harness preActions={actions}><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     // 出力も絞り込み後の1件のみ
-    fireEvent.click(screen.getByRole('menuitem', { name: /一覧を保存（CSV）/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }))
     const [passedResults] = exportUtils.downloadCSV.mock.calls[0]
     expect(passedResults).toHaveLength(1)
     expect(passedResults[0].name).toBe('カフェA')
@@ -202,8 +202,8 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
   it('結果が無いときは保存系が disabled になり、クリックでも出力されない', () => {
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const csvBtn = screen.getByRole('menuitem', { name: /一覧を保存（CSV）/ })
-    const geoBtn = screen.getByRole('menuitem', { name: /GeoJSON（高度な形式）/ })
+    const csvBtn = screen.getByRole('menuitem', { name: /^📄 CSVで保存/ })
+    const geoBtn = screen.getByRole('menuitem', { name: /GeoJSONで保存/ })
     expect(csvBtn.disabled).toBe(true)
     expect(geoBtn.disabled).toBe(true)
     // 件数表記は「0件を保存します」（無効化の理由を表示）
@@ -221,8 +221,8 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
     ]
     render(<Harness preActions={actions}><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('menuitem', { name: /一覧を保存（CSV）/ }).disabled).toBe(true)
-    expect(screen.getByRole('menuitem', { name: /GeoJSON（高度な形式）/ }).disabled).toBe(true)
+    expect(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
+    expect(screen.getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
     // 件数表記は「全2件中、0件を保存します」
     expect(screen.getAllByText('全2件中、0件を保存します')).toHaveLength(2)
   })
@@ -239,30 +239,30 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
     ]
     render(<Harness preActions={actions}><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /一覧を保存（CSV）/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }))
     expect(exportUtils.downloadCSV).toHaveBeenCalledWith(RESULTS, FETCH_META, 'osm-高槻市')
   })
 
 })
 
-describe('HeaderMenu: スクラップブックをすべて削除（2段階）', () => {
+describe('HeaderMenu: 登録施設を全件削除（2段階）', () => {
   it('1回目で確認表示に切り替わり、2回目の押下で実行される', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem(), makeMemoItem({ id: 1002, name: 'パン屋B' })]))
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const wipeBtn = screen.getByRole('menuitem', { name: 'スクラップブックをすべて削除（2件）' })
+    const wipeBtn = screen.getByRole('menuitem', { name: '登録施設を全件削除（2件）' })
     expect(wipeBtn).toBeTruthy()
     expect(wipeBtn.disabled).toBe(false)
 
     // 1回目: 確認表示に切り替わるだけ（store 不変）
     fireEvent.click(wipeBtn)
-    expect(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' })).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: /スクラップブックをすべて削除/ })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: /登録施設を全件削除/ })).toBeNull()
     expect(storedItems()).toHaveLength(2)
 
     // 2回目: 実行。store/localStorage が空になり、成功メッセージが出る
-    fireEvent.click(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' }))
     expect(storedItems()).toEqual([])
     expect(screen.getByRole('status').textContent).toContain('すべて削除しました')
     // 実行後はメニューが閉じる（確認状態もリセット）
@@ -274,22 +274,23 @@ describe('HeaderMenu: スクラップブックをすべて削除（2段階）', 
     const confirmSpy = vi.spyOn(window, 'confirm')
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /登録施設を全件削除/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' }))
     expect(confirmSpy).not.toHaveBeenCalled()
   })
 
   it('スクラップブックが空のときは全消去・書き出し系が disabled になる（読み込みは常に有効） (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }).disabled).toBe(true)
-    expect(screen.getByRole('menuitem', { name: /スクラップブックをJSONで書き出し/ }).disabled).toBe(true)
-    expect(screen.getByRole('menuitem', { name: /スクラップブックをCSVで書き出し/ }).disabled).toBe(true)
+    expect(screen.getByRole('menuitem', { name: /登録施設を全件削除/ }).disabled).toBe(true)
+    expect(screen.getByRole('menuitem', { name: /バックアップを保存（JSON）/ }).disabled).toBe(true)
+    expect(screen.getByRole('menuitem', { name: /登録施設をCSVで保存/ }).disabled).toBe(true)
     // 読み込みはスクラップブックが空でも実行できる（空に読み込む操作）
-    expect(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }).disabled).toBe(false)
+    expect(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }).disabled).toBe(false)
     // 書き出し系の件数表記は「0件」（無効化の理由を表示）。
     // JSON・CSV・ごみ箱の3項目に表示される
-    expect(screen.getAllByText('0件')).toHaveLength(3)
+    expect(screen.getAllByText('0件')).toHaveLength(2)
+    expect(screen.getByText('0件（ごみ箱を含む）')).toBeTruthy()
   })
 })
 
@@ -304,7 +305,7 @@ describe('HeaderMenu: スクラップブックの書き出し (#79)', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem({ memo: '訪問済み', rating: 2 })]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをJSONで書き出し/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを保存（JSON）/ }))
 
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
     const blob = URL.createObjectURL.mock.calls[0][0]
@@ -328,7 +329,7 @@ describe('HeaderMenu: スクラップブックの書き出し (#79)', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem({ memo: 'メモ内容', rating: 3 })]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをCSVで書き出し/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /登録施設をCSVで保存/ }))
 
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1)
     const csv = (await URL.createObjectURL.mock.calls[0][0].text())
@@ -368,7 +369,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
       ],
     })
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile(imported)] } })
 
     await waitFor(() => {
@@ -402,7 +403,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
       ],
     })
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile(imported)] } })
 
     await waitFor(() => {
@@ -423,7 +424,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
     fireEvent.change(fileInput(), {
       target: { files: [jsonFile(JSON.stringify({ app: 'machi-memocho', version: 1, items: [makeMemoItem()] }))] },
     })
@@ -441,7 +442,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile('これはJSONではありません')] } })
 
     await waitFor(() => {
@@ -459,7 +460,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
     fireEvent.change(fileInput(), {
       target: { files: [jsonFile(JSON.stringify({ app: 'machi-memocho', version: 1, items: [makeMemoItem({ id: 2002, name: '新規項目' })] }))] },
     })
@@ -481,7 +482,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
     render(<Harness><HeaderMenu /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
     fireEvent.change(fileInput(), {
       target: { files: [jsonFile(JSON.stringify({ app: 'other-app', version: 1, items: [makeMemoItem()] }))] },
     })
@@ -516,7 +517,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
       ],
     })
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile(imported)] } })
 
     await waitFor(() => {
@@ -554,7 +555,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
       ],
     })
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックを読み込む/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
     fireEvent.change(fileInput(), { target: { files: [jsonFile(imported)] } })
 
     await waitFor(() => {
@@ -587,7 +588,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const trashBtn = screen.getByRole('menuitem', { name: /ごみ箱/ })
+    const trashBtn = screen.getByRole('menuitem', { name: /^🗑 ごみ箱/ })
     // 件数表記はごみ箱の件数を反映する
     expect(trashBtn.textContent).toContain('1件')
 
@@ -606,7 +607,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     ]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをCSVで書き出し/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /登録施設をCSVで保存/ }))
 
     const csv = await URL.createObjectURL.mock.calls[0][0].text()
     expect(csv).toContain('テスト珈琲店')
@@ -624,7 +625,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     ]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをJSONで書き出し/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを保存（JSON）/ }))
 
     const parsed = JSON.parse(await URL.createObjectURL.mock.calls[0][0].text())
     expect(parsed.items).toHaveLength(2)
@@ -637,8 +638,8 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
 
     // 件数表記はごみ箱を含んだ全件（2件）
-    fireEvent.click(screen.getByRole('menuitem', { name: 'スクラップブックをすべて削除（2件）' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '登録施設を全件削除（2件）' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' }))
 
     expect(storedItems()).toEqual([]) // ごみ箱のアイテムも消える
     expect(screen.getByRole('status').textContent).toContain('2件すべて削除しました')
@@ -651,8 +652,8 @@ describe('HeaderMenu: 外タップでの閉幕', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
     render(<Harness><HeaderMenu /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }))
-    expect(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: /登録施設を全件削除/ }))
+    expect(screen.getByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' })).toBeTruthy()
 
     // メニュー外（body）をタップ
     fireEvent.pointerDown(document.body)
@@ -660,8 +661,8 @@ describe('HeaderMenu: 外タップでの閉幕', () => {
 
     // 再開すると確認状態はリセット済み（「すべて削除」が戻っている）
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ })).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: '本当にすべて削除しますか？' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: /登録施設を全件削除/ })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' })).toBeNull()
     expect(storedItems()).toHaveLength(1)
   })
 })

@@ -1678,7 +1678,7 @@ describe('MobileListTab: 絞り込みパネルは折りたたみ式（初期は�
   })
 })
 
-describe('MobileListTab: スクラップブックの登録先', () => {
+describe('MobileListTab: 登録冊子', () => {
   const preActions = [
     { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
     { type: 'SET_STATUS', payload: 'success' },
@@ -1701,7 +1701,7 @@ describe('MobileListTab: スクラップブックの登録先', () => {
   it('カードの直前で登録先を選び、選択した冊子に追加する', () => {
     render(<Harness preActions={preActions} />)
 
-    const destination = screen.getByRole('combobox', { name: /スクラップブックの登録先/ })
+    const destination = screen.getByRole('combobox', { name: /登録冊子/ })
     const card = document.getElementById('facility-card-node/1')
     expect(card.parentElement.previousElementSibling.contains(destination)).toBe(true)
     expect(destination.value).toBe('default')
@@ -1720,7 +1720,7 @@ describe('MobileListTab: スクラップブックの登録先', () => {
     }]))
     render(<Harness preActions={preActions} />)
 
-    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), {
+    fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), {
       target: { value: 'outing' },
     })
     const card = document.getElementById('facility-card-node/1')
@@ -1741,7 +1741,7 @@ describe('MobileListTab: スクラップブックの登録先', () => {
     }]))
     render(<Harness preActions={preActions} />)
 
-    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), {
+    fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), {
       target: { value: 'outing' },
     })
     const card = document.getElementById('facility-card-node/1')
@@ -1794,7 +1794,7 @@ describe('MobileListTab: 一括追加・一括削除（「全て追加」「全�
       { ...cafeWithWeb, bookId: 'outing', memo: '既存のメモ' },
     ]))
     render(<Harness preActions={bulkPreActions} />)
-    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), { target: { value: 'outing' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), { target: { value: 'outing' } })
 
     fireEvent.click(screen.getByRole('button', { name: '全て追加' }))
     expect(screen.getByText('1件を『遊ぶ・巡る』に追加しました')).toBeTruthy()
@@ -1816,7 +1816,7 @@ describe('MobileListTab: 一括追加・一括削除（「全て追加」「全�
       { ...cafeWithWeb, bookId: 'default', memo: '他冊子のメモ' },
     ]))
     render(<Harness preActions={bulkPreActions} />)
-    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), { target: { value: 'outing' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), { target: { value: 'outing' } })
 
     fireEvent.click(screen.getByRole('button', { name: '全て削除' }))
     // 確認表示の段階ではまだ何も削除されない（確認文に件数と冊子名が含まれる）
@@ -1850,10 +1850,10 @@ describe('MobileListTab: 一括追加・一括削除（「全て追加」「全�
     expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(false)
 
     // 他の冊子（outing）には登録済みだが、現在の登録先（default）には未登録 → 全て削除は無効のまま
-    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), { target: { value: 'outing' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), { target: { value: 'outing' } })
     expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(true)
     // 登録先を default に戻すと、追加済み2件がアクティブなので全て削除が有効になる
-    fireEvent.change(screen.getByRole('combobox', { name: /スクラップブックの登録先/ }), { target: { value: 'default' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), { target: { value: 'default' } })
     expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(false)
   })
 })

@@ -74,8 +74,8 @@ describe('ヘッダーメニュー全消去 → スクラップブックタブ�
 
     // ヘッダーメニューを開き、2段階削除を実行
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /登録施設を全件削除/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' }))
 
     // スクラップブックタブが即座に0件（空状態の案内文）になる
     expect(screen.getByText(/まだ登録がありません/)).toBeTruthy()
@@ -91,8 +91,8 @@ describe('ヘッダーメニュー全消去 → スクラップブックタブ�
     renderShell()
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /スクラップブックをすべて削除/ }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '本当にすべて削除しますか？' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /登録施設を全件削除/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' }))
 
     // スクラップブックだけが消え、他キーはそのまま
     expect(JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))).toEqual([])

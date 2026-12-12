@@ -17,21 +17,21 @@ import { loadSubmissionLinks, restoreSubmissionLinks } from '../utils/guildSubmi
  * ドロップダウンに次の操作をまとめる:
  *
  * [検索結果]（旧ExportBar と同一ロジック）
- *   - 一覧を保存（CSV）        downloadCSV（フィルタ済み結果）
- *   - GeoJSON（高度な形式）    downloadGeoJSON（同上）
+ *   - CSVで保存        downloadCSV（フィルタ済み結果）
+ *   - GeoJSONで保存    downloadGeoJSON（同上）
  *
  * [スクラップブック]（#79: MemochoSection 見出しの☰メニューから集約）
- *   - スクラップブックをJSONで書き出し  serializeMemocho（items＋books）→ machi-memocho.json（アクティブ＋ごみ箱の全件）
- *   - スクラップブックをCSVで書き出し   toCSV（includeMemo/includeRating/includeBook で末尾に memo/rating/book 列）
+ *   - バックアップを保存（JSON）  serializeMemocho（items＋books）→ machi-memocho.json（アクティブ＋ごみ箱の全件）
+ *   - 登録施設をCSVで保存   toCSV（includeMemo/includeRating/includeBook で末尾に memo/rating/book 列）
  *     → machi-memocho.csv。book 列はブック名（scrapbooks.js から解決）
  *     ※ CSV はアクティブ（deletedAt 無し）のみを対象にする
- *   - スクラップブックを読み込む       .json ファイル選択 → parseMemochoJSON。
+ *   - バックアップを読み込む       .json ファイル選択 → parseMemochoJSON。
  *     ブックリスト（books）を先に合流（mergeScrapbooks、同一IDは既存を優先）し、
  *     上限（100冊）で作成されなかったブックに属するメモの bookId を
  *     「デフォルト」に落としたうえで importItems で合流する。
  *     旧形式（books なし）のファイルもそのまま読める
  *   - ごみ箱                     スクラップブックタブのごみ箱ビューへ（memochoView を 'trash' に設定）
- *   - スクラップブックをすべて削除     wipeAll でアクティブ＋ごみ箱の全件を完全削除。2段階確認（window.confirm 不使用）
+ *   - 登録施設を全件削除     wipeAll でアクティブ＋ごみ箱の全件を完全削除。2段階確認（window.confirm 不使用）
  *
  * メニューは [検索結果] と [スクラップブック] の2グループで見分けられるよう整理:
  * グループ見出し行（aria-hidden）＋区切り線（border-t）で区切る。
@@ -273,7 +273,7 @@ export default function HeaderMenu() {
             className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
             title="一覧をCSVとして保存します（Excelで開けます・UTF-8 BOM付き）"
           >
-            <span>📄 一覧を保存（CSV）</span>
+            <span>📄 CSVで保存</span>
             <span className="text-[11px] text-slate-400">{countText}</span>
           </button>
           <button
@@ -284,7 +284,7 @@ export default function HeaderMenu() {
             className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
             title="GeoJSONとして保存（QGIS等の地図ツール向け）"
           >
-            <span>GeoJSON（高度な形式）</span>
+            <span>GeoJSONで保存</span>
             <span className="text-[11px] text-slate-400">{countText}</span>
           </button>
           {hasResults && (
@@ -304,8 +304,8 @@ export default function HeaderMenu() {
             className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
             title="スクラップブックをJSONファイルとして書き出します（再読み込み用）"
           >
-            <span>スクラップブックをJSONで書き出し</span>
-            <span className="text-[11px] text-slate-400">{items.length}件</span>
+            <span>バックアップを保存（JSON）</span>
+            <span className="text-[11px] text-slate-400">{items.length}件（ごみ箱を含む）</span>
           </button>
           <button
             type="button"
@@ -315,7 +315,7 @@ export default function HeaderMenu() {
             className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
             title="スクラップブックをCSVとして書き出します（末尾に memo/rating 列を追加・ごみ箱のアイテムは除外）"
           >
-            <span>スクラップブックをCSVで書き出し</span>
+            <span>登録施設をCSVで保存</span>
             <span className="text-[11px] text-slate-400">{active.length}件</span>
           </button>
           <button
@@ -325,7 +325,7 @@ export default function HeaderMenu() {
             className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
             title="スクラップブックのJSONファイルを読み込んで合流します"
           >
-            <span>スクラップブックを読み込む</span>
+            <span>バックアップを読み込む</span>
             <span className="text-[11px] text-slate-400">JSONファイルを選択</span>
           </button>
           <button
@@ -362,8 +362,8 @@ export default function HeaderMenu() {
             }`}
           >
             {confirmWipe
-              ? '本当にすべて削除しますか？'
-              : `スクラップブックをすべて削除${items.length > 0 ? `（${items.length}件）` : ''}`}
+              ? '登録施設とごみ箱を空にしますか？'
+              : `登録施設を全件削除${items.length > 0 ? `（${items.length}件）` : ''}`}
           </button>
         </div>
       )}

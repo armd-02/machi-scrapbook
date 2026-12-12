@@ -407,9 +407,9 @@ describe('ヘッダーのハンバーガーメニュー (#75)', () => {
     // 検索結果が無い段階では保存系・全消去は disabled（項目自体は表示される）
     fireEvent.click(menuBtn)
     const menu = screen.getByRole('menu')
-    expect(within(menu).getByRole('menuitem', { name: /一覧を保存（CSV）/ }).disabled).toBe(true)
-    expect(within(menu).getByRole('menuitem', { name: /GeoJSON（高度な形式）/ }).disabled).toBe(true)
-    expect(within(menu).getByRole('menuitem', { name: /スクラップブックをすべて削除/ }).disabled).toBe(true)
+    expect(within(menu).getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
+    expect(within(menu).getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
+    expect(within(menu).getByRole('menuitem', { name: /登録施設を全件削除/ }).disabled).toBe(true)
 
     // 再度クリックで閉じる
     fireEvent.click(menuBtn)
@@ -436,9 +436,9 @@ describe('ヘッダーのハンバーガーメニュー (#75)', () => {
       const menuBtn = within(document.querySelector('header')).getByRole('button', { name: 'メニュー' })
       fireEvent.click(menuBtn)
       const menu = screen.getByRole('menu')
-      expect(within(menu).getByRole('menuitem', { name: /一覧を保存（CSV）/ })).toBeTruthy()
-      expect(within(menu).getByRole('menuitem', { name: /GeoJSON（高度な形式）/ })).toBeTruthy()
-      expect(within(menu).getByRole('menuitem', { name: /スクラップブックをすべて削除/ })).toBeTruthy()
+      expect(within(menu).getByRole('menuitem', { name: /^📄 CSVで保存/ })).toBeTruthy()
+      expect(within(menu).getByRole('menuitem', { name: /GeoJSONで保存/ })).toBeTruthy()
+      expect(within(menu).getByRole('menuitem', { name: /登録施設を全件削除/ })).toBeTruthy()
 
       // 閉じて次のタブへ
       fireEvent.click(menuBtn)
