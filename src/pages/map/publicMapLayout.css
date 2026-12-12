@@ -74,13 +74,10 @@
   flex-direction: column;
   gap: 0.75rem;
 }
-/* (ピースB) コンパクト行: 選択された行の詳細部分だけを平滑に展開する。
-   grid-template-rows: 0fr → 1fr のトランジションで高さをアニメーションする
-   （内側の div が min-height:0 + overflow:hidden で高さを収める）。 */
+/* 選択変更の直後にカードの高さを測定するため、詳細は即時に開閉する。 */
 .pm-row-details {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.25s ease;
 }
 
 .pm-row-details.pm-row-details--open {

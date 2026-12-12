@@ -579,46 +579,61 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   filteredRef.current = filtered
   const selectedKeyRef = useRef(selectedKey)
   selectedKeyRef.current = selectedKey
-  // ピン/カード行タップによるスクロール中、対象行が最上部に来るまで
-  // 選択追随を抑制する（スクロール途中で通過する行まで選択/カメラ移動しないため）
-  const suppressTopKeyRef = useRef(null)
+  const rowScrollRequest = useRef(null)
+  const ignoredScrollTop = useRef(null)
 
-  // 行をリストの一番上までスクロールし、到達するまで選択追随を抑制する。
-  // ピンタップとカード行タップの両方が同じ経路を使う。
-  // suppressTopKeyRef により、スクロール中に通過する行まで
-  // 選択/カメラ移動しない（タップ起因のスクロールで選択が戻らない）。
-  const scrollRowToTop = useCallback((key) => {
-    suppressTopKeyRef.current = key
-    const el = document.getElementById(`map-card-${key}`)
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    } else {
-      // スクロールしない場合は抑制を解除（次のスクロールから追随する）
-      suppressTopKeyRef.current = null
-    }
-  }, [])
-
-  // 地図のピンタップ: カードへスクロールして選択する（スクラップブックと同じ挙動）
   const handlePinSelect = useCallback((item) => {
     const key = selectPin(item)
-    if (!key) return
-    scrollRowToTop(key)
-  }, [selectPin, scrollRowToTop])
+    const panel = listPanelRef.current
+    if (!key || !panel) return
+    const head = document.getElementById(`map-card-${key}`)?.querySelector('.pm-row-head')
+    const bounds = panel.getBoundingClientRect()
+    const heading = head?.getBoundingClientRect()
+    const visible = heading && heading.top >= bounds.top && heading.bottom <= bounds.bottom
+    rowScrollRequest.current = { key, reveal: !visible, previousTop: panel.scrollTop }
+  }, [selectPin])
 
-  // (実機報告 2026-12-12) カード行タップ: その行を一番上へスクロールして
-  // 選択・詳細展開する（リスト下部の行をタップしてもスクロールされないまま
-  // 詳細が画面外になる問題を修正）。選択同期の追随は抑止する。
-  const handleRowSelect = useCallback((item) => {
+  const handleRowSelect = (item) => {
+    const panel = listPanelRef.current
     const key = memochoKeyOf(item)
+    if (panel) {
+      rowScrollRequest.current = { key, reveal: key !== selectedKey, previousTop: panel.scrollTop }
+    }
     selectFacility(item)
-    scrollRowToTop(key)
-  }, [selectFacility, scrollRowToTop])
+  }
+
+  // 選択の反映後に測り、一覧だけを必要な距離だけ動かす。
+  useLayoutEffect(() => {
+    const request = rowScrollRequest.current
+    rowScrollRequest.current = null
+    const panel = listPanelRef.current
+    if (!request || !panel) return
+    const row = document.getElementById(`map-card-${request.key}`)
+    if (!row) return
+
+    const viewport = panel.getBoundingClientRect()
+    const card = row.getBoundingClientRect()
+    if (request.reveal && selectedKey === request.key) {
+      const height = viewport.bottom - viewport.top
+      if (height > 0) {
+        const delta = card.top < viewport.top || card.bottom - card.top > height
+          ? card.top - viewport.top
+          : Math.max(0, card.bottom - viewport.bottom)
+        if (delta !== 0) panel.scrollTop += delta
+      }
+    }
+    // 高さの変化で末尾のスクロール位置が補正された場合も、選択を維持する。
+    if (panel.scrollTop !== request.previousTop) ignoredScrollTop.current = panel.scrollTop
+  }, [selection, selectedKey])
 
   // (ピースB) スクロール位置から最上行を判定して選択する。
   // 判定: パネル見口中にまだ見えている最初の行（上端から8pxの余裕を持つ）。
   const handleListScroll = useCallback(() => {
     const container = listPanelRef.current
     if (!container) return
+    const ignoredPosition = ignoredScrollTop.current
+    ignoredScrollTop.current = null
+    if (ignoredPosition === container.scrollTop) return
     const containerTop = container.getBoundingClientRect().top
     let topItem = null
     for (const item of filteredRef.current) {
@@ -631,10 +646,6 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
     }
     if (!topItem) return
     const topKey = memochoKeyOf(topItem)
-    if (suppressTopKeyRef.current) {
-      if (topKey === suppressTopKeyRef.current) suppressTopKeyRef.current = null
-      return
-    }
     if (topKey === selectedKeyRef.current) return
     selectRow(topItem)
   }, [selectRow])
@@ -684,7 +695,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         </div>
       )}
 
-      <div ref={listPanelRef} className={`${hasMap ? 'public-map-list-panel ' : ''}flex-1 overflow-y-auto overscroll-y-contain min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]`}>
+      <div ref={listPanelRef} className={`${hasMap ? 'public-map-list-panel ' : ''}flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none] min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]`}>
         {/* 冊子の説明文（空なら非表示） */}
         {bookDescription && (
           <div className="notebook-paper scrapbook-tape p-3 mt-2">
@@ -1055,7 +1066,7 @@ function PublicMapRow({ item, onSelect, selected = false }) {
       {memo !== '' && !selected && (
         <p className="truncate px-3 pb-2 text-xs text-slate-500">{memo}</p>
       )}
-      {/* 詳細部分: 選択された行だけ開く（高さは CSS grid で平滑に変化） */}
+      {/* 詳細部分: 選択された行だけ開く（表示切替と同じ描画で一覧の位置を補正） */}
       <div
         className={`pm-row-details${selected ? ' pm-row-details--open' : ''}`}
         aria-hidden={!selected}

@@ -19,7 +19,7 @@
 import React from 'react'
 import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react'
+import { render, screen, waitFor, cleanup, fireEvent, within, act } from '@testing-library/react'
 import PublicMapPage from '../PublicMapPage'
 import { MEMOCHO_STORAGE_KEY, MEMOCHO_BOOK_FILTER_KEY } from '../../../utils/memocho'
 import * as memocho from '../../../utils/memocho'
@@ -1207,66 +1207,57 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     restore()
   })
 
-  it('カード行のタップでその行がリスト一番上へスクロールされ、タップ起因のスクロール中は選択が戻らない', async () => {
+  it.each([
+    [65, 0],
+    [115, 15],
+    [180, 40],
+  ])('カード開閉で必要な距離だけスクロールする（下端=%s）', async (bottom, delta) => {
     renderTwoFacilities()
-    await screen.findByText('テスト珈琲店')
-
-    const row1 = document.getElementById('map-card-node/1001')
-    const row2 = document.getElementById('map-card-node/2002')
-    const scrollCalls = []
-    row2.scrollIntoView = (arg) => scrollCalls.push(arg)
-
-    // リスト下部の行をタップ → 選択＋その行が最上部へスクロール
-    fireEvent.click(row2.querySelector('.pm-row-head'))
-    await waitFor(() => {
-      expect(row2.className).toContain('facility-card--selected')
-    })
-    expect(scrollCalls).toEqual([{ behavior: 'smooth', block: 'start' }])
-
-    // タップ起因のスクロール中（対象行がまだ最上部に到達していない）は
-    // 選択追随を止める: 通過中の一行（まだ画面内に一部見えている）が
-    // 最上行でも選択は row2 のまま戻らない
+    await screen.findByText('テスト図書館')
     const panel = document.querySelector('.public-map-list-panel')
-    stubPanelRect(panel, 0)
-    row1.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 100, width: 100, height: 40 })
-    row2.getBoundingClientRect = () => ({ top: 40, bottom: 120, left: 0, right: 100, width: 100, height: 80 })
-    fireEvent.scroll(panel)
-    expect(row2.className).toContain('facility-card--selected')
-    expect(row1.className).not.toContain('facility-card--selected')
-
-    // 対象行が最上部に来た → 追随を解除（選択は変わらない）
-    row1.getBoundingClientRect = () => ({ top: -60, bottom: -20, left: 0, right: 100, width: 100, height: 40 })
-    row2.getBoundingClientRect = () => ({ top: 0, bottom: 80, left: 0, right: 100, width: 100, height: 80 })
-    fireEvent.scroll(panel)
-    expect(row2.className).toContain('facility-card--selected')
-
-    // 解除後は通常のスクロール追随が働く（一行目が一部見えていれば一行目を選択）
-    row1.getBoundingClientRect = () => ({ top: 0, bottom: 40, left: 0, right: 100, width: 100, height: 40 })
-    row2.getBoundingClientRect = () => ({ top: 200, bottom: 280, left: 0, right: 100, width: 100, height: 80 })
-    fireEvent.scroll(panel)
-    await waitFor(() => {
-      expect(row1.className).toContain('facility-card--selected')
-    })
+    panel.getBoundingClientRect = () => ({ top: 0, bottom: 100 })
+    const row = document.getElementById('map-card-node/2002')
+    row.getBoundingClientRect = () => ({ top: 40, bottom })
+    const head = row.querySelector('.pm-row-head')
+    fireEvent.click(head)
+    expect(panel.scrollTop).toBe(delta)
+    expect(head.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(head)
+    expect(panel.scrollTop).toBe(delta)
+    expect(head.getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('ピンタップでも対応カードがリスト一番上へスクロールされる（行タップと同じ経路）', async () => {
+  it('ピンで見えている行は動かさず、一覧外の行だけ表示する。次の手動スクロールは追随する', async () => {
     renderTwoFacilities()
-    await screen.findByText('テスト珈琲店')
+    await screen.findByText('テスト図書館')
     const map = await getMap()
-    await waitFor(() => {
-      expect(map._lastGeoJSON.data.features).toHaveLength(2)
-    }, 3000)
-
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
+    const panel = document.querySelector('.public-map-list-panel')
+    panel.getBoundingClientRect = () => ({ top: 0, bottom: 100 })
+    const row1 = document.getElementById('map-card-node/1001')
+    row1.getBoundingClientRect = () => ({ top: 0, bottom: 40 })
     const row2 = document.getElementById('map-card-node/2002')
-    const scrollCalls = []
-    row2.scrollIntoView = (arg) => scrollCalls.push(arg)
+    const head = row2.querySelector('.pm-row-head')
+    head.getBoundingClientRect = () => ({ top: 40, bottom: 65 })
+    row2.getBoundingClientRect = () => ({ top: 40, bottom: 130 })
+    const clickPin = () => map.fire('click', 'poi-icon', { features: [{ properties: { key: 'node/2002' } }] })
+    const cameraCalls = () => map._calls.filter(({ name }) => ['easeTo', 'fitBounds', 'flyTo', 'panTo'].includes(name)).length
+    const before = cameraCalls()
 
-    // ピン（poi-icon レイヤ）をクリック → 選択＋カードが最上部へスクロール
-    map.fire('click', 'poi-icon', { features: [{ properties: { key: 'node/2002' } }] })
-    await waitFor(() => {
-      expect(row2.className).toContain('facility-card--selected')
-    })
-    expect(scrollCalls).toEqual([{ behavior: 'smooth', block: 'start' }])
+    act(clickPin)
+    expect(panel.scrollTop).toBe(0)
+    expect(head.getAttribute('aria-pressed')).toBe('true')
+    head.getBoundingClientRect = () => ({ top: 110, bottom: 135 })
+    row2.getBoundingClientRect = () => ({ top: 110, bottom: 150 })
+    act(clickPin)
+    expect(panel.scrollTop).toBe(50)
+    fireEvent.scroll(panel)
+    expect(head.getAttribute('aria-pressed')).toBe('true')
+    expect(cameraCalls()).toBe(before)
+
+    panel.scrollTop = 35
+    fireEvent.scroll(panel)
+    expect(row1.className).toContain('facility-card--selected')
   })
 })
 
