@@ -1137,6 +1137,41 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     }, 3000)
   })
 
+  it.each([true, false])('見出しドラッグでPCは位置、モバイルは高さを変える（PC=%s）', async (desktop) => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+    const grip = screen.getByRole('group', { name: /施設リストの移動/ })
+    const panel = document.querySelector('.pm-window')
+    grip.setPointerCapture = vi.fn()
+    vi.stubGlobal('matchMedia', () => ({ matches: desktop }))
+    try {
+      const pointer = (type, clientX, clientY) => fireEvent(grip, Object.assign(
+        new MouseEvent(type, { bubbles: true, clientX, clientY }), { pointerId: 1, isPrimary: true }
+      ))
+      pointer('pointerdown', 20, 150)
+      pointer('pointermove', 110, 60)
+      pointer('pointerup', 110, 60)
+      pointer('pointermove', 140, 40)
+      expect(panel.style.getPropertyValue('--panel-x')).toBe(desktop ? '90px' : '')
+      expect(panel.style.getPropertyValue('--panel-y')).toBe(desktop ? '-90px' : '')
+      expect(panel.style.getPropertyValue('--sheet-height')).toBe(desktop ? '' : '90px')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('施設リストを折りたたんで戻しても選択が残る', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+    const row = document.getElementById('map-card-node/2002')
+    fireEvent.click(row.querySelector('.pm-row-head'))
+    fireEvent.click(screen.getByRole('button', { name: '施設リストを折りたたむ' }))
+    expect(document.querySelector('.pm-window').dataset.collapsed).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: '施設リストの位置を戻す' }))
+    expect(document.querySelector('.pm-window').dataset.collapsed).toBe('false')
+    expect(row.className).toContain('facility-card--selected')
+  })
+
   it('リストをスクロールすると最上行が選択行になり、ピンが範囲内ならカメラは動かない', async () => {
     renderTwoFacilities()
     await screen.findByText('テスト珈琲店')
@@ -1600,17 +1635,14 @@ describe('公開マップレイアウトCSS: 地図の著作権表示を隠さ�
   // vitest はプロジェクトルートの cwd で動く
   const css = readFileSync('src/pages/map/publicMapLayout.css', 'utf-8')
 
-  it('全面表示（モバイル幅）では地図の右下コントロール（著作権表示・現在地）を下部シートより上へ巻き上げる', () => {
-    // 下部シートは高さ45%。全面表示のとき maplibre の右下コントロールコンテナの
-    //下端をシートの上端（45%）＋余白8px まで押し上げるルールがある
-    expect(css).toMatch(
-      /\.public-map-pane--full \.maplibregl-ctrl-bottom-right\s*\{\s*bottom:\s*calc\(45%\s*\+\s*8px\);/
-    )
+  it('モバイルでは地図が可変シートの残りの高さを使う', () => {
+    expect(css).toMatch(/\.public-map-pane--full\s*\{\s*position: relative;\s*flex: 1;/)
+    expect(css).toContain('var(--sheet-height, 45%)')
   })
 
-  it('PC幅（>= 1024px）では巻き上げを解除し、左パネルに隠れない既定位置へ戻す', () => {
-    // PC のパネルは左側にあり右下の著作権表示は隠れないため bottom: 0 に戻す
+  it('PCではパネルの移動範囲に地図コントロールの余白を確保する', () => {
     const pcBlock = css.slice(css.indexOf('@media (min-width: 1024px)'))
-    expect(pcBlock).toMatch(/\.public-map-pane--full \.maplibregl-ctrl-bottom-right\s*\{\s*bottom:\s*0;/)
+    expect(pcBlock).toContain('100% - var(--panel-height) - 32px')
+    expect(pcBlock).toContain('100% - 456px')
   })
 })

@@ -25,6 +25,7 @@ import { formatOpeningHoursJa } from '../../utils/openingHours'
 import BookCopyDialog from '../../components/BookCopyDialog'
 import AppIcon from '../../components/mobile/AppIcon'
 import { booksToGroups, filterBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
+import FacilityListHandle from './FacilityListHandle'
 import './publicMapLayout.css'
 
 /**
@@ -574,6 +575,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   const { selection, selectedKey, selectFacility, selectPin, selectRow } = useFacilityMapSelection(filtered)
 
   // (ピースB) リストスクロール連動: パネル最上部に来た行を「選択中」として選択する
+  const [collapsed, setCollapsed] = useState(false)
   const listPanelRef = useRef(null)
   const filteredRef = useRef(filtered)
   filteredRef.current = filtered
@@ -583,15 +585,16 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   const ignoredScrollTop = useRef(null)
 
   const handlePinSelect = useCallback((item) => {
+    setCollapsed(false)
     const key = selectPin(item)
     const panel = listPanelRef.current
     if (!key || !panel) return
     const head = document.getElementById(`map-card-${key}`)?.querySelector('.pm-row-head')
     const bounds = panel.getBoundingClientRect()
     const heading = head?.getBoundingClientRect()
-    const visible = heading && heading.top >= bounds.top && heading.bottom <= bounds.bottom
+    const visible = !collapsed && heading && heading.top >= bounds.top && heading.bottom <= bounds.bottom
     rowScrollRequest.current = { key, reveal: !visible, previousTop: panel.scrollTop }
-  }, [selectPin])
+  }, [selectPin, collapsed])
 
   const handleRowSelect = (item) => {
     const panel = listPanelRef.current
@@ -690,6 +693,9 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   const mapItems = useMemo(() => filtered.filter((i) => i.lat != null && i.lon != null), [filtered])
   // (ピースA) 地図を出すときは全面表示＋リストパネルを重ねるレイアウト
   const hasMap = mapItems.length > 0
+  const count = filtersActive
+    ? `全${listItems.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
+    : `${listItems.length}件`
 
   return (
     <main className={`public-map-layout flex min-h-0 flex-1 flex-col${hasMap ? ' relative' : ''}`}>
@@ -710,7 +716,9 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         </div>
       )}
 
-      <div ref={listPanelRef} className={`${hasMap ? 'public-map-list-panel ' : ''}flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none] min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]`}>
+      <div className={hasMap ? 'pm-window' : 'contents'} data-collapsed={hasMap && collapsed}>
+        {hasMap && <FacilityListHandle count={count} collapsed={collapsed} setCollapsed={setCollapsed} />}
+      <div id="pm-facilities" ref={listPanelRef} className={`${hasMap ? 'public-map-list-panel ' : ''}flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none] min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]`}>
         {/* 冊子の説明文（空なら非表示） */}
         {bookDescription && (
           <div className="notebook-paper scrapbook-tape p-3 mt-2">
@@ -762,17 +770,28 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         )}
         {/* (ピースG2) フィルタバー（スクラップブック画面と同じ構成・部品を再利用）。
             見出しボタンで開閉でき、初期状態は閉じている（スクラップブックと同じ） */}
-        {listItems.length > 0 && <div className="scrap-paper p-3 space-y-2">
+        {listItems.length > 0 && <div className="scrap-paper px-2 py-1 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
           <button
             type="button"
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
-            className="flex items-center gap-2 w-full text-left text-sm font-medium text-slate-700"
+            className="flex items-center gap-2 min-h-10 flex-auto text-left text-sm font-medium text-slate-700"
           >
             <svg aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" /></svg>
             <span className="shrink-0">絞り込み <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span></span>
             {filterSummary && <span className="min-w-0 text-xs font-normal text-slate-500">{filterSummary}</span>}
           </button>
+          {bookName && !isOwnBook && (
+            <button
+              type="button"
+              onClick={() => setShowCopyDialog(true)}
+              className="min-h-10 rounded-md border border-slate-200 bg-white/60 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+            >
+              このスクラップブックを複製する
+            </button>
+          )}
+          </div>
           {filtersOpen && <>
           {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
               種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま */}
@@ -821,24 +840,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
           </>}
         </div>}
 
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-slate-500">
-            {filtersActive
-              ? `全${listItems.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
-              : `${listItems.length}件`}
-          </p>
-          {/* (Issue #76 第2段階) 複製は補助的な操作なので、独立した大きなボタンにせず
-              件数行の右端に小さく置く */}
-          {listItems.length > 0 && bookName && !isOwnBook && (
-            <button
-              type="button"
-              onClick={() => setShowCopyDialog(true)}
-              className="shrink-0 rounded-md border border-slate-200 bg-white/60 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
-            >
-              このスクラップブックを複製する
-            </button>
-          )}
-        </div>
+        {!hasMap && <p className="text-xs text-slate-500">{count}</p>}
 
         {listItems.length === 0 ? (
           <p className="text-sm text-slate-600">この冊子にはまだ公開されている施設がありません</p>
@@ -867,9 +869,10 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
           </ul>
         )}
       </div>
+      </div>
 
       {/* (Issue #76 第2段階) 「このスクラップブックを複製する」確認ダイアログ
-          （件数行右の複製ボタンからのみ開く。自分の冊子では複製ボタンが出ない。
+          （絞り込み横の複製ボタンからのみ開く。自分の冊子では複製ボタンが出ない。
            メニューのコピー項目はダイアログを経由せず直接コピーする） */}
       {showCopyDialog && (
         <BookCopyDialog

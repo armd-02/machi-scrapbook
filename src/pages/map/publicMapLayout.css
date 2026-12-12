@@ -1,11 +1,8 @@
-/* (ピースA: 公開マップ重ね表示) 地図を全面に表示し、その上にリスト側パネルを重ねる。
-   座標を持たない（地図を出さない）ときはこれらのクラスが付かず、従来どおりの通常表示。 */
-
-/* 地図ペイン: main 全体を覆う全面表示 */
+/* モバイルはシートを除いた領域全体を地図にする。 */
 .public-map-pane--full {
-  position: absolute;
-  inset: 0;
-  padding: 0;
+  position: relative;
+  flex: 1;
+  min-height: 0;
   z-index: 0;
 }
 
@@ -23,49 +20,73 @@
   border-radius: 0;
 }
 
-/* リスト側パネル: モバイル幅では下部に高さ45%程度のシート。
-   半透明でない紙色の背景＋影で地図と区別する */
-.public-map-list-panel {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 45%;
+.pm-window {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  height: clamp(min(140px, 40%), var(--sheet-height, 45%), max(50%, 100% - 150px));
+  position: relative;
   z-index: 10;
+  overflow: hidden;
   background: #fffdf7;
-  border-top: 1px solid #eadfc6;
-  border-radius: 12px 12px 0 0;
-  box-shadow: 0 -6px 16px rgba(60, 50, 30, 0.25);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 2px 20px #39291038;
 }
 
-/* (著作権表示可见) モバイル幅では下部シート（高さ45%）が地図下端を覆うため、
-   全面表示のとき右下コントロール群（著作権表示・現在地ボタン）を
-   シートの上端少し上まで巻き上げる。地図操作・リストのスクロールには影響しない
-   （コントロール要素の位置のみの変更）。 */
-.public-map-pane--full .maplibregl-ctrl-bottom-right {
-  bottom: calc(45% + 8px);
+.pm-toolbar {
+  display: flex;
+  flex: none;
+  color: #664622;
+  background: #faf2df;
+  box-shadow: inset 0 -1px #eadfc6;
 }
 
-/* PC幅: 左側に幅 min(400px, 44vw)・上下いっぱいの縦パネル */
+.pm-grip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  padding-left: 12px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  outline-offset: -3px;
+}
+
+.pm-toolbar button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  outline-offset: -3px;
+}
+
+.pm-toolbar button:hover, .pm-grip:hover { background: #f4e5c5; }
+.pm-window[data-collapsed="true"] { height: 44px; }
+.pm-window[data-collapsed="true"] .public-map-list-panel { visibility: hidden; }
+
 @media (min-width: 1024px) {
-  .public-map-list-panel {
-    left: 0;
-    right: auto;
-    top: 0;
-    bottom: 0;
-    width: min(400px, 44vw);
-    height: 100%;
-    border-top: none;
-    border-right: 1px solid #eadfc6;
-    border-radius: 0 12px 12px 0;
-    box-shadow: 6px 0 16px rgba(60, 50, 30, 0.25);
+  .public-map-pane--full {
+    position: absolute;
+    inset: 0;
   }
 
-  /* PC幅のリストパネルは左側にあり、右下の著作権表示は隠れないため
-     巻き上げを解除して既定の下端位置に戻す */
-  .public-map-pane--full .maplibregl-ctrl-bottom-right {
-    bottom: 0;
+  /* 右端の現在地ボタンと下端の著作権表示を空ける。 */
+  .pm-window {
+    position: absolute;
+    width: 400px;
+    --panel-height: min(84%, 100% - 48px);
+    height: var(--panel-height);
+    left: clamp(8px, var(--panel-x, 12px), 100% - 456px);
+    top: clamp(8px, var(--panel-y, 12px), 100% - var(--panel-height) - 32px);
+    border-radius: 14px;
   }
+
+  .pm-window[data-collapsed="true"] { --panel-height: 44px; }
+  .pm-grip { cursor: grab; }
+  .pm-grip:active { cursor: grabbing; }
 }
 
 /* 一覧は1列リスト（card-grid の複数列を廃止。ピースA） */
