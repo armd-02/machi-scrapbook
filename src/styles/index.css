@@ -292,8 +292,8 @@ body {
  * ポラロイド風の地図枠、紙カードの影と傾きで「貼り付けた」質感を出す。
  */
 .scrapbook-bg {
-  background-color: #f7efdd;
-  background-image: radial-gradient(#e3d3ae 1.1px, transparent 1.1px);
+  background-color: var(--book-bg, #f7efdd);
+  background-image: radial-gradient(var(--book-dot, #e3d3ae) 1.1px, transparent 1.1px);
   background-size: 22px 22px;
 }
 .scrapbook-title {
@@ -330,8 +330,8 @@ body {
   padding-left: 44px;
 }
 .scrap-paper {
-  background-color: #fffdf7;
-  border: 1px solid #eadfc6;
+  background-color: var(--book-paper, #fffdf7);
+  border: 1px solid var(--book-line, #eadfc6);
   border-radius: 6px;
   box-shadow: 2px 3px 0 rgba(160, 130, 80, 0.16);
 }
@@ -375,8 +375,8 @@ body {
 .card-grid > li:nth-child(4n+3) .scrap-card::before { background: rgba(240, 170, 180, 0.5); }
 .card-grid > li:nth-child(4n) .scrap-card::before { background: rgba(160, 195, 235, 0.5); }
 .facility-card {
-  background-color: #fffdf7;
-  border: 1px solid #eadfc6;
+  background-color: var(--book-paper, #fffdf7);
+  border: 1px solid var(--book-line, #eadfc6);
   border-radius: 6px;
   box-shadow: 2px 3px 0 rgba(160, 130, 80, 0.16);
 }
@@ -416,9 +416,107 @@ body {
 }
 
 .memo-tools { --results-map-max-height: max(140px, calc(100cqh - 21rem)); }
-.memo-book-options { max-height: min(45cqh, 28rem); }
+.memo-book-options {
+  max-height: min(45cqh, 28rem);
+  scrollbar-gutter: stable;
+  /* 重ねて表示されるスクロールバーにも操作ボタンが接しないようにする。 */
+  padding-inline-end: 0.75rem;
+}
 .memo-section:has(.memo-map-panel .results-map-body) .memo-book-options { max-height: 34cqh; }
 .memo-section:has(.memo-book-options) .memo-tools {
   --results-map-max-height: max(140px, calc(66cqh - 20rem));
 }
 .memo-section { overflow-y: auto; }
+
+/* 冊子、作成ダイアログ、選択見本、公開マップで同じ配色を使う。 */
+[data-book-theme="natural"] {
+  --book-bg: #f7efdd; --book-dot: #e3d3ae; --book-paper: #fffdf7;
+  --book-line: #eadfc6; --book-ink: #664622; --book-accent: #a76821;
+}
+[data-book-theme="sakura"] {
+  --book-bg: #fbe7eb; --book-dot: #edc2cc; --book-paper: #fff9fa;
+  --book-line: #eecbd3; --book-ink: #81354b; --book-accent: #be5372;
+}
+[data-book-theme="green"] {
+  --book-bg: #e4f1df; --book-dot: #bdd7b6; --book-paper: #fafff6;
+  --book-line: #c8dec1; --book-ink: #305b3c; --book-accent: #44865a;
+}
+[data-book-theme="sky"] {
+  --book-bg: #e2f1fc; --book-dot: #b6d5ee; --book-paper: #f8fcff;
+  --book-line: #c4dced; --book-ink: #254f76; --book-accent: #397cb3;
+}
+[data-book-theme="kraft"] {
+  --book-bg: #e5c7a2; --book-dot: #c29c6d; --book-paper: #fff3dc;
+  --book-line: #cea97c; --book-ink: #593822; --book-accent: #86532f;
+}
+[data-book-theme="mono"] {
+  --book-bg: #ececee; --book-dot: #cccdd1; --book-paper: #fff;
+  --book-line: #d2d3d6; --book-ink: #30343a; --book-accent: #555963;
+}
+[data-book-theme]:not([data-book-theme="natural"]) .scrapbook-title { color: var(--book-ink); }
+[data-book-theme]:not([data-book-theme="natural"]) .scrap-card::before {
+  background: color-mix(in srgb, var(--book-accent) 30%, transparent);
+}
+.book-cover:not([data-book-theme="natural"]) {
+  background-color: var(--book-bg);
+  border-color: var(--book-line);
+}
+.book-cover:not([data-book-theme="natural"]) > span:first-child {
+  background: var(--book-accent);
+}
+.new-book-dialog {
+  margin: auto;
+  width: min(26rem, calc(100% - 1.5rem));
+  max-height: 92dvh;
+  border: 1px solid var(--book-line);
+  border-radius: 16px;
+  padding: 1.25rem;
+  box-shadow: 0 16px 60px #17203338;
+  color: #334155;
+}
+.new-book-dialog::backdrop { background: #151c2d80; }
+.book-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.8rem), 1fr));
+  gap: 6px;
+  max-width: 38rem;
+}
+.new-book-dialog .book-themes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.book-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 5px;
+  padding: 8px 1px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--book-ink);
+  background: var(--book-paper);
+  border: 1px solid var(--book-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.book-sample {
+  width: 32px;
+  height: 36px;
+  background: radial-gradient(var(--book-dot) 1px, transparent 1.2px) 0 0 / 7px 7px var(--book-bg);
+  border-radius: 2px 5px 5px 2px;
+  border-left: 5px solid var(--book-accent);
+  box-shadow: 1px 2px 0 var(--book-line);
+}
+.book-swatch:has(:checked) {
+  border-color: var(--book-accent);
+  box-shadow: inset 0 0 0 1px var(--book-accent);
+}
+.book-swatch:has(:checked)::after {
+  content: "✓";
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  background: var(--book-accent);
+  color: white;
+  width: 16px;
+  text-align: center;
+  border-radius: 50%;
+}
+.book-swatch:focus-within { outline: 2px solid var(--book-ink); outline-offset: 1px; }

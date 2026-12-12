@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { BookThemePicker, NewBookDialog } from './BookThemePicker'
+import { bookTheme } from '../../utils/bookThemes'
 import MemoIcon from './MemoIcon'
 import MobileFacilityCard from './MobileFacilityCard'
 import MemochoTrash from './MemochoTrash'
@@ -76,8 +78,7 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *     メモだけリスト・マップに表示される（「すべて」なら全部）。従来のフィルタ条件と
  *     AND 結合して適用される。選択は localStorage（machi-memocho-book-filter）に
  *     保存され次回も維持される（stale な選択は「すべて」にフォールバック）
- *   - 「冊子の管理」折りたたみフォーム（セレクトの下・既定は閉状態）: 新規作成
- *     （作ったら選択状態にする）は常時表示。名前を変更・説明文・公開設定・削除は
+ *   - 本＋ボタンで冊子を作成すると自動選択する。管理フォームのテーマ・名前変更・説明文・公開設定・削除は
  *     選択中のブックが対象で「すべて」選択中は出さない。削除は2段階確認・
  *     そのブックのメモはすべて「デフォルト」へ移動。「デフォルト」は削除不可。
  *   - ごみ箱ビュー（view='trash'）にはバーを出さない
@@ -198,7 +199,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   }, [addToast])
 
   // (スクラップブック) ブック管理（モジュールレベルストア・他コンポーネントと共有）
-  const { books, create: createBook, rename: renameBook, remove: removeBook, setPublic: setBookPublic, setDescription: setBookDescription } = useScrapbooks()
+  const { books, create: createBook, rename: renameBook, remove: removeBook, setPublic: setBookPublic, setDescription: setBookDescription, setTheme: setBookTheme } = useScrapbooks()
 
   const cmmSync = useCmmSync()
   // (Issue #75) 公開冊子の復元（読み取り専用）。認証復帰時、種別が 'restore' なら
@@ -639,7 +640,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     // レイアウトは検索結果画面（MobileListTab）に合わせる: フル高さ flex（h-full flex flex-col）で
     // 見出し・件数・並び順、冊子バー、メモマップを固定し、
     // その下の flex-1 overflow-y-auto エリアでフィルタ・カードリストがスクロールする
-    <section aria-label="スクラップブック" className="relative h-full flex flex-col scrapbook-bg memo-section [container-type:size]">
+    <section aria-label="スクラップブック" data-book-theme={bookTheme(books.find((b) => b.id === effectiveBookFilter)?.theme)} className="relative h-full flex flex-col scrapbook-bg memo-section [container-type:size]">
       {/* 見出し・件数・並び順を最上部に固定 */}
       <div className="shrink-0 px-3 pt-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
@@ -700,6 +701,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           onCreate={createBook}
           onRename={renameBook}
           onSetDescription={setBookDescription}
+          onSetTheme={setBookTheme}
           onSetPublic={handleSetPublic}
           onDelete={handleDeleteBook}
           bookCount={selectedBookCount}
@@ -1418,7 +1420,7 @@ function MemochoCard({
  * (スクラップブックバー) メモマップの上（スクロールしない固定領域）に置く、
  * スクラップブックの切り替え・管理バー。
  *
- * 冊子選択、共有、管理を1行にまとめる。共有と管理は排他的に開き、
+ * 冊子選択、追加、共有、管理を1行にまとめる。共有と管理は排他的に開き、
  * 公開状態、無効化理由、同期時刻も開いたときだけ表示する。
  *
  * - セレクトボックス: 「すべて」＋各ブック（「デフォルト」を先頭に）。単一選択で、
@@ -1426,9 +1428,8 @@ function MemochoCard({
  *   選択は localStorage（BOOK_FILTER_STORAGE_KEY）に保存され次回も維持される。
  *   見た目はスクラップブックの絞り込みセレクト（FilterSelect）と同じ
  * - 「冊子の管理」折りたたみフォーム（セレクトの下・「冊子の管理」見出しで開閉）:
- *   新規作成・名前を変更・説明文・公開設定・削除。
- *   - 新規作成: 選択状態によらず常時表示。名前を入力して作成し、作ったら
- *     そのブックを選択状態にする
+ *   テーマ・名前の変更・説明文・公開設定・削除。
+ *   - 新規作成は本＋ボタンから開く別のダイアログで行う。
  *   - 以下は選択中のブックが対象。「すべて」選択中は出さない
  *   - 名前を変更: 選択中のブックの名前を変更する
  *   - 説明文: 選択中のブックの説明文（複数行・6行以上の高さ）を設定する。
@@ -1478,7 +1479,7 @@ function MemochoCard({
  * @param {() => void} onSyncClose 同期結果パネルを閉じる
  */
 function ScrapbookBar({
-  books, bookFilter, onSelectBook, onCreate, onRename, onSetDescription, onSetPublic, onDelete,
+  books, bookFilter, onSelectBook, onCreate, onRename, onSetDescription, onSetTheme, onSetPublic, onDelete,
   bookCount,
   onSyncClick, onTakedownClick, loginError, syncing, lastSyncAt, syncResult, onSyncClose, lastUserId
 }) {
@@ -1486,7 +1487,7 @@ function ScrapbookBar({
   const [openPanel, setOpenPanel] = useState(null)
   const manageOpen = openPanel === 'manage'
   const shareOpen = openPanel === 'share'
-  const [newName, setNewName] = useState('')
+  const [creating, setCreating] = useState(false)
   const [renameName, setRenameName] = useState('')
   const [renameDesc, setRenameDesc] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -1509,23 +1510,20 @@ function ScrapbookBar({
   const hasSyncRecord = lastSyncAt != null
   const showTakedown = bookList.length >= 1 && !hasPublicBook && hasSyncRecord
 
-  // 選択中の冊子の名前・説明文を管理フォームの入力欄にあらかじめ入れておく
-  // （旧「冊子管理」ドロップダウンでは開くときに入れていたものを、
-  // 選択が変われば随時リセットする方式に置き換えている）
+  // テーマ変更で入力中の名前・説明文を消さない。
   useEffect(() => {
-    setRenameName(selected ? selected.name : '')
-    setRenameDesc(selected && typeof selected.description === 'string' ? selected.description : '')
-  }, [selected])
+    setRenameName(selected?.name ?? '')
+  }, [selected?.id, selected?.name])
+  useEffect(() => {
+    setRenameDesc(selected?.description ?? '')
+  }, [selected?.id, selected?.description])
 
-  const handleCreate = () => {
-    const name = newName.trim()
-    if (!name) return
-    const book = onCreate(name)
-    // (ピースH) 上限到達などで作成できない場合は選択を行わない
+  const handleCreate = (name, theme) => {
+    const book = onCreate(name, theme)
     if (!book) return
     onSelectBook(book.id)
-    // 入力欄だけ空にする（フォームは開いたまま）
-    setNewName('')
+    setCreating(false)
+    setOpenPanel(null)
   }
 
   const handleRename = () => {
@@ -1614,7 +1612,7 @@ function ScrapbookBar({
       {/* 操作を1行にまとめ、その下に「冊子の管理」折りたたみフォームと
           公開状態・同期時刻などの注記を置く */}
       <div className="scrap-paper p-2 flex flex-col gap-2">
-        {/* 操作行: 冊子選択、共有、管理 */}
+        {/* 操作行: 冊子選択、追加、共有、管理 */}
         <div className="flex items-center gap-2">
           {/* ブック切替セレクト: 「すべて」＋各ブック（デフォルト先頭）。
               見た目は絞り込みセレクト（FIELD_CLASS）と揃える */}
@@ -1629,6 +1627,10 @@ function ScrapbookBar({
               <option key={b.id} value={b.id}>{b.name}{b.public ? '（公開）' : ''}</option>
             ))}
           </select>
+          <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white"
+            aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加" onClick={() => setCreating(true)}>
+            <MemoIcon name="bookAdd" />
+          </button>
           <button type="button" className="memo-tool px-2 rounded-lg border border-slate-200 bg-white"
             aria-expanded={shareOpen} onClick={() => { setCopyFeedback(''); setOpenPanel(shareOpen ? null : 'share') }}>
             <MemoIcon name="share" />共有
@@ -1722,40 +1724,9 @@ function ScrapbookBar({
             )}
             {manageOpen && (
               <div className="space-y-3 p-1">
-                {/* 新規作成（選択状態によらず常時表示） */}
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-semibold tracking-wider text-slate-400">冊子の新規作成</p>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      placeholder="冊子名"
-                      aria-label="新規冊子の名前"
-                      disabled={atBookLimit}
-                      className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-40"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleCreate}
-                      disabled={atBookLimit || !newName.trim()}
-                      className={actionButtonClass}
-                    >
-                      作成
-                    </button>
-                  </div>
-                  {atBookLimit && (
-                    <p className="text-[10px] text-amber-600" role="status">
-                      冊子の上限（{MAX_BOOKS}冊）に達しているため、新しい冊子を作れません。
-                    </p>
-                  )}
-                </div>
-
-                {/* 以下は選択中の冊子が対象。「すべて」選択中は出さない */}
+                {!selected && <p className="text-sm text-slate-600">管理する冊子を上の一覧から選んでください。</p>}
                 {selected && (
                   <>
-                    <div className="border-t border-slate-200" />
-
                     {/* 名前を変更 */}
                     <div className="space-y-1.5">
                       <p className="text-[11px] font-semibold tracking-wider text-slate-400">
@@ -1780,6 +1751,10 @@ function ScrapbookBar({
                         </button>
                       </div>
                     </div>
+
+                    <div className="border-t border-slate-200" />
+
+                    <BookThemePicker value={selected.theme} onChange={(theme) => onSetTheme(selected.id, theme)} />
 
                     <div className="border-t border-slate-200" />
 
@@ -1906,6 +1881,10 @@ function ScrapbookBar({
         <div className="mt-1.5">
           <CmmSyncResultPanel result={syncResult} book={selected} publicMapUserId={lastUserId} onClose={onSyncClose} />
         </div>
+      )}
+
+      {creating && (
+        <NewBookDialog atLimit={atBookLimit} limit={MAX_BOOKS} onCreate={handleCreate} onClose={() => setCreating(false)} />
       )}
 
       {/* 冊子削除の確認モーダル（公開取り下げ確認などと同形式） */}

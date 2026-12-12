@@ -111,6 +111,8 @@ const optionTexts = () => [...bookSelect().options].map((o) => o.textContent)
 // (スクラップブックバー) 「冊子の管理」折りたたみトグル。既定は閉じており、
 // 管理フォームの内容（新規作成など）は開いたときだけ現れる
 const manageToggle = () => screen.getByRole('button', { name: '冊子の管理' })
+const addBookButton = () => screen.getByRole('button', { name: '冊子を追加' })
+const openCreate = () => fireEvent.click(addBookButton())
 const openManage = () => fireEvent.click(manageToggle())
 
 beforeEach(() => {
@@ -142,10 +144,10 @@ describe('バーの表示', () => {
     expect(bookSelect().value).toBe('all')
     // 折りたたみは既定で閉じており、開くと管理フォームの内容が現れる
     expect(manageToggle().getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('冊子の新規作成')).toBeNull()
+    expect(screen.queryByText('管理する冊子を上の一覧から選んでください。')).toBeNull()
     openManage()
     expect(manageToggle().getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('冊子の新規作成')).toBeTruthy()
+    expect(screen.getByText('管理する冊子を上の一覧から選んでください。')).toBeTruthy()
   })
 
   it('管理と絞り込みには共通の操作ボタンのスタイルを使う', () => {
@@ -177,7 +179,7 @@ describe('バーの表示', () => {
     seedMemos([makeItem()])
     renderSection()
     const share = screen.getByRole('button', { name: '共有' })
-    expect(Array.from(bookSelect().parentElement.children)).toEqual([bookSelect(), share, manageToggle()])
+    expect(Array.from(bookSelect().parentElement.children)).toEqual([bookSelect(), addBookButton(), share, manageToggle()])
     expect(screen.queryByText('未同期')).toBeNull()
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
     openManage()
@@ -323,7 +325,7 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    openManage()
+    openCreate()
 
     // 名前が空だと「作成」は disabled
     const createBtn = screen.getByRole('button', { name: '作成' })
@@ -338,12 +340,43 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     // localStorage に保存される
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.some((b) => b.name === '桜' && b.id !== 'default')).toBe(true)
-    // 選択も保存される。フォームは開いたまま、入力欄だけ空になる
+    // 選択も保存され、モーダルは閉じる
     expect(localStorage.getItem(BOOK_FILTER_KEY)).toBe(books.find((b) => b.name === '桜').id)
-    expect(screen.getByLabelText('新規冊子の名前').value).toBe('')
-    expect(screen.getByRole('button', { name: '作成' })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
     // リストは新ブックに絞られる（該当メモがまだ無いので 0 件）
     expect(screen.getByText('全1件中、0件を表示')).toBeTruthy()
+  })
+
+  it('本＋からテーマ付き冊子を作り、設定でテーマを変更できる', () => {
+    seedMemos([makeItem()])
+    renderSection()
+    openCreate()
+    const dialog = screen.getByRole('dialog', { name: '新しい冊子を作成' })
+    fireEvent.change(within(dialog).getByLabelText('新規冊子の名前'), { target: { value: '散歩' } })
+    fireEvent.click(within(dialog).getByRole('radio', { name: '桜' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '作成' }))
+    const section = document.querySelector('.memo-section')
+    expect(section.dataset.bookTheme).toBe('sakura')
+    openManage()
+    expect(screen.queryByLabelText('新規冊子の名前')).toBeNull()
+    const input = screen.getByLabelText('冊子の名前')
+    fireEvent.change(input, { target: { value: '編集中' } })
+    fireEvent.click(screen.getByRole('radio', { name: '青空' }))
+    expect(input.value).toBe('編集中')
+    expect(section.dataset.bookTheme).toBe('sky')
+    expect(JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY)).at(-1).theme).toBe('sky')
+    selectBook('all')
+    expect(section.dataset.bookTheme).toBe('natural')
+  })
+
+  it('作成をキャンセルすると入力内容とテーマを破棄する', () => {
+    renderSection()
+    openCreate()
+    fireEvent.click(screen.getByRole('radio', { name: '新緑' }))
+    fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
+    openCreate()
+    expect(screen.getByRole('radio', { name: 'ナチュラル' }).checked).toBe(true)
+    expect(bookSelect().value).toBe('all')
   })
 
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）
@@ -357,7 +390,7 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    openManage()
+    openCreate()
 
     // 作成の入力欄・ボタンが disabled
     const createInput = screen.getByLabelText('新規冊子の名前')
@@ -401,8 +434,8 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     renderSection()
 
     openManage()
-    // 新規作成は常時出すが、名前変更などのブック対象の欄は出ない
-    expect(screen.getByText('冊子の新規作成')).toBeTruthy()
+    // 冊子の選択を案内し、名前変更などのブック対象の欄は出ない
+    expect(screen.getByText('管理する冊子を上の一覧から選んでください。')).toBeTruthy()
     expect(screen.queryByLabelText('冊子の名前')).toBeNull()
     expect(screen.queryByRole('button', { name: '変更' })).toBeNull()
     expect(screen.queryByText(/名前を変更/)).toBeNull()
@@ -498,12 +531,12 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     // 開く
     openManage()
     expect(manageToggle().getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('冊子の新規作成')).toBeTruthy()
+    expect(screen.getByText('管理する冊子を上の一覧から選んでください。')).toBeTruthy()
 
     // もう一度タップすると閉じる
     fireEvent.click(manageToggle())
     expect(manageToggle().getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('冊子の新規作成')).toBeNull()
+    expect(screen.queryByText('管理する冊子を上の一覧から選んでください。')).toBeNull()
   })
 })
 
@@ -583,8 +616,8 @@ describe('公開設定（CMM への公開）', () => {
 
     openManage()
 
-    // 新規作成は常時出すが、公開設定などのブック対象の欄は出ない
-    expect(screen.getByText('冊子の新規作成')).toBeTruthy()
+    // 冊子の選択を案内し、公開設定などのブック対象の欄は出ない
+    expect(screen.getByText('管理する冊子を上の一覧から選んでください。')).toBeTruthy()
     expect(screen.queryByText('公開設定')).toBeNull()
     expect(screen.queryByRole('button', { name: '公開にする' })).toBeNull()
     expect(screen.queryByRole('button', { name: '非公開にする' })).toBeNull()
@@ -594,7 +627,7 @@ describe('公開設定（CMM への公開）', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    openManage()
+    openCreate()
     fireEvent.change(screen.getByLabelText('新規冊子の名前'), { target: { value: '桜' } })
     fireEvent.click(screen.getByRole('button', { name: '作成' }))
 
@@ -623,7 +656,7 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     // 管理フォームを開いても、その中に移動モードのボタンは入っていない
     // （「別の冊子へ移動」はフォーム外のカード一覧側にある）
     openManage()
-    expect(screen.getByText('冊子の新規作成')).toBeTruthy()
+    expect(screen.getByText('管理する冊子を上の一覧から選んでください。')).toBeTruthy()
     const manageBlock = manageToggle().parentElement
     expect(within(manageBlock).queryByRole('button', { name: '選択' })).toBeNull()
     fireEvent.click(manageToggle())
@@ -640,7 +673,7 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
 
     enterEditMode()
     openManage()
-    expect(screen.getByText('冊子の新規作成')).toBeTruthy()
+    expect(screen.getByText('管理する冊子を上の一覧から選んでください。')).toBeTruthy()
     fireEvent.click(manageToggle())
 
     fireEvent.click(screen.getByRole('button', { name: '解除' }))

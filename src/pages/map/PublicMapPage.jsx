@@ -1,3 +1,4 @@
+import { bookTheme } from '../../utils/bookThemes'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { AppContext } from '../../context/AppContext'
 import { appReducer, createInitialState } from '../../state/appReducer'
@@ -253,6 +254,7 @@ export default function PublicMapPage() {
   // コピー項目は詳細表示がマウントされていない（エラー・0件・未選択）とき出さない。
   // 自分のマップでも項目は常に表示するが、押下時はエラーになる
   // （他人のマップならコピーしてアプリ本体を開く。実機指示 2026-12-12）
+  const theme = bookTheme(showDirectDetail ? bookMeta?.theme : selectedBook?.theme)
   const ownerUserid = userid ?? selectedBook?.userid ?? null
   const canCopyBook = showDirectDetail
     ? (!error && listItems.length > 0)
@@ -299,7 +301,7 @@ export default function PublicMapPage() {
 
   return (
     <AppContext.Provider value={{ state, dispatch }}>
-      <div className="h-dvh flex flex-col overflow-hidden scrapbook-bg">
+      <div data-book-theme={theme} className="h-dvh flex flex-col overflow-hidden scrapbook-bg">
         {/* (共通ヘッダー) アプリ本体と同じ形のヘッダー: アイコン＋タイトル
             （アプリ本体へのリンク）＋ハンバーガーメニュー（PublicMapMenu） */}
         <header className="shrink-0 bg-white border-b border-slate-200 px-4 py-2.5">
@@ -364,7 +366,7 @@ export default function PublicMapPage() {
               </p>
             </div>
           ) : (
-            <PublicMapDetailView listItems={listItems} bookName={displayBookName} bookDescription={displayBookDescription} isOwnBook={isOwnBook(userid)} copyRequestNonce={copyRequest} />
+            <PublicMapDetailView theme={theme} listItems={listItems} bookName={displayBookName} bookDescription={displayBookDescription} isOwnBook={isOwnBook(userid)} copyRequestNonce={copyRequest} />
           )
         ) : error ? (
           <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
@@ -421,6 +423,7 @@ export default function PublicMapPage() {
             ) : (
               <PublicMapDetailView
                 key={selectedBook.key}
+                theme={theme}
                 listItems={bookDetail.items}
                 bookName={selectedBook.book}
                 bookDescription={selectedBook.description}
@@ -462,7 +465,7 @@ export default function PublicMapPage() {
  * showBack が true のときは「一覧に戻る」導線を置く。
  * bookDescription があるときは先頭に説明文を表示する（空なら非表示）。
  */
-function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookName = null, bookDescription = null, isOwnBook = false, copyRequestNonce = 0 }) {
+function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null, bookName = null, bookDescription = null, isOwnBook = false, copyRequestNonce = 0 }) {
   // (ピースG2) フィルタ状態はページローカル（スクラップブックの memoFilters と同じ形状）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   // フィルタバーの開閉（スクラップブックと同じく初期は閉じ、見出しボタンで開閉する）
@@ -486,7 +489,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   // (Issue #76 第2段階) この冊子の施設を新しいスクラップブックにコピーする。
   // 成功時 true を返し、失敗・特殊時は copyResult にメッセージを設定して false。
   const performCopy = useCallback((name) => {
-    const created = create(name)
+    const created = create(name, theme)
     if (!created) {
       setCopyResult({ type: 'error', message: 'ブックの数が上限に達しているため複製できません。' })
       return false
@@ -520,7 +523,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
     }
     setCopyResult({ type: 'success', message: `「${created.name}」に${added}件を追加しました。` })
     return true
-  }, [listItems, copyBookMemos, create, remove])
+  }, [listItems, copyBookMemos, create, remove, theme])
 
   // (共通ヘッダー) メニュー「自分のスクラップブックへコピーする」のシグナル
   // （実機指示 2026-12-12）: マウント後にコピー要求シグナルが変わったときだけ
@@ -931,7 +934,8 @@ function ExploreBookCard({ group, onSelect }) {
     <button
       type="button"
       onClick={onSelect}
-      className="group w-full text-left flex overflow-hidden rounded-r-xl rounded-l-md bg-amber-50 border border-amber-200/80 shadow-[2px_2px_0_0_rgba(180,140,60,0.18),4px_4px_0_0_rgba(180,140,60,0.10)] transition hover:border-amber-400 hover:shadow-[2px_2px_0_0_rgba(180,140,60,0.30),4px_4px_0_0_rgba(180,140,60,0.16)]"
+      data-book-theme={bookTheme(group.theme)}
+      className="book-cover group w-full text-left flex overflow-hidden rounded-r-xl rounded-l-md bg-amber-50 border border-amber-200/80 shadow-[2px_2px_0_0_rgba(180,140,60,0.18),4px_4px_0_0_rgba(180,140,60,0.10)] transition hover:border-amber-400 hover:shadow-[2px_2px_0_0_rgba(180,140,60,0.30),4px_4px_0_0_rgba(180,140,60,0.16)]"
     >
       {/* 背表紙（リング綴じ） */}
       <span aria-hidden="true" className="relative w-4 shrink-0 bg-gradient-to-b from-primary-500 to-primary-700">

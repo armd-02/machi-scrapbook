@@ -1,3 +1,4 @@
+import { bookTheme } from './bookThemes.js'
 /**
  * スクラップブック（メモの分類）データ層（Piece 1: データ層）。
  *
@@ -96,6 +97,8 @@ function isValidBookEntry(entry) {
 function canonicalBook(entry) {
   return {
     id: entry.id,
+    ...(entry.theme != null && { theme: bookTheme(entry.theme) }),
+    ...(entry.cmmTheme != null && { cmmTheme: bookTheme(entry.cmmTheme) }),
     name: entry.name,
     createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : null,
     public: entry.public === true,
@@ -175,12 +178,13 @@ export function saveScrapbooks(books) {
  * @param {string} name
  * @returns {Array<object>} 新ブックを末尾に追加した新しいリスト（作成しない場合は元の配列）
  */
-export function createBook(books, name) {
+export function createBook(books, name, theme) {
   const trimmed = typeof name === 'string' ? name.trim() : ''
   if (!trimmed) return books
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）に達していれば作成しない
   if ((Array.isArray(books) ? books : []).length >= MAX_BOOKS) return books
   const book = { id: generateBookId(), name: trimmed, createdAt: new Date().toISOString(), public: false, bookKey: generateBookKey(), description: '' }
+  if (theme != null) book.theme = bookTheme(theme)
   return [...(Array.isArray(books) ? books : []), book]
 }
 

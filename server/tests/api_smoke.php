@@ -87,7 +87,7 @@ try {
     $otherToken = $db->createAuthToken(2002);
 
     /* 2. 冊子 upsert と公開一覧・説明文の保存・取得 ---------------------- */
-    [$status, $payload] = $booksApi->upsertMine($token, ['book_key' => 'book-1', 'name' => 'まちの本', 'description' => '説明文A']);
+    [$status, $payload] = $booksApi->upsertMine($token, ['book_key' => 'book-1', 'name' => 'まちの本', 'description' => '説明文A', 'theme' => 'sky']);
     check('books upsert: 新規作成', $status === 200
         && ($payload['book']['book_key'] ?? null) === 'book-1'
         && ($payload['book']['name'] ?? null) === 'まちの本'
@@ -95,6 +95,8 @@ try {
         && ($payload['book']['is_public'] ?? null) === 1);
 
     [$status, $payload] = $booksApi->upsertMine($token, ['book_key' => 'book-1', 'name' => '改題後']);
+    check('books upsert: テーマを省略しても保持される', $payload['book']['theme'] === 'sky');
+    check('books upsert: 不正テーマを拒否', $booksApi->upsertMine($token, ['book_key' => 'book-1', 'theme' => 'invalid'])[0] === 400);
     check('books upsert: 部分更新で description が保持される',
         $status === 200
         && ($payload['book']['name'] ?? null) === '改題後'
@@ -114,7 +116,7 @@ try {
         && ($payload['books'][0]['book_key'] ?? null) === 'book-1');
     $listed = $payload['books'][0] ?? [];
     check('books list: book_key/name/description/memo_count/owner_display_name/updated_at を含む',
-        isset($listed['book_key'], $listed['name'], $listed['description'], $listed['memo_count'], $listed['owner_display_name'], $listed['updated_at'])
+        $listed['theme'] === 'sky' && isset($listed['book_key'], $listed['name'], $listed['description'], $listed['memo_count'], $listed['owner_display_name'], $listed['updated_at'])
         && ($listed['description'] ?? null) === '説明文A'
         && ($listed['owner_display_name'] ?? null) === 'SakaYama');
     check('books list(?user=osm_id): osm_id 指定でも同じ', $booksApi->listPublic('1001')[0] === 200
@@ -210,11 +212,12 @@ try {
 
     // books を先に upsert すれば creates の book_key が解決される
     [$status, $payload] = $syncApi->sync($token, [
-        'books' => [['book_key' => 'book-2', 'name' => '新しい冊子', 'description' => '説明文B']],
+        'books' => [['book_key' => 'book-2', 'name' => '新しい冊子', 'description' => '説明文B', 'theme' => 'sakura']],
         'creates' => [['book_key' => 'book-2', 'osmid' => 'way/2002', 'name' => '店B', 'memo' => '']],
         'updates' => [],
         'deletes' => [],
     ]);
+    check('sync: 冊子のテーマを保存', $db->getBook(1001, 'book-2')['theme'] === 'sakura');
     check('sync: books 先行 upsert で creates の book_key が解決される', $status === 200
         && ($payload['created'][0]['book_key'] ?? null) === 'book-2');
     check('sync: 存在しない book_key の creates は 404', $syncApi->sync($token, [

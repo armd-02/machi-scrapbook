@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext'
 import { applyResultFilters, hasActiveFilters, cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
 import EditPanel from '../EditPanel'
 import MobileFacilityCard from './MobileFacilityCard'
+import MemoIcon from './MemoIcon'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import BarrierFreeSummary from './BarrierFreeSummary'
@@ -87,7 +88,7 @@ export default function MobileListTab({ onOpenDetail = null }) {
 
 /**
  * (折りたたみフィルタバー) 絞り込みの見出しトグル。スクラップブック・公開マップの
- * フィルタバーと同じ構成（ファネルアイコン＋「絞り込み ▸/▾」）。折りたたみ中でも
+ * フィルタバーと同じ構成。折りたたみ中でも
  * 条件が有効なことが分かるよう、有効条件の要約（filterSummary）を小さく添える。
  */
 function FilterToggleButton({ open, active, summary, onToggle }) {
@@ -96,13 +97,16 @@ function FilterToggleButton({ open, active, summary, onToggle }) {
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className="flex min-h-[44px] w-full items-center gap-2 text-left text-sm font-medium text-slate-700 rounded focus-visible:outline-primary-500"
+      className="flex min-h-11 w-full items-center gap-2 rounded-b-md border-t border-[#eadfc6] px-3 text-left text-sm font-semibold text-slate-700 hover:bg-amber-50 aria-expanded:bg-[#faf2df] focus-visible:outline-primary-500"
     >
-      <svg aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" /></svg>
-      <span className="shrink-0">絞り込み <span aria-hidden="true">{open ? '▾' : '▸'}</span></span>
+      <MemoIcon name="filter" />
+      <span className="shrink-0">絞り込み</span>
       {active && (
-        <span className="min-w-0 truncate text-xs font-normal text-slate-500">{summary || '絞り込み中'}</span>
+        <span className="min-w-0 truncate rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900" title={summary}>
+          {summary || '絞り込み中'}
+        </span>
       )}
+      <span className="ml-auto shrink-0"><MemoIcon name={open ? 'up' : 'down'} /></span>
     </button>
   )
 }
@@ -274,6 +278,7 @@ function PoiMobileList() {
       {hasResults && (
         <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
           <CollapsibleResultsMap
+            panelClassName="scrap-paper"
             onViewportChange={setResultsMapCenter}
             results={visible}
             fitPoiDensity
@@ -309,30 +314,29 @@ function PoiMobileList() {
         {status === 'success' && (results || []).length === 0 && <EditPanel />}
 
         {hasResults && (
-          <>
-            <button
-              type="button"
-              aria-expanded={summaryExpanded}
-              onClick={() => setSummaryExpanded((expanded) => !expanded)}
-              className="flex min-h-[44px] items-center gap-1 text-left text-xs text-slate-600 rounded focus-visible:outline-primary-500"
-            >
-              <span aria-hidden="true">{summaryExpanded ? '▾' : '▸'}</span>
-              <span>
-                {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
-                {narrowing ? '（フィルタ適用中）' : ''}
-              </span>
-            </button>
+          <div className="scrap-paper">
+            <div className="flex flex-wrap items-center gap-x-4 px-3">
+              <button
+                type="button"
+                aria-expanded={summaryExpanded}
+                onClick={() => setSummaryExpanded((expanded) => !expanded)}
+                className="flex min-h-11 items-center gap-2 text-left text-sm font-semibold text-slate-700 hover:bg-amber-50 focus-visible:outline-primary-500"
+              >
+                <MemoIcon name={summaryExpanded ? 'up' : 'down'} />
+                <span>
+                  {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
+                  {narrowing ? '（フィルタ適用中）' : ''}
+                </span>
+              </button>
+              <WorkspacePowerWifiSummary results={filtered} className="py-2" />
+            </div>
 
             {/* (#77 第3段階-2) 検索結果に対するローカル施設の登録済み検出
                 （一致があるときだけ件数表示の直下に出る） */}
             <LocalOsmDetectedPanel results={results} />
 
             {/* (B1) 属性の充足率: 表示中結果を追従 */}
-            {summaryExpanded && <AttributeCompleteness results={filtered} className="my-1" />}
-
-            {/* (作業スペース系 電源・Wi-Fi) 表示中の一覧（フィルタ適用後）の対象施設を母数とする
-                電源・Wi-Fi 集計。対象施設が0件のときは表示されない */}
-            <WorkspacePowerWifiSummary results={filtered} className="my-1" />
+            {summaryExpanded && <AttributeCompleteness results={filtered} className="mx-3 mb-3" />}
 
             {/* (共通フィルタバー) コントロール・選択肢・CSSクラス構成は ResultFilterBar に集約
                 （スクラップブックと共用。ロジックは utils/resultFilters.js）。
@@ -347,7 +351,7 @@ function PoiMobileList() {
             {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
                 種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま */}
             {filtersOpen && (
-            <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2">
+            <div className="border-t border-[#eadfc6] p-3 flex flex-wrap items-center gap-2">
               {/* キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
                   伝わるため）。フィルタ全クリアシンボル（✕）はボックス内の右端に出る
                   （表示・非表示でレイアウトがずれない） */}
@@ -403,7 +407,7 @@ function PoiMobileList() {
               />
             </div>
             )}
-          </>
+          </div>
         )}
 
         {hasResults && filtered.length === 0 && (
@@ -420,8 +424,8 @@ function PoiMobileList() {
         )}
 
         {visible.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+          <div className="scrap-paper flex flex-wrap items-center gap-2 p-2">
+            <label className="flex min-w-0 max-w-full items-center gap-2 text-sm font-medium text-slate-700">
               <span className="shrink-0">スクラップブックの登録先：</span>
               <select
                 value={targetBookId}
@@ -603,6 +607,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
       {hasResults && (
         <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
           <CollapsibleResultsMap
+            panelClassName="scrap-paper"
             kind="barrier_free"
             results={visible}
             initiallyOpen
@@ -635,15 +640,15 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
         )}
 
         {hasResults && (
-          <>
-            <p className="text-xs text-slate-600">
+          <div className="scrap-paper">
+            <p className="px-3 py-3 text-sm font-semibold text-slate-700">
               {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
               {narrowing ? '（フィルタ適用中）' : ''}
             </p>
 
             {/* データの充実度（参考）: 点字ブロック等の登録状況を可視化し充実を促す。
                 集計対象はフィルタ適用前の results 全体。歩道が0件なら表示しない */}
-            <BarrierFreeSummary results={results} />
+            <div className="px-3 empty:hidden pb-2"><BarrierFreeSummary results={results} /></div>
 
             {/* (共通フィルタバー) コントロールは ResultFilterBar 共用。
                 折りたたみ式（POI一覧・スクラップブックと同じ）で初期は閉じる */}
@@ -654,7 +659,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
               onToggle={() => setFiltersOpen((open) => !open)}
             />
             {filtersOpen && (
-            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+            <div className="border-t border-[#eadfc6] p-3 space-y-2">
               {/* キーワード行: 見出し文言は除去し、フィルタ全クリアシンボル（✕）はボックス内の右端に出る
                   （POI一覧と同様） */}
               <FilterInput
@@ -743,7 +748,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
               </div>
             </div>
             )}
-          </>
+          </div>
         )}
 
         {hasResults && filtered.length === 0 && (

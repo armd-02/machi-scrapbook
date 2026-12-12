@@ -4,7 +4,7 @@
  *
  * POST（Bearer 必須）
  * {
- *   books:   [{book_key, name, description, is_public}],
+ *   books:   [{book_key, name, description, theme, is_public}],
  *   creates: [{book_key, osmid, name, memo, rating, tags, latitude, longitude}],
  *   updates: [{id, book_key, osmid, name, memo, rating, tags, latitude, longitude}],
  *   deletes: [id, ...]
@@ -55,6 +55,12 @@ class SyncApi
                 if (isset($book[$field]) && is_scalar($book[$field])) {
                     $fields[$field] = (string) $book[$field];
                 }
+            }
+            if (array_key_exists('theme', $book)) {
+                if (!in_array($book['theme'], HttpUtil::BOOK_THEMES, true)) {
+                    return [400, ['error' => '冊子のテーマが不正です']];
+                }
+                $fields['theme'] = $book['theme'];
             }
             if (array_key_exists('is_public', $book)) {
                 $fields['is_public'] = $book['is_public'] ? 1 : 0;

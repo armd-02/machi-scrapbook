@@ -1,3 +1,4 @@
+import { mergeBookTheme } from './bookThemes.js'
 /**
  * 公開冊子の復元（Issue #75）。
  *
@@ -167,10 +168,11 @@ export async function restoreMemos({
 
   // 本人の公開 Activity を全件取得（差分取得は使わない）
   let activities
+  let remoteBooks
   try {
     const snapshot = await session.readSnapshot()
-    const publicKeys = new Set(snapshot.books.filter((book) => book.is_public === 1).map((book) => book.book_key))
-    activities = snapshot.activities.filter((activity) => publicKeys.has(activity.book_key))
+    remoteBooks = new Map(snapshot.books.filter((book) => book.is_public === 1).map((book) => [book.book_key, book]))
+    activities = snapshot.activities.filter((activity) => remoteBooks.has(activity.book_key))
   } catch (err) {
     result.errors.push(toErrorObject(err))
     return result
@@ -327,7 +329,10 @@ export async function restoreMemos({
     }
   }
 
-  result.books = currentBooks
+  result.books = currentBooks.map((book) => {
+    const remote = remoteBooks.get(book.bookKey)
+    return remote?.theme && book.public ? { ...book, ...mergeBookTheme(book, remote) } : book
+  })
   result.items = currentItems
   result.restoredBooks = restoreBookIds.size
   return result

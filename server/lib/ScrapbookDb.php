@@ -50,6 +50,11 @@ class ScrapbookDb
     /* スキーマ                                                            */
     /* ------------------------------------------------------------------ */
 
+    private function hasBookTheme(): bool
+    {
+        return in_array('theme', $this->pdo->query('PRAGMA table_info(books)')->fetchAll(PDO::FETCH_COLUMN, 1), true);
+    }
+
     private function createSchema(): void
     {
         $this->pdo->exec(<<<'SQL'
@@ -67,12 +72,26 @@ CREATE TABLE IF NOT EXISTS books (
     book_key     TEXT NOT NULL,
     name         TEXT NOT NULL DEFAULT '',
     description  TEXT NOT NULL DEFAULT '',
+    theme        TEXT NOT NULL DEFAULT 'natural',
     is_public    INTEGER NOT NULL DEFAULT 1,
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL,
     UNIQUE(owner_osm_id, book_key)
 )
 SQL);
+        // 旧DBを初めて開いた時だけ移行する。同時アクセス時はロック取得後に再確認。
+        if (!$this->hasBookTheme()) {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+            try {
+                if (!$this->hasBookTheme()) {
+                    $this->pdo->exec("ALTER TABLE books ADD COLUMN theme TEXT NOT NULL DEFAULT 'natural'");
+                }
+                $this->pdo->exec('COMMIT');
+            } catch (Throwable $e) {
+                $this->pdo->exec('ROLLBACK');
+                throw $e;
+            }
+        }
         $this->pdo->exec(<<<'SQL'
 CREATE TABLE IF NOT EXISTS memos (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -173,7 +192,7 @@ SQL);
     /* ------------------------------------------------------------------ */
 
     /**
-     * 冊子を upsert する。$fields は name/description/is_public の部分指定可。
+     * 冊子を upsert する。$fields は name/description/theme/is_public の部分指定可。
      * 未指定項目は既存値を保持する（新規時は既定値）。冊子行を返す。
      */
     public function upsertBook(int $ownerOsmId, string $bookKey, array $fields): array
@@ -182,14 +201,15 @@ SQL);
         $now = self::now();
         if ($existing === null) {
             $stmt = $this->pdo->prepare(
-                'INSERT INTO books (owner_osm_id, book_key, name, description, is_public, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO books (owner_osm_id, book_key, name, description, theme, is_public, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $stmt->execute([
                 $ownerOsmId,
                 $bookKey,
                 (string) ($fields['name'] ?? ''),
                 (string) ($fields['description'] ?? ''),
+                $fields['theme'] ?? 'natural',
                 isset($fields['is_public']) ? (int) (bool) $fields['is_public'] : 1,
                 $now,
                 $now,
@@ -199,10 +219,10 @@ SQL);
             $desc = array_key_exists('description', $fields) ? (string) $fields['description'] : $existing['description'];
             $pub = array_key_exists('is_public', $fields) ? (int) (bool) $fields['is_public'] : (int) $existing['is_public'];
             $stmt = $this->pdo->prepare(
-                'UPDATE books SET name = ?, description = ?, is_public = ?, updated_at = ?
+                'UPDATE books SET name = ?, description = ?, theme = ?, is_public = ?, updated_at = ?
                  WHERE owner_osm_id = ? AND book_key = ?'
             );
-            $stmt->execute([$name, $desc, $pub, $now, $ownerOsmId, $bookKey]);
+            $stmt->execute([$name, $desc, $fields['theme'] ?? $existing['theme'], $pub, $now, $ownerOsmId, $bookKey]);
         }
         $book = $this->getBook($ownerOsmId, $bookKey);
         if ($book === null) {

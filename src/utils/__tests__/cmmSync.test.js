@@ -1659,6 +1659,15 @@ describe('専用サーバーの冊子メタ情報', () => {
   const localBook = { id: 'b-park', bookKey: 'park', name: '公園', public: true }
   const remoteBook = { book_key: 'park', name: '公園', is_public: 1, description: 'サーバーの説明' }
 
+  it('テーマだけの変更を送り、未編集なら他端末からの変更を取り込む', async () => {
+    const { calls } = mockCmm({ books: [{ ...remoteBook, theme: 'sky' }] })
+    const result = await syncMemos({ session: SESSION, books: [{ ...localBook, theme: 'sakura', cmmTheme: 'green' }] })
+    expect(batchBodiesOf(calls)[0].books[0].theme).toBe('sakura')
+    expect(result.importedBooks[0]).toMatchObject({ theme: 'sakura', cmmTheme: 'sakura' })
+    const remote = await syncMemos({ session: SESSION, books: [{ ...localBook, theme: 'green', cmmTheme: 'green' }] })
+    expect(remote.importedBooks[0]).toMatchObject({ theme: 'sky', cmmTheme: 'sky' })
+  })
+
   it('メモの差分がなくても冊子の説明文を送る', async () => {
     const { calls } = mockCmm({ books: [remoteBook] })
     const result = await syncMemos({

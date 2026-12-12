@@ -14,6 +14,7 @@ require_once __DIR__ . '/ScrapbookDb.php';
 
 class HttpUtil
 {
+    public const BOOK_THEMES = ['natural', 'sakura', 'green', 'sky', 'kraft', 'mono'];
     public const CORS_ORIGIN = 'https://machi-scrapbook.openacrossbase.net';
 
     /** Authorization: Bearer <token> からトークンを取り出す。無ければ null */
@@ -106,6 +107,7 @@ class HttpUtil
             'book_key' => $row['book_key'],
             'name' => $row['name'],
             'description' => $row['description'],
+            'theme' => $row['theme'] ?? 'natural',
             'is_public' => (int) $row['is_public'],
             'memo_count' => isset($row['memo_count']) ? (int) $row['memo_count'] : null,
             'owner_display_name' => $row['owner_display_name'] ?? null,

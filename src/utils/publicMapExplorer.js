@@ -1,3 +1,4 @@
+import { bookTheme } from './bookThemes.js'
 /**
  * 公開マップの探索モード（userid 未指定）のための集計・絞り込み
  *
@@ -26,6 +27,7 @@ export function booksToGroups(books) {
     .filter((b) => b != null && typeof b === 'object' && typeof b.book_key === 'string' && b.book_key !== '')
     .map((b) => ({
       key: b.book_key,
+      ...(b.theme != null && { theme: bookTheme(b.theme) }),
       book: typeof b.name === 'string' && b.name !== '' ? b.name : null,
       description: typeof b.description === 'string' ? b.description : '',
       userid:

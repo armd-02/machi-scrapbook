@@ -1,3 +1,4 @@
+import { bookTheme, mergeBookTheme } from './bookThemes.js'
 /** 同期差分の計画と送信。公開マップ向けの旧 CMM 読み取りも提供する。 */
 import { bookNameOf, DEFAULT_BOOK_ID, normalizeBookId } from './scrapbooks.js'
 import { memochoKeyOf, isLocalFacility } from './memocho.js'
@@ -618,6 +619,7 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
       name: book.name,
       description: locallyEdited ? local.description : remoteDescription,
       cmmDescription: remoteDescription,
+      ...mergeBookTheme(local, book),
       public: locallyEditedPublic ? local.public === true : remotePublic,
       cmmPublic: remotePublic,
     })
@@ -626,7 +628,7 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
   const importsById = new Map(result.importedBooks.filter((book) => book.id).map((book) => [book.id, book]))
   books = books.map((book) => {
     const imported = importsById.get(book.id)
-    return imported ? { ...book, bookKey: imported.bookKey, description: imported.description, public: imported.public } : book
+    return imported ? { ...book, bookKey: imported.bookKey, description: imported.description, theme: imported.theme ?? book.theme, public: imported.public } : book
   })
 
   const validMemos = (Array.isArray(memos) ? memos : []).filter(isSyncableMemo)
@@ -761,10 +763,12 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
     book_key: book.bookKey,
     name: renamedBooks.get(book.id) ?? book.name,
     description: book.description ?? '',
+    ...(book.theme != null && { theme: bookTheme(book.theme) }),
     is_public: book.public === true,
   })).filter((book) => {
     const remoteBook = remoteBooks.get(book.book_key)
     return !remoteBook || book.name !== remoteBook.name || book.description !== (remoteBook.description ?? '')
+      || (remoteBook.theme != null && bookTheme(book.theme) !== bookTheme(remoteBook.theme))
       || book.is_public !== (remoteBook.is_public === 1)
   })
   const deletes = [...deleteSet].filter((id) => idx.remoteById.has(id))
@@ -781,6 +785,7 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], sessi
   // ⑥ 次の同期境界（取得済み Activity の最新 updated_at、無ければ現在時刻）
   if (result.errors.length === 0) {
     for (const book of result.importedBooks) {
+      if (book.theme != null) book.cmmTheme = book.theme
       book.cmmDescription = book.description
       book.cmmPublic = book.public
     }

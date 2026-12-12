@@ -1,3 +1,4 @@
+import { bookTheme } from '../utils/bookThemes'
 import { useEffect, useState } from 'react'
 import { getMemochoStoreItems } from './useMemocho'
 import { deriveAchievements } from '../utils/achievements'
@@ -105,21 +106,28 @@ export function useScrapbooks() {
   return {
     books,
 
-    setSyncMetadata: (id, { description, cmmDescription, cmmPublic }) => {
+    setSyncMetadata: (id, { description, cmmDescription, cmmPublic, theme, cmmTheme }) => {
       const current = getStore()
       const book = current.find((entry) => entry.id === id)
       if (!book || (book.description === description && book.cmmDescription === cmmDescription
-        && book.cmmPublic === cmmPublic)) return
-      setStore(current.map((entry) => entry.id === id ? { ...entry, description, cmmDescription, cmmPublic } : entry))
+        && book.cmmPublic === cmmPublic && (theme == null || (book.theme === theme && book.cmmTheme === cmmTheme)))) return
+      setStore(current.map((entry) => entry.id === id ? { ...entry, description, cmmDescription, cmmPublic, ...(theme != null && { theme, cmmTheme }) } : entry))
     },
 
     /** 新規ブックを作成する。作成されたブックを返す（名前が空なら null） */
-    create: (name) => {
+    create: (name, theme) => {
       const current = getStore()
-      const next = createBook(current, name)
+      const next = createBook(current, name, theme)
       if (next === current) return null
       setStore(next)
       return next[next.length - 1]
+    },
+
+    setTheme: (id, value, cmmTheme) => {
+      const theme = bookTheme(value)
+      setStore(getStore().map((book) => book.id === id
+        ? { ...book, theme, ...(cmmTheme && { cmmTheme }) }
+        : book))
     },
 
     /** 選択中のブックの名前を変更する。変更できたら true */

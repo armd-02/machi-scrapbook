@@ -5,10 +5,10 @@
  * - GET ?user=<表示名または osm_id>: その利用者の公開冊子一覧（探索用フィルタ付き）。
  *   利用者が存在しなければ 404。
  * - GET（user なし）: 全利用者の公開冊子一覧（探索用）。
- * - POST（Bearer 必須）{ book_key, name?, description?, is_public? }:
+ * - POST（Bearer 必須）{ book_key, name?, description?, theme?, is_public? }:
  *   自分の冊子を upsert して返す。book_key は必須（英数と -_ のみ・64文字以内）。
  *
- * 各冊子の形: { book_key, name, description, is_public, memo_count, owner_display_name, updated_at }
+ * 各冊子の形: { book_key, name, description, theme, is_public, memo_count, owner_display_name, updated_at }
  *
  * ハンドラは [HTTPステータス, レスポンス配列] を返す。
  */
@@ -58,6 +58,12 @@ class BooksApi
             if (isset($body[$key]) && is_scalar($body[$key])) {
                 $fields[$key] = (string) $body[$key];
             }
+        }
+        if (array_key_exists('theme', $body)) {
+            if (!in_array($body['theme'], HttpUtil::BOOK_THEMES, true)) {
+                return [400, ['error' => '冊子のテーマが不正です']];
+            }
+            $fields['theme'] = $body['theme'];
         }
         if (array_key_exists('is_public', $body)) {
             $fields['is_public'] = $body['is_public'] ? 1 : 0;

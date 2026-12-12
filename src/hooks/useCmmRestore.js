@@ -159,6 +159,9 @@ export function useCmmRestore() {
           if (existing.name !== book.name) {
             scrapbooksRef.current.rename(book.id, book.name)
           }
+          if (book.cmmTheme && (existing.theme !== book.theme || existing.cmmTheme !== book.cmmTheme)) {
+            scrapbooksRef.current.setTheme(book.id, book.theme, book.cmmTheme)
+          }
           if (existing.bookKey !== book.bookKey) {
             scrapbooksRef.current.setBookKey(book.id, book.bookKey)
           }
