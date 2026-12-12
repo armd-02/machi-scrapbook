@@ -60,10 +60,9 @@ import './publicMapLayout.css'
  *   種別詳細・Wi-Fi／電源・車椅子・★評価。ResultFilterBar 部品と
  *   memochoFilters のロジックを再利用）。状態はページローカル。
  *   絞り込みはカード一覧と地図のピンの両方に効く（スクラップブックと同じ挙動）。
- * - (ピースG2) 「スクラップブックに追加」ボタン: 検索結果カードと同じ保存処理
- *   （useMemocho のトグル）。追加先は
- *   この端末のスクラップブックのデフォルト冊子で、保存形式・重複時の扱いは検索結果
- *   からの追加と同一（useMemocho の addMemocho を再利用）。投稿の
+ * - 施設カードには「スクラップブックに追加」「スクラップブックから削除」ボタンは
+ *   どちらも無い（追加・削除とも公開マップには置かない。実機指示 2026-12-12）。
+ *   投稿の
  *   tags もそのまま保存される。
  *
  * (Issue #74) userid が無い場合: 案内文ではなく、全公開冊子を
@@ -247,16 +246,17 @@ export default function PublicMapPage() {
   const filteredTotalItems = totalExplorationItems(filteredBookGroups)
 
   // (共通ヘッダー) メニュー「自分のスクラップブックへコピーする」のコンテキスト:
-  // 対象冊子の所有者 userid と、コピー（複製ダイアログ）を出せるか。
+  // 対象冊子の所有者 userid と、コピー項目を出せるか。
   // 所有者は userid モード（一覧・直接詳細）では userid、探索モードでは選択中冊子の所有者。
-  // コピー項目は詳細表示がマウントされていない（エラー・0件・未選択）とき出さない
+  // コピー項目は詳細表示がマウントされていない（エラー・0件・未選択）とき出さない。
+  // 自分のマップでも項目は常に表示するが、押下時はエラーになる
+  // （他人のマップならコピーしてアプリ本体を開く。実機指示 2026-12-12）
   const ownerUserid = userid ?? selectedBook?.userid ?? null
   const canCopyBook = showDirectDetail
-    ? (!error && listItems.length > 0 && !isOwnBook(userid))
+    ? (!error && listItems.length > 0)
     : !!(selectedBook
       && bookDetail?.key === selectedBookKey
-      && bookDetail.items && bookDetail.items.length > 0 && !bookDetail.error
-      && !isOwnBook(selectedBook.userid))
+      && bookDetail.items && bookDetail.items.length > 0 && !bookDetail.error)
   // メニューのコピー項目のシグナル（押下ごとにインクリメント）。詳細表示側で
   // マウント後の変化だけを監視し、既存の複製ダイアログを開くのに使う
   const [copyRequest, setCopyRequest] = useState(0)
@@ -458,35 +458,26 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
   const [showCopyDialog, setShowCopyDialog] = useState(false)
   const [copyResult, setCopyResult] = useState(null)
 
-  // (共通ヘッダー) メニュー「自分のスクラップブックへコピーする」のシグナル:
-  // マウント後にコピー要求シグナル（copyRequestNonce）が変わったときだけ
-  // 既存の複製ダイアログを開く
-  // （マウント時点で既に値がある場合は、別の冊子への遷移で自動起動しない）
-  const lastCopyNonceRef = useRef(copyRequestNonce)
-  useEffect(() => {
-    if (copyRequestNonce === lastCopyNonceRef.current) return
-    lastCopyNonceRef.current = copyRequestNonce
-    if (!isOwnBook) setShowCopyDialog(true)
-  }, [copyRequestNonce, isOwnBook])
-
   // そのうち、自分のスクラップブックにすでに登録済みの施設数（冊子を問わず）
   const alreadyRegistered = useMemo(
     () => listItems.filter((item) => hasMemocho(memoItems, memochoKeyOf(item))).length,
     [listItems, memoItems]
   )
 
-  const handleCopy = (name) => {
+  // (Issue #76 第2段階) この冊子の施設を新しいスクラップブックにコピーする。
+  // 成功時 true を返し、失敗・特殊時は copyResult にメッセージを設定して false。
+  const performCopy = useCallback((name) => {
     const created = create(name)
     if (!created) {
       setCopyResult({ type: 'error', message: 'ブックの数が上限に達しているため複製できません。' })
-      return
+      return false
     }
     // (Issue #76) 冊子の作成自体の保存が失敗した場合は複製を進めない
     // （作成された冊子を削除して残さない）
     if (!isScrapbooksLastSaveOk()) {
       remove(created.id)
       setCopyResult({ type: 'error', message: 'スクラップブックへの保存に失敗しました。' })
-      return
+      return false
     }
     const { added, ok } = copyBookMemos(listItems, created.id)
     if (!ok) {
@@ -494,13 +485,13 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       // （永続化できなかった追加は copyBookMemos 側で取り消済み）
       remove(created.id)
       setCopyResult({ type: 'error', message: 'スクラップブックへの保存に失敗しました。' })
-      return
+      return false
     }
     if (added === 0) {
       // (Issue #76) 追加が 0 件なら作成した冊子は削除する
       remove(created.id)
       setCopyResult({ type: 'warn', message: '追加できる施設がなかったため、冊子は作成しませんでした。' })
-      return
+      return false
     }
     // 成功: 選択ブックを新しいブックに設定し、スクラップブックへ誘導する準備（次回表示で反映）
     try {
@@ -509,7 +500,30 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
       // localStorage 不可でもスクラップブックへの誘導は可能（フィルタは次回表示で反映）
     }
     setCopyResult({ type: 'success', message: `「${created.name}」に${added}件を追加しました。` })
-  }
+    return true
+  }, [listItems, copyBookMemos, create, remove])
+
+  // (共通ヘッダー) メニュー「自分のスクラップブックへコピーする」のシグナル
+  // （実機指示 2026-12-12）: マウント後にコピー要求シグナルが変わったときだけ
+  //   - 自分以外のマップ: 自分のスクラップブックにコピーして
+  //     まちのスクラップブック（アプリ本体・?view=memo）を開く
+  //   - 自分のマップ: エラーを表示するだけ（コピーしない。所有者判定は
+  //     isOwnBook＝ログイン中セッション/最終同期 userid の一致）
+  // （マウント時点で既に値がある場合は、別の冊子への遷移で自動起動しない）
+  const lastCopyNonceRef = useRef(copyRequestNonce)
+  useEffect(() => {
+    if (copyRequestNonce === lastCopyNonceRef.current) return
+    lastCopyNonceRef.current = copyRequestNonce
+    if (isOwnBook) {
+      setCopyResult({ type: 'error', message: '自分のマップのためコピーできません。' })
+      return
+    }
+    // 自分以外のマップ: 複製ダイアログと同じ既定名でコピーし、
+    // 成功したらアプリ本体へ遷移する（失敗は copyResult に表示される）
+    if (performCopy(bookName ? `${bookName}のコピー` : '公開マップのコピー')) {
+      window.location.replace(memoViewUrl())
+    }
+  }, [copyRequestNonce, isOwnBook, bookName, performCopy])
 
   // (Issue #76 第2段階) スクラップブック画面（?view=memo）へ誘導。
   // 選択ブックは copyBookMemos 時に localStorage に書き出される
@@ -801,14 +815,16 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         )}
       </div>
 
-      {/* (Issue #76 第2段階) 「このスクラップブックを複製する」確認ダイアログ */}
-      {showCopyDialog && !isOwnBook && (
+      {/* (Issue #76 第2段階) 「このスクラップブックを複製する」確認ダイアログ
+          （件数行右の複製ボタンからのみ開く。自分の冊子では複製ボタンが出ない。
+           メニューのコピー項目はダイアログを経由せず直接コピーする） */}
+      {showCopyDialog && (
         <BookCopyDialog
           defaultBookName={`${bookName}のコピー`}
           totalToImport={listItems.length}
           alreadyRegistered={alreadyRegistered}
           facilities={listItems}
-          onCopy={handleCopy}
+          onCopy={performCopy}
           onCancel={() => setShowCopyDialog(false)}
         />
       )}
@@ -950,8 +966,8 @@ function formatUpdatedAt(value) {
  *   publicMapLayout.css の .pm-row-details が grid-template-rows で平滑化）。
  *   メモ全文・ブック・住所/電話/Web/営業時間・「施設情報」折りたたみ。
  *   非選択行でも詳細は DOM に残るが CSS で隠れる（アニメーションのため）。
- * - (ピースG2) 「スクラップブックに追加」ボタンは検索結果カードと同じ保存処理
- *   （useMemocho・デフォルト冊子）。登録済みは2段階確認で削除（#73 U2）。
+ * - 「スクラップブックに追加」「スクラップブックから削除」ボタンはどちらも
+ *   置かない（追加・削除とも公開マップには置かない。実機指示 2026-12-12）。
  * - 編集操作（メモ編集・評価変更）は無い。
  * - カードDOMの id は map-card-<key>（ピンタップ時のスクロール先）。
  */
@@ -968,21 +984,7 @@ function PublicMapRow({ item, onSelect, selected = false }) {
   const openingHours = formatOpeningHoursJa(tags.opening_hours)
   const infoItems = keyInfoFor(item).items
 
-  // (#76 V3) 保存判定は登録先冊子単位。公開地図はデフォルト冊子。
-  const { has, toggle } = useMemocho()
-  const registered = has(key, 'default')
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
-
-  // 登録済みボタンのタップ: 誤削除防止のため即削除せず確認帯を出す（#73 U2 と同じ）
-  const onToggleMemo = (event) => {
-    event.stopPropagation()
-    if (registered) {
-      setConfirmDelete(true)
-      return
-    }
-    toggle(item, 'default')
-  }
 
   return (
     <div
@@ -1086,42 +1088,7 @@ function PublicMapRow({ item, onSelect, selected = false }) {
                 ))}
               </ul>
             )}
-            {confirmDelete ? (
-              <div className="flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-2 py-1.5">
-                <p className="text-xs text-rose-700">スクラップブックから削除しますか？</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    toggle(item, 'default')
-                    setConfirmDelete(false)
-                  }}
-                  className="min-h-[32px] rounded-md border border-rose-300 bg-white px-2 text-xs text-rose-700 hover:bg-rose-100"
-                >
-                  削除する
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="min-h-[32px] rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-600 hover:bg-slate-50"
-                >
-                  キャンセル
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                aria-label={registered ? 'スクラップブックから削除' : 'スクラップブックに追加'}
-                aria-pressed={registered}
-                onClick={onToggleMemo}
-                className={`min-h-[32px] rounded-lg border px-2.5 text-xs ${
-                  registered
-                    ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {registered ? '✕ スクラップブックから削除' : '＋ スクラップブックに追加'}
-              </button>
-            )}
+            {/* 追加・削除ボタンは置かない（実機指示 2026-12-12） */}
           </div>
         </div>
       </div>
@@ -1135,12 +1102,16 @@ function PublicMapRow({ item, onSelect, selected = false }) {
  * アプリ本体の HeaderMenu と同じ形（☰ ボタン＋role="menu" のドロップダウン、
  * メニュー外タップで閉じる）だが、公開マップ向けの内容:
  *   - {userid}さんの公開マップ一覧   そのアカウントの公開冊子一覧（?userid=○○）
- *   - 自分のスクラップブックへコピーする  既存の複製ダイアログ（BookCopyDialog）を開く
+ *   - 自分のスクラップブックへコピーする
+ *       自分以外のマップ: 自分のスクラップブックにコピーして
+ *       まちのスクラップブック（アプリ本体）を開く
+ *       自分のマップ: エラーを表示する（コピーしない）
  *   - まちのスクラップブックを開く   アプリ本体（BASE_URL）
  *   - 使い方マニュアル / プライバシーポリシー（AboutPanel と同じ静的ページ）
  *
  * 「公開マップ一覧」は対象冊子の所有者が分かる場合のみ、「コピー」は
- * 他人の冊子で詳細表示中（複製ダイアログを出せる状態）のみ表示する。
+ * 冊子詳細表示中は常に表示する（自分のマップでも項目は出す。押下時は
+ * エラーになる。実機指示 2026-12-12）。
  * 項目は1行表示（whitespace-nowrap）、メニュー幅は内容に合わせる（w-max）。
  * 長いユーザー名でも画面幅を超える場合は横スクロールで対応する。
  */
@@ -1203,7 +1174,7 @@ function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
                   role="menuitem"
                   onClick={() => { closeMenu(); onRequestCopy() }}
                   className={itemClass}
-                  title="この冊子を自分のスクラップブックに複製します"
+                  title="このマップを自分のスクラップブックにコピーして開きます（自分のマップはコピーできません）"
                 >
                   📋 自分のスクラップブックへコピーする
                 </button>

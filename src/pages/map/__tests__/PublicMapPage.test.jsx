@@ -25,7 +25,7 @@ import { MEMOCHO_STORAGE_KEY, MEMOCHO_BOOK_FILTER_KEY } from '../../../utils/mem
 import * as memocho from '../../../utils/memocho'
 import { memoViewUrl } from '../../../utils/memoViewUrl'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
-import { REGISTRATION_BOOK_STORAGE_KEY, resetRegistrationBookStore } from '../../../hooks/useRegistrationBook'
+import { resetRegistrationBookStore } from '../../../hooks/useRegistrationBook'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
 import * as scrapbooks from '../../../utils/scrapbooks'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
@@ -114,6 +114,30 @@ function makeMemo(overrides = {}) {
 
 function setUrl(path) {
   window.history.pushState({}, '', path)
+}
+
+// window.location.replace による遷移（アプリ本体を開く処理）は jsdom では
+// 実行せず、引数を記録するスパイでスタブする。restore で元の location を戻す。
+// ※ ページが window.location.search を読むため、setUrl の後に search を
+//   引き継いでスタブする
+function stubLocationReplace(search = '') {
+  const original = window.location
+  const replace = vi.fn()
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    writable: true,
+    value: { search, href: `https://example.com${search}`, replace },
+  })
+  return {
+    replace,
+    restore: () => {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        writable: true,
+        value: original,
+      })
+    },
+  }
 }
 
 // 地図はマウント後の effect で非同期に生成される（モックの load は
@@ -454,7 +478,7 @@ describe('共通ヘッダーとハンバーガーメニュー', () => {
     expect(listLink.getAttribute('href')).toBe(`?userid=${encodeURIComponent('u1')}`)
     // 一覧・アプリ本体・マニュアル・プライバシーの各項目が描画されていること
     //（リンククリックは jsdom では遷移しないが、メニューはクリックで閉じるため
-    // 存在確認のみとし、ダイアログ起動は別のテストで検証する）
+    // 存在確認のみとし、コピー動作は別のテストで検証する）
     expect(screen.getByRole('menuitem', { name: /自分のスクラップブックへコピーする/ })).toBeTruthy()
     const openApp = screen.getByRole('menuitem', { name: /まちのスクラップブックを開く/ })
     expect(openApp.getAttribute('href')).toBe('/')
@@ -462,31 +486,65 @@ describe('共通ヘッダーとハンバーガーメニュー', () => {
     expect(screen.getByRole('menuitem', { name: /プライバシーポリシー/ }).getAttribute('href')).toBe('/privacy/')
   })
 
-  it('メニューのコピー項目で既存の複製ダイアログが開く', async () => {
+  it('メニューのコピー項目: 自分以外のマップはコピーしてアプリ本体を開く（ダイアログは出ない）', async () => {
+    // 実機指示 2026-12-12: 他人のマップのコピーはダイアログを経由せず、
+    // コピー後すぐにまちのスクラップブック（アプリ本体）を開く
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
-    render(<PublicMapPage />)
-    await screen.findByText('テスト珈琲店')
-    expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /自分のスクラップブックへコピーする/ }))
-    const dialog = await screen.findByRole('dialog')
-    expect(dialog.textContent).toContain('このスクラップブックを複製する')
-    // メニューは閉じている
-    expect(screen.getByRole('button', { name: 'メニュー' }).getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('menu')).toBeNull()
+    const loc = stubLocationReplace(window.location.search)
+    resetScrapbooksStore()
+    try {
+      render(<PublicMapPage />)
+      await screen.findByText('テスト珈琲店')
+      fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: /自分のスクラップブックへコピーする/ }))
+      // 複製ダイアログは表示されない
+      expect(screen.queryByRole('dialog')).toBeNull()
+      // 新しい冊子（既定名「本集のコピー」）に1件がコピーされている
+      const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+      const newBook = books.find((b) => b.name === '本集のコピー')
+      expect(newBook).toBeTruthy()
+      const items = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+      expect(items).toHaveLength(1)
+      // まちのスクラップブック（アプリ本体・?view=memo）を開く
+      expect(loc.replace).toHaveBeenCalledWith(memoViewUrl())
+      // メニューは閉じている
+      expect(screen.getByRole('button', { name: 'メニュー' }).getAttribute('aria-expanded')).toBe('false')
+      expect(screen.queryByRole('menu')).toBeNull()
+    } finally {
+      loc.restore()
+      resetScrapbooksStore()
+    }
   })
 
-  it('自分の冊子ではコピー項目が出ない', async () => {
+  it('メニューのコピー項目: 自分のマップはエラー表示でコピーしない（項目は常に表示）', async () => {
     // この端末で最後に同期した userid を u1 にすると、対象冊子が自分の冊子になる
     localStorage.setItem('machi-cmm-last-userid-v1', JSON.stringify('u1'))
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
-    render(<PublicMapPage />)
-    await screen.findByText('テスト珈琲店')
-    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('menuitem', { name: 'u1さんの公開マップ一覧' })).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: /コピーする/ })).toBeNull()
+    const loc = stubLocationReplace(window.location.search)
+    resetScrapbooksStore()
+    try {
+      render(<PublicMapPage />)
+      await screen.findByText('テスト珈琲店')
+      fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
+      // 自分のマップでも項目は常に表示される（実機指示 2026-12-12）
+      const copyItem = screen.getByRole('menuitem', { name: /自分のスクラップブックへコピーする/ })
+      expect(copyItem).toBeTruthy()
+      fireEvent.click(copyItem)
+      // エラーを表示し、コピーも遷移もしない
+      expect(await screen.findByText('自分のマップのためコピーできません。')).toBeTruthy()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(loc.replace).not.toHaveBeenCalled()
+      expect(localStorage.getItem(MEMOCHO_STORAGE_KEY)).toBeNull()
+      const storedBooks = localStorage.getItem(SCRAPBOOKS_STORAGE_KEY)
+      if (storedBooks) {
+        expect(JSON.parse(storedBooks).some((b) => String(b.name).includes('コピー'))).toBe(false)
+      }
+    } finally {
+      loc.restore()
+      resetScrapbooksStore()
+    }
   })
 
   it('userid のみ（冊子一覧）: 所有者不明なのでコピー項目は出ず、一覧リンクのみ', async () => {
@@ -756,8 +814,8 @@ describe('エラー', () => {
 })
 
 describe('ピースG2: フィルタ・スクラップブック追加', () => {
-  // 「スクラップブックに追加」は端末のスクラップブック（モジュールストア＋localStorage）を変更するため、
-  // テスト間で隔離する
+  // スクラップブック登録の削除は端末のスクラップブック（モジュールストア＋localStorage）を
+  // 変更するため、テスト間で隔離する
   beforeEach(() => {
     localStorage.clear()
     resetMemochoStore()
@@ -857,44 +915,18 @@ describe('ピースG2: フィルタ・スクラップブック追加', () => {
     expect(screen.getByText('1件')).toBeTruthy()
   })
 
-  it('「スクラップブックに追加」でこの端末のスクラップブックに保存される（tags を含む）', async () => {
-    mockFetch({
-      books: [makeBook()],
-      memos: [makeMemo({
-        tags: {
-          amenity: 'cafe',
-          name: 'テスト珈琲店',
-          internet_access: 'yes',
-          opening_hours: '09/01-17/12',
-        },
-      })],
-    })
+  it('カードに「スクラップブックに追加」「スクラップブックから削除」ボタンは無い（公開マップに追加・削除は置かない）', async () => {
+    mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
-
-    // 「スクラップブックに追加」ボタンがある（検索結果カードと同じトグル）
-    fireEvent.click(await screen.findByRole('button', { name: /スクラップブックに追加/ }))
-
-    // ボタンが「スクラップブックから削除」に切り替わる
-    expect(await screen.findByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
-
-    // localStorage のスクラップブックに、投稿の tags を含むアイテムが保存される
-    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
-    const item = stored.find((i) => i.type === 'node' && i.id === 1001)
-    expect(item).toBeTruthy()
-    expect(item.name).toBe('テスト珈琲店')
-    expect(item.tags).toEqual({
-      amenity: 'cafe',
-      name: 'テスト珈琲店',
-      internet_access: 'yes',
-      opening_hours: '09/01-17/12',
-    })
-    expect(item.memo).toBe('')
-    expect(item.rating).toBe(0)
+    // 実機指示 2026-12-12: 「＋ スクラップブックに追加」「✕ スクラップブックから削除」
+    // どちらもカードには置かない
+    expect(screen.queryByRole('button', { name: /スクラップブックに追加/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /スクラップブックから削除/ })).toBeNull()
   })
 
-  it('登録済みの施設は「スクラップブックから削除」表示で、タップで削除される（検索結果と同じ扱い）', async () => {
+  it('登録済みの施設でもカードに追加・削除ボタンは出ず、登録状態は変わらない', async () => {
     // 事前登録: 端末のスクラップブックに node/1001 が入っている
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       {
@@ -912,54 +944,16 @@ describe('ピースG2: フィルタ・スクラップブック追加', () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
+    await screen.findByText('テスト珈琲店')
 
-    // 初回表示が「スクラップブックから削除」
-    expect(await screen.findByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
-
-    // (#73 U2) タップすると確認帯が出る（即削除しない）
-    fireEvent.click(screen.getByRole('button', { name: /スクラップブックから削除/ }))
-    expect(screen.getByText('スクラップブックから削除しますか？')).toBeTruthy()
-    // 確認帯の「削除する」で初めてごみ箱へ移動
-    fireEvent.click(screen.getByRole('button', { name: '削除する' }))
-    expect(await screen.findByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
+    // 実機指示 2026-12-12: 登録済みでも「スクラップブックから削除」は出さない
+    expect(screen.queryByRole('button', { name: /スクラップブックから削除/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /スクラップブックに追加/ })).toBeNull()
+    // 登録は変更されない（ごみ箱へ移動もしない）
     const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     const item = stored.find((i) => i.type === 'node' && i.id === 1001)
-    expect(item.deletedAt).toBeTruthy()
-  })
-
-  it('公開地図は登録先冊子に依存せず default 冊子レベルで保存・チェックする（#76 V3）', async () => {
-    // 登録先を sb_travel に設定（検索結果カードなら sb_travel を使う）
-    localStorage.setItem(REGISTRATION_BOOK_STORAGE_KEY, 'sb_travel')
-    resetRegistrationBookStore()
-    // 施設は sb_travel にのみ登録済み（default には無い）
-    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
-      {
-        type: 'node',
-        id: 1001,
-        name: 'テスト珈琲店',
-        lat: 34.85,
-        lon: 135.5,
-        tags: { amenity: 'cafe', name: 'テスト珈琲店' },
-        memo: '',
-        rating: 0,
-        addedAt: '2026-01-01T00:00:00.000Z',
-        bookId: 'sb_travel',
-      },
-    ]))
-    mockFetch({ books: [makeBook()], memos: [makeMemo()] })
-    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
-    render(<PublicMapPage />)
-
-    // 登録先（sb_travel）に登録済みでも、公開地図は default を見るため「スクラップブックに追加」
-    expect(await screen.findByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
-
-    // タップで default 冊子に追加される（sb_travel の登録とは独立）
-    fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
-    const stored = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
-    const items = stored.filter((i) => i.type === 'node' && i.id === 1001)
-    expect(items).toHaveLength(2)
-    expect(items.some((i) => i.bookId === 'default' && !i.deletedAt)).toBe(true)
-    expect(items.some((i) => i.bookId === 'sb_travel' && !i.deletedAt)).toBe(true)
+    expect(item).toBeTruthy()
+    expect(item.deletedAt).toBeFalsy()
   })
 })
 
