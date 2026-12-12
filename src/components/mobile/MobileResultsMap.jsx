@@ -221,7 +221,7 @@ function isLngLatInBounds(bounds, lon, lat) {
 // (ピースB) panSelectionOnlyWhenOffscreen のとき、点選択でピンが既に地図範囲内に
 // いるならカメラを動かさない（false なら従来どおり常にフォーカスする）。
 function shouldFocusSelection(map, selection, panOnlyWhenOffscreen) {
-  if (!panOnlyWhenOffscreen) return true
+  if (selection?.centerOnly || !panOnlyWhenOffscreen) return true
   if (
     selection?.geometry == null &&
     Number.isFinite(selection?.lon) && Number.isFinite(selection?.lat) &&
@@ -245,6 +245,10 @@ function focusSelection(map, selection) {
   }
   const [lon, lat] = geometry?.coordinates ?? [selection?.lon, selection?.lat]
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return
+  if (selection?.centerOnly) {
+    map.jumpTo({ center: [lon, lat] })
+    return
+  }
   map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), SELECTED_POI_MIN_ZOOM) })
 }
 

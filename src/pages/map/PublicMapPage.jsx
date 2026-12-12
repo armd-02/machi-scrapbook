@@ -605,7 +605,7 @@ function PublicMapDetailView({ listItems, showBack = false, onBack = null, bookN
         previousCardTop: row?.getBoundingClientRect().top,
       }
     }
-    selectFacility(item, null, { focusMap: false })
+    selectFacility(item, null, { centerOnly: true })
   }
 
   // 選択の反映後に測り、一覧だけを必要な距離だけ動かす。

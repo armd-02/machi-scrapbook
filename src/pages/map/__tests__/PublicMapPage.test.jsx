@@ -1165,28 +1165,28 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     restore()
   })
 
-  it('一覧から地図の表示範囲外の施設を開いても、ハイライトだけ変わる', async () => {
+  it.each([[34.86, 135.51], [35.5, 136.5]])('一覧から施設を開くとズームを指定せず中心だけ移す（%s, %s）', async (latitude, longitude) => {
     mockFetch({
       books: [makeBook()],
       memos: [
         makeMemo(),
-        makeMemo({ id: 2, osmid: 'node/2002', name: '範囲外の施設', latitude: 35.5, longitude: 136.5 }),
+        makeMemo({ id: 2, osmid: 'node/2002', name: '選択する施設', latitude, longitude }),
       ],
     })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
-    const head = (await screen.findByText('範囲外の施設')).closest('.pm-row-head')
+    const head = (await screen.findByText('選択する施設')).closest('.pm-row-head')
     const map = await getMap()
     await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
-    const cameraCalls = () => map._calls.filter(({ name }) => ['easeTo', 'fitBounds', 'flyTo', 'panTo'].includes(name)).length
-    const before = cameraCalls()
+    const cameraCalls = () => map._calls.filter(({ name }) => ['jumpTo', 'easeTo', 'fitBounds', 'flyTo', 'panTo'].includes(name))
+    const before = cameraCalls().length
 
     await act(async () => { fireEvent.click(head) })
     expect(head.getAttribute('aria-pressed')).toBe('true')
     expect(map._layers.find(({ id }) => id === 'poi-selected-background')?.filter).toEqual(['==', ['get', 'key'], 'node/2002'])
     await act(async () => { fireEvent.click(head) })
     expect(head.getAttribute('aria-pressed')).toBe('false')
-    expect(cameraCalls()).toBe(before)
+    expect(cameraCalls().slice(before)).toEqual([{ name: 'jumpTo', args: [{ center: [longitude, latitude] }] }])
   })
 
   it('スクロールで範囲外のピンが選択されると、地図がそのピンを中心へパンする', async () => {
