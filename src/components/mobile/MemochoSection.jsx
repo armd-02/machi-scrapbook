@@ -1431,39 +1431,9 @@ function MemochoCard({
  * 冊子選択、追加、共有、管理を1行にまとめる。共有と管理は排他的に開き、
  * 公開状態、無効化理由、同期時刻も開いたときだけ表示する。
  *
- * - セレクトボックス: 「すべて」＋各ブック（「デフォルト」を先頭に）。単一選択で、
- *   選択中のブックのメモだけリスト・マップに表示される（「すべて」なら全部）。
- *   選択は localStorage（BOOK_FILTER_STORAGE_KEY）に保存され次回も維持される。
- *   見た目はスクラップブックの絞り込みセレクト（FilterSelect）と同じ
- * - 「冊子の管理」折りたたみフォーム（セレクトの下・「冊子の管理」見出しで開閉）:
- *   テーマ・名前の変更・説明文・公開設定・削除。
- *   - 新規作成は本＋ボタンから開く別のダイアログで行う。
- *   - 以下は選択中のブックが対象。「すべて」選択中は出さない
- *   - 名前を変更: 選択中のブックの名前を変更する
- *   - 説明文: 選択中のブックの説明文（複数行・6行以上の高さ）を設定する。
- *     空保存で説明文を消せる。公開マップの冊子カード・詳細に表示される
- *   - 公開設定: 選択中のブックの公開（public）を切り替える。
- *     「デフォルト」ブックも対象。ボタンラベルが現在状態を示す（公開なら
- *     「非公開にする」、非公開なら「公開にする」）。タップで即座に保存される
- *   - 削除: 選択中のブックを削除し、そのブックのメモはすべて「デフォルト」へ
- *     移す（2段階確認）。「デフォルト」は削除できない（名前変更は可）
- * - 公開ブックはセレクトのラベルに「（公開）」が付く
- * - (U3) 選択中の冊子の状態はセレクトの右に文字で表示（非公開は「非公開」、
- *   公開設定済みは「公開設定済み」。「すべて」選択中は出さない）。
- *   公開設定には「公開設定だけでは公開されない」「非公開にしても
- *   反映するまで公開マップに残る」の注記を出す
- * - 「公開地図へ反映」ボタン: 認証が有効ならすぐに同期し、必要なときは認証画面へ進む。
- *   同期中は無効化されラベルが「同期中…」に変わる。最終同期時刻がある場合、
- *   ボタンの右に「最終: YYYY/MM/DD HH:MM」を表示する。同期完了後はバーの下に
- *   結果パネル（CmmSyncResultPanel）が表示され、✕ で閉じられる
- * - 「公開地図へ反映」ボタン: 公開冊子が1つ以上ある限り「すべて」選択中や
- *   非公開冊子選択中でも 有効（同期は公開冊子すべてが対象のため）。公開冊子が
- *   ゼロのときだけ無効化し、「公開冊子がありません」の注記を表示する
- * - 「公開マップのURLをコピー」と「自分の公開マップを開く」: 公開冊子が1つ以上
- *   あれば選択状態（すべて／非公開冊子／公開冊子）によらず有効。公開冊子が
- *   ゼロのときだけ無効。URLは公開冊子選択中ならその冊子のURL（従来どおり）、
- *   「すべて」または非公開冊子選択中なら冊子一覧のURL（book_keyなし・useridのみ）
- * - 最終同期時刻の表示はそのまま
+ * - 冊子名から一覧を開き、冊子を切り替えるか選択中の冊子を編集する。
+ * - 共有から公開設定を変更する。反映対象は公開設定済みの全冊子。
+ *   URL は選択中の公開冊子、または「すべての冊子」なら公開冊子一覧を指す。
  * - (バックグラウンド同期) アプリ起動時（このコンポーネントの初回マウント）に
  *   ログイン済みなら、既存の同期経路で静かに1回同期する（結果パネルもエラーも
  *   出さない。最終同期時刻は更新される）。未ログイン時は何もしない
@@ -1498,7 +1468,12 @@ function ScrapbookBar({
   const [creating, setCreating] = useState(false)
   const [renameName, setRenameName] = useState('')
   const [descriptionStatus, setDescriptionStatus] = useState(null)
-  const manageButton = useRef(null)
+  const pickerButton = useRef(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const closePicker = () => {
+    setPickerOpen(false)
+    pickerButton.current?.focus()
+  }
   useEffect(() => {
     setDescriptionStatus(null)
   }, [bookFilter, manageOpen])
@@ -1516,10 +1491,6 @@ function ScrapbookBar({
   const bookList = Array.isArray(books) ? books : []
   // 公開設定済みの冊子が1つでもあるか（同期ボタン・取り下げ導線で共用）
   const hasPublicBook = bookList.some((b) => b != null && b.public === true)
-  // URLコピー・公開マップを開くボタンの条件: 公開冊子が1つ以上ある限り
-  // 選択状態（すべて／非公開冊子／公開冊子）によらず有効。公開冊子ゼロのときだけ無効
-  const publishDisabled = !hasPublicBook
-  // リンク先: 公開冊子を選択中ならその冊子、それ以外は冊子一覧（book_keyなし）
   const linkBook = selected != null && selected.public ? selected : null
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）に達しているか
   const atBookLimit = bookList.length >= MAX_BOOKS
@@ -1558,19 +1529,13 @@ function ScrapbookBar({
     setDescriptionStatus(onSetDescription(selected.id, renameDesc) ? 'saved' : 'error')
   }
 
-  // 公開設定の切替。現在状態がボタンラベルに出ている（公開なら非公開へ、逆もまた然り）。
-  // タップで即座に保存される（2段階確認はない）
-  const handleSetPublic = () => {
-    if (!selected) return
-    onSetPublic(selected.id, !selected.public)
-  }
-
   // 削除の実行（確認モーダルの「削除する」から呼ばれる）
   const handleDelete = () => {
     if (!selected) return
     if (onDelete(selected.id)) {
       // 削除したブックが選択中だった場合は「すべて」に戻す
       if (bookFilter === selected.id) onSelectBook('all')
+      setOpenPanel(null)
       setConfirmDelete(false)
     }
   }
@@ -1627,49 +1592,107 @@ function ScrapbookBar({
 
   return (
     <div className="relative">
-      {/* 操作を1行にまとめ、その下に「冊子の管理」折りたたみフォームと
-          公開状態・同期時刻などの注記を置く */}
       <div className="scrap-paper p-2 flex flex-col gap-2">
-        {/* 操作行: 冊子選択、追加、共有、管理 */}
         <div className="flex items-center gap-2">
-          {/* ブック切替セレクト: 「すべて」＋各ブック（デフォルト先頭）。
-              見た目は絞り込みセレクト（FIELD_CLASS）と揃える */}
-          <select
-            value={bookFilter}
-            onChange={(e) => onSelectBook(e.target.value)}
-            aria-label="スクラップブック"
-            className="flex-1 min-w-0 px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-          >
-            <option value="all">すべての冊子</option>
-            {books.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}{b.public ? '（公開）' : ''}</option>
-            ))}
-          </select>
+          <button type="button" ref={pickerButton} value={bookFilter}
+            aria-label={`スクラップブック：${selected?.name ?? 'すべての冊子'}`}
+            aria-expanded={pickerOpen}
+            onClick={() => setPickerOpen(!pickerOpen)}
+            onKeyDown={(event) => { if (event.key === 'Escape') closePicker() }}
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+            <span className="flex-1 truncate text-left">{selected?.name ?? 'すべての冊子'}</span>
+            {selected?.public && <span aria-label="公開">🌐</span>}
+            <span aria-hidden="true">{pickerOpen ? '▴' : '▾'}</span>
+          </button>
           <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white"
-            aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加" onClick={() => setCreating(true)}>
+            aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加" onClick={() => { setPickerOpen(false); setCreating(true) }}>
             <MemoIcon name="bookAdd" />
           </button>
-          <button type="button" className="memo-tool px-2 rounded-lg border border-slate-200 bg-white"
-            aria-expanded={shareOpen} onClick={() => { setCopyFeedback(''); setOpenPanel(shareOpen ? null : 'share') }}>
-            <MemoIcon name="share" />共有
-          </button>
           <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white"
-            ref={manageButton} aria-label="冊子の管理" title="冊子の管理" aria-expanded={manageOpen}
-            onClick={() => setOpenPanel(manageOpen ? null : 'manage')}>
-            <MemoIcon name="settings" />
+            aria-label="共有" title="共有"
+            aria-expanded={shareOpen && !pickerOpen}
+            onClick={() => {
+              setPickerOpen(false)
+              setCopyFeedback('')
+              setOpenPanel(shareOpen && !pickerOpen ? null : 'share')
+            }}>
+            <MemoIcon name="share" />
           </button>
         </div>
-        {openPanel && (
+        {pickerOpen ? (
+          <div className="memo-book-options rounded-lg border border-slate-200 bg-white"
+            onKeyDown={(event) => { if (event.key === 'Escape') closePicker() }}>
+            <div role="group" aria-label="冊子一覧" className="max-h-[35dvh] overflow-y-auto">
+              {[{ id: 'all', name: 'すべての冊子' }, ...books].map((book) => (
+                <button key={book.id} type="button" value={book.id}
+                  aria-pressed={book.id === bookFilter}
+                  className="flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-amber-50"
+                  onClick={() => {
+                    onSelectBook(book.id)
+                    setCopyFeedback('')
+                    closePicker()
+                  }}>
+                  <span aria-hidden="true" className="w-4">{book.id === bookFilter && '✓'}</span>
+                  <span className="flex-1 break-all">{book.name}</span>
+                  {book.public && <span><span aria-hidden="true">🌐</span><span className="sr-only">（公開）</span></span>}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="memo-tool w-full border-t border-slate-200 text-primary-800"
+              onClick={() => { closePicker(); setOpenPanel('manage') }}>
+              <MemoIcon name="settings" />冊子を編集
+            </button>
+          </div>
+        ) : openPanel && (
           <div className="memo-book-options space-y-3">
             {shareOpen && (
-              <div className="flex flex-wrap gap-x-2 border-t border-amber-100 pt-1">
+              <div className="space-y-2 border-t border-amber-100 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">共有・公開設定</h3>
+                  {selected && (
+                    <div role="radiogroup" aria-label="公開設定" className="flex rounded-lg border border-slate-300 bg-white overflow-hidden">
+                      {[false, true].map((isPublic) => {
+                        const active = Boolean(selected.public) === isPublic
+                        return (
+                          <label key={String(isPublic)}
+                            className={`flex min-h-11 min-w-20 items-center justify-center gap-1 text-sm cursor-pointer focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary-500 ${active ? 'bg-primary-600 text-white font-semibold' : 'text-slate-600'}`}>
+                            <input type="radio" name="book-visibility" className="sr-only"
+                              checked={active} disabled={syncing}
+                              onChange={() => onSetPublic(selected.id, isPublic)} />
+                            {active && <span aria-hidden="true">✓</span>}
+                            {isPublic ? '公開' : '非公開'}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+                {selected ? (
+                  <>
+                    <p className="text-xs leading-relaxed text-slate-600">
+                      {selected.public ? '公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。'
+                        : '「公開」を選ぶと、公開地図へ反映できます。'}
+                    </p>
+                    {!selected.public && hasSyncRecord && (
+                      <p className="text-xs text-slate-600">
+                        {hasPublicBook ? '公開済みの内容を取り下げるには「すべての冊子」で「公開地図へ反映」を実行してください。'
+                          : '以前に公開した内容は、取り下げるまで公開マップに残ります。'}
+                      </p>
+                    )}
+                  </>
+                ) : <p className="text-sm">公開設定を変更するには冊子を選んでください。</p>}
+              </div>
+            )}
+            {shareOpen && hasPublicBook && (!selected || selected.public) && (
+              <div className="grid gap-1">
+
                 <button
                   type="button"
                   onClick={onSyncClick}
-                  disabled={syncing || !hasPublicBook}
+                  disabled={syncing}
                   aria-label={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
                   title={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
-                  className="memo-tool px-2 rounded-md hover:bg-amber-100 disabled:opacity-50"
+                  className="memo-tool px-2 rounded-lg bg-primary-600 text-white disabled:opacity-50"
                 >
                   {syncing ? (
                     <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
@@ -1696,7 +1719,6 @@ function ScrapbookBar({
                   onClick={handleCopyClick}
                   aria-label="公開マップのURLをコピー"
                   title="公開マップのURLをコピー"
-                  disabled={publishDisabled}
                   className="memo-tool px-2 rounded-md hover:bg-amber-100 disabled:opacity-50"
                 >
                   <svg
@@ -1719,7 +1741,6 @@ function ScrapbookBar({
                   onClick={handleOpenPublicMapClick}
                   aria-label="自分の公開マップを開く"
                   title="自分の公開マップを開く"
-                  disabled={publishDisabled}
                   className="memo-tool px-2 rounded-md hover:bg-amber-100 disabled:opacity-50"
                 >
                   <svg
@@ -1742,7 +1763,7 @@ function ScrapbookBar({
             )}
             {manageOpen && (
               <div className="memo-settings space-y-3 p-1">
-                {!selected && <p className="text-sm text-slate-600">管理する冊子を上の一覧から選んでください。</p>}
+                {!selected && <p className="text-sm text-slate-600">上の「すべての冊子」を押して、編集する冊子を選んでください。</p>}
                 {selected && (
                   <>
                     {/* 名前を変更 */}
@@ -1815,39 +1836,16 @@ function ScrapbookBar({
 
                     <div className="border-t border-slate-200" />
 
-                    {/* 公開設定（CMM への公開）。現在状態がラベルに出る。即座に保存 */}
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-semibold text-slate-700 break-words">公開設定</p>
-                      <div className="grid grid-cols-2 gap-3 max-w-sm">
-                        <button
-                          type="button"
-                          onClick={handleSetPublic}
-                          className="min-h-11 rounded-lg border border-primary-500 bg-white px-2 text-sm font-semibold text-primary-800 shadow-sm hover:bg-primary-50"
-                        >
-                          {selected.public ? '非公開にする' : '公開にする'}
-                        </button>
-                        {canDelete && (
-                          <button
-                            type="button"
-                            aria-label={`「${selected.name}」を削除`}
-                            onClick={() => setConfirmDelete(true)}
-                            className="memo-tool rounded-lg border border-red-300 bg-white text-red-700 shadow-sm hover:bg-red-50"
-                          >
-                            <MemoIcon name="trash" />冊子を削除
-                          </button>
-                        )}
-                      </div>
-                      {/* (U3) 公開設定だけでは公開されないことの注記 */}
-                      <p className="text-xs leading-relaxed text-slate-600">
-                        公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。
-                      </p>
-                      {/* (U3) 非公開にしても反映するまで公開マップに残る（取り下げ説明） */}
-                      {!selected.public && (
-                        <p className="text-xs leading-relaxed text-slate-600">
-                          非公開にしても、次に「公開地図へ反映」を実行するまでは公開マップに残ります。反映時に公開マップから削除されます。
-                        </p>
-                      )}
-                    </div>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        aria-label={`「${selected.name}」を削除`}
+                        onClick={() => setConfirmDelete(true)}
+                        className="memo-tool rounded-lg border border-red-300 bg-white text-red-700 shadow-sm hover:bg-red-50"
+                      >
+                        <MemoIcon name="trash" />冊子を削除
+                      </button>
+                    )}
 
                     {!canDelete && (
                       <p className="text-xs text-slate-500">「デフォルト」は削除できません（名前変更はできます）。</p>
@@ -1856,34 +1854,36 @@ function ScrapbookBar({
                 )}
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              {/* (U3) 選択中冊子の状態表示。非公開は「非公開」、公開設定済みは「公開設定済み」。
-                  「すべて」選択中は出さない */}
-              {selected && (
-                <span
-                  className={selected.public
-                    ? 'shrink-0 text-[11px] font-medium whitespace-nowrap text-primary-600'
-                    : 'shrink-0 text-[11px] font-medium whitespace-nowrap text-slate-500'}
-                >
-                  {selected.public ? '公開設定済み' : '非公開'}
-                </span>
-              )}
-              {/* 同期ボタンが無効（公開冊子ゼロ）のときの理由 */}
-              {!hasPublicBook && (
-                <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
-                  公開冊子がありません
-                </span>
-              )}
-              {lastSyncAt != null && formatLastSyncAt(lastSyncAt) != null ? (
-                <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
-                  最終: {formatLastSyncAt(lastSyncAt)}
-                </span>
-              ) : (
-                <span className="shrink-0 text-[11px] text-slate-400 whitespace-nowrap">未同期</span>
-              )}
-            </div>
+            {shareOpen && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                {/* (U3) 選択中冊子の状態表示。非公開は「非公開」、公開設定済みは「公開設定済み」。
+                    「すべて」選択中は出さない */}
+                {selected && (
+                  <span
+                    className={selected.public
+                      ? 'shrink-0 text-[11px] font-medium whitespace-nowrap text-primary-600'
+                      : 'shrink-0 text-[11px] font-medium whitespace-nowrap text-slate-500'}
+                  >
+                    {selected.public ? '公開設定済み' : '非公開'}
+                  </span>
+                )}
+                {/* 同期ボタンが無効（公開冊子ゼロ）のときの理由 */}
+                {!hasPublicBook && (
+                  <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
+                    公開冊子がありません
+                  </span>
+                )}
+                {lastSyncAt != null && formatLastSyncAt(lastSyncAt) != null ? (
+                  <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
+                    最終: {formatLastSyncAt(lastSyncAt)}
+                  </span>
+                ) : (
+                  <span className="shrink-0 text-[11px] text-slate-400 whitespace-nowrap">未同期</span>
+                )}
+              </div>
+            )}
             {/* (V5) 公開取り下げ導線: 公開中の冊子がゼロで同期記録があるときだけ出す。 */}
-            {showTakedown && (
+            {shareOpen && showTakedown && (
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-[11px] text-slate-500">
                   公開中の冊子がありません。以前に反映した内容が公開マップに残っている場合は、取り下げることができます。
@@ -1903,7 +1903,7 @@ function ScrapbookBar({
                 <button type="button" className="memo-tool rounded-lg border border-slate-300 bg-white px-5 shadow-sm"
                   onClick={() => {
                     setOpenPanel(null)
-                    manageButton.current?.focus()
+                    pickerButton.current?.focus()
                   }}>
                   設定を閉じて一覧に戻る
                 </button>
