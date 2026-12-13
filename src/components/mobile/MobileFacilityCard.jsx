@@ -304,7 +304,10 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
           className="h-6 w-6 shrink-0"
           loading="lazy"
         />
-        <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{name}</h3>
+        <h3 className="min-w-0 break-words text-base font-bold text-slate-800">
+          {name}
+          {levelLabel && <span className="inline-block text-sm font-medium text-slate-600">（{levelLabel}）</span>}
+        </h3>
         {isLocal && (
           <span className="shrink-0 text-[11px] text-slate-600 bg-slate-100 border border-slate-300 rounded-md px-1.5 py-0.5">
             手動追加
@@ -395,6 +398,21 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
       <span>-</span>
     </p>
   )
+  const photoCredit = activePhoto && (
+    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-600">
+      <span>写真</span>
+      <a href={activePhoto.source} target="_blank" rel="noopener noreferrer" onClick={stopOpen}
+        className="break-all text-primary-700 underline">
+        {activePhoto.author || 'Wikimedia Commons'}
+      </a>
+      {activePhoto.license && (
+        <a href={activePhoto.licenseUrl} target="_blank" rel="noopener noreferrer" onClick={stopOpen}
+          className="text-primary-700 underline">
+          {activePhoto.license}
+        </a>
+      )}
+    </p>
+  )
   const osmIdRow = /^(node|way|relation)\/[1-9]\d*$/.test(osmId) ? (
     <p className="text-xs text-slate-600">
       <span className="text-slate-400">OpenStreetMap ID</span>
@@ -415,12 +433,6 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
         <p className="text-xs text-slate-600">
           <span className="text-slate-400">階数</span>
           <span className="ml-1">{levelsLabel}</span>
-        </p>
-      )}
-      {levelLabel && (
-        <p className="text-xs text-slate-600">
-          <span className="text-slate-400">所在階</span>
-          <span className="ml-1">{levelLabel}</span>
         </p>
       )}
       {feeLabel && (
@@ -510,6 +522,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
           {openingHoursRow}
           {additionalRows}
           {osmIdRow}
+          {photoCredit}
         </div>
       )}
     </>
@@ -524,6 +537,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
       {contactRow}
       {additionalRows}
       {osmIdRow}
+      {photoCredit}
       {memoToggle}
     </>
   )
@@ -560,16 +574,6 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
                 onError={activePhoto?.nextPhoto}
                 className="absolute inset-0 w-full h-full object-cover" />
             </Thumbnail>
-            {activePhoto && (
-              <div className="absolute inset-x-0 bottom-0 bg-black/70 px-1 py-0.5 text-[10px] text-white">
-                <a href={activePhoto.source} target="_blank" rel="noopener noreferrer" onClick={stopOpen}
-                  className="block truncate underline" title={activePhoto.author}>
-                  📷 {activePhoto.author || 'Wikimedia Commons'}
-                </a>
-                {activePhoto.license && <a href={activePhoto.licenseUrl} target="_blank" rel="noopener noreferrer" onClick={stopOpen}
-                  className="underline">{activePhoto.license}</a>}
-              </div>
-            )}
             {cornerAction && <div className={cornerPosition}>{cornerAction}</div>}
             {compact && memoToggle}
           </div>

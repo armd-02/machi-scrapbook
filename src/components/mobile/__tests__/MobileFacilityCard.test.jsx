@@ -139,8 +139,8 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
       tags: { name: '駅ビル店', shop: 'clothes', level: '2', fee: 'yes', smoking: 'no', brand: 'テストチェーン' },
     }
     render(<MobileFacilityCard result={shop} onOpen={vi.fn()} />)
-    expect(screen.getByText('所在階')).toBeTruthy()
-    expect(screen.getByText('3階')).toBeTruthy()
+    expect(screen.getByRole('heading').textContent).toBe('駅ビル店（3階）')
+    expect(screen.queryByText('所在階')).toBeNull()
     expect(screen.getByText('料金')).toBeTruthy()
     expect(screen.getByText('有料')).toBeTruthy()
     expect(screen.getByText('喫煙')).toBeTruthy()
@@ -817,7 +817,8 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({
         query: { pages: [{ imageinfo: [{
           thumburl, descriptionurl, extmetadata: {
-            Artist: { value: '<a>作者</a>' }, LicenseShortName: { value: 'CC BY-SA 4.0' }
+            Artist: { value: '<a>作者</a>' }, LicenseShortName: { value: 'CC BY-SA 4.0' },
+            LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0/' }
           }
         }] }] }
       }) })
@@ -826,7 +827,12 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
         onSelect={vi.fn()} mapImage="data:image/jpeg;base64,AAAA" />)
       const photo = await screen.findByAltText('テスト珈琲店の写真')
       expect(photo.src).toBe(thumburl)
-      expect(screen.getByRole('link', { name: /作者/ }).href).toBe(descriptionurl)
+      expect(screen.queryByText('作者')).toBeNull()
+      expect(screen.queryByText('CC BY-SA 4.0')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+      expect(screen.getByRole('link', { name: '作者' }).href).toBe(descriptionurl)
+      expect(screen.getByRole('link', { name: 'CC BY-SA 4.0' }).href)
+        .toBe('https://creativecommons.org/licenses/by-sa/4.0/')
       fireEvent.error(photo)
       expect(thumbImg(container)).toBeTruthy()
       expect(screen.queryByText(/作者/)).toBeNull()

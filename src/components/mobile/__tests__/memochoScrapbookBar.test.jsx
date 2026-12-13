@@ -676,7 +676,7 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
   const enterEditMode = () => {
     fireEvent.click(screen.getByRole('button', { name: '選択' }))
   }
-  const check = (name) => fireEvent.click(screen.getByRole('checkbox', { name: `${name}を移動対象に選ぶ` }))
+  const check = (name) => fireEvent.click(screen.getByRole('checkbox', { name: `${name}を移動・削除対象に選ぶ` }))
   const moveTo = (bookId) => {
     fireEvent.change(screen.getByRole('combobox', { name: '移動先の冊子' }), { target: { value: bookId } })
     fireEvent.click(screen.getByRole('button', { name: '移動する' }))
@@ -698,7 +698,7 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     closeManage()
 
     fireEvent.click(editButton)
-    expect(screen.getByRole('checkbox', { name: 'テスト珈琲店を移動対象に選ぶ' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'テスト珈琲店を移動・削除対象に選ぶ' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '解除' })).toBeTruthy()
     expect(screen.queryByRole('combobox', { name: '移動先の冊子' })).toBeNull()
   })
@@ -715,7 +715,7 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '解除' }))
     expect(screen.getByRole('button', { name: '選択' })).toBeTruthy()
-    expect(screen.queryByRole('checkbox', { name: /を移動対象に選ぶ/ })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /を移動・削除対象に選ぶ/ })).toBeNull()
   })
 
   it('モード OFF のときはカードにチェックボックスは出ない', () => {
@@ -723,7 +723,7 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
 
-    expect(screen.queryByRole('checkbox', { name: /を移動対象に選ぶ/ })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /を移動・削除対象に選ぶ/ })).toBeNull()
   })
 
   it('移動先でも同じグループ内の冊子を名前順に選べる', () => {
@@ -740,6 +740,30 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     expect(within(group).getAllByRole('option').map(option => option.value)).toEqual(['sb_a', 'sb_b'])
     moveTo('sb_a')
     expect(JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))[0].bookId).toBe('sb_a')
+  })
+
+  it('確認をキャンセルでき、削除確定時は選んだ冊子の施設だけをごみ箱に移す', () => {
+    seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
+    seedMemos([
+      makeItem({ bookId: 'default' }),
+      makeItem({ bookId: 'sb_cafe' }),
+      makeItem({ id: 1002, bookId: 'sb_cafe', name: '二号店' }),
+    ])
+    renderSection()
+    enterEditMode()
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /テスト珈琲店を移動・削除/ })[0])
+    check('二号店')
+    const click = name => fireEvent.click(screen.getByRole('button', { name }))
+    click('削除')
+    expect(screen.getByText('選択した2件をごみ箱に移動しますか？')).toBeTruthy()
+    click('キャンセル')
+    expect(screen.getByText('2件選択中')).toBeTruthy()
+    click('削除')
+    click('削除する')
+    const items = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
+    expect(items.filter(item => item.deletedAt)).toHaveLength(2)
+    expect(items.filter(item => !item.deletedAt).map(item => item.id)).toEqual([items[0].id])
+    expect(screen.getByText('0件選択中')).toBeTruthy()
   })
 
   it('チェックしたメモを指定の冊子へまとめて移動できる', () => {
@@ -800,7 +824,7 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     renderSection()
 
     enterEditMode()
-    const boxes = screen.getAllByRole('checkbox', { name: 'テスト珈琲店を移動対象に選ぶ' })
+    const boxes = screen.getAllByRole('checkbox', { name: 'テスト珈琲店を移動・削除対象に選ぶ' })
     fireEvent.click(boxes[0])
     moveTo('sb_park')
 

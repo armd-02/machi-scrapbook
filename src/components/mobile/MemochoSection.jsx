@@ -87,7 +87,7 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *   - ごみ箱ビュー（view='trash'）にはバーを出さない
  *
  * - 「選択」でカードのごみ箱ボタンをチェックボックスに切り替える。
- *   1件以上選ぶと、一覧の上に移動先と「移動する」が表示される。
+ *   1件以上選ぶと、一覧の上に移動先と「移動する」「削除」が表示される。
  *
  * - コンテキストメニュー＋最大化表示（(ピースO)）: カードを右クリック（PC）または
  *   長押し（モバイル、約550ms。iOS Safari は contextmenu が発火しないため）すると、
@@ -163,7 +163,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // items = 全件（アクティブ＋ごみ箱）/ active = アクティブ（deletedAt 無し）のみ
   const {
     items, active, trashItems: trashList,
-    remove, trash: trashItem, restore, emptyTrash,
+    remove, trash: trashItem, trashMany, restore, emptyTrash,
     setMemo, setMapImage, setRating, moveBook, setBook,
   } = useMemocho()
 
@@ -406,7 +406,25 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // 冊子移動モード: チェックしたメモを指定の冊子へまとめて移動する
   const [checkedKeys, setCheckedKeys] = useState(() => new Set())
   const [moveDest, setMoveDest] = useState('')
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
+  const handleBulkDelete = () => {
+    const byBook = new Map()
+    for (const item of active) {
+      if (!checkedKeys.has(memochoItemKey(item))) continue
+      const bookId = normalizeBookId(item.bookId)
+      if (!byBook.has(bookId)) byBook.set(bookId, [])
+      byBook.get(bookId).push(memochoKeyOf(item))
+    }
+    let count = 0
+    for (const [bookId, keys] of byBook) count += trashMany(keys, bookId)
+    setBookChangeError(`${count}件をごみ箱に移動しました`)
+    setConfirmBulkDelete(false)
+    setCheckedKeys(new Set())
+    setMoveDest('')
+  }
   const toggleChecked = (itemKey) => {
+    setConfirmBulkDelete(false)
+    setBookChangeError(null)
     setCheckedKeys((prev) => {
       const next = new Set(prev)
       if (next.has(itemKey)) next.delete(itemKey)
@@ -436,6 +454,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
 
   // (Issue #76) 冊子移動モードを開始・終了する。終了時は選択とメッセージを消す
   const toggleCategoryEdit = () => {
+    setConfirmBulkDelete(false)
     if (categoryEdit) {
       setBookChangeError(null)
       setCheckedKeys(new Set())
@@ -842,21 +861,37 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         </div>
       )}
       {categoryEdit && (
-        <div className="memo-move-bar flex shrink-0 items-center gap-2 px-3 pt-2 text-sm text-slate-700">
-          <span aria-live="polite">{checkedKeys.size}件選択中</span>
-          {checkedKeys.size > 0 ? (
+        <div className="memo-move-bar flex flex-wrap shrink-0 items-center gap-2 px-3 pt-2 text-sm text-slate-700">
+          {confirmBulkDelete ? (
             <>
-              <select value={moveDest} onChange={(e) => setMoveDest(e.target.value)}
-                aria-label="移動先の冊子" className="flex-1 min-w-0 min-h-11 px-2 border border-slate-200 rounded-lg bg-white">
-                <option value="">移動先の冊子</option>
-                <BookOptions books={books} />
-              </select>
-              <button type="button" onClick={handleBulkMove} disabled={!moveDest}
-                className="min-h-11 px-3 font-semibold text-white bg-primary-600 rounded-lg disabled:opacity-40">
-                移動する
-              </button>
+              <span className="flex-1 min-w-32" aria-live="polite">選択した{checkedKeys.size}件をごみ箱に移動しますか？</span>
+              <button type="button" onClick={() => setConfirmBulkDelete(false)}
+                className="min-h-11 px-2 rounded-lg border bg-white">キャンセル</button>
+              <button type="button" onClick={handleBulkDelete}
+                className="min-h-11 px-3 rounded-lg bg-red-700 text-white">削除する</button>
             </>
-          ) : <span className="text-xs text-slate-500">移動する施設を選んでください</span>}
+          ) : (
+            <>
+              <span aria-live="polite">{checkedKeys.size}件選択中</span>
+              {checkedKeys.size > 0 ? (
+                <>
+                  <select value={moveDest} onChange={(e) => setMoveDest(e.target.value)}
+                    aria-label="移動先の冊子" className="flex-1 min-w-0 min-h-11 px-2 border border-slate-200 rounded-lg bg-white">
+                    <option value="">移動先の冊子</option>
+                    <BookOptions books={books} />
+                  </select>
+                  <button type="button" onClick={handleBulkMove} disabled={!moveDest}
+                    className="min-h-11 px-3 font-semibold text-white bg-primary-600 rounded-lg disabled:opacity-40">
+                    移動する
+                  </button>
+                  <button type="button" onClick={() => setConfirmBulkDelete(true)}
+                    className="min-h-11 px-2 rounded-lg border border-red-300 bg-white text-red-700">
+                    削除
+                  </button>
+                </>
+              ) : <span className="text-xs text-slate-500">移動・削除する施設を選んでください</span>}
+            </>
+          )}
         </div>
       )}
 
@@ -1406,7 +1441,7 @@ function MemochoCard({
               type="checkbox"
               checked={checked}
               onChange={() => onToggleCheck && onToggleCheck(itemKey)}
-              aria-label={`${item.name}を移動対象に選ぶ`}
+              aria-label={`${item.name}を移動・削除対象に選ぶ`}
               className="w-4 h-4 accent-primary-600"
             />
           </label>
