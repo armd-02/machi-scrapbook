@@ -80,7 +80,7 @@ function PowerWifiValue({ state, icon }) {
  * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
  *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null }) {
+export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null, bookName }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const typeLabel = facilityTypeLabel(result)
@@ -307,6 +307,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
         <h3 className="min-w-0 break-words text-base font-bold text-slate-800">
           {name}
           {levelLabel && <span className="inline-block text-sm font-medium text-slate-600">（{levelLabel}）</span>}
+          {bookName && <span className="text-sm font-normal text-slate-600">（{bookName}）</span>}
         </h3>
         {isLocal && (
           <span className="shrink-0 text-[11px] text-slate-600 bg-slate-100 border border-slate-300 rounded-md px-1.5 py-0.5">

@@ -997,6 +997,9 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                 <MemochoCard
                   key={itemKey}
                   item={item}
+                  bookName={effectiveBookFilter === 'all'
+                    ? books.find((book) => book.id === (item.bookId ?? DEFAULT_BOOK_ID))?.name
+                    : undefined}
                   onSelect={selectFacility}
                   draft={memoDrafts[itemKey]}
                   onDraftChange={onDraftChange}
@@ -1240,7 +1243,7 @@ function MemochoCard({
   item, onSelect, draft, onDraftChange, onDraftCommit, onSetRating, onRemove,
   selected = false, books = [], editMode = false, checked = false, onToggleCheck = null,
   maximized = false, confirmDelete = false, onConfirmDeleteShow, onConfirmDeleteHide,
-  onOpenContextMenu,
+  onOpenContextMenu, bookName,
 }) {
   const key = memochoKeyOf(item)
   // (Issue #76) 複合キー（bookId + type/id）。DOM id・編集ドラフト・コンテキストメニュー
@@ -1440,6 +1443,7 @@ function MemochoCard({
         showMapThumb
         mapImage={item.mapImage ?? null}
         result={item}
+        bookName={bookName}
         onSelect={editMode ? () => onToggleCheck(itemKey) : onSelect}
         selectionOnly={editMode}
         cornerAction={!confirmDelete && (editMode ? books.length > 0 && (
@@ -1640,7 +1644,20 @@ function ScrapbookBar({
   }
 
   const renderBook = (book, name) => (
-    <button key={book.id} type="button" value={book.id}
+    <div key={book.id} className={`flex border-b border-slate-200/70 last:border-b-0 ${book.id === bookFilter ? 'bg-amber-50' : ''}`}>
+    {book.id === 'all' ? <span className="w-11 shrink-0" /> : (
+      <button type="button" className="memo-tool min-h-11 w-11 shrink-0 self-stretch hover:bg-slate-100"
+        aria-label={`「${book.name}」を編集`}
+        onClick={() => {
+          onSelectBook(book.id)
+          setCopyFeedback('')
+          closePicker()
+          setOpenPanel('manage')
+        }}>
+        <MemoIcon name="pencil" />
+      </button>
+    )}
+    <button type="button" value={book.id}
       aria-pressed={book.id === bookFilter}
       className="flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-amber-50"
       onClick={() => {
@@ -1652,6 +1669,7 @@ function ScrapbookBar({
       <span className="flex-1 break-all">{name}</span>
       {book.public && <span><span aria-hidden="true">🌐</span><span className="sr-only">（公開）</span></span>}
     </button>
+    </div>
   )
 
   return (
@@ -1690,10 +1708,6 @@ function ScrapbookBar({
               {renderBook({ id: 'all' }, 'すべての冊子')}
               <BookOptions books={books}>{renderBook}</BookOptions>
             </div>
-            <button type="button" className="memo-tool w-full border-t border-slate-200 text-primary-800"
-              onClick={() => { closePicker(); setOpenPanel('manage') }}>
-              <MemoIcon name="settings" />冊子を編集
-            </button>
           </div>
         ) : openPanel && (
           <div className="memo-book-options space-y-3">

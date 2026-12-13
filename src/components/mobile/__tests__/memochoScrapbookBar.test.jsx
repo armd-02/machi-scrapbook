@@ -82,9 +82,11 @@ const optionTexts = () => {
   return names
 }
 const openShare = () => fireEvent.click(screen.getByRole('button', { name: '共有' }))
-const openManage = () => {
+const openManage = (id = bookSelect().value === 'all' ? 'default' : bookSelect().value) => {
   fireEvent.click(bookSelect())
-  fireEvent.click(screen.getByRole('button', { name: '冊子を編集' }))
+  const list = screen.getByRole('group', { name: '冊子一覧' })
+  const row = Array.from(list.querySelectorAll('button')).find(button => button.value === id).parentElement
+  fireEvent.click(within(row).getByRole('button', { name: /を編集$/ }))
 }
 const closeManage = () => fireEvent.click(screen.getByRole('button', { name: '設定を閉じて一覧に戻る' }))
 const addBookButton = () => screen.getByRole('button', { name: '冊子を追加' })
@@ -118,7 +120,8 @@ describe('バーの表示', () => {
     expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト'])
     expect(bookSelect().value).toBe('all')
     fireEvent.click(bookSelect())
-    expect(screen.getByText('冊子を編集')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '「デフォルト」を編集' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '「すべての冊子」を編集' })).toBeNull()
     fireEvent.keyDown(bookSelect(), { key: 'Escape' })
     expect(bookSelect().getAttribute('aria-expanded')).toBe('false')
   })
@@ -140,7 +143,7 @@ describe('バーの表示', () => {
     renderSection()
     fireEvent.click(bookSelect())
     const group = screen.getByRole('group', { name: '大阪' })
-    expect(within(group).getAllByRole('button').map(button => button.value)).toEqual(['sb_cafe', 'sb_park'])
+    expect(within(group).getAllByRole('button', { pressed: false }).map(button => button.value)).toEqual(['sb_cafe', 'sb_park'])
     fireEvent.click(within(group).getByText('カフェ'))
     expect(bookSelect().value).toBe('sb_cafe')
     expect(bookSelect().textContent).toContain('大阪/カフェ')
@@ -201,7 +204,7 @@ describe('ブック絞り込み', () => {
     // 「すべて」に戻すと両方表示される
     selectBook('all')
     expect(screen.getByText('2件')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'デフォメモ店' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'デフォメモ店（デフォルト）' })).toBeTruthy()
   })
 
   it('選択は localStorage に保存され、次回開いたときも維持される', async () => {
@@ -463,8 +466,7 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
 
-    openManage()
-    // 冊子の選択を案内し、名前変更などのブック対象の欄は出ない
+    selectBook('all')
     expect(screen.queryByLabelText('冊子の名前')).toBeNull()
     expect(screen.queryByRole('button', { name: '変更' })).toBeNull()
     expect(screen.queryByText(/名前を変更/)).toBeNull()
@@ -556,9 +558,7 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
   it('すべての冊子から編集を開き、編集画面のまま対象を切り替えられる', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
     renderSection()
-    openManage()
-    expect(screen.getByText(/編集する冊子を選んでください/)).toBeTruthy()
-    selectBook('sb_cafe')
+    openManage('sb_cafe')
     expect(screen.getByLabelText('冊子の名前').value).toBe('カフェ')
     selectBook('default')
     expect(screen.getByLabelText('冊子の名前').value).toBe('デフォルト')
