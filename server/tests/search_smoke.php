@@ -52,6 +52,14 @@ checkSearch(array_column($result['facilities'], 'id') === [2, 1], '属性フィ�
 $service->search(['bbox' => $bbox, 'detailId' => 'accessible_cafe']);
 checkSearch(str_contains($query, 'way["amenity"="cafe"]["toilets:wheelchair"]'), 'detailId の AND・キー存在クエリ');
 
+// 避難場所（evacuation）: amenity=shelter からピクニックシェルター等を除く否定正規表現
+// （src/data/categories.js の exclude と同じ意味）。assembly_point ブランチは除外なし。
+$service->search(['bbox' => $bbox, 'categoryId' => 'evacuation']);
+checkSearch(str_contains($query, 'node["amenity"="shelter"]["shelter_type"!~"^(picnic_shelter|public_transport|gazebo|pavilion|pergola|sun_shelter)$"]'),
+    '避難場所の shelter_type 除外否定フィルタ');
+checkSearch(str_contains($query, 'node["emergency"="assembly_point"](34.700000,135.490000,34.710000,135.500000);'),
+    '避難場所の assembly_point ブランチは除外なし');
+
 foreach ([['bbox' => []] + $params, ['categoryId' => 'unknown'] + $params, $params + ['filters' => ['wifi' => 'yes']]] as $invalid) {
     try {
         $service->search($invalid);

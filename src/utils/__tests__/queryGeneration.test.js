@@ -225,9 +225,12 @@ describe('categoryToQueryFilter', () => {
       const result = categoryToQueryFilter(cat)
       const allFilters = [...result.unionFilters, ...result.andFilters]
       for (const f of allFilters) {
-        // 角括弧を含まない（クエリ生成側が追加する）
-        expect(f, `${cat.id}: ${f}`).not.toContain('[')
-        expect(f, `${cat.id}: ${f}`).not.toContain(']')
+        // 角括弧を含まない（クエリ生成側が追加する）。ただし除外条件（exclude）
+        // の連結部 [f1][f2] は「][」の形で許容する（呼び出し側が外側を包むため
+        // 二重角括弧にはならない）。
+        const bare = f.replace(/\]\[/g, '')
+        expect(bare, `${cat.id}: ${f}`).not.toContain('[')
+        expect(bare, `${cat.id}: ${f}`).not.toContain(']')
         // 正規表現内に波括弧がない
         if (f.includes('~')) {
           const regexMatch = f.match(/~"([^"]*)"/)
@@ -309,5 +312,30 @@ describe('categoryToQueryFilter — 教育施設サブカテゴリ (#44)', () =>
     expect(filters).toContain('amenity~"^(driving_school|music_school|dojo)$"')
     // 重複除去: amenity=school は1回のみ
     expect(filters.filter((f) => f === 'amenity=school')).toHaveLength(1)
+  })
+})
+
+describe('避難場所（evacuation）の shelter_type 除外クエリ', () => {
+  const NOT_REGEX = '"^(picnic_shelter|public_transport|gazebo|pavilion|pergola|sun_shelter)$"'
+
+  it('buildSimpleQuery: shelter ブランチに否定正規表現が同じ角括弧内で連結される', () => {
+    const { query } = buildSimpleQuery(BBOX, 'evacuation', '')
+    const chained = `node[amenity=shelter][shelter_type!~${NOT_REGEX}](${BBOX_STR})`
+    expect(query).toContain(chained)
+    expect(query).toContain(`way[amenity=shelter][shelter_type!~${NOT_REGEX}](${BBOX_STR})`)
+    expect(query).toContain(`relation[amenity=shelter][shelter_type!~${NOT_REGEX}](${BBOX_STR})`)
+    // assembly_point のunionブランチは従来どおり（除外なし）
+    expect(query).toContain(`node[emergency=assembly_point](${BBOX_STR})`)
+    expect(query).not.toContain(`node[emergency=assembly_point][shelter_type`)
+    assertValidOverpassQL(query)
+  })
+
+  it('buildAdvancedQuery の not_exists 他と同じく、カテゴリ経由でなくとも否定フィルタを表現できる', () => {
+    // 詳細検索のタグ入力（mode 指定）で shelter_type の否定は mode に存在しないため、
+    // 除外はカテゴリ定義（evacuation）側の exclude で表現する契約を確認する。
+    const { query } = buildAdvancedQuery(BBOX, [{ key: 'amenity', value: 'shelter', mode: 'equals' }], '', true)
+    expect(query).toContain(`node[amenity=shelter](${BBOX_STR})`)
+    expect(query).not.toContain('shelter_type')
+    assertValidOverpassQL(query)
   })
 })

@@ -104,3 +104,45 @@ describe('categoryMatchesElement — バリアフリーカテゴリ (#62)', () =
     expect(categoryMatchesElement('barrier_free', undefined)).toBe(false)
   })
 })
+
+describe('categoryMatchesElement — 除外条件（exclude）', () => {
+  it('除外リスト内の値を持つ要素は不整合、キー未設定・リスト外の値は残る', () => {
+    mockCategories.clear()
+    mockCategories.set('evacuation', {
+      id: 'evacuation',
+      tags: [
+        { key: 'emergency', values: ['assembly_point'] },
+        {
+          key: 'amenity',
+          values: ['shelter'],
+          exclude: { key: 'shelter_type', values: ['picnic_shelter', 'public_transport', 'gazebo'] },
+        },
+      ],
+      logic: 'or',
+    })
+    // 除外対象の shelter_type は false
+    expect(categoryMatchesElement('evacuation', el({ amenity: 'shelter', shelter_type: 'picnic_shelter' }))).toBe(false)
+    expect(categoryMatchesElement('evacuation', el({ amenity: 'shelter', shelter_type: 'public_transport' }))).toBe(false)
+    // shelter_type 無しは残す
+    expect(categoryMatchesElement('evacuation', el({ amenity: 'shelter' }))).toBe(true)
+    // リスト外の shelter_type は残す
+    expect(categoryMatchesElement('evacuation', el({ amenity: 'shelter', shelter_type: 'weather_shelter' }))).toBe(true)
+    // 別のブランチ（emergency=assembly_point）は除外の影響を受けない
+    expect(categoryMatchesElement('evacuation', el({ emergency: 'assembly_point' }))).toBe(true)
+  })
+
+  it('exclude があっても他のタグ条件の判定は従来どおり', () => {
+    mockCategories.clear()
+    mockCategories.set('test_ex_and', {
+      id: 'test_ex_and',
+      tags: [
+        { key: 'amenity', values: ['cafe'], exclude: { key: 'outdoor_seating', values: ['no'] } },
+        { key: 'cuisine', values: ['coffee'] },
+      ],
+      logic: 'and',
+    })
+    expect(categoryMatchesElement('test_ex_and', el({ amenity: 'cafe', cuisine: 'coffee' }))).toBe(true)
+    expect(categoryMatchesElement('test_ex_and', el({ amenity: 'cafe', cuisine: 'coffee', outdoor_seating: 'no' }))).toBe(false)
+    expect(categoryMatchesElement('test_ex_and', el({ amenity: 'cafe', cuisine: 'tea' }))).toBe(false)
+  })
+})

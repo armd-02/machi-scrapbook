@@ -17,7 +17,16 @@ export function categoryMatchesElement(categoryId, element) {
     return !!(element && element.bf)
   }
   const tags = (element && element.tags) || {}
-  const matches = ({ key, values }) =>
-    values.length === 0 ? Object.hasOwn(tags, key) : values.includes(tags[key])
+  const matches = ({ key, values, exclude }) => {
+    const ok = values.length === 0 ? Object.hasOwn(tags, key) : values.includes(tags[key])
+    if (!ok) return false
+    // 除外条件（categoryToQueryFilter の exclude と同じ意味）:
+    // 除外値のキーが実際に付いていて、その値が除外リストにある場合は不整合。
+    // キーが未設定の要素は残す（shelter_type 無しは避難場所として残す）。
+    if (exclude && Array.isArray(exclude.values) && Object.hasOwn(tags, exclude.key)) {
+      return !exclude.values.includes(tags[exclude.key])
+    }
+    return true
+  }
   return cat.logic === 'and' ? cat.tags.every(matches) : cat.tags.some(matches)
 }

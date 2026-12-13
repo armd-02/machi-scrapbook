@@ -908,7 +908,18 @@
           "key": "amenity",
           "values": [
             "shelter"
-          ]
+          ],
+          "exclude": {
+            "key": "shelter_type",
+            "values": [
+              "picnic_shelter",
+              "public_transport",
+              "gazebo",
+              "pavilion",
+              "pergola",
+              "sun_shelter"
+            ]
+          }
         }
       ],
       "logic": "or",

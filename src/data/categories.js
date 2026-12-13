@@ -409,7 +409,21 @@ export const CATEGORIES = [
     label: '避難場所',
     tags: [
       { key: 'emergency', values: ['assembly_point'] },
-      { key: 'amenity', values: ['shelter'] }
+      {
+        key: 'amenity',
+        values: ['shelter'],
+        // 避難場所として意味のない shelter_type を除外する（12ボタン再編 81545d3 で
+        // amenity=shelter を組み込んだが、全国実測でピクニックシェルター4,557件や
+        // バス停の屋根（public_transport）1,627件等が混入していた）。
+        // 無し・weather_shelter / basic_hut / lean_to / field_shelter /
+        // rock_shelter / building は残す。Overpass QL では否定正規表現
+        // ["shelter_type"!~"^(...)$"] で表現する（公共施設の public_facility に
+        // 含まれる shelter は対象外＝ここでは変更しない）。
+        exclude: {
+          key: 'shelter_type',
+          values: ['picnic_shelter', 'public_transport', 'gazebo', 'pavilion', 'pergola', 'sun_shelter']
+        }
+      }
     ],
     logic: 'or',
     description: '避難場所'
@@ -696,14 +710,25 @@ export function categoryToQueryFilter(category) {
   // 各tag条件をOverpass QLフィルタに変換（角括弧なしのフィルタ内容）
   const filters = category.tags.map((tag) => {
     const safeKey = escapeStr(tag.key)
+    let filter
     if (tag.values && tag.values.length > 1) {
       // 複数値 → 正規表現でOR
       const escaped = tag.values.map((v) => escapeRegex(v))
-      return `${safeKey}~"^(${escaped.join('|')})$"`
+      filter = `${safeKey}~"^(${escaped.join('|')})$"`
     } else if (tag.values && tag.values.length === 1) {
-      return `${safeKey}=${quoteValue(tag.values[0])}`
+      filter = `${safeKey}=${quoteValue(tag.values[0])}`
+    } else {
+      filter = safeKey
     }
-    return safeKey
+    // 除外条件（exclude）: 同じ角括弧内に否定正規表現を連結する
+    // （[key=value][excludeKey!~"^(...)$"] の形になる。呼び出し側が [f] で
+    // 角括弧を付けるため、二重角括弧にはならない）
+    if (tag.exclude && Array.isArray(tag.exclude.values) && tag.exclude.values.length > 0) {
+      const eKey = escapeStr(tag.exclude.key)
+      const eEscaped = tag.exclude.values.map((v) => escapeRegex(v))
+      filter += `][${eKey}!~"^(${eEscaped.join('|')})$"`
+    }
+    return filter
   })
 
   if (logic === 'and') {
@@ -722,12 +747,18 @@ export function categoryToReadableTags(category) {
   if (!category || !category.tags) return ''
   const joiner = (category.logic === 'and') ? ' AND ' : ' OR '
   return category.tags.map((tag) => {
+    let text
     if (tag.values && tag.values.length > 1) {
-      return `${tag.key} ∈ {${tag.values.join(', ')}}`
+      text = `${tag.key} ∈ {${tag.values.join(', ')}}`
     } else if (tag.values && tag.values.length === 1) {
-      return `${tag.key}=${tag.values[0]}`
+      text = `${tag.key}=${tag.values[0]}`
+    } else {
+      text = `${tag.key} (存在)`
     }
-    return `${tag.key} (存在)`
+    if (tag.exclude && Array.isArray(tag.exclude.values) && tag.exclude.values.length > 0) {
+      text += `（${tag.exclude.key}が ${tag.exclude.values.join(' / ')} 以外）`
+    }
+    return text
   }).join(joiner)
 }
 

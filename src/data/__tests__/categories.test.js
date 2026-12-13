@@ -417,7 +417,10 @@ describe('#再編 新カテゴリ（コワーキング・公民館・習い事�
 describe('防災・緊急と暮らしの検索条件', () => {
   it('防災・緊急の8詳細をまとめて検索できる', () => {
     expect(getPurposeUnionFilters('防災・緊急')).toEqual([
-      'emergency=assembly_point', 'amenity=shelter', 'amenity=fire_station',
+      'emergency=assembly_point',
+      // 避難場所の shelter はピクニックシェルター等を除外する否定正規表現が連結される
+      'amenity=shelter][shelter_type!~"^(picnic_shelter|public_transport|gazebo|pavilion|pergola|sun_shelter)$"',
+      'amenity=fire_station',
       'emergency=defibrillator', 'emergency=water_tank', 'amenity=drinking_water',
       'amenity=telephone', 'emergency=phone', 'emergency=fire_hydrant',
       'emergency=fire_extinguisher', 'emergency~"^(disaster_response|siren)$"'
@@ -436,5 +439,51 @@ describe('防災・緊急と暮らしの検索条件', () => {
     expect(getPurposeUnionFilters('暮らし')).toContain('craft')
     expect(categoryMatchesElement('craft', { tags: { craft: 'woodcarver' } })).toBe(true)
     expect(categoryMatchesElement('craft', { tags: { shop: 'books' } })).toBe(false)
+  })
+})
+
+describe('避難場所の shelter_type 除外（防災・緊急）', () => {
+  const EXCLUDED = ['picnic_shelter', 'public_transport', 'gazebo', 'pavilion', 'pergola', 'sun_shelter']
+
+  it('evacuation の amenity=shelter タグに exclude（shelter_type 6種）が定義されている', () => {
+    const cat = getCategoryById('evacuation')
+    expect(cat.tags).toEqual([
+      { key: 'emergency', values: ['assembly_point'] },
+      { key: 'amenity', values: ['shelter'], exclude: { key: 'shelter_type', values: EXCLUDED } }
+    ])
+  })
+
+  it('categoryToQueryFilter: shelter ブランチに否定正規表現が連結される', () => {
+    const f = categoryToQueryFilter(getCategoryById('evacuation'))
+    expect(f.unionFilters).toEqual([
+      'emergency=assembly_point',
+      `amenity=shelter][shelter_type!~"^(${EXCLUDED.join('|')})$"`
+    ])
+    expect(f.andFilters).toEqual([])
+  })
+
+  it('categoryToReadableTags: 除外条件が人間可読な形式で併記される', () => {
+    const text = categoryToReadableTags(getCategoryById('evacuation'))
+    expect(text).toContain(`amenity=shelter（shelter_typeが ${EXCLUDED.join(' / ')} 以外）`)
+    expect(text).toContain('emergency=assembly_point')
+  })
+
+  it('除外対象の shelter_type はカテゴリ一致しない（shelter_type 無し・weather_shelter 等は残る）', () => {
+    for (const shelterType of EXCLUDED) {
+      expect(categoryMatchesElement('evacuation', { tags: { amenity: 'shelter', shelter_type: shelterType } })).toBe(false)
+    }
+    expect(categoryMatchesElement('evacuation', { tags: { amenity: 'shelter' } })).toBe(true)
+    for (const kept of ['weather_shelter', 'basic_hut', 'lean_to', 'field_shelter', 'rock_shelter', 'building']) {
+      expect(categoryMatchesElement('evacuation', { tags: { amenity: 'shelter', shelter_type: kept } })).toBe(true)
+    }
+    expect(categoryMatchesElement('evacuation', { tags: { emergency: 'assembly_point' } })).toBe(true)
+  })
+
+  it('公共施設の public_facility の shelter は従来どおり（exclude 無し）', () => {
+    const cat = getCategoryById('public_facility')
+    const shelterTag = cat.tags.flatMap((t) => (t.values || []).includes('shelter') ? [t] : []).at(0)
+    expect(shelterTag).toBeDefined()
+    expect(shelterTag.exclude).toBeUndefined()
+    expect(categoryMatchesElement('public_facility', { tags: { amenity: 'shelter', shelter_type: 'picnic_shelter' } })).toBe(true)
   })
 })

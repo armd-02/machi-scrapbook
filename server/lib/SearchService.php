@@ -273,6 +273,18 @@ final class SearchService
                 $alternatives = array_map(static fn ($value) => addcslashes($value, '\\.^$|()[]*+?{}'), $values);
                 $filter .= '~' . self::quote('^(' . implode('|', $alternatives) . ')$');
             }
+            // 除外条件（exclude）: 同じ角括弧内に否定正規表現を連結する。
+            // src/data/categories.js の categoryToQueryFilter と同じ意味
+            // （避難場所の amenity=shelter からピクニックシェルター等を除く）。
+            if (isset($tag['exclude']) && is_array($tag['exclude'])
+                && !empty($tag['exclude']['values'])) {
+                $excludeKey = self::quote((string) $tag['exclude']['key']);
+                $excludeAlts = array_map(
+                    static fn ($value) => addcslashes($value, '\\.^$|()[]*+?{}'),
+                    $tag['exclude']['values']
+                );
+                $filter .= '][' . $excludeKey . '!~' . self::quote('^(' . implode('|', $excludeAlts) . ')$');
+            }
             $conditions[] = '[' . $filter . ']';
         }
 

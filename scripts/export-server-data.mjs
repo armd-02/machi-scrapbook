@@ -10,7 +10,7 @@
  *   - src/data/presetLabels.js の PRESET_LABELS（自動生成ファイル。読み取りのみ）
  * 出力:
  *   - server/data/taxonomy.json
- *     { categories: [ { id, label, tags: [ { key, values } ], logic, description? } ],
+ *     { categories: [ { id, label, tags: [ { key, values, exclude? } ], logic, description? } ],
  *       groups: [ { label, icon, ids } ] }
  *     ※ groups は JS 側が id をもたないため id は出さず、表示名の name を
  *        サーバー契約の label として書き出す。description は無いカテゴリでは省略。
@@ -45,7 +45,13 @@ export function buildTaxonomy(categories = CATEGORIES, groups = CATEGORY_GROUPS)
       const entry = {
         id: c.id,
         label: c.label,
-        tags: c.tags.map((t) => ({ key: t.key, values: [...t.values] })),
+        tags: c.tags.map((t) => (
+          // 除外条件（exclude）があればそのまま出力する（避難場所の shelter_type 除外等。
+          // SearchService::buildQuery の exclude 処理が読む）
+          t.exclude
+            ? { key: t.key, values: [...t.values], exclude: { key: t.exclude.key, values: [...t.exclude.values] } }
+            : { key: t.key, values: [...t.values] }
+        )),
         logic: c.logic,
       }
       // description は任意項目。無いカテゴリでは出さない
