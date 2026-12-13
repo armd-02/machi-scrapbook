@@ -1,3 +1,4 @@
+import BookOptions from './BookOptions'
 import React, { useState } from 'react'
 import { CATEGORIES, CATEGORY_GROUPS, getCategoryById } from '../../data/categories'
 import { primaryTagForCategory, categoryIdForPrimaryTag } from '../../utils/categoryTag'
@@ -219,9 +220,7 @@ export default function LocalFacilityAddPanel({
                       required
                       className="w-full min-h-[44px] px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                     >
-                      {books.map((b) => (
-                        <option key={b.id} value={b.id}>{b.name}</option>
-                      ))}
+                      <BookOptions books={books} />
                     </select>
                   </div>
                 )}

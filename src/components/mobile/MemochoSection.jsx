@@ -1,3 +1,4 @@
+import BookOptions from './BookOptions'
 import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { BookThemePicker, NewBookDialog } from './BookThemePicker'
@@ -848,7 +849,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               <select value={moveDest} onChange={(e) => setMoveDest(e.target.value)}
                 aria-label="移動先の冊子" className="flex-1 min-w-0 min-h-11 px-2 border border-slate-200 rounded-lg bg-white">
                 <option value="">移動先の冊子</option>
-                {books.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                <BookOptions books={books} />
               </select>
               <button type="button" onClick={handleBulkMove} disabled={!moveDest}
                 className="min-h-11 px-3 font-semibold text-white bg-primary-600 rounded-lg disabled:opacity-40">
@@ -1595,6 +1596,21 @@ function ScrapbookBar({
     window.open(url, '_blank', 'noopener')
   }
 
+  const renderBook = (book, name) => (
+    <button key={book.id} type="button" value={book.id}
+      aria-pressed={book.id === bookFilter}
+      className="flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-amber-50"
+      onClick={() => {
+        onSelectBook(book.id)
+        setCopyFeedback('')
+        closePicker()
+      }}>
+      <span aria-hidden="true" className="w-4">{book.id === bookFilter && '✓'}</span>
+      <span className="flex-1 break-all">{name}</span>
+      {book.public && <span><span aria-hidden="true">🌐</span><span className="sr-only">（公開）</span></span>}
+    </button>
+  )
+
   return (
     <div className="relative">
       <div className="scrap-paper p-2 flex flex-col gap-2">
@@ -1628,20 +1644,8 @@ function ScrapbookBar({
           <div className="memo-book-options rounded-lg border border-slate-200 bg-white"
             onKeyDown={(event) => { if (event.key === 'Escape') closePicker() }}>
             <div role="group" aria-label="冊子一覧" className="max-h-[35dvh] overflow-y-auto">
-              {[{ id: 'all', name: 'すべての冊子' }, ...books].map((book) => (
-                <button key={book.id} type="button" value={book.id}
-                  aria-pressed={book.id === bookFilter}
-                  className="flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-amber-50"
-                  onClick={() => {
-                    onSelectBook(book.id)
-                    setCopyFeedback('')
-                    closePicker()
-                  }}>
-                  <span aria-hidden="true" className="w-4">{book.id === bookFilter && '✓'}</span>
-                  <span className="flex-1 break-all">{book.name}</span>
-                  {book.public && <span><span aria-hidden="true">🌐</span><span className="sr-only">（公開）</span></span>}
-                </button>
-              ))}
+              {renderBook({ id: 'all' }, 'すべての冊子')}
+              <BookOptions books={books}>{renderBook}</BookOptions>
             </div>
             <button type="button" className="memo-tool w-full border-t border-slate-200 text-primary-800"
               onClick={() => { closePicker(); setOpenPanel('manage') }}>

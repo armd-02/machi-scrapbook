@@ -132,12 +132,26 @@ describe('バーの表示', () => {
     expect(filterToggle.classList.contains('memo-tool')).toBe(true)
   })
 
-  it('作成したブックはセレクトの選択肢に現れる（デフォルトを先頭に並ぶ）', () => {
+  it('区切りの違う冊子を同じ見出しにまとめ、選択には元のIDを使う', () => {
+    seedBooks([
+      { id: 'sb_park', name: '大阪\\公園' },
+      { id: 'sb_cafe', name: '大阪/カフェ' },
+    ])
+    renderSection()
+    fireEvent.click(bookSelect())
+    const group = screen.getByRole('group', { name: '大阪' })
+    expect(within(group).getAllByRole('button').map(button => button.value)).toEqual(['sb_cafe', 'sb_park'])
+    fireEvent.click(within(group).getByText('カフェ'))
+    expect(bookSelect().value).toBe('sb_cafe')
+    expect(bookSelect().textContent).toContain('大阪/カフェ')
+  })
+
+  it('作成したブックはセレクトの選択肢に現れる（デフォルトを含めて名前順に並ぶ）', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ' }, { id: 'sb_park', name: '公園' }])
     seedMemos([makeItem()])
     renderSection()
 
-    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'カフェ', '公園'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'カフェ', 'デフォルト', '公園'])
   })
 
   it('ごみ箱ビューにはバーは出ない', () => {
@@ -416,7 +430,7 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     fireEvent.click(screen.getByRole('button', { name: '変更' }))
 
     // 名前が変わり、選択状態（sb_cafe）は維持される
-    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'コーヒー'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'コーヒー', 'デフォルト'])
     expect(bookSelect().value).toBe('sb_cafe')
     // localStorage に反映される
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
@@ -570,7 +584,7 @@ describe('公開設定（CMM への公開）', () => {
     seedMemos([makeItem()])
     renderSection()
 
-    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'カフェ（公開）', '公園'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'カフェ（公開）', 'デフォルト', '公園'])
   })
 
   it('公開設定: 非公開ブックは「公開」を選ぶと公開される', () => {
@@ -591,7 +605,7 @@ describe('公開設定（CMM への公開）', () => {
     // ボタンラベルが現在状態を示すように切り替わる
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.find((b) => b.id === 'sb_cafe').public).toBe(true)
-    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'カフェ（公開）'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'カフェ（公開）', 'デフォルト'])
     expect(bookSelect().value).toBe('sb_cafe') // 選択状態は維持される
     expect(screen.getByRole('radio', { name: '非公開', checked: false })).toBeTruthy()
   })
@@ -611,7 +625,7 @@ describe('公開設定（CMM への公開）', () => {
 
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.find((b) => b.id === 'sb_cafe').public).toBe(false)
-    expect(optionTexts()).toEqual(['すべての冊子', 'デフォルト', 'カフェ'])
+    expect(optionTexts()).toEqual(['すべての冊子', 'カフェ', 'デフォルト'])
     expect(screen.getByRole('radio', { name: '公開', checked: false })).toBeTruthy()
   })
 
@@ -710,6 +724,22 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     renderSection()
 
     expect(screen.queryByRole('checkbox', { name: /を移動対象に選ぶ/ })).toBeNull()
+  })
+
+  it('移動先でも同じグループ内の冊子を名前順に選べる', () => {
+    seedBooks([
+      { id: 'sb_b', name: '大阪/B' },
+      { id: 'sb_a', name: '大阪\\A' },
+    ])
+    seedMemos([makeItem()])
+    renderSection()
+    enterEditMode()
+    check('テスト珈琲店')
+    const destination = screen.getByRole('combobox', { name: '移動先の冊子' })
+    const group = within(destination).getByRole('group', { name: '大阪' })
+    expect(within(group).getAllByRole('option').map(option => option.value)).toEqual(['sb_a', 'sb_b'])
+    moveTo('sb_a')
+    expect(JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))[0].bookId).toBe('sb_a')
   })
 
   it('チェックしたメモを指定の冊子へまとめて移動できる', () => {

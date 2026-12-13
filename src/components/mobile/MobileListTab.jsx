@@ -1,3 +1,4 @@
+import BookOptions from './BookOptions'
 import { compoundCriteria } from '../../utils/compoundSearch'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
@@ -454,7 +455,7 @@ function PoiMobileList() {
                 }}
                 className="min-h-[44px] min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
               >
-                {books.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
+                <BookOptions books={books} />
               </select>
             </label>
             {bulkDeleteConfirm ? (
