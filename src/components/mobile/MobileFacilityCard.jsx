@@ -80,7 +80,7 @@ function PowerWifiValue({ state, icon }) {
  * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
  *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, footer = null }) {
+export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const typeLabel = facilityTypeLabel(result)
@@ -334,7 +334,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
             🔎 詳細
           </button>
         )}
-        {!hasThumbnail && cornerAction}
+        {!hasThumbnail && !selectionOnly && cornerAction}
         {compact && !hasThumbnail && memoToggle}
       </div>
     </div>
@@ -554,7 +554,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
         onClick={onSelect ? selectFromCard : undefined}
         className={`relative w-full flex items-stretch ${frameClass}${onSelect ? ' cursor-pointer' : ''}`}
       >
-        {onSelect && (
+        {onSelect && !selectionOnly && (
           <button
             type="button"
             aria-label={`${name}を地図で選択`}
@@ -562,10 +562,11 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
             className="pointer-events-none absolute inset-0 z-10 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
           />
         )}
-        <div className={`flex-1 min-w-0 p-3 ${bare ? 'space-y-1' : 'space-y-1.5'}`}>
+        <div inert={selectionOnly ? '' : undefined} className={`flex-1 min-w-0 p-3 ${bare ? 'space-y-1' : 'space-y-1.5'}`}>
           {content}
           {footer}
         </div>
+        {selectionOnly && !hasThumbnail && <div className="shrink-0 p-1">{cornerAction}</div>}
         {hasThumbnail && (
           <div className={`relative w-[118px] shrink-0 self-stretch min-h-[112px]${bare ? ' memo-thumbnail' : ''}`}>
             <Thumbnail {...thumbAction} className="absolute inset-0 w-full cursor-pointer">

@@ -454,6 +454,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
 
   // (Issue #76) 冊子移動モードを開始・終了する。終了時は選択とメッセージを消す
   const toggleCategoryEdit = () => {
+    setDeleteConfirmKey(null)
     setConfirmBulkDelete(false)
     if (categoryEdit) {
       setBookChangeError(null)
@@ -1305,6 +1306,13 @@ function MemochoCard({
   }
 
   const handleClickCapture = (e) => {
+    if (editMode) {
+      if (e.target.closest('label')) return
+      e.preventDefault()
+      e.stopPropagation()
+      onToggleCheck(itemKey)
+      return
+    }
     if (suppressClickRef.current) {
       suppressClickRef.current = false
       e.stopPropagation()
@@ -1380,11 +1388,11 @@ function MemochoCard({
     <div
       id={`memocho-card-${itemKey}`}
       className={`scrap-card facility-card relative overflow-visible transition-transform ${
-        selected ? 'facility-card--selected' : ''
+        (editMode ? checked : selected) ? 'facility-card--selected' : ''
       }`}
       // (ピースO) コンテキストメニュー: 右クリック・長押し（詳細は各ハンドラ参照）
-      onContextMenu={handleContextMenu}
-      onPointerDown={handlePointerDown}
+      onContextMenu={editMode ? undefined : handleContextMenu}
+      onPointerDown={editMode ? undefined : handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
@@ -1433,7 +1441,8 @@ function MemochoCard({
         showMapThumb
         mapImage={item.mapImage ?? null}
         result={item}
-        onSelect={onSelect}
+        onSelect={editMode ? () => onToggleCheck(itemKey) : onSelect}
+        selectionOnly={editMode}
         cornerAction={!confirmDelete && (editMode ? books.length > 0 && (
           <label onClick={(event) => event.stopPropagation()}
             className="shrink-0 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">

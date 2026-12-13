@@ -682,6 +682,24 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     fireEvent.click(screen.getByRole('button', { name: '移動する' }))
   }
 
+  it('選択中はカードとチェック欄のどちらでも一度だけ切り替わり、解除後に地図操作が戻る', () => {
+    seedMemos([makeItem()])
+    renderSection()
+    enterEditMode()
+    const box = screen.getByRole('checkbox', { name: /移動・削除対象/ })
+    expect(screen.queryByRole('button', { name: /を地図で選択/ })).toBeNull()
+    fireEvent.click(screen.getByText('テスト珈琲店'))
+    expect(box.checked).toBe(true)
+    fireEvent.click(box.closest('label'))
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    expect(box.checked).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+    expect(box.checked).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: '解除' }))
+    expect(screen.getByRole('button', { name: /を地図で選択/ })).toBeTruthy()
+  })
+
   it('冊子の管理フォーム外のカード一覧直前から移動モードを開始できる', () => {
     seedMemos([makeItem()])
     renderSection()
