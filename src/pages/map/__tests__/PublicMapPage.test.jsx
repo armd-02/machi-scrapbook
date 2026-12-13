@@ -418,6 +418,18 @@ describe('タイトル', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('u1さんのスクラップブック')
   })
 
+  it('ユーザーの一覧から冊子を開くと冊子名を表示し、戻ると一覧の見出しに戻る', async () => {
+    mockFetch({ books: [makeBook()], memos: [makeMemo()] })
+    setUrl('/map/?userid=u1')
+    render(<PublicMapPage />)
+    fireEvent.click((await screen.findByText('本集')).closest('button'))
+    await screen.findByText('テスト珈琲店')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('本集')
+    expect(document.title).toBe('本集')
+    fireEvent.click(screen.getByRole('button', { name: /一覧に戻る/ }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('u1さんのスクラップブック'))
+  })
+
   it('探索モードで冊子が選択されている: 所有者表示のタイトル', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl('/map/')
@@ -1194,6 +1206,29 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     fireEvent.click(screen.getByRole('button', { name: '施設リストの位置を戻す' }))
     expect(document.querySelector('.pm-window').dataset.collapsed).toBe('false')
     expect(row.className).toContain('facility-card--selected')
+  })
+
+  it('ホイールで先頭行が見えても選択と地図位置を維持する', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト図書館')
+    const panel = document.querySelector('.public-map-list-panel')
+    panel.getBoundingClientRect = () => ({ top: 0, bottom: 300 })
+    const first = document.getElementById('map-card-node/1001')
+    const second = document.getElementById('map-card-node/2002')
+    first.getBoundingClientRect = () => ({ top: 0, bottom: 80 })
+    second.getBoundingClientRect = () => ({ top: 90, bottom: 180 })
+    fireEvent.click(second.querySelector('.pm-row-head'))
+    const map = await getMap()
+    const before = map._calls.length
+    fireEvent.wheel(first, { deltaY: -60 })
+    fireEvent.scroll(panel)
+    fireEvent.scroll(panel)
+    expect(second.className).toContain('facility-card--selected')
+    expect(map._calls.slice(before).some(c => c.name === 'easeTo')).toBe(false)
+
+    fireEvent.pointerDown(panel)
+    fireEvent.scroll(panel)
+    expect(first.className).toContain('facility-card--selected')
   })
 
   it('リストをスクロールすると最上行が選択行になり、ピンが範囲内ならカメラは動かない', async () => {

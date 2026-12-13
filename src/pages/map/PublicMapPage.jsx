@@ -219,11 +219,11 @@ export default function PublicMapPage() {
   // - userid と book_key/book の両方（直接詳細）: 見出しは「冊子名」のみ（短く）。
   //   「{userid}さんのスクラップブック」は小さく添える。document.title は
   //   「{冊子名}（{userid}）」。
-  // - userid のみ（冊子一覧）: {userid}さんのスクラップブック
+  // - userid のみ: 一覧は所有者名、冊子選択後は冊子名
   // - 探索モードで冊子選択: 所有者表示（exploreDetailTitle）
   // - 探索モードの先頭（冊子未選択）: まちのスクラップブック
   const title = userid
-    ? `${userid}さんのスクラップブック`
+    ? selectedBook?.book || `${userid}さんのスクラップブック`
     : exploreDetailTitle
   const documentTitle = showDirectDetail
     ? (displayBookName ? `${displayBookName}（${userid}）` : `${userid}さんのスクラップブック`)
@@ -671,8 +671,22 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
   useEffect(() => {
     const el = listPanelRef.current
     if (!el || typeof el.addEventListener !== 'function') return
-    el.addEventListener('scroll', handleListScroll, { passive: true })
-    return () => el.removeEventListener('scroll', handleListScroll)
+    // ホイールの慣性スクロール中も選択を維持。別の入力ならすぐに追随を再開する。
+    let wheeling = false
+    const startWheel = () => { wheeling = true }
+    const resetWheel = () => { wheeling = false }
+    const onScroll = () => {
+      if (!wheeling) handleListScroll()
+    }
+    const resetEvents = ['scrollend', 'pointerdown', 'keydown']
+    el.addEventListener('wheel', startWheel, { passive: true })
+    el.addEventListener('scroll', onScroll, { passive: true })
+    for (const event of resetEvents) el.addEventListener(event, resetWheel)
+    return () => {
+      el.removeEventListener('wheel', startWheel)
+      el.removeEventListener('scroll', onScroll)
+      for (const event of resetEvents) el.removeEventListener(event, resetWheel)
+    }
   }, [handleListScroll])
 
   // (ピースB) 初期表示では最上行を選択中にする（スクロール追随と同じ状態）。
