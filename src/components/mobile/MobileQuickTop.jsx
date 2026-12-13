@@ -136,6 +136,7 @@ export function QuickTopPlaceInput({
   locating = false,
   highlight = false,
   // (#59) 同一ブロックを複数タブで描画する際（検索タブ/その他タブ）に id を衝突させない
+  compound = false,
   id = 'quick-place-input'
 }) {
   // 入力欄で Enter を押した場合は「地名検索」ボタンと同じ動作（ジオコード実行）
@@ -147,15 +148,17 @@ export function QuickTopPlaceInput({
   }
   return (
     <section className="space-y-2" aria-label="どこで探すか" onBlur={onPlaceBlur}>
-      <label htmlFor={id} className="block text-sm font-semibold text-slate-700">
-        どこあたりの場所？
-      </label>
+      <div>
+        <label htmlFor={id} className="text-sm font-semibold text-slate-700">どこあたりの場所？</label>
+        {id === 'quick-place-input-search' && <span className="ml-2 text-xs font-normal text-slate-600">例：高槻駅 カフェ</span>}
+      </div>
       <PlaceNameInput
         id={id}
         value={placeQuery}
         onChange={onPlaceQueryChange}
         onKeyDown={handleKeyDown}
         onFocus={onFocus}
+        geocodeLabel={compound ? '施設検索' : '地名検索'}
         onGeocode={onGeocode}
         placeholder="地名・駅名（例: 大阪駅）"
         disabled={disabled}

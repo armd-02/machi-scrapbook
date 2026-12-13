@@ -1,3 +1,4 @@
+import { haversineKm } from '../utils/nearbyCandidates'
 import { useCallback, useRef, useEffect } from 'react'
 import { useApp } from '../context/AppContext'
 import {
@@ -187,7 +188,14 @@ export function useSearch() {
       // 「距離の近い順」）。格納時に並べておけばフィルタ後も順序が保たれる。
       // 昇順・降順を明示選択した場合は表示側（applyResultFilters）で名前順に
       // 再並び替えられ、明示選択が優先される
-      dispatch({ type: 'SET_RESULTS', payload: sortResultsDefault(filtered, bbox), sample: criteria?.sample })
+      const target = criteria?.compound
+      const withinRange = target?.radius
+        ? filtered.filter(item => haversineKm(target.lat, target.lon, item.lat, item.lon) * 1000 <= target.radius)
+        : filtered
+      dispatch({
+        type: 'SET_RESULTS', payload: sortResultsDefault(withinRange, bbox),
+        sample: criteria?.sample, compound: target
+      })
       dispatch({ type: 'SET_RESULT_KIND', payload: queryKind })
       dispatch({ type: 'SET_FETCH_META', payload: meta })
       dispatch({ type: 'SET_STATUS', payload: 'success' })

@@ -111,7 +111,7 @@ function buildPoiBody(bboxStr) {
  *  - 目的指定のみ: その目的に属する全カテゴリのOR union（「遊ぶ」なら公園・スポーツ・博物館・寺院神社・宿泊）
  *  - どちらもなし: POI対象タグ（amenity/shop/tourism/leisure/office/healthcare/craft）
  */
-function buildPoiSearchBody(bboxStr, category, cuisine, purpose, wheelchairOnly) {
+export function buildScopedPoiBody(bboxStr, category, cuisine, purpose, wheelchairOnly) {
   const catFilter = buildCategoryFilter(category)
   const extraFilters = buildCuisineAndFilters(category, cuisine)
   if (wheelchairOnly) extraFilters.push('wheelchair=yes')
@@ -132,7 +132,7 @@ function buildPoiSearchBody(bboxStr, category, cuisine, purpose, wheelchairOnly)
 export function buildSimpleQuery(bbox, category, keyword, cuisine = '', purpose = '', wheelchairOnly = false) {
   const { south, west, north, east } = bbox
   const bboxStr = [south, west, north, east].map(n => n.toFixed(6)).join(',')
-  const body = buildPoiSearchBody(bboxStr, category, cuisine, purpose, wheelchairOnly)
+  const body = buildScopedPoiBody(bboxStr, category, cuisine, purpose, wheelchairOnly)
   const query = `[out:json][timeout:25];(\n${body}\n);\nout body bb center;\n`
   return { query, keyword }
 }

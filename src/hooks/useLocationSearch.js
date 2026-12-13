@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useApp } from '../context/AppContext'
+import { splitCompoundSearch, compoundCriteria } from '../utils/compoundSearch'
 import { useSearch } from './useSearch'
 import { buildSearchCriteria } from '../utils/searchCriteria'
 import { boundsToBbox, isValidBbox } from '../utils/searchBbox'
@@ -349,7 +350,26 @@ export function useLocationSearch(idPrefix = 'search') {
     search({ ...criteria, sample })
   }
 
-  const handleTopSearch = () => runTopSearch(selectedTemplate ?? selectedTile, bbox)
+  const compoundChoices = useMemo(() => idPrefix === 'search'
+    ? splitCompoundSearch(placeQuery, stations, municipalities)
+    : null, [idPrefix, placeQuery, stations, municipalities])
+
+  const searchCompound = target => {
+    const criteria = compoundCriteria(target)
+    confirmPlace({ displayName: placeQuery.trim(), bbox: criteria.bbox, remember: false })
+    setSelectedTemplate(null)
+    setSelectedTile(null)
+    dispatch({ type: 'SET_SEARCH_SOURCE', payload: 'map' })
+    dispatch({ type: 'SET_SEARCH_MODE', payload: 'simple' })
+    dispatch({ type: 'SET_SIMPLE_SEARCH', payload: { category: '', purpose: '', keyword: '', cuisine: '' } })
+    search(criteria)
+  }
+
+  const handleTopSearch = () => {
+    const selection = selectedTemplate ?? selectedTile
+    if (topAreaTab === 'place' && compoundChoices && !selection) return handleGeocodePlace()
+    return runTopSearch(selection, bbox)
+  }
 
   // (#xx)「この場所の施設を取得」（その他タブ専用）: 確定した場所（state.bbox）の
   // bbox 内全施設を種別で絞らず（全種別詳細対象）に取得する。
@@ -403,6 +423,15 @@ export function useLocationSearch(idPrefix = 'search') {
       return
     }
     if (state.status === 'loading' || geocoding) return
+
+    if (compoundChoices) {
+      if (compoundChoices.length === 1) searchCompound(compoundChoices[0])
+      else {
+        setSearchError(null)
+        setPendingCandidates(compoundChoices)
+      }
+      return
+    }
 
     // 同じ地名のエリアが既に設定済みなら何もしない（再geocodeしない）
     if (placeAreaSet && q === areaSetQuery && bbox && isValidBbox(bbox)) return
@@ -605,6 +634,7 @@ export function useLocationSearch(idPrefix = 'search') {
   // 公園は取得した bounds（out bb）を使うが、小さい場合は拡大する
   // （公園の bbox 面積が0.01km²未満なら約1.5km正方形に）。
   const handleCandidateSelect = (candidate) => {
+    if (candidate.term) return searchCompound(candidate)
     // 候補の元のBBOXが広すぎる（国・外国の州・都道府県など）: 検索エリアを設定
     // せず（広範囲全域の巨大クエリを防ぐ）、場所入力欄の下でエラー表示
     // （searchError）で知らせる。通常候補（駅・地名など）は従来どおり
@@ -744,7 +774,7 @@ export function useLocationSearch(idPrefix = 'search') {
     // 地図
     mapRef, readMapBounds, mapBbox, mapHeight, handleMapResize,
     // state
-    placeQuery, setPlaceQuery, placeFocused, setPlaceFocused, placeHistory, setPlaceHistory,
+    compoundChoices, placeQuery, setPlaceQuery, placeFocused, setPlaceFocused, placeHistory, setPlaceHistory,
     searchError, setSearchError, areaName, setAreaName, placeAreaSet, setPlaceAreaSet,
     selectedTile, setSelectedTile, selectedTemplate, setSelectedTemplate,
     topAreaTab, setTopAreaTab, scrollToLocation, setScrollToLocation, locationFlash, setLocationFlash,

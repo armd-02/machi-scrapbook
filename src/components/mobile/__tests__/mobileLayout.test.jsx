@@ -2056,6 +2056,26 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     })
   }
 
+  it('店名と駅名を分けて検索し、半径を広げても店名と中心を維持する', async () => {
+    overpassElements = [
+      { type: 'node', id: 11, lat: 34.85078, lon: 135.618, tags: { name: 'スターバックス駅前店', amenity: 'cafe' } },
+      { type: 'node', id: 12, lat: 34.85, lon: 135.625, tags: { name: 'スターバックス東店', amenity: 'cafe' } },
+      { type: 'node', id: 13, lat: 34.4, lon: 132.7, tags: { name: 'スターバックス広島店', amenity: 'cafe' } }
+    ]
+    renderApp()
+    await loadLocalData()
+    fireEvent.change(getPlaceInput(), { target: { value: 'スターバックス　高槻駅' } })
+    fireEvent.click(screen.getByRole('button', { name: '施設検索' }))
+    await screen.findByText('スターバックス駅前店')
+    expect(screen.queryByText('スターバックス東店')).toBeNull()
+    expect(nominatimCalls).toBe(0)
+    expect(facilityOverpassCalls()[0]).toContain('around:500,34.85162,135.61767')
+    fireEvent.click(screen.getByRole('button', { name: '1kmに広げる' }))
+    await screen.findByText('スターバックス東店')
+    expect(screen.queryByText('スターバックス広島店')).toBeNull()
+    expect(facilityOverpassCalls().at(-1)).toContain('Starbucks')
+  }, IT_TIMEOUT)
+
   it('駅名を含む入力で「地名検索」すると Nominatim も問い合わせ、駅候補だけなら自動確定する', async () => {
     // Nominatim・名前検索が何も返さないケース: 統合結果は駅候補だけになる
     nominatimRows = []

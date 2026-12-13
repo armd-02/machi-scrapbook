@@ -1,3 +1,4 @@
+import { compoundCriteria } from '../../utils/compoundSearch'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
 import { applyResultFilters, hasActiveFilters, cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
@@ -113,7 +114,7 @@ function FilterToggleButton({ open, active, summary, onToggle }) {
 
 function PoiMobileList() {
   const { state, dispatch } = useApp()
-  const { results, status, resultFilters, searchSource, resultSample } = state
+  const { results, status, resultFilters, searchSource, resultSample, resultCompound } = state
   const { nameFilter, sortDir } = resultFilters
   const { books } = useScrapbooks()
   // (#76 V3) 登録先冊子はモジュールストア＋localStorage に持ち、一覧タブと詳細シートで共有する
@@ -252,6 +253,23 @@ function PoiMobileList() {
 
   return (
     <div className="relative h-full flex flex-col scrapbook-bg [container-type:size]">
+      {status === 'success' && resultCompound && (
+        <div className="mx-3 mt-2 flex shrink-0 flex-wrap items-center gap-2 text-sm">
+          <strong className="break-all">{resultCompound.place} {resultCompound.term}</strong>
+          {resultCompound.radius && (
+            <>
+              <span>半径{resultCompound.radius}m</span>
+              {[1000, 3000].filter(m => m > resultCompound.radius).map(radius => (
+                <button key={radius} type="button"
+                  className="min-h-11 rounded-lg border border-primary-300 bg-white px-2 text-primary-700"
+                  onClick={() => search(compoundCriteria({ ...resultCompound, radius }))}>
+                  {radius / 1000}kmに広げる
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
       {status === 'success' && resultSample && resultSample !== dismissedSample && (
         <aside aria-label="検索サンプルの案内" className="mx-3 mt-3 shrink-0 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-slate-700">
           <div className="flex items-start justify-between gap-2">
@@ -290,7 +308,7 @@ function PoiMobileList() {
             // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
             // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
             // state に無い）にはボタンを出さない
-            onResearchArea={searchSource === 'municipality' || resultSample != null ? null : handleResearchArea}
+            onResearchArea={searchSource === 'municipality' || resultSample != null || resultCompound ? null : handleResearchArea}
           />
         </div>
       )}

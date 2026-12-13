@@ -139,6 +139,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
             {/* (#161) 場所指定（地名・駅名入力）。タブの外に出た説明・入力欄をここに配置 */}
             <QuickTopPlaceInput
               id={`quick-place-input-${idPrefix}`}
+              compound={Boolean(loc.compoundChoices)}
               placeQuery={placeQuery}
               onPlaceQueryChange={handlePlaceQueryChange}
               onGeocode={handleGeocodePlace}

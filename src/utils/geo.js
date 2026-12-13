@@ -1,3 +1,4 @@
+import aliases from '../data/searchAliases.json'
 /**
  * 地理関連ユーティリティ（Nominatimジオコード、BBOX計算）
  */
@@ -466,6 +467,15 @@ function escapeNameRegex(str) {
     .replace(/"/g, '\\"')
 }
 
+const normalizeAlias = value => value.normalize('NFKC').toLowerCase().replace(/\s/g, '')
+
+export function namePattern(term) {
+  const key = normalizeAlias(term)
+  const group = aliases.find(names => names.some(name => normalizeAlias(name) === key))
+  if (!group) return escapeNameRegex(term)
+  return group.map(name => escapeNameRegex(name).replace(/ +/g, ' *')).join('|')
+}
+
 /**
  * 全国名前検索（地名ジオコード補完）の Overpass QL を生成する。
  * 範囲指定なし（全国）。`out bb` で way/relation の bounds を取得する。
@@ -473,7 +483,7 @@ function escapeNameRegex(str) {
  * @returns {string} Overpass QL クエリ
  */
 export function buildNameSearchQuery(query) {
-  const escaped = escapeNameRegex((query || '').trim())
+  const escaped = namePattern((query || '').trim())
   return `[out:json][timeout:25];nwr["name"~"${escaped}"];out bb;`
 }
 

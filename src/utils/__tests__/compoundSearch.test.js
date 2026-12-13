@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { compoundCriteria, splitCompoundSearch } from '../compoundSearch'
+import { buildNameSearchQuery } from '../geo'
+
+const stations = [
+  { name: '高槻', lat: 34.85162, lon: 135.61767 },
+  { name: '高槻市', lat: 34.84986, lon: 135.62325 },
+  { name: '日本橋', lat: 34.66, lon: 135.5 },
+  { name: '日本橋', lat: 35.68, lon: 139.77 },
+  { name: '日本橋', lat: 35.681, lon: 139.771 }
+]
+const cities = [{ name: '高槻市', osmId: 357873, bbox: { south: 34.78, north: 34.97, west: 135.55, east: 135.67 } }]
+const split = input => splitCompoundSearch(input, stations, cities)
+const query = input => compoundCriteria(split(input)[0]).query
+
+describe('場所と施設の複合検索', () => {
+  it('駅の前後どちらでも全角空白や英字の表記ゆれを吸収する', () => {
+    const expected = query('東横イン 高槻駅')
+    expect(expected).toContain('東横INN|東横イン')
+    expect(query('JR高槻駅　東横ｉｎｎ')).toBe(expected)
+    expect(query('Toyoko Inn 高槻駅')).toBe(expected)
+    expect(buildNameSearchQuery('東横INN')).toContain('東横イン')
+  })
+  it('自治体と同名の駅を区別し、種類と料理条件を使う', () => {
+    expect(query('高槻市 図書館')).toContain('area:3600357873')
+    expect(query('高槻市 図書館')).toContain('library')
+    expect(query('高槻市駅 カフェ')).toContain('around:500,34.84986')
+    expect(query('高槻 ラーメン')).toContain('cuisine=ramen')
+    expect(query('コンビニ 高槻駅')).toContain('convenience')
+  })
+  it('同名駅の候補に検索語を保持し、単語だけなら通常検索に戻す', () => {
+    expect(split('日本橋 スタバ').map(item => item.term)).toEqual(['スタバ', 'スタバ'])
+    expect(split('高槻駅')).toBeNull()
+    expect(split('Side Trip')).toBeNull()
+  })
+})

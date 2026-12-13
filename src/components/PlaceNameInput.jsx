@@ -41,6 +41,7 @@ export default function PlaceNameInput({
   onKeyDown,
   onFocus,
   onGeocode = null,
+  geocodeLabel = '地名検索',
   placeholder = '地名・駅名（例: 大阪駅）',
   id,
   disabled = false,
@@ -90,7 +91,7 @@ export default function PlaceNameInput({
           data-testid="place-geocode-button"
           className="shrink-0 min-h-[38px] px-3 text-sm font-medium text-primary-600 bg-white border border-primary-200 rounded-lg hover:bg-primary-50 disabled:opacity-50"
         >
-          地名検索
+          {geocodeLabel}
         </button>
       )}
       {onCurrentLocation && (
