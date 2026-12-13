@@ -645,6 +645,86 @@ describe('同期結果の適用', () => {
   })
 })
 
+describe('migrated（サーバー側で OpenStreetMap ID に切り替わった手動追加施設）', () => {
+  const local = {
+    type: 'local',
+    id: 'uuid-1234',
+    name: 'ローカルカフェ',
+    lat: 35.1,
+    lon: 139.1,
+    memo: '',
+    rating: 0,
+    bookId: 'default',
+    cmmId: 'act/local-1',
+  }
+
+  it('ローカル施設が OSM ID へ付け替わり、リモートの内容が反映される', async () => {
+    seedMemos([local])
+    const { result } = renderHook(() => useCmmSync())
+    syncMemos.mockResolvedValue(okResult({
+      migrated: [{
+        type: 'migrate-local',
+        uuid: 'uuid-1234',
+        localKey: 'local/uuid-1234',
+        osmType: 'node',
+        osmId: '778899',
+        key: 'node/778899',
+        cmmId: 'act/local-1',
+        cmmUpdatedAt: '2026-02-01T00:00:00Z',
+        name: 'ローカルカフェ（登録後）',
+        memo: '',
+        rating: 0,
+        bookId: 'default',
+      }],
+    }))
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'u' })
+    })
+
+    const items = loadMemocho()
+    expect(items.find((it) => it.type === 'local' && it.id === 'uuid-1234')).toBeUndefined()
+    const item = items.find((it) => it.type === 'node' && it.id === 778899)
+    expect(item).toBeDefined()
+    expect(item.name).toBe('ローカルカフェ（登録後）')
+    expect(item.cmmId).toBe('act/local-1')
+    expect(item.cmmUpdatedAt).toBe('2026-02-01T00:00:00Z')
+    // 付け替え通知が記録される（メモ帳画面のバナー）
+    const notices = JSON.parse(localStorage.getItem('machi-migration-notices-v1'))
+    expect(notices).toContainEqual(expect.objectContaining({ name: 'ローカルカフェ（登録後）', key: 'node/778899' }))
+  })
+
+  it('付け替え先キーが同じ冊子にある競合時は local/<UUID> を残す', async () => {
+    seedMemos([local, makeMemo({ type: 'node', id: 778899 })])
+    const { result } = renderHook(() => useCmmSync())
+    syncMemos.mockResolvedValue(okResult({
+      migrated: [{
+        type: 'migrate-local',
+        uuid: 'uuid-1234',
+        localKey: 'local/uuid-1234',
+        osmType: 'node',
+        osmId: '778899',
+        key: 'node/778899',
+        cmmId: 'act/local-1',
+        cmmUpdatedAt: '2026-02-01T00:00:00Z',
+        name: 'ローカルカフェ（登録後）',
+        memo: '',
+        rating: 0,
+        bookId: 'default',
+      }],
+    }))
+
+    await act(async () => {
+      await result.current.runSync({ userid: 'u' })
+    })
+
+    // ローカル施設はそのまま残る（二重にはならないが、上書きもしない）
+    const kept = loadMemocho().find((it) => it.type === 'local' && it.id === 'uuid-1234')
+    expect(kept).toBeDefined()
+    expect(kept.cmmId).toBe('act/local-1')
+  })
+})
+
 describe('最終同期時刻', () => {
   it('成功したら localStorage（machi-cmm-last-sync-v1）に保存され state へ反映される', async () => {
     const { result } = renderHook(() => useCmmSync())

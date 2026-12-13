@@ -4,6 +4,7 @@ import { useScrapbooks } from './useScrapbooks'
 import { syncMemos, cmmToMs, cmmToRfc3339Z, toErrorObject, CmmError } from '../utils/cmmSync'
 import { loadCmmTombstones, saveCmmTombstones, isValidCmmId } from '../utils/cmmTombstones'
 import { loadMemocho, memochoKeyOf } from '../utils/memocho'
+import { recordMigrationNotice } from '../utils/migrationNotices'
 import { loadDeletedBookKeys, clearConfirmedBookKeys } from '../utils/deletedBookKeys'
 import { DEFAULT_BOOK_ID, generateBookKey, loadScrapbooks } from '../utils/scrapbooks'
 
@@ -228,6 +229,37 @@ function applySyncResult(result, { memocho, scrapbooks }) {
       cmmId: activity.id,
       cmmUpdatedAt: cmmToRfc3339Z(ts != null ? ts : Date.now()),
     }, bookId)
+  }
+
+  // ①-b 付け替え（migrate-local）→ サーバー側で OpenStreetMap ID に切り替わった
+  // 手動追加施設をローカルでも OSM ID へ付け替え、リモートの内容も反映する。
+  // これにより、手動追加のまま二重に表示されない（spec: 二重表示防止）。
+  for (const entry of result.migrated ?? []) {
+    if (entry == null || typeof entry.uuid !== 'string' || entry.uuid === '') continue
+    const { migratedCount, conflictCount } = memocho.migrateLocal(entry.uuid, entry.osmType, entry.osmId)
+    if (migratedCount > 0) {
+      recordMigrationNotice(entry.name ?? '', entry.key)
+    }
+    if (migratedCount === 0) {
+      // 競合（同じ冊子に付け替え先キーの登録が既にある）: そのまま残す。
+      // サーバー側も競合時は local/<UUID> を維持するため、次回の同期で再試行される。
+      if (conflictCount > 0) unresolved += 1
+      continue
+    }
+    // リモートの内容を反映する（cmmId/cmmUpdatedAt 含む）。付け替え後の新しいキーで
+    // 更新する。bookId は送信元メモの所属冊子に限定する（他冊子への波及防止）。
+    const patch = {}
+    if (entry.name !== undefined) patch.name = entry.name === '' ? '名称なし' : String(entry.name)
+    if (entry.memo !== undefined) patch.memo = String(entry.memo)
+    if (entry.rating !== undefined) patch.rating = entry.rating
+    if (entry.tags !== undefined) patch.tags = entry.tags
+    if (entry.lat !== undefined) patch.lat = entry.lat
+    if (entry.lon !== undefined) patch.lon = entry.lon
+    if (isValidCmmId(entry.cmmId)) patch.cmmId = entry.cmmId
+    if (typeof entry.cmmUpdatedAt === 'string' && entry.cmmUpdatedAt !== '') {
+      patch.cmmUpdatedAt = entry.cmmUpdatedAt
+    }
+    memocho.updateItemFields(entry.key, patch, entry.bookId)
   }
 
   // ② 削除された投稿 → 墓碑リストから除去 ＋ その cmmId を持つメモの cmmId をクリア

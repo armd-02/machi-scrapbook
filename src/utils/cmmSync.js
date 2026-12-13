@@ -3,7 +3,6 @@ import { bookTheme, mergeBookTheme } from './bookThemes.js'
 import { bookNameOf, DEFAULT_BOOK_ID, normalizeBookId } from './scrapbooks.js'
 import { memochoKeyOf, isLocalFacility } from './memocho.js'
 import { isValidCmmId } from './cmmTombstones.js'
-import { facilityName } from './facilityLabels.js'
 
 export const CMM_BASE_URL = 'https://cmapmaker.openacrossbase.net'
 export const CMM_APP_KEY = 'machi-scrapbook'
@@ -326,9 +325,10 @@ function chunkBatch(creates, updates, deletes) {
  * ------------------------------------------------------------------------- */
 
 export function isSyncableMemo(memo) {
-  // (Issue #77) ローカル施設（type 'local'、文字列 UUID）は CMM 同期の対象外。
-  // バックエンドの osmid 検証は node/way/relation のみなので、ローカル施設は作成・更新・削除の
-  // いずれのバッチにも含めない。OSM 施設（数値 id）のみを従来どおり同期する。
+  // (local-facilities-public) 手動追加施設（type 'local'、文字列 UUID）も同期対象。
+  // バックエンドは osmid 'local/<UUID>' を受け取る（サーバー側の手動追加施設保存）。
+  // OSM 施設は従来どおり数値 id（node/way/relation）のみを同期する。
+  if (isLocalFacility(memo)) return true
   return (
     memo != null &&
     typeof memo === 'object' &&
@@ -336,6 +336,54 @@ export function isSyncableMemo(memo) {
     typeof memo.id === 'number' &&
     Number.isFinite(memo.id)
   )
+}
+
+/** 同期経路で受け付ける OSM osmid の型（'local/' はローカル施設なので含めない） */
+const SYNC_OSM_TYPES = new Set(['node', 'way', 'relation'])
+
+/**
+ * 'node/123' 形式の OSM osmid を { type, id } に分解する。
+ * OSM 型でなければ（'local/...' など）または ID が正の整数でなければ null。
+ */
+function parseSyncOsmId(osmid) {
+  if (typeof osmid !== 'string') return null
+  const slash = osmid.indexOf('/')
+  if (slash <= 0 || slash === osmid.length - 1) return null
+  const type = osmid.slice(0, slash)
+  if (!SYNC_OSM_TYPES.has(type)) return null
+  const idPart = osmid.slice(slash + 1)
+  if (!/^[1-9][0-9]*$/.test(idPart)) return null
+  return { type, id: idPart }
+}
+
+/**
+ * サーバー側（または他の端末）で osmid が OSM ID に切り替わったローカル施設の
+ * 付け替え（migrate-local）エントリを生成する。
+ * type/id 以外の項目はリモートの内容を使う（座標はリモートに無い場合ローカルを維持）。
+ */
+function localMigrationEntry(memo, activity, tid, books) {
+  const patch = activityToMemoPatch(activity)
+  const entry = {
+    type: 'migrate-local',
+    uuid: memo.id,
+    localKey: memochoKeyOf(memo),
+    osmType: tid.type,
+    osmId: tid.id,
+    key: `${tid.type}/${tid.id}`,
+    cmmId: activity.id,
+    cmmUpdatedAt: cmmUpdatedAtOf(activity, Date.now()),
+    name: patch.name,
+    memo: patch.memo,
+    rating: patch.rating,
+    bookId: memo.bookId,
+    bookName: patch.book,
+  }
+  if (patch.tags !== undefined) entry.tags = patch.tags
+  const lat = finiteNumber(activity.latitude)
+  const lon = finiteNumber(activity.longitude)
+  if (lat !== null) entry.lat = lat
+  if (lon !== null) entry.lon = lon
+  return entry
 }
 
 function isDeleted(memo) {
@@ -574,10 +622,7 @@ function indexActivities(list) {
  */
 export async function syncMemos({ memos = [], books = [], tombstones = [], deletedBookKeys = [], session = null } = {}) {
   const result = { created: [], updated: [], deleted: [], imported: [], importedBooks: [],
-    errors: [], unresolved: 0, lastSyncAt: null }
-  result.excludedLocal = (Array.isArray(memos) ? memos : [])
-    .filter((memo) => isLocalFacility(memo) && !isDeleted(memo) && isPublicBook(findBook(books, memo.bookId)))
-    .map((memo) => facilityName(memo, '（名称無し）'))
+    migrated: [], errors: [], unresolved: 0, lastSyncAt: null }
 
   if (!hasSession(session) || typeof session.readSnapshot !== 'function') {
     result.errors.push(toErrorObject(new CmmError({ kind: 'auth', message: 'OpenStreetMap ログインが必要です' })))
@@ -664,14 +709,6 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], delet
     const remoteBook = remoteBooks.get(idx.remoteById.get(memo.cmmId)?.book_key)
     if (!shared && (isDeleted(memo) || remoteBook?.is_public !== 0)) deleteSet.add(memo.cmmId)
   }
-  // (Issue #77) ローカル施設は通常削除ロジックの対象にしない（同期対象外）。
-  // ただし、第1段階-6 ですでに送信済み（cmmId あり）のローカル施設は、リモート側コピーが
-  // 残り続かないよう、既存の削除（deleteSet）の流れで取り下げる。
-  for (const memo of (Array.isArray(memos) ? memos : [])) {
-    if (!isLocalFacility(memo)) continue
-    if (isValidCmmId(memo.cmmId)) deleteSet.add(memo.cmmId)
-  }
-
   const creates = []
   const updates = []
   const matchedActivityIds = new Set()
@@ -718,6 +755,16 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], delet
     }
 
     matchedActivityIds.add(paired.id)
+    // (local-facilities-public) サーバー側（または他の端末）で osmid が OSM ID に
+    // 切り替わった手動追加施設 → ローカルを OSM ID へ付け替える。
+    // update/create を送らない（local/<UUID> へ戻って二重表示の原因になるため）。
+    if (isLocalFacility(memo)) {
+      const tid = parseSyncOsmId(typeof paired.osmid === 'string' ? paired.osmid : '')
+      if (tid != null) {
+        result.migrated.push(localMigrationEntry(memo, paired, tid, books))
+        continue
+      }
+    }
     const replaceBook = book?.bookKey && remoteBooks.has(paired.book_key) && paired.book_key !== book.bookKey
     const action = replaceBook ? 'update' : pairAction(memo, paired, books)
     if (action === 'import' || (action === 'none' && memo.cmmId !== paired.id)) {
@@ -734,9 +781,8 @@ export async function syncMemos({ memos = [], books = [], tombstones = [], delet
     if (matchedActivityIds.has(activity.id)) continue
     if (deleteSet.has(activity.id)) continue
     const osmid = typeof activity.osmid === 'string' ? activity.osmid : ''
-    // (Issue #77) ローカル施設（osmid = 'local/...'）は同期対象外なので取り込まない。
-    // リモートにローカル施設の Activity が残っている場合は削除候補で消すだけ（再取り込みはしない）
-    if (osmid.startsWith('local/')) continue
+    // (local-facilities-public) ローカル施設（osmid = 'local/...'）も通常どおり
+    // 新規メモとして取り込む（addImportedMemo が 'local/<uuid>' キーに対応）。
     if (newBookKeys.has(activity.book_key)) {
       result.imported.push({
         ...newMemoEntry(activity, []),

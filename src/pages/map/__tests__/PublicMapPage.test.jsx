@@ -29,6 +29,7 @@ import { resetRegistrationBookStore } from '../../../hooks/useRegistrationBook'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
 import * as scrapbooks from '../../../utils/scrapbooks'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
+import { clearRaterToken } from '../../../utils/raterToken'
 
 const mockState = vi.hoisted(() => ({ api: null, failMap: false }))
 vi.mock('maplibre-gl', async () => {
@@ -49,14 +50,33 @@ function makeResponse(status, body) {
   return { ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(body) }
 }
 
-// 専用サーバー API（books.php / memos.php）を模倣する fetch モック。
+// 専用サーバー API（books.php / memos.php / ratings.php）を模倣する fetch モック。
 // books は owner_display_name で、memos は所属冊子（books から所有権を解決）と
 // book_key で絞り込む（サーバー側の挙動と同じ）。calls にURLを記録する。
-function mockFetch({ books = [], memos = [], calls, status = 200, memosStatus = 200, errorBody } = {}) {
-  const mock = vi.fn(async (url) => {
+// ratingStore: 評価の保存先（{ [book_key]: [{ ident, stars }] }）。POST
+// /api/ratings.php の登録・更新（同一評価者の再評価は上書き）をモック側で
+// 再現し、平均と件数・自分の評価を返す（ident は Bearer トークン、無ければ rater_token）。
+function mockFetch({ books = [], memos = [], calls, status = 200, memosStatus = 200, errorBody, ratingStore, ratingsStatus = 200 } = {}) {
+  const mock = vi.fn(async (url, init) => {
     if (calls) calls.push(String(url))
     if (status !== 200) return makeResponse(status, errorBody ?? { error: 'エラー' })
     const u = new URL(String(url))
+    if (u.pathname.endsWith('/api/ratings.php')) {
+      if (ratingsStatus !== 200) return makeResponse(ratingsStatus, errorBody ?? { error: 'エラー' })
+      const body = JSON.parse(init?.body ?? '{}')
+      const store = ratingStore ?? {}
+      const entries = (store[body.book_key] = store[body.book_key] ?? [])
+      const ident =
+        (init?.headers?.Authorization ?? '').replace(/^Bearer /, '') || body.rater_token || null
+      const existing = ident != null ? entries.find((e) => e.ident === ident) : null
+      if (existing) existing.stars = body.stars
+      else entries.push({ ident, stars: body.stars })
+      const avg = entries.reduce((s, e) => s + e.stars, 0) / entries.length
+      const my = ident != null ? entries.find((e) => e.ident === ident)?.stars ?? null : null
+      return makeResponse(200, {
+        rating: { book_key: body.book_key, avg, count: entries.length, my_rating: my },
+      })
+    }
     if (u.pathname.endsWith('/api/books.php')) {
       const user = u.searchParams.get('user')
       const list = user ? books.filter((b) => b.owner_display_name === user) : books
@@ -833,6 +853,41 @@ describe('データの変換', () => {
 
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     expect(screen.queryByText('不正osmid')).toBeNull()
+  })
+
+  it('手動追加施設（local/<uuid>）は通常施設と同じようにピンとカードに表示される', async () => {
+    mockFetch({
+      books: [makeBook()],
+      memos: [
+        makeMemo(),
+        makeMemo({
+          id: 7,
+          osmid: 'local/8d3f2d54-0000-4000-8000-000000000001',
+          name: '手動カフェ',
+          memo: '手動追加した施設',
+          tags: { amenity: 'cafe', name: '手動カフェ' },
+          latitude: 34.87,
+          longitude: 135.52,
+        }),
+      ],
+    })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+
+    // カードに出る（手動追加のメモ本文もそのまま）
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    expect(screen.getByText('手動カフェ')).toBeTruthy()
+    // 地図ピンも出る（座標のある2件・key は local/<uuid>）
+    const map = await getMap()
+    await waitFor(() => {
+      expect(map._lastGeoJSON.data.features).toHaveLength(2)
+    })
+    const keys = map._lastGeoJSON.data.features.map((f) => f.properties.key)
+    expect(keys).toContain('local/8d3f2d54-0000-4000-8000-000000000001')
+    // OpenStreetMap ID へのリンクは出さない（利用者向け文言に「OSM」も含めない）
+    const main = screen.getByRole('main')
+    expect(main.textContent).not.toContain('OSM')
+    expect(main.querySelector('a[href*="openstreetmap.org"]')).toBeNull()
   })
 
   it('座標の無いアイテムはカードは表示されるが地図ピンは出ない', async () => {
@@ -1674,5 +1729,191 @@ describe('公開マップレイアウトCSS: 地図の著作権表示を隠さ�
     const pcBlock = css.slice(css.indexOf('@media (min-width: 1024px)'))
     expect(pcBlock).toContain('100% - var(--panel-height) - 32px')
     expect(pcBlock).toContain('100% - 456px')
+  })
+})
+
+describe('探索モード: 評価（public-map-index-ui）', () => {
+  // 評価付きの冊子カード
+  const ratedBook = (overrides = {}) => makeBook({
+    name: '評価集', memo_count: 2, rating_avg: 3.67, rating_count: 3, my_rating: null, ...overrides,
+  })
+
+  it('カードに平均☆と件数が出る。未評価の冊子は「未評価」表示', async () => {
+    mockFetch({
+      books: [
+        ratedBook(),
+        makeBook({ book_key: 'bk_b', name: '未評価集', memo_count: 1 }),
+      ],
+    })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+
+    expect(await screen.findByText('評価集')).toBeTruthy()
+    expect(screen.getByText('☆3.67（3件）')).toBeTruthy()
+    expect(screen.getByText('未評価')).toBeTruthy()
+    // 星ボタンは各カードに5つずつ（aria-label で識別できる）
+    expect(screen.getAllByRole('button', { name: '☆5つ星で評価' })).toHaveLength(2)
+  })
+
+  it('探索モードの books.php には匿名評価トークン（rater_token）を付けて取得する', async () => {
+    const calls = []
+    mockFetch({ books: [ratedBook()], calls })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('評価集')
+
+    const booksCall = calls.find((u) => u.includes('/api/books.php'))
+    expect(new URL(booksCall).searchParams.get('rater_token')).toMatch(/^[A-Za-z0-9_-]{8,128}$/)
+  })
+
+  it('星タップで ratings.php に登録し、平均☆と件数・塗り星が即反映される（詳細表示には遷移しない）', async () => {
+    const calls = []
+    const ratingStore = {}
+    mockFetch({ books: [ratedBook({ rating_avg: null, rating_count: 0 })], calls, ratingStore })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('評価集')
+
+    fireEvent.click(screen.getByRole('button', { name: '☆4つ星で評価' }))
+    await waitFor(() => {
+      expect(screen.getByText('☆4（1件）')).toBeTruthy()
+    })
+    // POST の中身（user・book_key・stars・rater_token）
+    const post = calls.map((u, i) => ({ u, i })).filter(({ u }) => u.includes('/api/ratings.php'))
+    expect(post).toHaveLength(1)
+    // 平均と件数の反映（旧サーバー値は上書き）
+    // 自分の星が塗られている（aria-pressed）
+    expect(screen.getByRole('button', { name: '☆4つ星で評価' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: '☆3つ星で評価' }).getAttribute('aria-pressed')).toBe('false')
+    // 星のタップで詳細表示に遷移しない
+    expect(window.location.search).toBe('')
+  })
+
+  it('星のタップは本体の POST 本文に user・book_key・stars・rater_token を含める', async () => {
+    let postedBody = null
+    // fetch を直接組み替え、POST 本文を検査する（ratingStore モックでは本文を確認できないため）
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      if (String(url).includes('/api/ratings.php')) {
+        postedBody = JSON.parse(init.body)
+        return makeResponse(200, {
+          rating: { book_key: postedBody.book_key, avg: 5, count: 1, my_rating: postedBody.stars },
+        })
+      }
+      const u = new URL(String(url))
+      if (u.pathname.endsWith('/api/books.php')) {
+        return makeResponse(200, { books: [ratedBook({ rating_avg: null, rating_count: 0 })] })
+      }
+      throw new Error(`unexpected url: ${String(url)}`)
+    }))
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('評価集')
+
+    fireEvent.click(screen.getByRole('button', { name: '☆5つ星で評価' }))
+    await waitFor(() => {
+      expect(screen.getByText('☆5（1件）')).toBeTruthy()
+    })
+    expect(postedBody.user).toBe('u1')
+    expect(postedBody.book_key).toBe(BOOK_KEY)
+    expect(postedBody.stars).toBe(5)
+    expect(postedBody.rater_token).toMatch(/^[A-Za-z0-9_-]{8,128}$/)
+  })
+
+  it('同じカードで星を取り直すと変更になる（件数は増えない・星が塗り直される）', async () => {
+    const ratingStore = {}
+    mockFetch({ books: [ratedBook({ rating_avg: null, rating_count: 0 })], ratingStore })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('評価集')
+
+    fireEvent.click(screen.getByRole('button', { name: '☆4つ星で評価' }))
+    await waitFor(() => { expect(screen.getByText('☆4（1件）')).toBeTruthy() })
+
+    // 同じ評価者（この端末の匿名トークン）で ☆2 に変更
+    fireEvent.click(screen.getByRole('button', { name: '☆2つ星で評価' }))
+    await waitFor(() => { expect(screen.getByText('☆2（1件）')).toBeTruthy() })
+    // 1件まま（上書き）。件数2件にはならない
+    expect(screen.queryByText('☆3（2件）')).toBeNull()
+    expect(screen.getByRole('button', { name: '☆2つ星で評価' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('登録失敗は role="alert" のメッセージで伝える（平均は変わらない）', async () => {
+    mockFetch({ books: [ratedBook({ rating_avg: null, rating_count: 0 })], ratingsStatus: 503 })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('評価集')
+
+    fireEvent.click(screen.getByRole('button', { name: '☆3つ星で評価' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('評価を登録できませんでした')
+    expect(screen.getByText('未評価')).toBeTruthy()
+  })
+
+  it('「評価済みのみ」で評価0件の冊子が隠れ、解除で戻る', async () => {
+    mockFetch({
+      books: [
+        ratedBook(),
+        makeBook({ book_key: 'bk_b', name: '未評価集', memo_count: 1 }),
+      ],
+    })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('評価集')
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '評価済みのみ' }))
+    expect(screen.queryByText('未評価集')).toBeNull()
+    expect(screen.getByText('公開中の全2冊子のうち、該当する冊子 1冊（収録施設 合計2件）')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '評価済みのみ' }))
+    expect(await screen.findByText('未評価集')).toBeTruthy()
+  })
+
+  it('並び替え: 評価が高い順（同点は件数順）・新しい順・メモ件数が多い順', async () => {
+    mockFetch({
+      books: [
+        makeBook({ book_key: 'bk_low', name: '低評価集', memo_count: 1, rating_avg: 1, rating_count: 1, updated_at: '2026-01-01T00:00:00Z' }),
+        makeBook({ book_key: 'bk_high', name: '高評価集', memo_count: 9, rating_avg: 5, rating_count: 1, updated_at: '2026-02-01T00:00:00Z' }),
+        makeBook({ book_key: 'bk_new', name: '新着集', memo_count: 0, rating_avg: 3, rating_count: 1, updated_at: '2026-06-01T00:00:00Z' }),
+        makeBook({ book_key: 'bk_none', name: '無評価集', memo_count: 5 }),
+      ],
+    })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText('低評価集')
+
+    const cards = () => Array.from(screen.getByRole('main').querySelectorAll('li')).map((li) => li.textContent)
+
+    // 既定（返順そのまま）
+    expect(cards()[0]).toContain('低評価集')
+
+    fireEvent.change(screen.getByRole('combobox', { name: '並び順' }), { target: { value: 'rating' } })
+    // 評価順: 高評価集(5) → 新着集(3) → 低評価集(1) → 無評価集（末尾）
+    expect(cards().map((t) => t.slice(0, 4))).toContain('高評価集')
+    expect(cards()[0]).toContain('高評価集')
+    expect(cards()[3]).toContain('無評価集')
+
+    fireEvent.change(screen.getByRole('combobox', { name: '並び順' }), { target: { value: 'updated' } })
+    expect(cards()[0]).toContain('新着集')
+
+    fireEvent.change(screen.getByRole('combobox', { name: '並び順' }), { target: { value: 'memo' } })
+    // メモ件数順: 高評価集(9) → 無評価集(5) → 低評価集(1) → 新着集(0)
+    expect(cards()[0]).toContain('高評価集')
+    expect(cards()[1]).toContain('無評価集')
+    expect(cards()[2]).toContain('低評価集')
+    expect(cards()[3]).toContain('新着集')
+  })
+
+  it('ヘッダーの「まちの公開マップ」と既存の userid/book_key 表示を壊さない', async () => {
+    mockFetch({ books: [ratedBook()], memos: [makeMemo()] })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    const card = await screen.findByText('評価集')
+    // 利用者向け文言に「OSM」を含めない（OpenStreetMap と書く方針）
+    expect(screen.getByRole('main').textContent).not.toContain('OSM')
+    // 既存どおり: ヘッダーに「まちの公開マップ」、カードをタップすると
+    // userid + book_key 付きの詳細 URL になる
+    expect(document.body.textContent).toContain('まちの公開マップ')
+    fireEvent.click(card.closest('button'))
+    expect(window.location.search).toBe(`?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
   })
 })

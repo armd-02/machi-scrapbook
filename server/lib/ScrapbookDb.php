@@ -96,6 +96,18 @@ SQL);
                 throw $e;
             }
         }
+        // 旧DBのマイグレーション: guild_checked_at は後から追加した
+        // （guild 紐付け解決の前回確認日時。冊子ごとの guild 照会間引きに使う）
+        if (!$this->hasBookColumn('guild_checked_at')) {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+            try {
+                $this->pdo->exec('ALTER TABLE books ADD COLUMN guild_checked_at TEXT NULL');
+                $this->pdo->exec('COMMIT');
+            } catch (Throwable $e) {
+                $this->pdo->exec('ROLLBACK');
+                throw $e;
+            }
+        }
         $this->pdo->exec(<<<'SQL'
 CREATE TABLE IF NOT EXISTS memos (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -111,6 +123,21 @@ CREATE TABLE IF NOT EXISTS memos (
     updated_at TEXT NOT NULL,
     deleted_at TEXT NULL,
     UNIQUE(book_id, osmid)
+)
+SQL);
+        // 公開冊子への☆評価（公開マップ一覧の全ユーザー公開冊子対象）。
+        // rater_key は評価者の識別子の sha256 ハッシュ（ログイン中ユーザーは
+        // ユーザーID由来、未ログインは匿名トークンのハッシュ。平文は保存しない）。
+        // UNIQUE(book_id, rater_key) で同一評価者の重複評価を排除し、再評価は上書き。
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS ratings (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    book_id    INTEGER NOT NULL REFERENCES books(id),
+    rater_key  TEXT NOT NULL,
+    stars      INTEGER NOT NULL CHECK(stars >= 1 AND stars <= 5),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(book_id, rater_key)
 )
 SQL);
         $this->pdo->exec(<<<'SQL'
@@ -268,14 +295,20 @@ SQL);
     /**
      * 冊子一覧を返す（updated_at 降順）。
      * 各行に memo_count（deleted_at IS NULL の件数）と owner_display_name を含める。
+     * さらに評価の平均（rating_avg・評価0件なら null）・件数（rating_count）・
+     * $raterKey 指定時は自分の評価（my_rating・未評価なら null）を含める。
      */
-    public function listBooks(?int $ownerOsmId = null, bool $publicOnly = true): array
+    public function listBooks(?int $ownerOsmId = null, bool $publicOnly = true, ?string $raterKey = null): array
     {
         $sql = 'SELECT b.*, u.display_name AS owner_display_name,
-                       (SELECT COUNT(*) FROM memos m WHERE m.book_id = b.id AND m.deleted_at IS NULL) AS memo_count
+                       (SELECT COUNT(*) FROM memos m WHERE m.book_id = b.id AND m.deleted_at IS NULL) AS memo_count,
+                       (SELECT ROUND(AVG(r.stars), 2) FROM ratings r WHERE r.book_id = b.id) AS rating_avg,
+                       (SELECT COUNT(*) FROM ratings r WHERE r.book_id = b.id) AS rating_count,
+                       (SELECT r.stars FROM ratings r WHERE r.book_id = b.id AND r.rater_key = ?) AS my_rating
                 FROM books b JOIN users u ON u.osm_id = b.owner_osm_id';
         $where = ['b.deleted_at IS NULL'];
-        $params = [];
+        // raterKey 無しでも列位置を揃えるため空文字をバインドする（どの rater_key にも一致しない）
+        $params = [$raterKey ?? ''];
         if ($ownerOsmId !== null) {
             $where[] = 'b.owner_osm_id = ?';
             $params[] = $ownerOsmId;
@@ -290,6 +323,46 @@ SQL);
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* ratings（公開冊子への☆評価）                                        */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * 評価を登録/更新する。同一 (book_id, rater_key) の既存評価は上書き
+     * （UNIQUE 制約により評価者の重複評価は存在しない）。$stars は 1〜5。
+     */
+    public function upsertRating(int $bookId, string $raterKey, int $stars): void
+    {
+        $now = self::now();
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO ratings (book_id, rater_key, stars, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT(book_id, rater_key) DO UPDATE SET stars = excluded.stars, updated_at = excluded.updated_at'
+        );
+        $stmt->execute([$bookId, $raterKey, $stars, $now, $now]);
+    }
+
+    /** $raterKey の評価（stars）を返す。未評価なら null */
+    public function getRating(int $bookId, string $raterKey): ?int
+    {
+        $stmt = $this->pdo->prepare('SELECT stars FROM ratings WHERE book_id = ? AND rater_key = ?');
+        $stmt->execute([$bookId, $raterKey]);
+        $row = $stmt->fetch();
+        return $row === false ? null : (int) $row['stars'];
+    }
+
+    /** 冊子の評価統計を返す。avg は評価0件なら null、小数2桁（例: 3.67） */
+    public function ratingStats(int $bookId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) AS cnt, ROUND(AVG(stars), 2) AS avg FROM ratings WHERE book_id = ?');
+        $stmt->execute([$bookId]);
+        $row = $stmt->fetch();
+        return [
+            'avg' => $row === false || $row['avg'] === null ? null : (float) $row['avg'],
+            'count' => (int) ($row['count'] ?? $row['cnt'] ?? 0),
+        ];
     }
 
     /* ------------------------------------------------------------------ */
@@ -378,6 +451,45 @@ SQL);
     {
         $stmt = $this->pdo->prepare('UPDATE memos SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL');
         $stmt->execute([self::now(), self::now(), $memoId]);
+        return $stmt->rowCount() === 1;
+    }
+
+    /** 手動追加施設（osmid 'local/<UUID>' 形式）のメモ一覧を返す（削除済みを除く） */
+    public function listLocalMemosByBook(int $bookId): array
+    {
+        $stmt = $this->pdo->prepare("SELECT * FROM memos WHERE book_id = ? AND deleted_at IS NULL AND osmid LIKE 'local/%'");
+        $stmt->execute([$bookId]);
+        return $stmt->fetchAll();
+    }
+
+    /** guild 紐付け解決の前回確認日時を now に更新する（冊子ごとの guild 照会間引き用） */
+    public function touchBookGuildCheckedAt(int $bookId): void
+    {
+        $stmt = $this->pdo->prepare('UPDATE books SET guild_checked_at = ? WHERE id = ?');
+        $stmt->execute([self::now(), $bookId]);
+    }
+
+    /**
+     * メモの osmid を確定済み OSM ID に切り替える（guild 紐付け解決）。
+     * 対象メモが削除済みでないこと、かつまだ $fromOsmid を保持している場合のみ
+     * 切り替える。同じ冊子に $toOsmid のアクティブなメモが既にあれば競合保護で
+     * 切り替えない（false を返す。二重表示になる付け替えは行わない）。
+     */
+    public function switchMemoOsmid(int $memoId, string $fromOsmid, string $toOsmid): bool
+    {
+        $stmt = $this->pdo->prepare('SELECT book_id FROM memos WHERE id = ?');
+        $stmt->execute([$memoId]);
+        $row = $stmt->fetch();
+        if ($row === false) {
+            return false;
+        }
+        $stmt = $this->pdo->prepare('SELECT 1 FROM memos WHERE book_id = ? AND osmid = ? AND deleted_at IS NULL AND id <> ?');
+        $stmt->execute([(int) $row['book_id'], $toOsmid, $memoId]);
+        if ($stmt->fetch() !== false) {
+            return false; // 競合保護: 付け替え先が既に同冊子にある
+        }
+        $stmt = $this->pdo->prepare('UPDATE memos SET osmid = ?, updated_at = ? WHERE id = ? AND osmid = ? AND deleted_at IS NULL');
+        $stmt->execute([$toOsmid, self::now(), $memoId, $fromOsmid]);
         return $stmt->rowCount() === 1;
     }
 

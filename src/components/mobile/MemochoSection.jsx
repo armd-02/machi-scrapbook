@@ -322,8 +322,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       }
     } else if (ok && isPublic) {
       // (U5 逆向き) 公開へ: その冊子に同期対象のメモが1件以上あればサーバーへ
-      // 反映するかの確認。件数は同期される件数（ローカル施設は除く。
-      // ユーザー決定 2026-12-07）
+      // 反映するかの確認。件数は同期される件数（手動追加施設も同步対象のため含む。
+      // local-facilities-public で方針変更）
       const count = active.filter((it) => (it.bookId ?? 'default') === id && isSyncableMemo(it)).length
       if (count > 0) {
         const bookName = books.find((b) => b.id === id)?.name ?? ''
@@ -473,9 +473,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
 
   // (U4) 同期対象: 公開設定済みの全冊子（選択中の1冊だけでなく全公開冊子）。cmmSync.js の
   // 同期ルール（公開ブックに属する非削除メモ）と同じ基準で、各冊子のアクティブメモ件数を数える。
-  // ローカル施設は同期バッチに入らないため件数からも除く（isSyncableMemo で同期ルールと
-  // 同じ判定を使う。ユーザー決定 2026-12-07）。bookId が無いメモは「デフォルト」へ
-  // 正規化（normalizeBookId）
+  // 手動追加施設も同期対象（isSyncableMemo は local-facilities-public でローカル施設も許可）。
+  // bookId が無いメモは「デフォルト」へ正規化（normalizeBookId）
   const syncTargetBooks = useMemo(() => books.filter((b) => b != null && b.public === true)
     .map((b) => ({
       book: b,

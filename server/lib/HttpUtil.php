@@ -112,7 +112,40 @@ class HttpUtil
             'memo_count' => isset($row['memo_count']) ? (int) $row['memo_count'] : null,
             'owner_display_name' => $row['owner_display_name'] ?? null,
             'updated_at' => $row['updated_at'],
+            // 評価（listBooks が算出して含む行でのみ値が入る。評価0件は avg=null・count=0）
+            'rating_avg' => isset($row['rating_avg']) && $row['rating_avg'] !== null ? (float) $row['rating_avg'] : null,
+            'rating_count' => isset($row['rating_count']) ? (int) $row['rating_count'] : null,
+            'my_rating' => isset($row['my_rating']) && $row['my_rating'] !== null ? (int) $row['my_rating'] : null,
         ];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* 評価者識別（rater_key）                                             */
+    /* ------------------------------------------------------------------ */
+
+    /**
+     * 評価者の識別子のハッシュを返す（DB にはこのハッシュのみ保存し、
+     * 生トークン・ユーザーIDは保存しない）。用途別の接頭辞でログイン中
+     * ユーザーと匿名トークンの名前空間を分ける。
+     */
+    public static function raterKey(?int $osmId, ?string $anonToken): string
+    {
+        if ($osmId !== null) {
+            return hash('sha256', 'machi-scrapbook-rating:user:' . $osmId);
+        }
+        return hash('sha256', 'machi-scrapbook-rating:anon:' . $anonToken);
+    }
+
+    /** 匿名評価トークンの妥当性（クライアントが localStorage に保持する UUID 等。8〜128文字の英数と -_） */
+    public static function isValidRaterToken(string $token): bool
+    {
+        return (bool) preg_match('/^[A-Za-z0-9_-]{8,128}$/', $token);
+    }
+
+    /** 手動追加施設の osmid 形式か（'local/<UUID>'。OSM ID は持たないことを local 接頭辞で示す） */
+    public static function isLocalOsmid(?string $osmid): bool
+    {
+        return is_string($osmid) && str_starts_with($osmid, 'local/') && strlen($osmid) > strlen('local/');
     }
 
     /** メモ行を API 公開形にする（tags は JSON 文字列でなくオブジェクトで返す） */
@@ -126,6 +159,10 @@ class HttpUtil
         return [
             'id' => (int) $row['id'],
             'osmid' => (string) $row['osmid'],
+            // 手動追加施設（guild で OSM ID が確定していないメモ）かどうか。
+            // 公開マップ側は osmid の 'local/' 接頭辞だけでも判別できるが、
+            // 扱いやすく明示フラグとして含める
+            'is_local' => self::isLocalOsmid((string) $row['osmid']),
             'name' => (string) $row['name'],
             'memo' => (string) $row['memo'],
             'rating' => $row['rating'] === null ? null : (int) $row['rating'],

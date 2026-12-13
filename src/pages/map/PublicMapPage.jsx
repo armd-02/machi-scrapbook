@@ -5,15 +5,16 @@ import { appReducer, createInitialState } from '../../state/appReducer'
 import CollapsibleResultsMap from '../../components/mobile/CollapsibleResultsMap'
 import MarkdownText from '../../components/MarkdownText'
 import {
-  FilterInput, WifiPowerRow, CategorySelect, CuisineChips,
+  FilterInput, WifiPowerRow, CategorySelect, CuisineChips, FilterSelect, FilterCheckbox,
   RatingStarsRow, PairedFilterRow, KEYWORD_LABEL
 } from '../../components/ResultFilterBar'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useMemocho } from '../../hooks/useMemocho'
 import { useScrapbooks, isLastSaveOk as isScrapbooksLastSaveOk } from '../../hooks/useScrapbooks'
-import { fetchPublicBooks, fetchPublicBookMemos, fetchPublicOwnerMemos } from '../../utils/scrapbookApi'
+import { fetchPublicBooks, fetchPublicBookMemos, fetchPublicOwnerMemos, postBookRating } from '../../utils/scrapbookApi'
+import { loadRaterToken } from '../../utils/raterToken'
 import { loadLastUserId } from '../../hooks/useCmmSync'
-import { getCmmOsmSession } from '../../utils/cmmOsmSession'
+import { getCmmOsmSession, getActiveBearerToken } from '../../utils/cmmOsmSession'
 import { memoToMapItem } from '../../utils/publicMapItems'
 import { memochoKeyOf, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { memoViewUrl } from '../../utils/memoViewUrl'
@@ -24,7 +25,7 @@ import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
 import AppIcon from '../../components/mobile/AppIcon'
-import { booksToGroups, filterBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
+import { booksToGroups, filterBookGroups, sortBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
 import useListDragScroll from './useListDragScroll'
 import FacilityListHandle from './FacilityListHandle'
 import './publicMapLayout.css'
@@ -106,6 +107,17 @@ export default function PublicMapPage() {
   // 選択中冊子のメモの遅延取得結果（memos.php?user&book_key）
   const [bookDetail, setBookDetail] = useState(null) // { key, items, error }
   const [exploreKeyword, setExploreKeyword] = useState(() => window.history.state?.publicBookNavigation?.keyword ?? '')
+  // 探索画面の並び替え（'none' 既定の返順 | 'rating' 評価順 | 'updated' 新しい順 | 'memo' 件数順）
+  const [exploreSort, setExploreSort] = useState('none')
+  // 「評価済みのみ」絞り込み（評価0件の冊子を隠す）
+  const [exploreRatedOnly, setExploreRatedOnly] = useState(false)
+  // 評価の登録直後の上書き（book_key ごとにサーバー返答の平均・件数・自分の評価を反映）。
+  // 一覧の再取得を待たずに平均☆と件数を即座に更新するため
+  const [ratingOverrides, setRatingOverrides] = useState({})
+  // 評価の登録エラー（null = なし）。一覧の上部に role="alert" で表示
+  const [ratingError, setRatingError] = useState(null)
+  // 評価送信中の冊子キー（送信中はそのカードの星を無効化して二重投稿を防ぐ）
+  const [ratingInFlightKey, setRatingInFlightKey] = useState(null)
   const listScroll = useRef(window.history.state?.publicBookNavigation?.scrollTop ?? 0)
   // 再取得用のリフレッシュキー
   const [refreshKey, setRefreshKey] = useState(0)
@@ -150,8 +162,13 @@ export default function PublicMapPage() {
             setItems(memos.filter((m) => m?.book_name === book).map(memoToMapItem).filter(Boolean))
           }
         } else {
-          // userid のみ: そのユーザーの公開冊子。userid 無し（探索モード）: 全公開冊子
-          const books = await fetchPublicBooks(userid)
+          // userid のみ: そのユーザーの公開冊子。userid 無し（探索モード）: 全公開冊子。
+          // 探索モードでは匿名評価トークン（未ログインでも ☆1〜5 を送れる）と
+          // ログイン中セッションの Bearer を添えて、「自分の評価」（my_rating）を取得する
+          const books = await fetchPublicBooks(
+            userid,
+            userid ? {} : { raterToken: loadRaterToken(), bearer: getActiveBearerToken() }
+          )
           if (cancelled) return
           setBookList(books)
         }
@@ -237,16 +254,54 @@ export default function PublicMapPage() {
     return bookDetail?.items ?? []
   }, [showDirectDetail, items, bookDetail])
 
-  // 探索画面の絞り込み（冊子カード一覧）: キーワードのみ。
-  // 冊子単位のメタデータ（名前・説明文・所有者）で絞るため、
-  // 施設単位の種別絞り込みは一覧画面では行わない（詳細表示内のフィルタは従来どおり）
-  const filteredBookGroups = useMemo(
-    () => filterBookGroups(bookGroups, { keyword: exploreKeyword }),
-    [bookGroups, exploreKeyword]
+  // 探索画面の絞り込み（冊子カード一覧）: キーワード（冊子名・説明文・所有者）
+  // と「評価済みのみ」。評価の登録直後の上書き（ratingOverrides）を反映してから
+  // 絞り込む。冊子単位のメタデータで絞るため、施設単位の種別絞り込みは
+  // 一覧画面では行わない（詳細表示内のフィルタは従来どおり）
+  const ratedBookGroups = useMemo(
+    () => bookGroups.map((g) => (ratingOverrides[g.key] ? { ...g, ...ratingOverrides[g.key] } : g)),
+    [bookGroups, ratingOverrides]
   )
-  const exploreFiltersActive = exploreKeyword.trim() !== ''
-  const resetExploreFilters = () => { setExploreKeyword('') }
+  const filteredBookGroups = useMemo(
+    () => sortBookGroups(
+      filterBookGroups(ratedBookGroups, { keyword: exploreKeyword, ratedOnly: exploreRatedOnly }),
+      exploreSort
+    ),
+    [ratedBookGroups, exploreKeyword, exploreRatedOnly, exploreSort]
+  )
+  const exploreFiltersActive = exploreKeyword.trim() !== '' || exploreRatedOnly
+  const resetExploreFilters = () => { setExploreKeyword(''); setExploreRatedOnly(false) }
   const filteredTotalItems = totalExplorationItems(filteredBookGroups)
+
+  // ☆を1つ押したとき: サーバー（ratings.php）に登録/更新して、返答の平均と
+  // 件数・自分の評価を一覧に即座に反映する。未ログインでも anonymous トークンでok
+  const handleRateBook = useCallback(async (group, stars) => {
+    if (!group?.userid || !group?.key) return
+    if (ratingInFlightKey != null) return
+    setRatingError(null)
+    setRatingInFlightKey(group.key)
+    try {
+      const rating = await postBookRating({
+        userid: group.userid,
+        bookKey: group.key,
+        stars,
+        raterToken: loadRaterToken(),
+        bearer: getActiveBearerToken(),
+      })
+      setRatingOverrides((prev) => ({
+        ...prev,
+        [group.key]: {
+          ratingAvg: typeof rating.avg === 'number' ? rating.avg : null,
+          ratingCount: Number.isInteger(rating.count) ? rating.count : 0,
+          myRating: Number.isInteger(rating.my_rating) ? rating.my_rating : stars,
+        },
+      }))
+    } catch (err) {
+      setRatingError(err?.message ?? '評価を登録できませんでした')
+    } finally {
+      setRatingInFlightKey(null)
+    }
+  }, [ratingInFlightKey])
 
   // (共通ヘッダー) メニュー「自分のスクラップブックへコピーする」のコンテキスト:
   // 対象冊子の所有者 userid と、コピー項目を出せるか。
@@ -440,7 +495,7 @@ export default function PublicMapPage() {
           )
         ) : (
           <ExploreBookList
-            groups={bookGroups}
+            groups={ratedBookGroups}
             filteredGroups={filteredBookGroups}
             totalItems={totalExplorationItems(bookGroups)}
             filteredTotalItems={filteredTotalItems}
@@ -448,6 +503,13 @@ export default function PublicMapPage() {
             keyword={exploreKeyword}
             onKeywordChange={setExploreKeyword}
             onResetFilters={resetExploreFilters}
+            sort={exploreSort}
+            onSortChange={setExploreSort}
+            ratedOnly={exploreRatedOnly}
+            onRatedOnlyChange={setExploreRatedOnly}
+            ratingError={ratingError}
+            ratingInFlightKey={ratingInFlightKey}
+            onRateBook={handleRateBook}
             onSelectBook={handleSelectBook}
             initialScrollTop={listScroll.current}
           />
@@ -882,14 +944,22 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
  *
  * - 各カード: 冊子名、説明文（空なら非表示）、所有者（books.php が解決した
  *   OSM 表示名・owner_display_name）、「最終更新者」の概念は廃止済みで
- *   所有者表示に寄せる。施設数（メモ件数）と最終更新日時も表示する。
- * - 絞り込みはキーワードのみ（冊子の名前・説明文・所有者に部分一致）。
+ *   所有者表示に寄せる。施設数（メモ件数）と最終更新日時、評価（平均☆と
+ *   件数）も表示する。
+ * - 絞り込みはキーワード（冊子の名前・説明文・所有者に部分一致）と
+ *   「評価済みのみ」。並び替えは評価順・新しい順・メモ件数順。
  *   施設単位の種別絞り込みは一覧画面では行わない（詳細表示内のフィルタは従来どおり）。
  * - 該当冊子の数と、各冊子に収録されている施設の合計を表示する。
+ * - ☆1〜5 のタップで評価を登録できる（未ログインでも OK。匿名トークンは
+ *   raterToken.js）。自分の評価は塗り星で示し、同じカードの星を取り直して
+ *   変更できる。登録後は平均☆と件数が即座に更新される（ratingOverrides）。
  */
 function ExploreBookList({
   groups, filteredGroups, totalItems, filteredTotalItems, filtersActive,
-  keyword, onKeywordChange, onResetFilters, onSelectBook, initialScrollTop
+  keyword, onKeywordChange, onResetFilters,
+  sort, onSortChange, ratedOnly, onRatedOnlyChange,
+  ratingError, ratingInFlightKey, onRateBook,
+  onSelectBook, initialScrollTop
 }) {
   const scrollRef = useRef(null)
   useLayoutEffect(() => {
@@ -898,7 +968,7 @@ function ExploreBookList({
 
   return (
     <main ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3 [container-type:inline-size]">
-      {/* フィルタバー（キーワード） */}
+      {/* フィルタバー（キーワード・並び替え・評価済みのみ） */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
         <FilterInput
           label="冊子名・説明文・所有者で絞り込む"
@@ -909,7 +979,32 @@ function ExploreBookList({
           showClearAll={filtersActive}
           onClearAll={onResetFilters}
         />
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterSelect
+            label="並び順"
+            value={sort}
+            onChange={(e) => onSortChange(e.target.value)}
+            className="w-auto flex-none"
+            filter="sort"
+            heading={null}
+          >
+            <option value="none">並び順</option>
+            <option value="rating">評価が高い順</option>
+            <option value="updated">新しい順</option>
+            <option value="memo">メモ件数が多い順</option>
+          </FilterSelect>
+          <FilterCheckbox
+            label="評価済みのみ"
+            checked={ratedOnly}
+            onChange={onRatedOnlyChange}
+          />
+        </div>
       </div>
+
+      {/* 評価の登録失敗の案内（成功時は平均☆と件数がカードに即反映される） */}
+      {ratingError != null && (
+        <p role="alert" className="text-xs text-red-600">評価を登録できませんでした: {ratingError}</p>
+      )}
 
       <p className="text-xs text-slate-500">
         {filtersActive
@@ -933,7 +1028,12 @@ function ExploreBookList({
         <ul className="card-grid">
           {filteredGroups.map((group) => (
             <li key={group.key}>
-              <ExploreBookCard group={group} onSelect={() => onSelectBook(group, scrollRef.current.scrollTop)} />
+              <ExploreBookCard
+                group={group}
+                ratingSubmitting={ratingInFlightKey === group.key}
+                onRate={(stars) => onRateBook(group, stars)}
+                onSelect={() => onSelectBook(group, scrollRef.current.scrollTop)}
+              />
             </li>
           ))}
         </ul>
@@ -944,48 +1044,97 @@ function ExploreBookList({
 
 /**
  * (Issue #74) 探索画面の1冊子のカード。
- * タップするとその冊子の施設を詳細表示する。
+ * 表紙部分（ボタン）をタップするとその冊子の施設を詳細表示する。
+ * 表紙の下に評価行（平均☆と件数＋☆1〜5 の登録ボタン）を置く。
+ * 星ボタンは表紙ボタン外の別のボタンなので、ボタンが入れ子にならず、
+ * 星のタップで詳細表示に遷移しない。
  */
-function ExploreBookCard({ group, onSelect }) {
+function ExploreBookCard({ group, onRate, onSelect, ratingSubmitting = false }) {
   return (
-    <button
-      type="button"
-      onClick={onSelect}
+    <div
       data-book-theme={bookTheme(group.theme)}
-      className="book-cover group w-full text-left flex overflow-hidden rounded-r-xl rounded-l-md bg-amber-50 border border-amber-200/80 shadow-[2px_2px_0_0_rgba(180,140,60,0.18),4px_4px_0_0_rgba(180,140,60,0.10)] transition hover:border-amber-400 hover:shadow-[2px_2px_0_0_rgba(180,140,60,0.30),4px_4px_0_0_rgba(180,140,60,0.16)]"
+      className="book-cover w-full text-left flex flex-col overflow-hidden rounded-r-xl rounded-l-md bg-amber-50 border border-amber-200/80 shadow-[2px_2px_0_0_rgba(180,140,60,0.18),4px_4px_0_0_rgba(180,140,60,0.10)] transition hover:border-amber-400 hover:shadow-[2px_2px_0_0_rgba(180,140,60,0.30),4px_4px_0_0_rgba(180,140,60,0.16)]"
     >
-      {/* 背表紙（リング綴じ） */}
-      <span aria-hidden="true" className="relative w-4 shrink-0 bg-gradient-to-b from-primary-500 to-primary-700">
-        <span className="absolute left-1/2 top-3 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-amber-50 shadow-inner" />
-        <span className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-50 shadow-inner" />
-        <span className="absolute bottom-3 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-amber-50 shadow-inner" />
-      </span>
-      {/* 表紙 */}
-      <span className="min-w-0 flex-1 space-y-1 px-3 py-3">
-        <span className="flex items-start justify-between gap-2">
-          <span className="text-base font-bold leading-snug text-slate-800 break-words">
-            {group.book ?? '冊子なし'}
+      {/* 表紙（タップで詳細表示） */}
+      <button type="button" onClick={onSelect} className="w-full text-left flex overflow-hidden flex-1">
+        {/* 背表紙（リング綴じ） */}
+        <span aria-hidden="true" className="relative w-4 shrink-0 bg-gradient-to-b from-primary-500 to-primary-700">
+          <span className="absolute left-1/2 top-3 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-amber-50 shadow-inner" />
+          <span className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-amber-50 shadow-inner" />
+          <span className="absolute bottom-3 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-amber-50 shadow-inner" />
+        </span>
+        {/* 表紙の本文 */}
+        <span className="min-w-0 flex-1 space-y-1 px-3 py-3">
+          <span className="flex items-start justify-between gap-2">
+            <span className="text-base font-bold leading-snug text-slate-800 break-words">
+              {group.book ?? '冊子なし'}
+            </span>
+            <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-amber-200">
+              {group.count.toLocaleString()}件
+            </span>
           </span>
-          <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-amber-200">
-            {group.count.toLocaleString()}件
+          {group.description && (
+            <span className="block text-xs text-slate-600 whitespace-pre-line break-words">{markdownExcerpt(group.description)}</span>
+          )}
+          <span className="block text-xs text-slate-500">
+            <span className="text-slate-400">所有者</span>
+            <span className="ml-1">{group.userid ?? '不明'}</span>
+          </span>
+          <span className="block text-xs text-slate-400">
+            <span className="text-slate-400">最終更新</span>
+            <span className="ml-1">{formatUpdatedAt(group.lastUpdatedAt)}</span>
           </span>
         </span>
-        {group.description && (
-          <span className="block text-xs text-slate-600 whitespace-pre-line break-words">{markdownExcerpt(group.description)}</span>
-        )}
-        <span className="block text-xs text-slate-500">
-          <span className="text-slate-400">所有者</span>
-          <span className="ml-1">{group.userid ?? '不明'}</span>
+      </button>
+      {/* 評価行（平均☆と件数＋ ☆1〜5 の登録ボタン） */}
+      <div className="flex items-center gap-2 px-3 py-1.5 border-t border-amber-200/80 bg-white/60">
+        <span className="text-xs text-slate-500 shrink-0">
+          {group.ratingCount > 0 && group.ratingAvg != null
+            ? <>☆{formatRatingAverage(group.ratingAvg)}（{group.ratingCount.toLocaleString()}件）</>
+            : '未評価'}
         </span>
-        <span className="block text-xs text-slate-400">
-          <span className="text-slate-400">最終更新</span>
-          <span className="ml-1">{formatUpdatedAt(group.lastUpdatedAt)}</span>
-        </span>
-      </span>
-    </button>
+        <BookRatingStars
+          myRating={group.myRating}
+          disabled={ratingSubmitting || !group.userid}
+          onRate={onRate}
+        />
+      </div>
+    </div>
   )
 }
 
+/**
+ * 冊子カードの評価ボタン（☆1〜5）。押した星まで★（塗り）で、自分の評価は
+ * aria-pressed で示す。同じ星を再タップしても変更として登録される
+ * （サーバーは同一評価者の再評価を上書き・解除は不支持）。
+ */
+function BookRatingStars({ myRating, disabled, onRate }) {
+  return (
+    <span role="group" aria-label="この冊子を評価" className="ml-auto flex items-center">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          key={n}
+          type="button"
+          disabled={disabled}
+          aria-label={`☆${n}つ星で評価`}
+          aria-pressed={myRating === n}
+          onClick={() => onRate(n)}
+          className={`min-h-[32px] min-w-[28px] text-base leading-none p-0.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+            myRating != null && n <= myRating ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'
+          }`}
+        >
+          {myRating != null && n <= myRating ? '★' : '☆'}
+        </button>
+      ))}
+    </span>
+  )
+}
+
+/** 評価の平均値を表示用の形にする（小数第2位まで・末尾の0は落とす。例 4 / 3.67）。 */
+function formatRatingAverage(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '-'
+  return String(Math.round(value * 100) / 100)
+}
 /** 冊子カード用の説明文抜粋。Markdown 記号を落として素の文章にする。 */
 function markdownExcerpt(text) {
   return String(text)

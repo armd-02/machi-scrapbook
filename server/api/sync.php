@@ -12,6 +12,8 @@
  * }
  * - books を先に upsert する（creates/updates の book_key 解決のため）。
  * - creates/updates は upsertMemo で反映し、結果の id を返す。
+ *   手動追加施設（OSM ID を持たない施設）は osmid を 'local/<UUID>' 形式で送る。
+ *   名前・座標・種別（tags）・メモはその他のフィールドと同じ形で保存される。
  * - deletes は自分のメモのみ論理削除。他人の id は無視する。
  * - tags はオブジェクトで受け取り tags_json に保存する。
  *

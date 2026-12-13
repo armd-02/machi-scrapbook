@@ -326,19 +326,19 @@ describe('公開地図へ反映の認証', () => {
   })
 
   describe('反映前の確認ダイアログ', () => {
-    it('件数からローカル施設は除かれる（同期バッチに入らないため）', () => {
-      // OSM メモ1件＋ローカル施設1件 → 確認ダイアログの件数は1件
+    it('件数にローカル施設も含まれる（local-facilities-public: 手動追加施設も同期対象）', () => {
+      // OSM メモ1件＋ローカル施設1件 → 確認ダイアログの件数は2件
       seedMemos([
         makeItem({ bookId: 'default' }),
-        makeItem({ type: 'local', id: '3f6f0f52-0000-4000-8000-000000000001', name: '未登録の店', bookId: 'default' }),
+        makeItem({ type: 'local', id: '3f6f0f52-0000-4000-8000-000000000001', name: '手動の店', bookId: 'default' }),
       ])
       renderSection()
       fireEvent.click(syncButton())
 
       const dialog = screen.getByRole('dialog')
       expect(within(dialog).getByText('デフォルト')).toBeTruthy()
-      expect(within(dialog).getByText('1件')).toBeTruthy()
-      expect(within(dialog).queryByText('2件')).toBeNull()
+      expect(within(dialog).getByText('2件')).toBeTruthy()
+      expect(within(dialog).queryByText('1件')).toBeNull()
     })
 
     it('ボタンを押すと公開冊子一覧（名＋件数）と送信内容・削除予告を表示する', () => {
@@ -681,14 +681,15 @@ describe('公開への切り替え時の反映案内（U5 逆向き）', () => {
     expect(screen.getByRole('button', { name: 'あとで' })).toBeTruthy()
   })
 
-  it('ローカル施設だけの冊子を公開にしても、ダイアログは出ない（同期対象が無いため）', () => {
+  it('ローカル施設だけの冊子を公開すると、ダイアログが出て1件として同期対象になる', () => {
     renderPrivateDefault([
-      makeItem({ type: 'local', id: '3f6f0f52-0000-4000-8000-000000000002', name: '未登録の店', bookId: 'default' }),
+      makeItem({ type: 'local', id: '3f6f0f52-0000-4000-8000-000000000002', name: '手動の店', bookId: 'default' }),
     ])
 
     clickMakePublic()
 
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByText('『デフォルト』を公開にしました。この冊子のメモは 1 件あります。サーバーへ反映しますか？')).toBeTruthy()
     const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
     expect(books.find((b) => b.id === 'default').public).toBe(true)
   })

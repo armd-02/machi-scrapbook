@@ -21,6 +21,17 @@ export function getCmmOsmSession() {
   return activeSession?.session ?? null
 }
 
+/**
+ * ログイン中のセッションの Bearer トークンを返す（期限切れ・未ログインは null）。
+ * 公開マップの評価登録（POST /api/ratings.php）など、セッション外のリクエスト
+ * で認証付きで送りたいときに使う。トークンはモジュール内の閉じた変数に
+ * のみ保持され、永続化しない。
+ */
+export function getActiveBearerToken() {
+  if (activeSession && Date.now() >= activeSession.expiresAt) activeSession = null
+  return activeSession?.token ?? null
+}
+
 function randomHex(length) {
   return Array.from(crypto.getRandomValues(new Uint8Array(length)), (byte) =>
     byte.toString(16).padStart(2, '0')
@@ -174,7 +185,7 @@ async function finishLogin(callback, pending) {
       }
     },
   }
-  activeSession = { session, expiresAt: requestedAt + SESSION_TTL_MS }
+  activeSession = { session, expiresAt: requestedAt + SESSION_TTL_MS, token: profile.token }
   return session
 }
 

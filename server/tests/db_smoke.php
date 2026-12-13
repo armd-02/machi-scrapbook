@@ -136,7 +136,67 @@ try {
         }
     })());
 
-    /* 7. 認証トークン ----------------------------------------------------- */
+    /* 7. 評価（ratings） --------------------------------------------------- */
+    $ratingBookId = (int) $db->upsertBook(111, 'rated-book', ['name' => '評価対象'])['id'];
+    check('upsertRating: 新規登録後は getRating で取得できる', (function () use ($db, $ratingBookId) {
+        $db->upsertRating($ratingBookId, 'rater-a', 4);
+        return $db->getRating($ratingBookId, 'rater-a') === 4;
+    })());
+    check('upsertRating: 同一評価者の再評価は上書き（行は増えない）', (function () use ($db, $ratingBookId) {
+        $db->upsertRating($ratingBookId, 'rater-a', 2);
+        return $db->getRating($ratingBookId, 'rater-a') === 2
+            && (int) $db->pdo()->query('SELECT COUNT(*) FROM ratings')->fetchColumn() === 1;
+    })());
+    check('getRating: 未評価の rater_key は null', $db->getRating($ratingBookId, 'rater-nobody') === null);
+    check('ratingStats: 複数評価者の平均と件数（小数2桁）', (function () use ($db, $ratingBookId) {
+        $db->upsertRating($ratingBookId, 'rater-b', 5);
+        $db->upsertRating($ratingBookId, 'rater-c', 4);
+        $stats = $db->ratingStats($ratingBookId);
+        return $stats['count'] === 3 && abs($stats['avg'] - 3.67) < 0.001; // (2+5+4)/3 = 3.666...
+    })());
+    check('ratingStats: 評価0件の冊子は avg=null・count=0', (function () use ($db) {
+        $emptyId = (int) $db->upsertBook(111, 'no-ratings', [])['id'];
+        $stats = $db->ratingStats($emptyId);
+        return $stats === ['avg' => null, 'count' => 0];
+    })());
+    check('stars の CHECK 制約: 0 や 6 は拒否される', (function () use ($db, $ratingBookId) {
+        foreach ([0, 6] as $bad) {
+            try {
+                $db->pdo()->prepare('INSERT INTO ratings (book_id, rater_key, stars, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+                    ->execute([$ratingBookId, 'rater-x', $bad, 'now', 'now']);
+                return false;
+            } catch (PDOException) {
+                // 期待どおり例外
+            }
+        }
+        return true;
+    })());
+    check('listBooks: 評価の平均・件数・自分の評価を含む', (function () use ($db) {
+        $db->upsertUser(3003, 'RaterUser');
+        $book = $db->upsertBook(3003, 'public-rated', ['name' => '公開']);
+        $db->upsertRating((int) $book['id'], 'rater-a', 5);
+        $db->upsertRating((int) $book['id'], 'me', 3);
+        $rows = $db->listBooks(null, true, 'me');
+        $row = null;
+        foreach ($rows as $r) {
+            if ($r['book_key'] === 'public-rated') {
+                $row = $r;
+            }
+        }
+        return $row !== null && (float) $row['rating_avg'] === 4.0 // (5+3)/2
+            && (int) $row['rating_count'] === 2 && (int) $row['my_rating'] === 3;
+    })());
+    check('listBooks: raterKey 無しでは my_rating は null（avg/count は従来どおり）', (function () use ($db) {
+        $rows = $db->listBooks(3003, true);
+        foreach ($rows as $r) {
+            if ($r['book_key'] === 'public-rated' && $r['my_rating'] !== null) {
+                return false;
+            }
+        }
+        return true;
+    })());
+
+    /* 8. 認証トークン ----------------------------------------------------- */
     $token = $db->createAuthToken(111);
     check('createAuthToken: 64桁hexの平文トークン', (bool) preg_match('/^[0-9a-f]{64}$/', $token));
     $row = $db->pdo()->query('SELECT token_hash FROM auth_tokens')->fetch();
@@ -150,6 +210,57 @@ try {
 
     $expiredToken = $db->createAuthToken(111, -10);
     check('verifyAuthToken: 期限切れトークンは null', $db->verifyAuthToken($expiredToken) === null);
+
+    /* 9. guild 紐付け解決の土台（手動追加施設） ------------------------ */
+    $gBookId = (int) $db->upsertBook(111, 'guild-book', ['name' => 'guild用冊子'])['id'];
+    $guildBook = $db->getBook(111, 'guild-book');
+    check('books: guild_checked_at 列が存在し初期値は NULL',
+        is_array($guildBook) && array_key_exists('guild_checked_at', $guildBook) && $guildBook['guild_checked_at'] === null);
+
+    $db->upsertMemo($gBookId, 'node/4242', ['name' => '通常施設']);
+    $localA = $db->upsertMemo($gBookId, 'local/uuid-a', ['name' => '手動追加A', 'latitude' => 35.0, 'longitude' => 136.0]);
+    $localB = $db->upsertMemo($gBookId, 'local/uuid-b', ['name' => '手動追加B']);
+    $locals = $db->listLocalMemosByBook($gBookId);
+    check('listLocalMemosByBook: local/... のメモのみ（通常施設を含まない・id 順）',
+        count($locals) === 2 && $locals[0]['osmid'] === 'local/uuid-a' && $locals[1]['osmid'] === 'local/uuid-b');
+    $db->softDeleteMemo((int) $localB['id']);
+    check('listLocalMemosByBook: 削除済みを含めない',
+        count($db->listLocalMemosByBook($gBookId)) === 1 && $db->listLocalMemosByBook($gBookId)[0]['osmid'] === 'local/uuid-a');
+
+    check('switchMemoOsmid: 競合がなければ local/uuid-a → node/7788 に切替わる',
+        $db->switchMemoOsmid((int) $localA['id'], 'local/uuid-a', 'node/7788'));
+    check('switchMemoOsmid: 切替は置換（行は増えず同一 id の osmid が変わる）', (function () use ($db, $gBookId, $localA) {
+        $before = count($db->listMemosByBook($gBookId));
+        $found = null;
+        foreach ($db->listMemosByBook($gBookId, true) as $r) {
+            if ((int) $r['id'] === (int) $localA['id']) {
+                $found = $r;
+            }
+        }
+        return count($db->listMemosByBook($gBookId)) === $before
+            && is_array($found) && $found['osmid'] === 'node/7788';
+    })());
+    check('switchMemoOsmid: from が一致しない場合は切替えない',
+        !$db->switchMemoOsmid((int) $localA['id'], 'local/uuid-a', 'node/1'));
+    check('switchMemoOsmid: 存在しないメモは false', !$db->switchMemoOsmid(999999, 'local/x', 'node/1'));
+
+    // 競合保護: 付け替え先 osmid のアクティブなメモが同じ冊子にあれば切り替えない
+    $db->upsertMemo($gBookId, 'node/555', ['name' => '実在施設']);
+    $localC = $db->upsertMemo($gBookId, 'local/uuid-c', ['name' => '手動追加C']);
+    check('switchMemoOsmid: 同冊子に node/555 が存在するため競合保護で切替えない',
+        !$db->switchMemoOsmid((int) $localC['id'], 'local/uuid-c', 'node/555')
+        && $db->listMemosByBook($gBookId)[count($db->listMemosByBook($gBookId)) - 1]['osmid'] === 'local/uuid-c');
+    $otherBookId = (int) $db->upsertBook(111, 'guild-book-2', ['name' => '別冊子'])['id'];
+    $db->upsertMemo($otherBookId, 'node/666', ['name' => '別冊子の施設']);
+    check('switchMemoOsmid: 別冊子に同じ osmid があっても切替える（競合は同冊子内のみ）',
+        $db->switchMemoOsmid((int) $localC['id'], 'local/uuid-c', 'node/666'));
+    check('listLocalMemosByBook: 切替後は手動追加ではなくなる（uuid-a/uuid-c とも通常施設扱い）',
+        count($db->listLocalMemosByBook($gBookId)) === 0);
+
+    $db->touchBookGuildCheckedAt($gBookId);
+    check('touchBookGuildCheckedAt: ISO8601（UTC・Z）日時が入る',
+        (bool) preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/',
+            (string) $db->getBook(111, 'guild-book')['guild_checked_at']));
 } finally {
     foreach ([$dbPath, $dbPath . '-wal', $dbPath . '-shm'] as $f) {
         if (is_file($f)) {

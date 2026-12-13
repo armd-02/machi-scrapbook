@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  booksToGroups, filterBookGroups, totalExplorationItems
+  booksToGroups, filterBookGroups, sortBookGroups, totalExplorationItems
 } from '../publicMapExplorer'
 
 function book(overrides = {}) {
@@ -38,6 +38,10 @@ describe('booksToGroups', () => {
       userid: 'testuser',
       count: 2,
       lastUpdatedAt: '2026-01-01T00:00:00Z',
+      // 評価列は新サーバーが追加（欠落時は null / 0 / null）
+      ratingAvg: null,
+      ratingCount: 0,
+      myRating: null,
       items: [],
     })
     expect(groups[1].key).toBe('bk_002')
@@ -80,6 +84,37 @@ describe('booksToGroups', () => {
       book({ book_key: 'bk_d', memo_count: '3' }),
     ])
     expect(groups.map((g) => g.count)).toEqual([0, 0, 0, 0])
+  })
+
+  it('評価列（rating_avg / rating_count / my_rating）を変換する', () => {
+    const groups = booksToGroups([
+      book({ rating_avg: 4.5, rating_count: 2, my_rating: 5 }),
+      book({ book_key: 'bk_b', rating_avg: null, rating_count: 0, my_rating: null }),
+    ])
+    expect(groups[0].ratingAvg).toBe(4.5)
+    expect(groups[0].ratingCount).toBe(2)
+    expect(groups[0].myRating).toBe(5)
+    expect(groups[1].ratingAvg).toBeNull()
+    expect(groups[1].ratingCount).toBe(0)
+    expect(groups[1].myRating).toBeNull()
+  })
+
+  it('評価列の欠落・不正値は null / 0 / null に落とす（旧サーバー互換）', () => {
+    const groups = booksToGroups([
+      book({ rating_avg: '4', rating_count: '2', my_rating: '5' }),
+      book({ book_key: 'bk_b', rating_avg: 0, rating_count: -1, my_rating: 6 }),
+      book({ book_key: 'bk_c', rating_avg: 1.5, rating_count: 2.5, my_rating: 1.5 }),
+    ])
+    expect(groups[0].ratingAvg).toBeNull()
+    expect(groups[0].ratingCount).toBe(0)
+    expect(groups[0].myRating).toBeNull()
+    expect(groups[1].ratingAvg).toBeNull()
+    expect(groups[1].ratingCount).toBe(0)
+    expect(groups[1].myRating).toBeNull()
+    // 平均は小数可（1〜5）。件数・自分の評価は整数のみ
+    expect(groups[2].ratingAvg).toBe(1.5)
+    expect(groups[2].ratingCount).toBe(0)
+    expect(groups[2].myRating).toBeNull()
   })
 
   it('説明文（description）はそのまま保持される（複数行含む）', () => {
@@ -164,5 +199,73 @@ describe('totalExplorationItems', () => {
     expect(totalExplorationItems(groups)).toBe(5)
     expect(totalExplorationItems([])).toBe(0)
     expect(totalExplorationItems(null)).toBe(0)
+  })
+})
+describe('filterBookGroups: ratedOnly（評価済みのみ）', () => {
+  const rated = () => booksToGroups([
+    book({ book_key: 'bk_a', name: '評価あり', rating_avg: 4, rating_count: 2, my_rating: 5 }),
+    book({ book_key: 'bk_b', name: '未評価' }),
+  ])
+
+  it('ratedOnly: true で評価済み（ratingCount > 0）のグループだけ残る', () => {
+    const filtered = filterBookGroups(rated(), { ratedOnly: true })
+    expect(filtered.map((g) => g.key)).toEqual(['bk_a'])
+  })
+
+  it('ratedOnly: false（既定）は全グループ', () => {
+    expect(filterBookGroups(rated(), { ratedOnly: false })).toHaveLength(2)
+    expect(filterBookGroups(rated())).toHaveLength(2)
+  })
+
+  it('キーワードと AND 結合する', () => {
+    const filtered = filterBookGroups(rated(), { keyword: 'ないない', ratedOnly: true })
+    expect(filtered).toHaveLength(0)
+  })
+})
+
+describe('sortBookGroups', () => {
+  const groupsOf = () => booksToGroups([
+    book({ book_key: 'bk_a', name: 'A', rating_avg: 3, rating_count: 1, memo_count: 2, updated_at: '2026-01-01T00:00:00Z' }),
+    book({ book_key: 'bk_b', name: 'B', rating_avg: 5, rating_count: 4, memo_count: 5, updated_at: '2026-06-01T00:00:00Z' }),
+    book({ book_key: 'bk_c', name: 'C', memo_count: 9, updated_at: '2026-03-01T00:00:00Z' }),
+    book({ book_key: 'bk_d', name: 'D', rating_avg: 4.5, rating_count: 4, memo_count: 1, updated_at: '2025-12-01T00:00:00Z' }),
+  ])
+
+  it('評価順: 平均が高い順。同点は件数が多い順。未評価は末尾', () => {
+    const sorted = sortBookGroups(groupsOf(), 'rating')
+    // B: 5.0（4件）→ D: 4.5（4件）→ A: 3.0（1件）→ C: 未評価
+    expect(sorted.map((g) => g.key)).toEqual(['bk_b', 'bk_d', 'bk_a', 'bk_c'])
+  })
+
+  it('評価順: 平均が同じなら件数が多い順', () => {
+    const sorted = sortBookGroups(booksToGroups([
+      book({ book_key: 'bk_x', rating_avg: 4, rating_count: 1 }),
+      book({ book_key: 'bk_y', rating_avg: 4, rating_count: 3 }),
+    ]), 'rating')
+    expect(sorted.map((g) => g.key)).toEqual(['bk_y', 'bk_x'])
+  })
+
+  it('新しい順: 更新日時の降順。解析不能は末尾', () => {
+    const sorted = sortBookGroups(groupsOf(), 'updated')
+    expect(sorted.map((g) => g.key)).toEqual(['bk_b', 'bk_c', 'bk_a', 'bk_d'])
+    const withBad = [...sorted, { key: 'bk_bad', lastUpdatedAt: null }]
+    expect(sortBookGroups(withBad, 'updated').at(-1).key).toBe('bk_bad')
+  })
+
+  it('メモ件数順: 件数が多い順', () => {
+    const sorted = sortBookGroups(groupsOf(), 'memo')
+    expect(sorted.map((g) => g.key)).toEqual(['bk_c', 'bk_b', 'bk_a', 'bk_d'])
+  })
+
+  it('既定（none）や未知のキーは返順そのまま。元配列は変更しない', () => {
+    const original = groupsOf()
+    expect(sortBookGroups(original, 'none').map((g) => g.key)).toEqual(original.map((g) => g.key))
+    expect(sortBookGroups(original, 'unknown').map((g) => g.key)).toEqual(original.map((g) => g.key))
+    expect(original.map((g) => g.key)).toEqual(['bk_a', 'bk_b', 'bk_c', 'bk_d'])
+  })
+
+  it('null / 非配列は空', () => {
+    expect(sortBookGroups(null)).toEqual([])
+    expect(sortBookGroups(undefined, 'rating')).toEqual([])
   })
 })

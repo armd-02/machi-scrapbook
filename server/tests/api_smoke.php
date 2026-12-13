@@ -18,6 +18,7 @@ require $serverDir . '/lib/ScrapbookDb.php';
 require $serverDir . '/lib/HttpUtil.php';
 require $serverDir . '/api/auth.php';
 require $serverDir . '/api/books.php';
+require $serverDir . '/api/ratings.php';
 require $serverDir . '/api/memos.php';
 require $serverDir . '/api/sync.php';
 
@@ -45,6 +46,7 @@ try {
     $booksApi = new BooksApi($db);
     $memosApi = new MemosApi($db);
     $syncApi = new SyncApi($db);
+    $ratingsApi = new RatingsApi($db);
 
     /* 1. 認証フロー（モック OSM 応答 → トークン発行 → GET auth） --------- */
     $exchangeCalls = [];
@@ -240,6 +242,213 @@ try {
         $memosApi->listByBook('OtherUser', 'book-2')[0] === 200);
     check('sync: トークンなしは 401', $syncApi->sync(null, [])[0] === 401);
     check('sync: 無効トークンは 401', $syncApi->sync('nope', [])[0] === 401);
+
+    /* 6. 公開冊子評価（ratings） ----------------------------------------- */
+    // 匿名評価者（rater_token）での評価登録。レスポンスは更新後の平均と件数
+    $anonToken = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    [$status, $payload] = $ratingsApi->rate(null, [
+        'user' => 'SakaYama', 'book_key' => 'book-1', 'stars' => 4, 'rater_token' => $anonToken,
+    ]);
+    check('rate: 匿名トークンで公開冊子を評価できる（平均と件数・自分の評価）', $status === 200
+        && ($payload['rating']['avg'] ?? null) === 4.0
+        && ($payload['rating']['count'] ?? null) === 1
+        && ($payload['rating']['my_rating'] ?? null) === 4);
+
+    // 同一評価者の再評価は上書き（件数はそのまま・平均が更新される）
+    [$status, $payload] = $ratingsApi->rate(null, [
+        'user' => 'SakaYama', 'book_key' => 'book-1', 'stars' => 2, 'rater_token' => $anonToken,
+    ]);
+    check('rate: 同一評価者の再評価は上書き（件数 1 のまま）', $status === 200
+        && ($payload['rating']['count'] ?? null) === 1 && ($payload['rating']['my_rating'] ?? null) === 2);
+
+    // stars の検証（1〜5 以外はエラー）
+    foreach ([0, 6, -1, 4.5, 'abc', null] as $bad) {
+        check("rate: stars=" . var_export($bad, true) . " は 400",
+            $ratingsApi->rate(null, ['user' => 'SakaYama', 'book_key' => 'book-1', 'stars' => $bad, 'rater_token' => $anonToken])[0] === 400);
+    }
+
+    // 公開冊子以外・不明な利用者/冊子はエラー
+    check('rate: 非公開冊子は 403', $ratingsApi->rate(null, [
+        'user' => 'SakaYama', 'book_key' => 'private-book', 'stars' => 5, 'rater_token' => $anonToken,
+    ])[0] === 403);
+    check('rate: 存在しない利用者は 404', $ratingsApi->rate(null, [
+        'user' => 'Nobody', 'book_key' => 'book-1', 'stars' => 5, 'rater_token' => $anonToken,
+    ])[0] === 404);
+    check('rate: 存在しない冊子は 404', $ratingsApi->rate(null, [
+        'user' => 'SakaYama', 'book_key' => 'no-such', 'stars' => 5, 'rater_token' => $anonToken,
+    ])[0] === 404);
+
+    // 評価者識別子の必須性
+    check('rate: rater_token 無し（未ログイン）は 400', $ratingsApi->rate(null, [
+        'user' => 'SakaYama', 'book_key' => 'book-1', 'stars' => 5,
+    ])[0] === 400);
+    check('rate: 不正な形式の rater_token は 400', $ratingsApi->rate(null, [
+        'user' => 'SakaYama', 'book_key' => 'book-1', 'stars' => 5, 'rater_token' => '短',
+    ])[0] === 400);
+    check('rate: 無効な Bearer トークンは 401', $ratingsApi->rate('nope', [
+        'user' => 'SakaYama', 'book_key' => 'book-1', 'stars' => 5,
+    ])[0] === 401);
+
+    // ログイン中（Bearer）評価: ユーザーID由来のキー。匿名トークンと別の評価者として扱われる
+    [$status, $payload] = $ratingsApi->rate($token, [
+        'user' => 'SakaYama', 'book_key' => 'book-1', 'stars' => 5, 'rater_token' => $anonToken,
+    ]);
+    check('rate: Bearer ありはユーザーID由来のキーで評価（件数 2・平均 (2+5)/2）', $status === 200
+        && ($payload['rating']['count'] ?? null) === 2 && ($payload['rating']['avg'] ?? null) === 3.5);
+
+    // 生のトークンは保存されない（rater_key は sha256 ハッシュ）
+    check('rate: DB には匿名トークンの平文を含まない（sha256 ハッシュのみ）', (function () use ($db, $anonToken) {
+        $rows = $db->pdo()->query('SELECT rater_key FROM ratings')->fetchAll(PDO::FETCH_COLUMN);
+        if ($rows === []) {
+            return false;
+        }
+        foreach ($rows as $key) {
+            if (str_contains((string) $key, $anonToken)) {
+                return false;
+            }
+        }
+        return in_array(hash('sha256', 'machi-scrapbook-rating:anon:' . $anonToken), $rows, true);
+    })());
+
+    // 一覧レスポンスに平均・件数・自分の評価（Bearer と匿名トークン両方）
+    [$status, $payload] = $booksApi->listPublic('SakaYama');
+    $listed = $payload['books'][0] ?? [];
+    check('books list: 評価の平均と件数を返す', $status === 200
+        && ($listed['rating_avg'] ?? null) === 3.5 && ($listed['rating_count'] ?? null) === 2);
+    check('books list: Bearer ありで自分の評価（my_rating）を含む',
+        ($booksApi->listPublic('SakaYama', $token)[1]['books'][0]['my_rating'] ?? null) === 5);
+    check('books list: rater_token ありでも自分の評価を含む（匿名）',
+        ($booksApi->listPublic('SakaYama', null, $anonToken)[1]['books'][0]['my_rating'] ?? null) === 2);
+    check('books list: 識別子なしでは my_rating は null、rating_avg/count は従来どおり',
+        ($listed['my_rating'] ?? null) === null && ($listed['rating_count'] ?? null) === 2);
+    check('books list: 評価0件の冊子は avg=null・count=0', (function () use ($booksApi) {
+        $books = $booksApi->listPublic()[1]['books'] ?? [];
+        foreach ($books as $b) {
+            if ($b['book_key'] === 'book-2' && ($b['rating_avg'] !== null || $b['rating_count'] !== 0)) {
+                return false;
+            }
+        }
+        return true;
+    })());
+
+    /* 7. 手動追加施設（osmid 'local/<UUID>'）----------------------------- */
+    // sync: 手動追加施設の creates を受け付け、名前・座標・種別（tags）・メモが保存される
+    [$status, $payload] = $syncApi->sync($token, [
+        'books' => [['book_key' => 'book-local', 'name' => '手動追加の本']],
+        'creates' => [
+            ['book_key' => 'book-local', 'osmid' => 'local/8d3f2d54-0000-4000-8000-000000000001',
+             'name' => '手作りのパン屋', 'memo' => '手作りドーナツ', 'rating' => 3,
+             'tags' => ['amenity' => 'cafe', 'cuisine' => 'bakery'], 'latitude' => 35.1, 'longitude' => 136.9],
+        ],
+        'updates' => [],
+        'deletes' => [],
+    ]);
+    check('sync: 手動追加施設の creates（local/<UUID>）を受け付ける', $status === 200
+        && ($payload['created'][0]['osmid'] ?? null) === 'local/8d3f2d54-0000-4000-8000-000000000001');
+
+    // guild 解決シナリオ用のデータ（uuid-a: 確定 / uuid-b: 競合 / uuid-c: 未確定 / uuid-fail: guild 無応答の冊子）
+    $gBookId = (int) $db->upsertBook(1001, 'book-guild', ['name' => 'guildの本'])['id'];
+    $db->upsertMemo($gBookId, 'local/uuid-a', ['name' => '手動追加A', 'latitude' => 35.5, 'longitude' => 136.5]);
+    $cBookId = (int) $db->upsertBook(1001, 'book-conflict', ['name' => '競合の本'])['id'];
+    $db->upsertMemo($cBookId, 'node/555', ['name' => '実在施設']);
+    $db->upsertMemo($cBookId, 'local/uuid-b', ['name' => '手動追加B']);
+    $db->upsertMemo($cBookId, 'local/uuid-c', ['name' => '手動追加C']);
+    $fBookId = (int) $db->upsertBook(1001, 'book-fail', ['name' => '無応答の本'])['id'];
+    $db->upsertMemo($fBookId, 'local/uuid-fail', ['name' => '手動追加D']);
+
+    // guild 照会スタブ（MemosApi に注入。実 HTTP は叩かない）
+    $guildCalls = [];
+    $guildResolver = function (array $uuids) use (&$guildCalls): ?array {
+        $guildCalls[] = $uuids;
+        if (in_array('uuid-fail', $uuids, true)) {
+            return null; // guild 無応答
+        }
+        $out = [];
+        if (in_array('uuid-a', $uuids, true)) {
+            $out[] = ['external_id' => 'uuid-a', 'osm_type' => 'node', 'osm_id' => '778899', 'version' => '1'];
+        }
+        if (in_array('uuid-b', $uuids, true)) {
+            $out[] = ['external_id' => 'uuid-b', 'osm_type' => 'node', 'osm_id' => '555', 'version' => '1'];
+        }
+        // uuid-c は mappings に含めない（未確定）
+        return $out;
+    };
+    $resolveApi = new MemosApi($db, $guildResolver);
+
+    // guild 確定済み: 公開取得で osmid が '<osm_type>/<osm_id>' に切り替わる（手動追加ではなくなる）
+    [$status, $payload] = $resolveApi->listByBook('SakaYama', 'book-guild');
+    $switched = $payload['memos'][0] ?? [];
+    check('公開取得: guild 確定済みの手動追加は osmid が node/778899 に切替わる', $status === 200
+        && ($switched['osmid'] ?? null) === 'node/778899' && ($switched['is_local'] ?? null) === false
+        && ($switched['name'] ?? null) === '手動追加A' && ($switched['latitude'] ?? null) === 35.5
+        && ($switched['book_key'] ?? null) === 'book-guild');
+    check('guild 照会: 手動追加を含む冊子は UUID で一度だけ照会する', $guildCalls === [['uuid-a']]);
+    check('切替後は通常施設として扱う（手動追加一覧に残らない・二重表示しない）',
+        count($db->listLocalMemosByBook($gBookId)) === 0 && count($payload['memos'] ?? []) === 1);
+
+    // 間引き: 前回確認から 24 時間以内なら再照会しない
+    $resolveApi->listByBook('SakaYama', 'book-guild');
+    check('guild 照会: 前回確認から 24 時間以内は再照会しない（間引き）', $guildCalls === [['uuid-a']]);
+
+    // 競合保護: 付け替え先 osmid が同じ冊子にあれば切り替えない（手動追加のまま残る）
+    [$status, $payload] = $resolveApi->listByBook('SakaYama', 'book-conflict');
+    $conflictOsmids = array_column($payload['memos'] ?? [], 'osmid');
+    sort($conflictOsmids);
+    check('競合保護: 同冊子に node/555 があれば手動追加は切り替えない（local のまま・3件）',
+        $status === 200 && $conflictOsmids === ['local/uuid-b', 'local/uuid-c', 'node/555']);
+
+    // guild 無応答: 表示を止めず手動追加のまま返す（確認日時は更新され追いかけない）
+    [$status, $payload] = $resolveApi->listByBook('SakaYama', 'book-fail');
+    check('guild 無応答: 表示を止めず手動追加のまま返す（is_local=true）', $status === 200
+        && ($payload['memos'][0]['osmid'] ?? null) === 'local/uuid-fail'
+        && ($payload['memos'][0]['is_local'] ?? null) === true);
+    $resolveApi->listByBook('SakaYama', 'book-fail');
+    check('guild 無応答: 確認日時を更新して追いかけない（2回目は再照会しない）',
+        count(array_filter($guildCalls, fn ($c) => in_array('uuid-fail', $c, true))) === 1);
+
+    // 非公開冊子の手動追加は公開マップに出ない
+    $privBookId = (int) $db->getBook(1001, 'private-book')['id'];
+    $db->upsertMemo($privBookId, 'local/uuid-priv', ['name' => '非公開の手動追加']);
+    check('非公開冊子: listByBook は引き続き 404', $memosApi->listByBook('SakaYama', 'private-book')[0] === 404);
+
+    $callsBeforeOwner = count($guildCalls);
+    [$status, $payload] = $resolveApi->listByOwner('SakaYama');
+    $ownerOsmids = array_column($payload['memos'] ?? [], 'osmid');
+    check('listByOwner: 公開冊子の未確定な手動追加は local/<UUID> のままで返る', $status === 200
+        && in_array('local/uuid-c', $ownerOsmids, true));
+    check('listByOwner: 非公開冊子の手動追加は出ない', !in_array('local/uuid-priv', $ownerOsmids, true));
+    $newCalls = array_slice($guildCalls, $callsBeforeOwner);
+    check('listByOwner: 確認済みの冊子は再照会しない（未確認の book-local のみ照会）',
+        count($newCalls) === 1 && in_array('8d3f2d54-0000-4000-8000-000000000001', $newCalls[0], true));
+
+    // 同期の取得側: 手動追加も同じ形で含まれる（is_local フラグ付き）
+    [$status, $payload] = $memosApi->mine($token);
+    $mineLocal = array_values(array_filter($payload['memos'] ?? [], fn ($m) => ($m['is_local'] ?? false) === true));
+    check('同期の取得側: 手動追加も local/<UUID> の形で含まれる（is_local=true・非公開冊子も復元のため含む）', $status === 200
+        && count($mineLocal) === 5
+        && ($mineLocal[0]['book_key'] ?? null) === 'book-local');
+
+    // 同期件数の数え方: 冊子一覧の memo_count は手動追加を含む
+    [$status, $payload] = $booksApi->listPublic('SakaYama');
+    $counts = [];
+    foreach ($payload['books'] ?? [] as $b) {
+        $counts[$b['book_key']] = $b['memo_count'];
+    }
+    check('同期件数: memo_count は手動追加も含む（book-guild=1 / book-conflict=3 / book-local=1）',
+        ($counts['book-guild'] ?? null) === 1 && ($counts['book-conflict'] ?? null) === 3
+        && ($counts['book-local'] ?? null) === 1);
+
+    // guild 応答の検証（フロントエンド guildApi.js と同じルール・純粋関数として固定）
+    $valid = GuildResolveClient::validateMappings([
+        ['external_id' => 'a', 'osm_type' => 'node', 'osm_id' => '123', 'version' => '1'],  // 妥当
+        ['external_id' => 'b', 'osm_type' => 'local', 'osm_id' => '123', 'version' => '1'], // 不正な osm_type
+        ['external_id' => 'c', 'osm_type' => 'way', 'osm_id' => '012', 'version' => '1'],   // osm_id 先頭0
+        ['external_id' => 'd', 'osm_type' => 'way', 'osm_id' => '0', 'version' => '1'],     // osm_id 0
+        ['external_id' => 'e', 'osm_type' => 'way', 'osm_id' => '456', 'version' => 'abc'], // 不正な version
+        ['external_id' => 'f', 'osm_type' => 'way', 'osm_id' => '789', 'version' => '2'],   // 要求集合にない
+    ], ['a' => true, 'b' => true, 'c' => true, 'd' => true, 'e' => true]);
+    check('guild 応答検証: 妥当な1件だけ残り正しく整形される',
+        count($valid) === 1 && $valid[0] === ['external_id' => 'a', 'osm_type' => 'node', 'osm_id' => '123', 'version' => '1']);
 } finally {
     foreach ([$dbPath, $dbPath . '-wal', $dbPath . '-shm'] as $f) {
         if (is_file($f)) {
