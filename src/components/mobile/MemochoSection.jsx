@@ -1655,7 +1655,7 @@ function ScrapbookBar({
             aria-expanded={pickerOpen}
             onClick={() => setPickerOpen(!pickerOpen)}
             onKeyDown={(event) => { if (event.key === 'Escape') closePicker() }}
-            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+            className="book-picker flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 text-sm font-medium">
             <span className="flex-1 truncate text-left">{selected?.name ?? 'すべての冊子'}</span>
             {selected?.public && <span aria-label="公開">🌐</span>}
             <span aria-hidden="true">{pickerOpen ? '▴' : '▾'}</span>

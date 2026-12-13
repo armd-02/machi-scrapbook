@@ -291,10 +291,24 @@ body {
  * 生成り色の台紙＋ドット罫、マスキングテープ、ノート罫の説明文、
  * ポラロイド風の地図枠、紙カードの影と傾きで「貼り付けた」質感を出す。
  */
+/* 検索と冊子を同じ紙面に載せ、冊子の色は選択欄とカードに使う。 */
 .scrapbook-bg {
-  background-color: var(--book-bg, #f7efdd);
-  background-image: radial-gradient(var(--book-dot, #e3d3ae) 1.1px, transparent 1.1px);
+  background-color: #faf8f2;
+  background-image: radial-gradient(#e8dfcc 1px, transparent 1px);
   background-size: 22px 22px;
+}
+.scrapbook-bg[data-book-theme]:not(.memo-section) {
+  background-color: var(--book-bg);
+  background-image: radial-gradient(var(--book-dot) 1.1px, transparent 1.1px);
+}
+.memo-section .book-picker {
+  background-color: var(--book-bg);
+  border-color: var(--book-line);
+  color: var(--book-ink);
+  box-shadow: inset 4px 0 var(--book-accent);
+}
+.memo-section .scrap-card::before {
+  border-color: color-mix(in srgb, var(--book-accent) 45%, transparent);
 }
 .scrapbook-title {
   font-family: "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", "Yu Gothic UI", sans-serif;
@@ -455,6 +469,7 @@ body {
   --book-line: #d2d3d6; --book-ink: #30343a; --book-accent: #555963;
 }
 [data-book-theme]:not([data-book-theme="natural"]) .scrapbook-title { color: var(--book-ink); }
+.memo-section .scrap-card::before,
 [data-book-theme]:not([data-book-theme="natural"]) .scrap-card::before {
   background: color-mix(in srgb, var(--book-accent) 30%, transparent);
 }
