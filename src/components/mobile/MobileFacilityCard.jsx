@@ -79,7 +79,7 @@ function PowerWifiValue({ state, icon }) {
  * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
  *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, footer = null }) {
+export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, footer = null }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const typeLabel = facilityTypeLabel(result)
@@ -232,13 +232,14 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
     'aria-label': `${name}の詳細を表示`,
     onClick: activateFacility,
   }
+  const cornerPosition = 'absolute right-1 top-1 z-20'
   const memoToggle = !hideMemoToggle && (
     <button
       type="button"
       onClick={onToggleMemo}
       aria-label={registered ? 'スクラップブックから削除' : 'スクラップブックに追加'}
       aria-pressed={registered}
-      className={`shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}${compact && hasThumbnail ? ' absolute right-1 top-1 z-20' : ''}`}
+      className={`shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}${compact && hasThumbnail ? ' ' + cornerPosition : ''}`}
     >
       {registered ? '✕' : '＋'}
     </button>
@@ -309,6 +310,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
             🔎 詳細
           </button>
         )}
+        {!hasThumbnail && cornerAction}
         {compact && !hasThumbnail && memoToggle}
       </div>
     </div>
@@ -529,6 +531,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
             <Thumbnail {...thumbAction} className="absolute inset-0 w-full cursor-pointer">
               <img src={thumbnail} alt="" className="absolute inset-0 w-full h-full object-cover" />
             </Thumbnail>
+            {cornerAction && <div className={cornerPosition}>{cornerAction}</div>}
             {compact && memoToggle}
           </div>
         )}

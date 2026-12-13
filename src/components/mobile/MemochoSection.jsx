@@ -1321,16 +1321,7 @@ function MemochoCard({
               className="w-4 h-4 accent-primary-600"
             />
           </label>
-        ) : !confirmDelete && (
-          <button
-            type="button"
-            aria-label={`${item.name}をスクラップブックから削除`}
-            onClick={() => onConfirmDeleteShow && onConfirmDeleteShow()}
-            className="shrink-0 card-action-btn card-action-btn--delete"
-          >
-            <MemoIcon name="trash" />
-          </button>
-        )}
+        ) : null}
       </div>
       {/* 複数行メモ欄: 未編集中は表示モード（タップで編集開始）、編集中は textarea。
           改行はそのまま文字列に保持される */}
@@ -1418,6 +1409,19 @@ function MemochoCard({
         mapImage={item.mapImage ?? null}
         result={item}
         onSelect={onSelect}
+        cornerAction={!editMode && !confirmDelete && (
+          <button
+            type="button"
+            aria-label={`${item.name}をスクラップブックから削除`}
+            onClick={(event) => {
+              event.stopPropagation()
+              onConfirmDeleteShow?.()
+            }}
+            className="card-action-btn card-action-btn--delete"
+          >
+            <MemoIcon name="trash" />
+          </button>
+        )}
         footer={cardFooter}
       />
     </div>
