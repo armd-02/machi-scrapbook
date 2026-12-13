@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   facilityName,
   formatAddress,
@@ -9,7 +9,7 @@ import {
   formatSmoking,
   formatBrand,
   safeWebsite,
-  preferredFacilityLink,
+  facilityLinks,
   facilityTypeLabel
 } from '../../utils/facilityLabels'
 import { wheelchairBadge } from '../../utils/accessibility'
@@ -21,6 +21,7 @@ import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { getCachedThumb, queueThumb } from '../../utils/resultThumbs'
+import { photoSources } from '../../utils/facilityPhotos'
 import { buildOsmElementUrl } from '../../utils/editLinks'
 
 // テスト・他コンポーネントの互換のために再エクスポート
@@ -86,9 +87,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   const address = formatAddress(tags)
   const phone = tags.phone || tags['contact:phone']
   const compact = Boolean(onSelect)
-  const contactLink = compact
-    ? preferredFacilityLink(tags)
-    : { label: '公式サイト', url: safeWebsite(tags) }
+  const contactLinks = facilityLinks(tags)
   const openingHours = formatOpeningHoursJa(tags.opening_hours, { multiline: true }) || ''
   // 建物の階数（building:levels 等が登録されている場合だけ行を表示する）
   const levelsLabel = formatBuildingLevels(tags)
@@ -165,7 +164,13 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   // - 生成失敗はセッション内でリトライせず、画像なしの通常表示に落とす
   const [thumb, setThumb] = useState(undefined) // undefined=未生成・null=失敗・string=dataURL
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const thumbnail = mapImage === undefined ? thumb : mapImage
+  const commons = tags.wikimedia_commons || tags.wikimedic_commons
+  const sources = useMemo(() => showMapThumb
+    ? photoSources(tags.image, commons, tags.wikidata, tags.wikipedia)
+    : [], [showMapThumb, tags.image, commons, tags.wikidata, tags.wikipedia])
+  const [photo, setPhoto] = useState(null)
+  const activePhoto = photo?.sources === sources ? photo : null
+  const thumbnail = activePhoto?.url ?? (mapImage === undefined ? thumb : mapImage)
   const hasThumbnail = showMapThumb && typeof thumbnail === 'string' && Boolean(thumbnail)
   const rootRef = useRef(null)
   const thumbKey = memochoKeyOf(result)
@@ -174,17 +179,33 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   const hasThumbCoords = showMapThumb && mapImage === undefined && thumbLat !== null && thumbLon !== null
 
   useEffect(() => {
-    if (!hasThumbCoords) return
-    const cached = getCachedThumb(thumbKey)
-    if (cached !== undefined) {
-      setThumb(cached)
-      return
-    }
+    setPhoto(null)
+    const cached = hasThumbCoords ? getCachedThumb(thumbKey) : undefined
+    if (hasThumbCoords) setThumb(cached)
+    const needsMap = hasThumbCoords && cached === undefined
+    if (!sources.length && !needsMap) return
     let cancelled = false
+    const attempted = new Set()
+    const remaining = sources.values()
+    const nextPhoto = async () => {
+      if (cancelled) return
+      setPhoto(null)
+      for (const load of remaining) {
+        const image = await load()
+        if (cancelled) return
+        if (!image || attempted.has(image.url)) continue
+        attempted.add(image.url)
+        setPhoto({ ...image, sources, nextPhoto })
+        return
+      }
+    }
     const start = () => {
-      queueThumb(thumbKey, thumbLat, thumbLon).then((url) => {
-        if (!cancelled) setThumb(url)
-      })
+      if (sources.length) nextPhoto()
+      if (needsMap) {
+        queueThumb(thumbKey, thumbLat, thumbLon).then(url => {
+          if (!cancelled) setThumb(url)
+        })
+      }
     }
     // IntersectionObserver 未対応環境（テスト・旧ブラウザ）はマウント時に即生成
     if (typeof IntersectionObserver !== 'function') {
@@ -202,7 +223,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
     }, { threshold: 0.1 })
     io.observe(el)
     return () => { cancelled = true; io.disconnect() }
-  }, [hasThumbCoords, thumbKey, thumbLat, thumbLon])
+  }, [sources, hasThumbCoords, thumbKey, thumbLat, thumbLon])
 
   const activateFacility = () => {
     // (#73 U2) 別の操作（施設選択）で確認帯は消える（開いているときだけ更新）
@@ -352,17 +373,22 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
       <span className="min-w-0 whitespace-pre-line break-words">🕐 {openingHours}</span>
     </p>
   )
-  const contactRow = contactLink?.url ? (
-    <a
-      href={contactLink.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={stopOpen}
-      className="inline-flex items-center gap-1 text-xs text-primary-600 break-all"
-    >
+  const contactRow = contactLinks.length > 0 ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
       {!compact && <span className="text-slate-400">Webサイト</span>}
-      <span>🌐 {contactLink.label}</span>
-    </a>
+      {contactLinks.map(link => (
+        <a
+          key={link.label}
+          href={link.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={stopOpen}
+          className="inline-flex items-center text-primary-600 whitespace-nowrap"
+        >
+          🌐 {link.label}
+        </a>
+      ))}
+    </div>
   ) : (
     <p className="text-xs text-slate-600">
       <span className="text-slate-400">{compact ? 'Web' : 'Webサイト'}</span>{' '}
@@ -467,7 +493,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
           <span className="inline-block bg-amber-100 text-amber-800 rounded-full text-[11px] px-2 py-0.5">{typeLabel}</span>
         </div>
       )}
-      {contactLink?.url && contactRow}
+      {contactLinks.length > 0 && contactRow}
       {phone && <div>{phoneRow}</div>}
       <button
         type="button"
@@ -529,8 +555,21 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
         {hasThumbnail && (
           <div className={`relative w-[118px] shrink-0 self-stretch min-h-[112px]${bare ? ' memo-thumbnail' : ''}`}>
             <Thumbnail {...thumbAction} className="absolute inset-0 w-full cursor-pointer">
-              <img src={thumbnail} alt="" className="absolute inset-0 w-full h-full object-cover" />
+              <img key={thumbnail} src={thumbnail} alt={activePhoto ? name + 'の写真' : ''}
+                referrerPolicy="no-referrer"
+                onError={activePhoto?.nextPhoto}
+                className="absolute inset-0 w-full h-full object-cover" />
             </Thumbnail>
+            {activePhoto && (
+              <div className="absolute inset-x-0 bottom-0 bg-black/70 px-1 py-0.5 text-[10px] text-white">
+                <a href={activePhoto.source} target="_blank" rel="noopener noreferrer" onClick={stopOpen}
+                  className="block truncate underline" title={activePhoto.author}>
+                  📷 {activePhoto.author || 'Wikimedia Commons'}
+                </a>
+                {activePhoto.license && <a href={activePhoto.licenseUrl} target="_blank" rel="noopener noreferrer" onClick={stopOpen}
+                  className="underline">{activePhoto.license}</a>}
+              </div>
+            )}
             {cornerAction && <div className={cornerPosition}>{cornerAction}</div>}
             {compact && memoToggle}
           </div>

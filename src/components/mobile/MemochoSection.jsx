@@ -1288,7 +1288,7 @@ function MemochoCard({
 
   const cardFooter = (
     <div onClick={(event) => event.stopPropagation()}>
-      <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+      <div className="mb-1">
         {/* 星5つの評価行（メモ欄の上）。施設カード本体のクリック領域の外 */}
         <div
           role="group"
@@ -1311,17 +1311,6 @@ function MemochoCard({
             </button>
           ))}
         </div>
-        {editMode && books.length > 0 && !confirmDelete ? (
-          <label className="shrink-0 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={checked}
-              onChange={() => onToggleCheck && onToggleCheck(itemKey)}
-              aria-label={`${item.name}を移動対象に選ぶ`}
-              className="w-4 h-4 accent-primary-600"
-            />
-          </label>
-        ) : null}
       </div>
       {/* 複数行メモ欄: 未編集中は表示モード（タップで編集開始）、編集中は textarea。
           改行はそのまま文字列に保持される */}
@@ -1409,7 +1398,18 @@ function MemochoCard({
         mapImage={item.mapImage ?? null}
         result={item}
         onSelect={onSelect}
-        cornerAction={!editMode && !confirmDelete && (
+        cornerAction={!confirmDelete && (editMode ? books.length > 0 && (
+          <label onClick={(event) => event.stopPropagation()}
+            className="shrink-0 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={() => onToggleCheck && onToggleCheck(itemKey)}
+              aria-label={`${item.name}を移動対象に選ぶ`}
+              className="w-4 h-4 accent-primary-600"
+            />
+          </label>
+        ) : (
           <button
             type="button"
             aria-label={`${item.name}をスクラップブックから削除`}
@@ -1421,7 +1421,7 @@ function MemochoCard({
           >
             <MemoIcon name="trash" />
           </button>
-        )}
+        ))}
         footer={cardFooter}
       />
     </div>

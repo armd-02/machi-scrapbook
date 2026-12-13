@@ -225,21 +225,28 @@ function matchesDomain(url, domains) {
   }
 }
 
-/** 施設カードに出す連絡先を Instagram、X.com、公式サイトの順で選ぶ。 */
-export function preferredFacilityLink(tags) {
-  const website = safeWebsite(tags) || safeWebsite({ website: tags?.['contact:website'] })
-  for (const source of CONTACT_SOURCES) {
-    for (const key of source.keys) {
-      const value = tags?.[key]
-      if (typeof value !== 'string') continue
-      const accountOrUrl = value.trim()
-      if (!/^https?:\/\//i.test(accountOrUrl) && !/^@?[\w.]+$/.test(accountOrUrl)) continue
-      const link = buildSnsLink(source, accountOrUrl)
-      if (link && matchesDomain(link.url, source.domains)) return link
-    }
-    if (matchesDomain(website, source.domains)) return { label: source.label, url: website }
+function socialLink(tags, source, websites) {
+  for (const key of source.keys) {
+    const value = tags?.[key]
+    if (typeof value !== 'string') continue
+    const accountOrUrl = value.trim()
+    if (!/^https?:\/\//i.test(accountOrUrl) && !/^@?[\w.]+$/.test(accountOrUrl)) continue
+    const link = buildSnsLink(source, accountOrUrl)
+    if (link && matchesDomain(link.url, source.domains)) return link
   }
-  return website ? { label: '公式サイト', url: website } : null
+  const url = websites.find(value => matchesDomain(value, source.domains))
+  return url ? { label: source.label, url } : null
+}
+
+/** サイト欄にSNSのURLが入っている場合も、各サービスを一度だけ表示する。 */
+export function facilityLinks(tags) {
+  const websites = [tags?.website, tags?.official_website, tags?.['contact:website']]
+    .map(website => safeWebsite({ website }))
+    .filter(Boolean)
+  const links = CONTACT_SOURCES.map(source => socialLink(tags, source, websites)).filter(Boolean)
+  const site = websites.find(url => !CONTACT_SOURCES.some(source => matchesDomain(url, source.domains)))
+  if (site) links.push({ label: '公式サイト', url: site })
+  return links
 }
 
 // ===== 日本語ラベル辞書（iDプリセット由来・src/data/presetLabels.js） =====

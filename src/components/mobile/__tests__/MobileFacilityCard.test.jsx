@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 import MobileFacilityCard, { facilityName, formatAddress, safeWebsite } from '../MobileFacilityCard'
 import { formatBuildingLevels, formatFee, formatCapacity, formatLevel, formatSmoking, formatBrand } from '../../../utils/facilityLabels'
-import { facilityTypeLabel, preferredFacilityLink } from '../../../utils/facilityLabels'
+import { facilityTypeLabel, facilityLinks } from '../../../utils/facilityLabels'
 import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
 import * as memocho from '../../../utils/memocho'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
@@ -49,7 +49,7 @@ describe('ユーティリティ関数（facilityLabels.js 経由の再エクス�
     [{ website: 'https://cafe.example/', 'contact:instagram': ' ', 'contact:twitter': '@cafe' }, 'X.com', 'https://x.com/cafe'],
     [{ 'contact:website': 'https://cafe.example/', 'contact:instagram': 'https://other.example/cafe' }, '公式サイト', 'https://cafe.example/'],
   ])('連絡先タグ %o から優先順位の高い有効なリンクを選ぶ', (tags, label, url) => {
-    expect(preferredFacilityLink(tags)).toMatchObject({ label, url })
+    expect(facilityLinks(tags)[0]).toMatchObject({ label, url })
   })
 
   it('facilityName: name → name:ja → 種別名 → フォールバックの順で解決する', () => {
@@ -777,7 +777,65 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
     vi.clearAllMocks()
   })
 
-  it('検索結果カードは連絡先を1つだけ表示し、電話の下で施設情報を開閉できる', async () => {
+  it('直接画像の読み込み失敗とCommonsカテゴリを飛ばし、Wikipediaの写真を表示する', async () => {
+    const tags = {
+      ...COFFEE.tags, image: 'https://example.org/broken.jpg',
+      wikimedia_commons: 'Category:Cafes', wikipedia: 'ja:喫茶店'
+    }
+    const thumburl = 'https://upload.wikimedia.org/cafe.jpg'
+    const request = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        query: { pages: [{ pageimage: 'Cafe.jpg' }] }
+      }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        query: { pages: [{ imageinfo: [{
+          thumburl, descriptionurl: 'https://commons.wikimedia.org/wiki/File:Cafe.jpg',
+          extmetadata: { Artist: { value: '写真家' }, LicenseShortName: { value: 'CC BY 4.0' } }
+        }] }] }
+      }) })
+    try {
+      render(<MobileFacilityCard result={{ ...COFFEE, tags }} showMapThumb mapImage={null} />)
+      const photo = await screen.findByAltText('テスト珈琲店の写真')
+      expect(photo.src).toBe(tags.image)
+      fireEvent.error(photo)
+      await waitFor(() => expect(screen.getByAltText('テスト珈琲店の写真').src).toBe(thumburl))
+      expect(request.mock.calls[0][0]).toContain('ja.wikipedia.org')
+      expect(request).toHaveBeenCalledTimes(2)
+    } finally {
+      request.mockRestore()
+    }
+  })
+
+  it('Wikidataの写真と出典を表示し、画像エラー時に保存済み地図に戻す', async () => {
+    const result = { ...COFFEE, tags: { ...COFFEE.tags, wikidata: 'Q11602154' } }
+    const thumburl = 'https://thumb.wikimedia.org/photo.jpg'
+    const descriptionurl = 'https://commons.wikimedia.org/wiki/File:Photo.jpg'
+    const request = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        claims: { P18: [{ mainsnak: { datavalue: { value: 'Photo.jpg' } } }] }
+      }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        query: { pages: [{ imageinfo: [{
+          thumburl, descriptionurl, extmetadata: {
+            Artist: { value: '<a>作者</a>' }, LicenseShortName: { value: 'CC BY-SA 4.0' }
+          }
+        }] }] }
+      }) })
+    try {
+      const { container } = render(<MobileFacilityCard result={result} showMapThumb
+        onSelect={vi.fn()} mapImage="data:image/jpeg;base64,AAAA" />)
+      const photo = await screen.findByAltText('テスト珈琲店の写真')
+      expect(photo.src).toBe(thumburl)
+      expect(screen.getByRole('link', { name: /作者/ }).href).toBe(descriptionurl)
+      fireEvent.error(photo)
+      expect(thumbImg(container)).toBeTruthy()
+      expect(screen.queryByText(/作者/)).toBeNull()
+    } finally {
+      request.mockRestore()
+    }
+  })
+
+  it('検索結果カードはInstagram・X・公式サイトを併記し、電話の下で施設情報を開閉できる', async () => {
     mapCapture.captureMapImage.mockResolvedValue(null)
     const onSelect = vi.fn()
     const result = {
@@ -797,7 +855,11 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
     await waitFor(() => expect(mapCapture.captureMapImage).toHaveBeenCalled())
     expect(screen.getByRole('link', { name: /Instagram/ }).getAttribute('href'))
       .toBe('https://instagram.com/coffee_shop')
-    expect(screen.getAllByRole('link')).toHaveLength(2)
+    expect(screen.getByRole('link', { name: /公式サイト/ }).getAttribute('href'))
+      .toBe('https://coffee.example/')
+    expect(screen.getByRole('link', { name: /X\.com/ }).getAttribute('href'))
+      .toBe('https://x.com/coffee_news')
+    expect(screen.getAllByRole('link')).toHaveLength(4)
     expect(screen.queryByText('営業時間')).toBeNull()
     expect(screen.queryByText(/♿|Wi-Fi/)).toBeNull()
 
