@@ -1466,6 +1466,7 @@ function ScrapbookBar({
   const manageOpen = openPanel === 'manage'
   const shareOpen = openPanel === 'share'
   const [creating, setCreating] = useState(false)
+  const [renameStatus, setRenameStatus] = useState(null)
   const [renameName, setRenameName] = useState('')
   const [descriptionStatus, setDescriptionStatus] = useState(null)
   const pickerButton = useRef(null)
@@ -1476,6 +1477,7 @@ function ScrapbookBar({
   }
   useEffect(() => {
     setDescriptionStatus(null)
+    setRenameStatus(null)
   }, [bookFilter, manageOpen])
   useEffect(() => {
     if (descriptionStatus !== 'saved') return
@@ -1519,8 +1521,7 @@ function ScrapbookBar({
     if (!selected) return
     const name = renameName.trim()
     if (!name) return
-    // 成功するとブック名が変わり、上の effect で入力欄が新しい名前に更新される
-    onRename(selected.id, name)
+    setRenameStatus(onRename(selected.id, name) ? 'saved' : 'error')
   }
 
   // 説明文の保存（空文字可＝説明文の消去）
@@ -1775,7 +1776,10 @@ function ScrapbookBar({
                         <input
                           type="text"
                           value={renameName}
-                          onChange={(e) => setRenameName(e.target.value)}
+                          onChange={(e) => {
+                            setRenameName(e.target.value)
+                            setRenameStatus(null)
+                          }}
                           placeholder="新しい名前"
                           aria-label="冊子の名前"
                           className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
@@ -1783,12 +1787,23 @@ function ScrapbookBar({
                         <button
                           type="button"
                           onClick={handleRename}
-                          disabled={!renameName.trim()}
+                          disabled={!renameName.trim() || renameName.trim() === selected.name}
                           className={actionButtonClass}
                         >
                           変更
                         </button>
                       </div>
+                      {renameStatus === 'saved' && (
+                        <p role="status" className="break-words text-sm font-medium text-emerald-800">
+                          ✓ 冊子名を「{selected.name}」に変更しました。
+                          {selected.public && '公開マップへの反映は「共有」から行えます。'}
+                        </p>
+                      )}
+                      {renameStatus === 'error' && (
+                        <p role="alert" className="text-sm text-red-700">
+                          冊子名を保存できませんでした。端末の空き容量やブラウザーの保存設定を確認して、もう一度お試しください。
+                        </p>
+                      )}
                     </div>
 
                     <div className="border-t border-slate-200" />

@@ -423,6 +423,27 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     expect(books.find((b) => b.id === 'sb_cafe').name).toBe('コーヒー')
   })
 
+  it('冊子名の保存失敗時は元の名前と入力を保ち、再試行後に変更を知らせる', () => {
+    renderSection()
+    selectBook('default')
+    openManage()
+    const input = screen.getByLabelText('冊子の名前')
+    const change = screen.getByRole('button', { name: '変更' })
+    expect(change.disabled).toBe(true)
+    fireEvent.change(input, { target: { value: '散歩' } })
+    const failure = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
+    fireEvent.click(change)
+    failure.mockRestore()
+    expect(screen.getByText(/冊子名を保存できませんでした/)).toBeTruthy()
+    expect(bookSelect().textContent).toContain('デフォルト')
+    expect(input.value).toBe('散歩')
+    fireEvent.click(change)
+    expect(screen.getByText(/冊子名を「散歩」に変更しました/)).toBeTruthy()
+    expect(change.disabled).toBe(true)
+    fireEvent.change(input, { target: { value: '散歩道' } })
+    expect(screen.queryByText(/冊子名を「散歩」に変更しました/)).toBeNull()
+  })
+
   it('名前を変更: 「すべて」選択中は名前変更の欄が出ない', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])

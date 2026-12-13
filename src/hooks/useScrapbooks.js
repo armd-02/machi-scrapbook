@@ -39,8 +39,7 @@ function getStore() {
   return storeBooks
 }
 
-function setStore(books) {
-  storeBooks = books
+function setStore(books, { requireSave = false } = {}) {
   let ok = true
   try {
     saveScrapbooks(books)
@@ -49,6 +48,8 @@ function setStore(books) {
     ok = false
   }
   lastSaveOk = ok
+  if (requireSave && !ok) return false
+  storeBooks = books
   listeners.forEach((listener) => listener(books))
   // 実績の遡及判定: 冊子の変更（作成・公開設定など）のたびに最新データ全体から
   // 一度チェックする（共通経路 here）。メモ側の実績（市町村・件数など）は
@@ -59,6 +60,7 @@ function setStore(books) {
   } catch {
     // 実績判定の失敗は無視
   }
+  return ok
 }
 
 /**
@@ -135,8 +137,7 @@ export function useScrapbooks() {
       const current = getStore()
       const next = renameBook(current, id, name)
       if (next === current) return false
-      setStore(next)
-      return true
+      return setStore(next, { requireSave: true })
     },
 
     /** ブックを削除する。「デフォルト」は削除できない（false を返す） */
