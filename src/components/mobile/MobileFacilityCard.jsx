@@ -80,13 +80,12 @@ function PowerWifiValue({ state, icon }) {
  * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
  *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onOpen, onSelect, bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null, bookName }) {
+export default function MobileFacilityCard({ result, onOpen, onSelect, compact = Boolean(onSelect), bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null, bookName }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const typeLabel = facilityTypeLabel(result)
   const address = formatAddress(tags)
   const phone = tags.phone || tags['contact:phone']
-  const compact = Boolean(onSelect)
   const contactLinks = facilityLinks(tags)
   const openingHours = formatOpeningHoursJa(tags.opening_hours, { multiline: true }) || ''
   // 建物の階数（building:levels 等が登録されている場合だけ行を表示する）
@@ -235,7 +234,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
   const selectFromCard = (event) => {
     if (!event.target.closest('a, button, [role="button"]')) activateFacility()
   }
-  const nameAction = onSelect ? {} : {
+  const nameAction = onSelect || !onOpen ? {} : {
     role: 'button',
     tabIndex: 0,
     'aria-label': `${name}の詳細を表示`,
@@ -247,8 +246,8 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
       }
     },
   }
-  const Thumbnail = onSelect ? 'div' : 'button'
-  const thumbAction = onSelect ? {} : {
+  const Thumbnail = onSelect || !onOpen ? 'div' : 'button'
+  const thumbAction = Thumbnail === 'div' ? {} : {
     type: 'button',
     'aria-label': `${name}の詳細を表示`,
     onClick: activateFacility,
@@ -295,7 +294,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
     <div className="flex items-start justify-between gap-1">
       <div
         {...nameAction}
-        className="flex min-w-0 cursor-pointer items-center gap-1.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500"
+        className={`flex min-w-0 items-center gap-1.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${onOpen || onSelect ? 'cursor-pointer' : ''}`}
       >
         <img
           src={iconUrl}
@@ -570,7 +569,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, bare = fa
         {selectionOnly && !hasThumbnail && <div className="shrink-0 p-1">{cornerAction}</div>}
         {hasThumbnail && (
           <div className={`relative w-[118px] shrink-0 self-stretch min-h-[112px]${bare ? ' memo-thumbnail' : ''}`}>
-            <Thumbnail {...thumbAction} className="absolute inset-0 w-full cursor-pointer">
+            <Thumbnail {...thumbAction} className={`absolute inset-0 w-full ${onOpen || onSelect ? 'cursor-pointer' : ''}`}>
               <img key={thumbnail} src={thumbnail} alt={activePhoto ? name + 'の写真' : ''}
                 referrerPolicy="no-referrer"
                 onError={activePhoto?.nextPhoto}

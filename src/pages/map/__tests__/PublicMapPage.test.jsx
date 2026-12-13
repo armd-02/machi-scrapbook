@@ -421,21 +421,21 @@ describe('タイトル', () => {
     await screen.findByText('テスト珈琲店')
     // 見出しは冊子名のみ（短い）。アプリ共通ヘッダーの見出し（h1）は別なので h2
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(BOOK)
-    // 「{userid}さんのスクラップブック」は小さく添える。「○○さんの冊子一覧」
-    // リンクは廃止済み（ハンバーガーメニューの「公開マップ一覧」が担う）
-    expect(screen.getByText('u1さんのスクラップブック')).toBeTruthy()
+    // 「{userid}さんの公開スクラップブック」は小さく添える。「○○さんの冊子一覧」
+    // リンクは廃止済み（ハンバーガーメニューの「公開スクラップブック一覧」が担う）
+    expect(screen.getByText('u1さんの公開スクラップブック')).toBeTruthy()
     expect(screen.queryByText('u1さんの冊子一覧')).toBeNull()
     expect(screen.queryByRole('link', { name: /冊子一覧/ })).toBeNull()
     // document.title も短く（「{冊子名}（{userid}）」）
     await waitFor(() => expect(document.title).toBe(`${BOOK}（u1）`))
   })
 
-  it('userid のみ（冊子一覧）: {userid}さんのスクラップブック', async () => {
+  it('userid のみ（冊子一覧）: {userid}さんの公開スクラップブック', async () => {
     mockFetch({ books: [makeBook()] })
     setUrl('/map/?userid=u1')
     render(<PublicMapPage />)
     await screen.findByText('本集')
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('u1さんのスクラップブック')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('u1さんの公開スクラップブック')
   })
 
   it('ユーザーの一覧から冊子を開くと冊子名を表示し、戻ると一覧の見出しに戻る', async () => {
@@ -447,7 +447,7 @@ describe('タイトル', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('本集')
     expect(document.title).toBe('本集')
     fireEvent.click(screen.getByRole('button', { name: /一覧に戻る/ }))
-    await waitFor(() => expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('u1さんのスクラップブック'))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('u1さんの公開スクラップブック'))
   })
 
   it('探索モードで冊子が選択されている: 所有者表示のタイトル', async () => {
@@ -457,10 +457,10 @@ describe('タイトル', () => {
     await screen.findByText('本集')
     fireEvent.click(screen.getByText('本集').closest('button'))
     await screen.findByText('テスト珈琲店')
-    // 所有者は「（所有者: u1）」。「{userid}さんのスクラップブック」にはならない
-    // （ヘッダーの h1 は「まちの公開マップ」なのでページタイトルは h2）
+    // 所有者は「（所有者: u1）」。「{userid}さんの公開スクラップブック」にはならない
+    // （ヘッダーの h1 は「まちの公開スクラップブック」なのでページタイトルは h2）
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(`本集（所有者: u1）`)
-    expect(screen.getByRole('heading', { level: 2 }).textContent).not.toContain('さんのスクラップブック')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).not.toContain('さんの公開スクラップブック')
   })
 
   it('探索モードで冊子名が無い冊子: 所有者表示を省いたタイトル', async () => {
@@ -475,7 +475,7 @@ describe('タイトル', () => {
     await screen.findByText('テスト店舗')
     // 冊子名なしは「冊子」と表示され、所有者の断定もしない
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('冊子')
-    expect(screen.getByRole('heading', { level: 2 }).textContent).not.toContain('さんのスクラップブック')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).not.toContain('さんの公開スクラップブック')
   })
 
   it('探索モードの先頭（冊子未選択）: まちのスクラップブック', async () => {
@@ -483,21 +483,21 @@ describe('タイトル', () => {
     setUrl('/map/')
     render(<PublicMapPage />)
     await screen.findByText('本集')
-    // h1 はヘッダーの「まちの公開マップ」。ページタイトルはヘッダー下の h2
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちの公開マップ')
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('まちのスクラップブック')
+    // h1 はヘッダーの「まちの公開スクラップブック」。ページタイトルはヘッダー下の h2
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちの公開スクラップブック')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('まちの公開スクラップブック')
   })
 })
 
 describe('共通ヘッダーとハンバーガーメニュー', () => {
-  it('ヘッダーはアプリ共通の形: h1「まちの公開マップ」がアプリ本体へのリンク、☰メニューつき', async () => {
+  it('ヘッダーはアプリ共通の形: h1「まちの公開スクラップブック」がアプリ本体へのリンク、☰メニューつき', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
     const appLink = screen.getByRole('link', { name: 'まちのスクラップブック本体を開く' })
     expect(appLink.getAttribute('href')).toBe('/')
     // タイトル表示は公開マップ向け。「まちのスクラップブック」ではない
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちの公開マップ')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちの公開スクラップブック')
     const menuButton = screen.getByRole('button', { name: 'メニュー' })
     expect(menuButton.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(menuButton)
@@ -505,14 +505,14 @@ describe('共通ヘッダーとハンバーガーメニュー', () => {
     expect(screen.getByRole('menu', { name: 'メニュー' })).toBeTruthy()
   })
 
-  it('直接詳細: メニューに「○○さんの公開マップ一覧」とコピー項目が出る', async () => {
+  it('直接詳細: メニューに「○○さんの公開スクラップブック一覧」とコピー項目が出る', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const listLink = screen.getByRole('menuitem', { name: 'u1さんの公開マップ一覧' })
-    expect(listLink.getAttribute('href')).toBe(`?userid=${encodeURIComponent('u1')}`)
+    const listLink = screen.getByRole('menuitem', { name: 'u1さんの公開スクラップブック一覧' })
+    expect(listLink.getAttribute('href')).toBe('/scrapbooks/?userid=u1')
     // 一覧・アプリ本体・マニュアル・プライバシーの各項目が描画されていること
     //（リンククリックは jsdom では遷移しないが、メニューはクリックで閉じるため
     // 存在確認のみとし、コピー動作は別のテストで検証する）
@@ -590,7 +590,7 @@ describe('共通ヘッダーとハンバーガーメニュー', () => {
     render(<PublicMapPage />)
     await screen.findByText('本集')
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('menuitem', { name: 'u1さんの公開マップ一覧' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'u1さんの公開スクラップブック一覧' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: /コピーする/ })).toBeNull()
   })
 
@@ -605,7 +605,7 @@ describe('共通ヘッダーとハンバーガーメニュー', () => {
     expect(menu.className).toContain('w-max')
     expect(menu.className).toContain('max-w-[calc(100vw-2rem)]')
     expect(menu.className).toContain('overflow-x-auto')
-    // 全項目が改行しない（「○○さんの公開マップ一覧」が折り返さない）
+    // 全項目が改行しない（「○○さんの公開スクラップブック一覧」が折り返さない）
     for (const item of screen.getAllByRole('menuitem')) {
       expect(item.className).toContain('whitespace-nowrap')
     }
@@ -617,7 +617,7 @@ describe('共通ヘッダーとハンバーガーメニュー', () => {
     render(<PublicMapPage />)
     await screen.findByText('本集')
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.queryByRole('menuitem', { name: /公開マップ一覧/ })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: /公開スクラップブック一覧/ })).toBeNull()
     expect(screen.queryByRole('menuitem', { name: /コピーする/ })).toBeNull()
     expect(screen.getByRole('menuitem', { name: /まちのスクラップブックを開く/ })).toBeTruthy()
   })
@@ -1903,16 +1903,16 @@ describe('探索モード: 評価（public-map-index-ui）', () => {
     expect(cards()[3]).toContain('新着集')
   })
 
-  it('ヘッダーの「まちの公開マップ」と既存の userid/book_key 表示を壊さない', async () => {
+  it('ヘッダーの「まちの公開スクラップブック」と既存の userid/book_key 表示を壊さない', async () => {
     mockFetch({ books: [ratedBook()], memos: [makeMemo()] })
     setUrl('/map/')
     render(<PublicMapPage />)
     const card = await screen.findByText('評価集')
     // 利用者向け文言に「OSM」を含めない（OpenStreetMap と書く方針）
     expect(screen.getByRole('main').textContent).not.toContain('OSM')
-    // 既存どおり: ヘッダーに「まちの公開マップ」、カードをタップすると
+    // 既存どおり: ヘッダーに「まちの公開スクラップブック」、カードをタップすると
     // userid + book_key 付きの詳細 URL になる
-    expect(document.body.textContent).toContain('まちの公開マップ')
+    expect(document.body.textContent).toContain('まちの公開スクラップブック')
     fireEvent.click(card.closest('button'))
     expect(window.location.search).toBe(`?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
   })

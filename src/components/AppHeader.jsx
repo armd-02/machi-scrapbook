@@ -1,6 +1,8 @@
 import React from 'react'
 import AppIcon from './mobile/AppIcon'
 import HeaderMenu from './HeaderMenu'
+import ScrapbookHeaderLayout from './ScrapbookHeaderLayout'
+import PublicDiscoveryNav from '../pages/map/PublicDiscoveryNav'
 
 /**
  * (#76) アプリ共通ヘッダー
@@ -16,11 +18,8 @@ import HeaderMenu from './HeaderMenu'
  */
 export default function AppHeader({ onGoTop }) {
   return (
-    <header className="shrink-0 bg-white border-b border-slate-200 px-4 py-2.5">
-      <div className="flex items-center gap-2">
-        {/* アプリアイコン＋タイトル。h1 を見出し要素として残しつつボタン全体を包み、
-            押下でトップ画面（一般向けトップ）に戻る */}
-        <h1 className="flex-1 min-w-0">
+    <ScrapbookHeaderLayout
+      title={
           <button
             type="button"
             onClick={onGoTop}
@@ -30,10 +29,9 @@ export default function AppHeader({ onGoTop }) {
             <AppIcon className="w-9 h-9" />
             <span className="scrapbook-title text-xl font-bold">まちのスクラップブック</span>
           </button>
-        </h1>
-        {/* ハンバーガーメニュー: CSV/GeoJSON保存・まちメモ帳全消去 */}
-        <HeaderMenu />
-      </div>
-    </header>
+      }
+      navigation={<PublicDiscoveryNav inHeader />}
+      actions={<HeaderMenu />}
+    />
   )
 }

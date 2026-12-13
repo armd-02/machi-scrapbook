@@ -12,7 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import { publicMapUrl } from '../publicMapUrl'
 
-const BASE = 'https://machi-scrapbook.openacrossbase.net/map/?'
+const BASE = 'https://machi-scrapbook.openacrossbase.net/scrapbooks/?'
 
 describe('publicMapUrl', () => {
   it('bookKey があれば &book_key= 形式にする', () => {

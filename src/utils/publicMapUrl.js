@@ -20,5 +20,5 @@ export function publicMapUrl(userId, book) {
   } else if (bookName !== '') {
     param = `&book=${encodeURIComponent(bookName)}`
   }
-  return `https://machi-scrapbook.openacrossbase.net/map/?userid=${encodeURIComponent(id)}${param}`
+  return `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=${encodeURIComponent(id)}${param}`
 }

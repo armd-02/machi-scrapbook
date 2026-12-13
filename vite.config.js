@@ -51,6 +51,7 @@ export default defineConfig(({ mode }) => ({
       input: {
         main: 'index.html',
         map: 'map/index.html',
+        scrapbooks: 'scrapbooks/index.html',
         oauthCallback: 'oauth/callback/index.html'
       },
       output: {

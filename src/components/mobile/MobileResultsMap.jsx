@@ -99,6 +99,21 @@ const RESULTS_MAP_HEIGHT_KEY = 'mapHeight.results'
 const BF_RESULTS_MAP_HEIGHT_KEY = 'mapHeight.resultsBf'
 
 const HAS_POI_ICON = ['!=', ['get', 'icon'], '']
+const POI_CLUSTER_LAYER = 'poi-cluster'
+const POI_CLUSTER_FILTER = ['has', 'point_count']
+const POI_CLUSTER_COUNT = {
+  id: 'poi-cluster-count',
+  type: 'symbol',
+  source: POI_SOURCE_ID,
+  filter: POI_CLUSTER_FILTER,
+  layout: {
+    'text-field': ['to-string', ['get', 'point_count']],
+    'text-font': ['Noto Sans Regular'],
+    'text-size': 13,
+    'text-allow-overlap': true,
+  },
+  paint: { 'text-color': '#ffffff' },
+}
 
 // コミュニティマップメーカーと同じく、施設アイコンの下に白い円を重ねる。
 const POI_BACKGROUND_LAYER_DEF = {
@@ -393,7 +408,7 @@ function poiFitOptions(features) {
 // 安定した参照にすると applyData は実際にデータが変わるときのみ再実行される。
 const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 
-function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, panSelectionOnlyWhenOffscreen = false }) {
+function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -524,11 +539,16 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     const el = containerRef.current
     if (!el) return undefined
 
+    const initialExtent = fitInitialResults ? extentOfGeoJSON({
+      features: poiResults.map(({ lat, lon }) => ({ geometry: { type: 'Point', coordinates: [lon, lat] } })),
+    }) : null
+    const initialCamera = initialExtent
+      ? { bounds: [[initialExtent.west, initialExtent.south], [initialExtent.east, initialExtent.north]], fitBoundsOptions: FIT_OPTIONS }
+      : fitInitialResults ? { center: [138, 36], zoom: 4 } : { center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM }
     const map = new maplibregl.Map({
       container: el,
       style: BASEMAP_STYLE,
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
+      ...initialCamera,
       attributionControl: false,
       // 平面地図のため pitch を常に0に固定（回転での連動ピッチも無効化）
       maxPitch: 0,
@@ -566,11 +586,13 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
           SELECTED_BF_LINE.id, SELECTED_BF_NODE.id
         ]
       } else {
-        map.addSource(POI_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
-        map.addLayer(POI_BACKGROUND_LAYER_DEF)
-        map.addLayer(POI_ICON_LAYER_DEF)
-        map.addLayer(POI_FALLBACK_LAYER_DEF)
-        map.addLayer(POI_LABEL_LAYER_DEF)
+        map.addSource(POI_SOURCE_ID, {
+          type: 'geojson', data: EMPTY_FC,
+          ...(clusterPoi && { cluster: true, clusterRadius: 44, clusterMaxZoom: 14 }),
+        })
+        for (const layer of [POI_BACKGROUND_LAYER_DEF, POI_ICON_LAYER_DEF, POI_FALLBACK_LAYER_DEF, POI_LABEL_LAYER_DEF]) {
+          map.addLayer(clusterPoi ? { ...layer, filter: ['all', ['!', POI_CLUSTER_FILTER], layer.filter] } : layer)
+        }
         map.addLayer({ ...SELECTED_POI_BACKGROUND, filter })
         map.addLayer({ ...SELECTED_POI_ICON, filter: ['all', HAS_POI_ICON, filter] })
         map.addLayer({ ...SELECTED_POI_LABEL, filter: ['all', ['!=', ['get', 'name'], null], filter] })
@@ -578,6 +600,22 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
           POI_ICON_LAYER_DEF.id, POI_BACKGROUND_LAYER_DEF.id, POI_FALLBACK_LAYER_DEF.id,
           SELECTED_POI_BACKGROUND.id, SELECTED_POI_ICON.id
         ]
+        if (clusterPoi) {
+          map.addLayer({
+            id: POI_CLUSTER_LAYER,
+            type: 'circle',
+            source: POI_SOURCE_ID,
+            filter: POI_CLUSTER_FILTER,
+            paint: {
+              'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 50, 25],
+              'circle-color': '#854c20',
+              'circle-stroke-color': '#fffdf7',
+              'circle-stroke-width': 2,
+            },
+          })
+          map.addLayer(POI_CLUSTER_COUNT)
+          clickableLayers.push(POI_CLUSTER_LAYER)
+        }
       }
       // (検索の中心マーカー) 距離計算の基準点を示す専用ソース/レイヤを追加。
       // 施設ピンのレイヤより後（手前）に来るため上面に描画されるが、クリック対象
@@ -585,9 +623,25 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
       map.addSource(CENTER_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
       map.addLayer(CENTER_MARKER_RING_DEF)
       map.addLayer(CENTER_MARKER_DOT_DEF)
+      map.on('mouseenter', clickableLayers, () => {
+        if (clusterPoi || onMarkerClickRef.current) map.getCanvas().style.cursor = 'pointer'
+      })
+      map.on('mouseleave', clickableLayers, () => {
+        map.getCanvas().style.cursor = ''
+      })
       // 重なったレイヤをタップしても選択は1回にする。
-      map.on('click', clickableLayers, (event) => {
-        const key = event.features?.[0]?.properties?.key
+      map.on('click', clickableLayers, async (event) => {
+        const feature = event.features?.[0]
+        if (clusterPoi && feature?.layer.id === POI_CLUSTER_LAYER && feature.geometry.type === 'Point') {
+          try {
+            const zoom = await map.getSource(POI_SOURCE_ID).getClusterExpansionZoom(feature.properties.cluster_id)
+            if (mapRef.current === map) map.easeTo({ center: feature.geometry.coordinates, zoom })
+          } catch {
+            // 絞り込みや画面遷移で対象のクラスターが消えることがある。
+          }
+          return
+        }
+        const key = feature?.properties?.key
         if (!key) return
         // (修正) ピンタップした key を記録する。選択変更の effect でこの key の選択が
         // 来たらフォーカスを1回スキップする（ピンタップではカメラを動かさない）

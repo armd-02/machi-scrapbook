@@ -234,7 +234,7 @@ describe('プロジェクト未参加（403 project_access_denied、ピースF�
 
 describe('公開地図URL（ピースJ）', () => {
   const urlOf = (userId) =>
-    `https://machi-scrapbook.openacrossbase.net/map/?userid=${encodeURIComponent(userId)}`
+    `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=${encodeURIComponent(userId)}`
 
   it('userId が結果にあると公開地図URLが別タブリンクで表示される', () => {
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user1' })} onClose={vi.fn()} />)

@@ -1921,7 +1921,7 @@ function ScrapbookBar({
                         type="button"
                         aria-label={`「${selected.name}」を削除`}
                         onClick={() => setConfirmDelete(true)}
-                        className="memo-tool rounded-lg border border-red-300 bg-white text-red-700 shadow-sm hover:bg-red-50"
+                        className="memo-tool rounded-lg border border-red-300 bg-white px-4 text-red-700 shadow-sm hover:bg-red-50"
                       >
                         <MemoIcon name="trash" />冊子を削除
                       </button>

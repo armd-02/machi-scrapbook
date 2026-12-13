@@ -124,3 +124,8 @@
 
 .pm-row { background-color: var(--book-paper, #fffdf7); }
 .pm-row:not(.pm-row--selected) { border-color: var(--book-line, #eadfc6); }
+
+.public-map-facility-panel > .facility-card {
+  box-shadow: 3px 4px 0 color-mix(in srgb, var(--book-ink) 24%, transparent),
+    0 3px 7px rgb(0 0 0 / 18%);
+}

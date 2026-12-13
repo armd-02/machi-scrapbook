@@ -176,7 +176,7 @@ describe('公開マップのURLをコピー', () => {
     const defaultBookKey = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
       .find((b) => b.id === 'default')?.bookKey
     expect(writeText).toHaveBeenCalledWith(
-      `https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
+      `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
     )
     expect(await screen.findByText('公開マップのURLをコピーしました')).toBeTruthy()
   })
@@ -469,7 +469,7 @@ describe('同期実行', () => {
 
     const defaultBookKey = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
       .find((b) => b.id === 'default')?.bookKey
-    const url = `https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
+    const url = `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
     const link = await screen.findByRole('link', { name: url })
     expect(link.target).toBe('_blank')
     expect(screen.getByRole('button', { name: 'リンクをコピー' })).toBeTruthy()

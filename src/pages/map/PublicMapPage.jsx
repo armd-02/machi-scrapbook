@@ -28,6 +28,8 @@ import AppIcon from '../../components/mobile/AppIcon'
 import { booksToGroups, filterBookGroups, sortBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
 import useListDragScroll from './useListDragScroll'
 import FacilityListHandle from './FacilityListHandle'
+import PublicDiscoveryNav from './PublicDiscoveryNav'
+import ScrapbookHeaderLayout from '../../components/ScrapbookHeaderLayout'
 import './publicMapLayout.css'
 
 /**
@@ -211,7 +213,7 @@ export default function PublicMapPage() {
     ? (selectedBook.book
       ? (selectedBook.userid ? `${selectedBook.book}（所有者: ${selectedBook.userid}）` : selectedBook.book)
       : '冊子')
-    : 'まちのスクラップブック'
+    : 'まちの公開スクラップブック'
 
   // 直接詳細モードの見出し: 冊子メタの現在の名前を優先し、次いで URL の book、
   // 最後にメモの book フィールド
@@ -234,16 +236,16 @@ export default function PublicMapPage() {
 
   // タイトル（h1 と document.title）:
   // - userid と book_key/book の両方（直接詳細）: 見出しは「冊子名」のみ（短く）。
-  //   「{userid}さんのスクラップブック」は小さく添える。document.title は
+  //   「{userid}さんの公開スクラップブック」は小さく添える。document.title は
   //   「{冊子名}（{userid}）」。
   // - userid のみ: 一覧は所有者名、冊子選択後は冊子名
   // - 探索モードで冊子選択: 所有者表示（exploreDetailTitle）
   // - 探索モードの先頭（冊子未選択）: まちのスクラップブック
   const title = userid
-    ? selectedBook?.book || `${userid}さんのスクラップブック`
+    ? selectedBook?.book || `${userid}さんの公開スクラップブック`
     : exploreDetailTitle
   const documentTitle = showDirectDetail
-    ? (displayBookName ? `${displayBookName}（${userid}）` : `${userid}さんのスクラップブック`)
+    ? (displayBookName ? `${displayBookName}（${userid}）` : `${userid}さんの公開スクラップブック`)
     : title
 
   // 詳細表示（地図＋カード一覧）で使うアイテム:
@@ -353,15 +355,16 @@ export default function PublicMapPage() {
   }
 
   const handleBackToList = () => window.history.back()
+  const mapBookKey = showDirectDetail ? (bookKey || bookMeta?.book_key) : selectedBook?.key
+  const mapBookOwner = showDirectDetail ? userid : selectedBook?.userid ?? userid
 
   return (
     <AppContext.Provider value={{ state, dispatch }}>
       <div data-book-theme={theme} className="h-dvh flex flex-col overflow-hidden scrapbook-bg">
         {/* (共通ヘッダー) アプリ本体と同じ形のヘッダー: アイコン＋タイトル
             （アプリ本体へのリンク）＋ハンバーガーメニュー（PublicMapMenu） */}
-        <header className="shrink-0 bg-white border-b border-slate-200 px-4 py-2.5">
-          <div className="flex items-center gap-2">
-            <h1 className="flex-1 min-w-0">
+        <ScrapbookHeaderLayout
+          title={
               <a
                 href={import.meta.env.BASE_URL}
                 aria-label="まちのスクラップブック本体を開く"
@@ -370,39 +373,50 @@ export default function PublicMapPage() {
                 <AppIcon className="w-9 h-9" />
                 {/* タイトル表示は公開マップ向け（アプリ本体のヘッダーは「まちのスクラップブック」のまま）。
                     リンク先はアプリ本体のまま */}
-                <span className="scrapbook-title text-xl font-bold">まちの公開マップ</span>
+                <span className="scrapbook-title text-xl font-bold">まちの公開スクラップブック</span>
               </a>
-            </h1>
-            <PublicMapMenu
-              ownerUserid={ownerUserid}
-              canCopy={canCopyBook}
-              onRequestCopy={() => setCopyRequest((n) => n + 1)}
-            />
-          </div>
-        </header>
+          }
+          navigation={<PublicDiscoveryNav current="books" inHeader />}
+          actions={
+              <PublicMapMenu
+                ownerUserid={ownerUserid}
+                canCopy={canCopyBook}
+                onRequestCopy={() => setCopyRequest((n) => n + 1)}
+              />
+          }
+        />
         {/* 冊子名・ページタイトルはヘッダーの下へ（短く1行） */}
-        <div className="shrink-0 px-3 pt-2 pb-1 min-w-0">
+        <div className="flex min-w-0 shrink-0 flex-col gap-2 px-3 py-2 md:flex-row md:items-center md:justify-between md:gap-4">
           {showDirectDetail ? (
             // 直接詳細: 冊子名のみ。所有者のスクラップブック名は小さく添える。
             // 冊子一覧へのリンクは廃止済み（ハンバーガーメニューの
-            // 「{userid}さんの公開マップ一覧」が担う）
+            // 「{userid}さんの公開スクラップブック一覧」が担う）
             <div className="min-w-0">
               <h2 className="scrapbook-title text-lg font-bold break-words">
-                {displayBookName ?? `${userid}さんのスクラップブック`}
+                {displayBookName ?? `${userid}さんの公開スクラップブック`}
               </h2>
               {displayBookName && (
                 <p className="mt-0.5 text-xs text-slate-500">
-                  <span className="block truncate">{userid}さんのスクラップブック</span>
+                  <span className="block truncate">{userid}さんの公開スクラップブック</span>
                 </p>
               )}
             </div>
           ) : (
-            <h2 className="scrapbook-title text-lg font-bold break-words">
+            <h2 className="scrapbook-title min-w-0 break-words text-lg font-bold">
               {title}
             </h2>
           )}
+          {mapBookKey && mapBookOwner && (
+            <a
+              className="inline-flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-lg border border-[var(--book-line)] bg-[var(--book-paper)] px-3 text-sm font-semibold text-[var(--book-ink)] hover:border-[var(--book-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--book-accent)]"
+              href={`/map/?${new URLSearchParams({ userid: mapBookOwner, book_key: mapBookKey })}`}
+              aria-label="この冊子を地図で見る"
+            >
+              <span aria-hidden="true">🗺️</span>
+              地図で見る
+            </a>
+          )}
         </div>
-
         {showDirectDetail ? (
           error ? (
             <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
@@ -969,16 +983,18 @@ function ExploreBookList({
   return (
     <main ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-3 py-3 space-y-3 [container-type:inline-size]">
       {/* フィルタバー（キーワード・並び替え・評価済みのみ） */}
-      <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
-        <FilterInput
-          label="冊子名・説明文・所有者で絞り込む"
-          value={keyword}
-          onChange={(e) => onKeywordChange(e.target.value)}
-          filter="keyword"
-          heading={null}
-          showClearAll={filtersActive}
-          onClearAll={onResetFilters}
-        />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-white border border-slate-200 rounded-xl p-3">
+        <div className="min-w-0 max-w-lg flex-[1_1_20rem]">
+          <FilterInput
+            label="冊子名・説明文・所有者で絞り込む"
+            value={keyword}
+            onChange={(e) => onKeywordChange(e.target.value)}
+            filter="keyword"
+            heading={null}
+            showClearAll={filtersActive}
+            onClearAll={onResetFilters}
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <FilterSelect
             label="並び順"
@@ -1056,7 +1072,7 @@ function ExploreBookCard({ group, onRate, onSelect, ratingSubmitting = false }) 
       className="book-cover w-full text-left flex flex-col overflow-hidden rounded-r-xl rounded-l-md bg-amber-50 border border-amber-200/80 shadow-[2px_2px_0_0_rgba(180,140,60,0.18),4px_4px_0_0_rgba(180,140,60,0.10)] transition hover:border-amber-400 hover:shadow-[2px_2px_0_0_rgba(180,140,60,0.30),4px_4px_0_0_rgba(180,140,60,0.16)]"
     >
       {/* 表紙（タップで詳細表示） */}
-      <button type="button" onClick={onSelect} className="w-full text-left flex overflow-hidden flex-1">
+      <div className="w-full flex overflow-hidden flex-1">
         {/* 背表紙（リング綴じ） */}
         <span aria-hidden="true" className="relative w-4 shrink-0 bg-gradient-to-b from-primary-500 to-primary-700">
           <span className="absolute left-1/2 top-3 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-amber-50 shadow-inner" />
@@ -1064,9 +1080,10 @@ function ExploreBookCard({ group, onRate, onSelect, ratingSubmitting = false }) 
           <span className="absolute bottom-3 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-amber-50 shadow-inner" />
         </span>
         {/* 表紙の本文 */}
-        <span className="min-w-0 flex-1 space-y-1 px-3 py-3">
+        <div className="min-w-0 flex-1 space-y-1 px-3 py-3">
+          <button type="button" onClick={onSelect} className="group block w-full cursor-pointer space-y-1 text-left">
           <span className="flex items-start justify-between gap-2">
-            <span className="text-base font-bold leading-snug text-slate-800 break-words">
+            <span className="text-base font-bold leading-snug text-slate-800 break-words group-hover:underline">
               {group.book ?? '冊子なし'}
             </span>
             <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-amber-200">
@@ -1076,16 +1093,22 @@ function ExploreBookCard({ group, onRate, onSelect, ratingSubmitting = false }) 
           {group.description && (
             <span className="block text-xs text-slate-600 whitespace-pre-line break-words">{markdownExcerpt(group.description)}</span>
           )}
-          <span className="block text-xs text-slate-500">
-            <span className="text-slate-400">所有者</span>
-            <span className="ml-1">{group.userid ?? '不明'}</span>
+          </button>
+          <span className="block text-sm text-slate-700 break-words">
+            <span className="mr-1.5">作者</span>
+            {group.userid ? (
+              <a href={`?userid=${encodeURIComponent(group.userid)}`}
+                className="font-semibold text-blue-800 underline underline-offset-2 hover:text-blue-950">
+                {group.userid}
+              </a>
+            ) : <span>不明</span>}
           </span>
           <span className="block text-xs text-slate-400">
             <span className="text-slate-400">最終更新</span>
             <span className="ml-1">{formatUpdatedAt(group.lastUpdatedAt)}</span>
           </span>
-        </span>
-      </button>
+        </div>
+      </div>
       {/* 評価行（平均☆と件数＋ ☆1〜5 の登録ボタン） */}
       <div className="flex items-center gap-2 px-3 py-1.5 border-t border-amber-200/80 bg-white/60">
         <span className="text-xs text-slate-500 shrink-0">
@@ -1209,13 +1232,15 @@ function PublicMapRow({ item, onSelect, selected = false }) {
       >
         <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className="h-6 w-6 shrink-0" />
         <span className="min-w-0 truncate text-sm font-bold text-slate-800">{item.name}</span>
-        {typeLabel && typeLabel !== item.name && (
-          <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800">{typeLabel}</span>
-        )}
         {rating > 0 && (
           <span className="shrink-0 text-xs leading-none text-amber-500" aria-label={`評価 ${rating} / 5`}>
             {'★'.repeat(rating)}
             {'☆'.repeat(5 - rating)}
+          </span>
+        )}
+        {typeLabel && typeLabel !== item.name && (
+          <span className="ml-auto max-w-[45%] shrink-0 truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800" title={typeLabel}>
+            {typeLabel}
           </span>
         )}
       </div>
@@ -1301,7 +1326,7 @@ function PublicMapRow({ item, onSelect, selected = false }) {
  *
  * アプリ本体の HeaderMenu と同じ形（☰ ボタン＋role="menu" のドロップダウン、
  * メニュー外タップで閉じる）だが、公開マップ向けの内容:
- *   - {userid}さんの公開マップ一覧   そのアカウントの公開冊子一覧（?userid=○○）
+ *   - {userid}さんの公開スクラップブック一覧   そのアカウントの公開冊子一覧（?userid=○○）
  *   - 自分のスクラップブックへコピーする
  *       自分以外のマップ: 自分のスクラップブックにコピーして
  *       まちのスクラップブック（アプリ本体）を開く
@@ -1315,7 +1340,7 @@ function PublicMapRow({ item, onSelect, selected = false }) {
  * 項目は1行表示（whitespace-nowrap）、メニュー幅は内容に合わせる（w-max）。
  * 長いユーザー名でも画面幅を超える場合は横スクロールで対応する。
  */
-function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
+export function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const rootRef = useRef(null)
 
@@ -1361,11 +1386,11 @@ function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
               {ownerUserid && (
                 <a
                   role="menuitem"
-                  href={`?userid=${encodeURIComponent(ownerUserid)}`}
+                  href={`/scrapbooks/?userid=${encodeURIComponent(ownerUserid)}`}
                   onClick={closeMenu}
                   className={itemClass}
                 >
-                  {ownerUserid}さんの公開マップ一覧
+                  {ownerUserid}さんの公開スクラップブック一覧
                 </a>
               )}
               {canCopy && (
