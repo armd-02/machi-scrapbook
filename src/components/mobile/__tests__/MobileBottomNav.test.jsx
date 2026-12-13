@@ -28,7 +28,7 @@ describe('MobileBottomNav', () => {
 
   it('アクティブタブに aria-current="page" が付く', () => {
     render(<MobileBottomNav active="list" onSelect={vi.fn()} />)
-    expect(screen.getByRole('button', { name: '一覧' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: '検索結果' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('button', { name: '検索' }).getAttribute('aria-current')).toBeNull()
   })
 

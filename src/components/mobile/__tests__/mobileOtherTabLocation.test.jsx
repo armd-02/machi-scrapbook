@@ -212,7 +212,7 @@ describe('#59 その他タブの場所指定＋施設取得ブロック', () => 
     expect(overpassCalls[0]).not.toContain('amenity=cafe')
 
     // 取得成功で一覧タブへ自動切替し、結果（件数）が表示される
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
 
     // その他タブへ戻り、店名→座標の一括照合を行う

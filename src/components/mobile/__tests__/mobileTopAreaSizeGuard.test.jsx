@@ -396,7 +396,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(facilityOverpassCalls()[0]).toContain(bboxStr)
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     // 一覧タブに切替され、結果が表示される
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('1件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 
@@ -428,7 +428,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     const bboxStr = ['35.897489', '136.753967', '36.392996', '137.653054'].join(',')
     expect(facilityOverpassCalls()[0]).toContain(bboxStr)
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('1件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 
@@ -492,7 +492,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(facilityOverpassCalls()[0]).toContain(bboxStr)
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     // 一覧タブに切替され、結果が表示される
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('1件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 })

@@ -46,7 +46,7 @@ const ICONS = {
 
 export const MOBILE_TABS = [
   { id: 'search', label: '検索' },
-  { id: 'list', label: '一覧' },
+  { id: 'list', label: '検索結果' },
   { id: 'memo', label: 'スクラップブック' },
   { id: 'other', label: 'その他' },
 ]

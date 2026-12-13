@@ -230,7 +230,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     // リストは閉じる。施設検索はまだ実行されていない
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(overpassCalls).toHaveLength(0)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
 
     // タイル選択+「指定した場所と種別で検索」→ 自治体のbbox範囲で検索が実行される
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
@@ -238,7 +238,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
     // 宇治市のbbox（34.85793, 135.75965, 34.95709, 135.87992）がそのまま検索範囲になる
     expect(overpassCalls[0]).toContain('34.857930,135.759650,34.957090,135.879920')
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 
@@ -262,7 +262,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
     expect(overpassCalls[0]).toContain('34.857930,135.759650,34.957090,135.879920')
     expect(overpassCalls[0]).toContain('amenity=cafe')
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
 
     // Nominatim は一度も呼ばれていない
@@ -310,6 +310,6 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     fireEvent.click(getTopSearchButton())
     await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
     expect(overpassCalls[0]).toContain('42.327890,140.578400,42.827310,141.199080')
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
   }, IT_TIMEOUT)
 })

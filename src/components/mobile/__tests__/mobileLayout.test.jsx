@@ -502,7 +502,7 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
 
     // 下部ナビが3タブで表示される（#60: 地図タブは廃止、地図は検索タブ内に内蔵）
     const nav = screen.getByRole('navigation', { name: 'モバイルナビゲーション' })
-    for (const label of ['検索', '一覧', 'その他']) {
+    for (const label of ['検索', '検索結果', 'その他']) {
       expect(within(nav).getByRole('button', { name: label })).toBeTruthy()
     }
     expect(tabIsCurrent('検索')).toBe(true)
@@ -518,10 +518,10 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
     renderApp()
     const nav = screen.getByRole('navigation', { name: 'モバイルナビゲーション' })
     expect(tabIsCurrent('検索')).toBe(true)
-    fireEvent.click(within(nav).getByRole('button', { name: '一覧' }))
+    fireEvent.click(within(nav).getByRole('button', { name: '検索結果' }))
     // 一覧には切り替わらず、検索タブのまま
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
   }, IT_TIMEOUT)
 
   it('幅>=1024px: 専用2ペインシェル（PcShell）が表示される（PCレイアウト）', async () => {
@@ -552,7 +552,7 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
       expect(within(nav).getByRole('button', { name: label })).toBeTruthy()
     }
     // 「一覧」ボタンは出ない
-    expect(within(nav).queryByRole('button', { name: '一覧' })).toBeNull()
+    expect(within(nav).queryByRole('button', { name: '検索結果' })).toBeNull()
     expect(tabIsCurrent('スクラップブック')).toBe(true)
 
     // 左ペイン: 一般向けトップ表示（目的タイル＋検索ボタンが在席）
@@ -638,7 +638,7 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
     selectPurposeTile('食べる')
     fireEvent.click(getMapAreaSearchButton())
     await waitFor(() => {
-      expect(tabIsCurrent('一覧')).toBe(true)
+      expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
 
     // ヘッダーのタイトルボタンを押す
@@ -646,7 +646,7 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
 
     // 検索タブがアクティブになり、トップ画面の要素が表示される
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
     expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
     expect(screen.getByRole('region', { name: '目的から探す' })).toBeTruthy()
 
@@ -679,7 +679,7 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
     selectPurposeTile('食べる')
     fireEvent.click(getMapAreaSearchButton())
     await waitFor(() => {
-      expect(tabIsCurrent('一覧')).toBe(true)
+      expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
     clickTab('検索')
     clickCoffeeSearchMarker()
@@ -695,7 +695,7 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
       expect(screen.queryByRole('dialog')).toBeNull()
     }, { timeout: 3000 })
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
     expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
   }, IT_TIMEOUT)
 })
@@ -735,7 +735,7 @@ describe('(#59) 検索タブ: 地図モード検索', () => {
     fireEvent.click(getMapAreaSearchButton())
 
     await waitFor(() => {
-      expect(tabIsCurrent('一覧')).toBe(true)
+      expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
 
     // (#44) 全3件が表示される（種別フィルタはフォームのカテゴリをミラーしない）
@@ -756,7 +756,7 @@ describe('(#59) 検索タブ: 地図モード検索', () => {
     expect(eatTile.getAttribute('aria-pressed')).toBe('true')
 
     // 一覧タブ→その他タブ→検索タブ と往復
-    clickTab('一覧')
+    clickTab('検索結果')
     clickTab('その他')
     clickTab('検索')
 
@@ -807,7 +807,7 @@ describe('(#59/#60) 検索タブ: 地図の明示的な検索トリガー', () =
 
     // 検索成功後は一覧タブに自動切替される。検索タブに戻って地図のマーカーをタップ
     await waitFor(() => {
-      expect(tabIsCurrent('一覧')).toBe(true)
+      expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
     clickTab('検索')
 
@@ -847,7 +847,7 @@ describe('(#59) 一覧タブ: 結果マップのピンタップ→カード選�
 
     // 検索成功後は一覧タブに自動切替される。結果マップは折りたたみ（非表示）
     await waitFor(() => {
-      expect(tabIsCurrent('一覧')).toBe(true)
+      expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
 
     // 折りたたみの結果マップを展開（「地図を表示」で MobileResultsMap がマウントされる）
@@ -888,7 +888,7 @@ describe('(#59) 一覧タブ: 結果マップのピンタップ→カード選�
     expect(card).toBeTruthy()
     expect(card.className).toContain('facility-card--selected')
     expect(card.className).toContain('facility-card--selected')
-    expect(tabIsCurrent('一覧')).toBe(true)
+    expect(tabIsCurrent('検索結果')).toBe(true)
   }, IT_TIMEOUT)
 })
 
@@ -904,7 +904,7 @@ describe('(#59) 施設カードと詳細ボトムシート', () => {
 
     // 一覧タブがアクティブになりカードが表示される
     await waitFor(() => {
-      expect(tabIsCurrent('一覧')).toBe(true)
+      expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
 
     const card = document.getElementById('facility-card-node/1001')
@@ -969,7 +969,7 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
       await setAreaByGeocode()
       fireEvent.click(screen.getByRole('button', { name: '食べる' }))
       fireEvent.click(getTopSearchButton())
-      await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+      await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
       expect(screen.getByText('テスト珈琲店')).toBeTruthy()
     } finally {
       mockState.failMap = false
@@ -987,7 +987,7 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
     fireEvent.click(getMapAreaSearchButton())
 
     await waitFor(() => {
-      expect(tabIsCurrent('一覧')).toBe(true)
+      expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
     expect(screen.getByText(/3件中、3件を表示/)).toBeTruthy()
 
@@ -1037,7 +1037,7 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
 
     // 0件ガイダンスが表示され、一覧タブに自動切替される
     await waitFor(() => {
-      expect(tabIsCurrent('一覧')).toBe(true)
+      expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
     await waitFor(() => {
       expect(screen.getByText(/検索結果が見つかりません/)).toBeTruthy()
@@ -1113,7 +1113,7 @@ describe('(#59) エラー表示の継続性', () => {
     expect(tabIsCurrent('検索')).toBe(true)
 
     // 一覧タブへ移動してもエラーbannerは残る（全タブ共通表示）
-    clickTab('一覧')
+    clickTab('検索結果')
     expect(screen.getByText(/サーバーエラー/)).toBeTruthy()
   }, IT_TIMEOUT)
 })
@@ -1132,7 +1132,7 @@ describe('StatusBanner: スクラップブックタブ表示中は出さない',
     fireEvent.click(getMapAreaSearchButton())
 
     // 成功で一覧タブへ自動切替され、成功バナーが表示される（一覧タブ ✓）
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     await waitFor(() => {
       expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
     }, { timeout: 8000 })
@@ -1152,8 +1152,8 @@ describe('StatusBanner: スクラップブックタブ表示中は出さない',
     expect(screen.queryByText('3件の結果を取得しました')).toBeNull()
 
     // 一覧タブへ戻る → バナーが再び表示される
-    clickTab('一覧')
-    expect(tabIsCurrent('一覧')).toBe(true)
+    clickTab('検索結果')
+    expect(tabIsCurrent('検索結果')).toBe(true)
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 
@@ -1176,8 +1176,8 @@ describe('StatusBanner: スクラップブックタブ表示中は出さない',
     expect(err.closest('main')).toBeTruthy()
 
     // 他タブへ切替すると検索タブが hidden になるためエラーも非表示（DOM には残る）
-    clickTab('一覧')
-    expect(tabIsCurrent('一覧')).toBe(true)
+    clickTab('検索結果')
+    expect(tabIsCurrent('検索結果')).toBe(true)
     expect(within(searchTab()).getByText(/場所がまだ設定されていません/).closest('[hidden]')).toBeTruthy() // 一覧タブ ✓
 
     clickTab('その他')
@@ -1217,7 +1217,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     }, { timeout: 8000 })
 
     // 成功時は通常のPOI検索と同様に「一覧」タブへ自動切替される
-    expect(tabIsCurrent('一覧')).toBe(true)
+    expect(tabIsCurrent('検索結果')).toBe(true)
     expect(tabIsCurrent('検索')).toBe(false)
 
     // 一覧タブにBFカード（名称・表示名）・件数表示が表示される
@@ -1279,7 +1279,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     }, { timeout: 8000 })
 
     // 成功時は「一覧」タブへ切替される（旧の searchSource→'map' 切替の例外は無い）
-    expect(tabIsCurrent('一覧')).toBe(true)
+    expect(tabIsCurrent('検索結果')).toBe(true)
     expect(tabIsCurrent('検索')).toBe(false)
 
     // 一覧タブにBFカード（名称・表示名）・件数表示が表示される
@@ -1317,7 +1317,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
 
     // エラー時は「検索」タブへ自動切替される
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
   }, IT_TIMEOUT)
 })
 
@@ -1421,7 +1421,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(overpassCalls[0].includes('[wheelchair=yes]')).toBe(wheelchairOnly)
     expect(overpassCalls[0]).not.toContain('amenity=restaurant')
     await waitFor(() => {
-      if (mobile) expect(tabIsCurrent('一覧')).toBe(true)
+      if (mobile) expect(tabIsCurrent('検索結果')).toBe(true)
       else expect(screen.getByTestId('pc-right-list').hidden).toBe(false)
     })
 
@@ -1475,7 +1475,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(facilityOverpassCalls()[0]).toContain('amenity=restaurant')
 
     // 成功で一覧タブへ自動切替され、検証エラーのバナーは出ない
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
     expect(screen.queryByText(/検索範囲が設定されていません/)).toBeNull()
   }, IT_TIMEOUT)
@@ -1547,7 +1547,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
 
     // 一覧タブへ自動切替されず、「検索」タブのまま
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
   }, IT_TIMEOUT)
 
   it('目的タイル（食べる）: 目的グループの施設種類unionで検索が実行され、成功で一覧タブへ切替', async () => {
@@ -1569,7 +1569,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(facilityOverpassCalls()[0]).toContain('34.690000,135.490000,34.710000,135.510000')
 
     // 成功で一覧タブへ自動切替され、目的で絞り込まれる（書店=「買う」グループ外は除外）
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
     expect(screen.getByText(/3件中、\s*2\s*件を表示/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: /テスト珈琲店/ })).toBeTruthy()
@@ -1594,7 +1594,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(facilityOverpassCalls()[0]).toContain('hospital|clinic')
 
     // 成功で一覧タブへ自動切替され、目的の絞り込みで病院＋薬局のみが残る
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
     expect(screen.getByText(/3件中、\s*2\s*件を表示/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: /テスト病院/ })).toBeTruthy()
@@ -1621,7 +1621,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     await waitFor(() => {
       expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
     }, { timeout: 8000 })
-    expect(tabIsCurrent('一覧')).toBe(true)
+    expect(tabIsCurrent('検索結果')).toBe(true)
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
     // 名称が無い縁石: タイトルは「名称無し」、バッジが「縁石」（カード内で1件）
     const kerbCard = document.getElementById('barrier-free-card-node/3006')
@@ -1672,7 +1672,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
 
     // 一覧タブへ自動切替されず、「検索」タブのまま
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
 
     // 検証エラーであり通信エラーではない: 「接続エラー」ラベルが付かない
     expect(screen.queryByText(/接続エラー/)).toBeNull()
@@ -1740,7 +1740,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
 
     // 検証メッセージは表示されず、成功で一覧タブへ自動切替
     expect(screen.queryByText(/場所がまだ設定されていません/)).toBeNull()
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 
@@ -1771,7 +1771,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
 
     // 検証メッセージは表示されず、成功で一覧タブへ自動切替
     expect(screen.queryByText(/場所がまだ設定されていません/)).toBeNull()
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 
@@ -1884,7 +1884,7 @@ describe('(top) 検索完了後にボタンが通常表示へ戻る（「検索�
     fireEvent.click(getTopSearchButton())
 
     // 成功で一覧タブへ自動切替
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
 
     // 検索タブ（トップ画面）に戻るとボタンは通常表示に戻っている
@@ -1898,7 +1898,7 @@ describe('(top) 検索完了後にボタンが通常表示へ戻る（「検索�
     // 同一クエリはOverpassメモリキャッシュにヒットするため2件目の通信は発生しない
     // が、検索フロー自体（status: loading→success）は実行される
     fireEvent.click(btn)
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 
@@ -1926,7 +1926,7 @@ describe('(top) 検索完了後にボタンが通常表示へ戻る（「検索�
     // 1件目は失敗してキャッシュされていないため、2件目は実際に通信される
     overpassStatus = 200
     fireEvent.click(btn)
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 })
@@ -1973,7 +1973,7 @@ describe('(place) 場所入力欄の緑色表示（検索エリア設定成功�
     expect(facilityOverpassCalls()).toHaveLength(0)
     // 一覧タブへ切替されず、「検索」タブのまま
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
   }, IT_TIMEOUT)
 
   it('場所が見つからなかった場合（エラー表示時）: 場所入力欄は緑にならない', async () => {
@@ -2242,7 +2242,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     expect(screen.queryByRole('listbox')).toBeNull()
     // 施設検索はまだ実行されていない（around:5000 の周辺取得クエリは別物）
     expect(overpassCalls.filter((q) => !q.includes('around:5000'))).toHaveLength(0)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
 
     // タイル選択+「指定した場所と種別で検索」→ 設定済み範囲で検索が実行される
     overpassElements = OVERPASS_ELEMENTS_UMEDA
@@ -2257,7 +2257,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     // 1.5km四方では3要素とも四方内に入るため、bboxフィルタ後は全て残る
     // （旧1km四方では珈琲店・書店はわずかに外側で1件のみだった）。
     // 表示一覧は「食べる」目的フィルタで書店（shop=books）が除外されるため2件
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
     expect(screen.getByRole('heading', { name: /ラーメン屋テスト/ })).toBeTruthy()
     expect(screen.getByRole('heading', { name: /テスト珈琲店/ })).toBeTruthy()
@@ -2291,7 +2291,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     // 施設検索は実行されていない（トップ画面のまま）
     //（地名検索中の全国名前検索は除外して集計）
     expect(facilityOverpassCalls()).toHaveLength(0)
-    expect(tabIsCurrent('一覧')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
     expect(tabIsCurrent('検索')).toBe(true)
   }, IT_TIMEOUT)
 
@@ -2363,7 +2363,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     fireEvent.click(getTopSearchButton())
     const facilityCall = facilityOverpassCalls()[0]
     expect(facilityCall).toContain('31.580000,130.680000,31.600000,130.710000')
-    await waitFor(() => expect(tabIsCurrent('一覧')).toBe(true), { timeout: 8000 })
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
   }, IT_TIMEOUT)
 
   it('「地名検索」の問い合わせ中に入力欄右端にスピナーが表示され、完了で消える（入力は無効化されない）', async () => {

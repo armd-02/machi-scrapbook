@@ -359,7 +359,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
 
     // 検索成功で一覧タブへ自動切替され、結果が表示される（既存の挙動）
     await waitFor(() => {
-      expect(navButtons().getByRole('button', { name: '一覧' }).getAttribute('aria-current')).toBe('page')
+      expect(navButtons().getByRole('button', { name: '検索結果' }).getAttribute('aria-current')).toBe('page')
     }, { timeout: 8000 })
     await waitFor(() => {
       expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
@@ -396,7 +396,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
 
     // 検索成功で一覧タブへ自動切替される
     await waitFor(() => {
-      expect(navButtons().getByRole('button', { name: '一覧' }).getAttribute('aria-current')).toBe('page')
+      expect(navButtons().getByRole('button', { name: '検索結果' }).getAttribute('aria-current')).toBe('page')
     }, { timeout: 8000 })
     // 地図の表示範囲（mockのbbox）内にはfixtureの施設がないため0件で、
     // 0件ガイダンス（EditPanel）が表示される
