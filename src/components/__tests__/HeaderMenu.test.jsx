@@ -446,11 +446,11 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
     fireEvent.change(fileInput(), { target: { files: [jsonFile('これはJSONではありません')] } })
 
     await waitFor(() => {
-      expect(screen.getByRole('status').textContent).toContain('読み込みに失敗しました')
+      expect(screen.getByRole('alert').textContent).toContain('読み込みに失敗しました')
     }, { timeout: 5000 })
-    expect(screen.getByRole('status').textContent).toContain('無効な JSON')
+    expect(screen.getByRole('alert').textContent).toContain('無効な JSON')
     // エラーは ⚠️ アイコン付きで表示される
-    expect(screen.getByRole('status').textContent).toContain('⚠️')
+    expect(screen.getByRole('alert').textContent).toContain('⚠️')
     // 内容が変わらない
     expect(storedItems()).toEqual([makeMemoItem()])
   })
@@ -488,7 +488,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
     })
 
     await waitFor(() => {
-      expect(screen.getByRole('status').textContent).toContain('読み込みに失敗しました')
+      expect(screen.getByRole('alert').textContent).toContain('読み込みに失敗しました')
     }, { timeout: 5000 })
     expect(storedItems()).toEqual([makeMemoItem()])
   })
@@ -736,7 +736,7 @@ describe('HeaderMenu: 公開冊子の復元 (#75)', () => {
 
     // メニューは開いたまま（ログイン開始の失敗でも閉じない）。閉じるとエラー通知が表示される
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const notice = screen.getByRole('status')
+    const notice = screen.getByRole('alert')
     expect(notice.textContent).toContain('現在のURLでは同期できません。公開サイトからお試しください。')
   })
 
@@ -752,7 +752,7 @@ describe('HeaderMenu: 公開冊子の復元 (#75)', () => {
 
     // メニューが閉じ、エラー通知が表示される
     await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull())
-    const notice = screen.getByRole('status')
+    const notice = screen.getByRole('alert')
     expect(notice.textContent).toContain('復元失敗しました: 接続できません')
   })
 

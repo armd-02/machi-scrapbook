@@ -1,4 +1,5 @@
 import BookOptions from './BookOptions'
+import OperationNotice, { useOperationNotice } from '../OperationNotice'
 import { compoundCriteria } from '../../utils/compoundSearch'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
@@ -149,16 +150,11 @@ function PoiMobileList() {
 
   // (#73 U2) 保存フィードバックのトースト（約3秒で自動消滅）。
   // 取得バナーのトースト（StatusBanner）と同じ fixed＋自動消滅のパターンを倣う。
-  const [memoToast, setMemoToast] = useState(null)
-  useEffect(() => {
-    if (!memoToast) return
-    const t = setTimeout(() => setMemoToast(null), 3000)
-    return () => clearTimeout(t)
-  }, [memoToast])
+  const [memoToast, setMemoToast] = useOperationNotice()
   const handleMemoAdded = (bookName) =>
-    setMemoToast({ kind: 'success', message: bookName ? `『${bookName}』に保存しました` : '保存しました' })
+    setMemoToast({ kind: 'success', transient: true, message: bookName ? `『${bookName}』に保存しました` : '保存しました' })
   const handleMemoFailed = () =>
-    setMemoToast({ kind: 'failure', message: '保存できませんでした。容量不足の可能性があります' })
+    setMemoToast({ kind: 'error', message: '保存できませんでした。容量不足の可能性があります' })
 
   // 縁石の高さ絞り込み（kerbHeight）はバリアフリー一覧専用なので、
   // 施設一覧では 'any' に固定して適用しない（旧BF検索の残値で全件が消えるのを防ぐ）
@@ -222,8 +218,8 @@ function PoiMobileList() {
   const handleBulkAdd = () => {
     const added = memocho.addMany(visible, targetBookId)
     setMemoToast(added > 0
-      ? { kind: 'success', message: `${added}件を『${targetBookName}』に追加しました` }
-      : { kind: 'success', message: '表示中の施設はすべて登録済みです' })
+      ? { kind: 'success', transient: true, message: `${added}件を『${targetBookName}』に追加しました` }
+      : { kind: 'success', transient: true, message: '表示中の施設はすべて登録済みです' })
   }
 
   // 削除は個別カードと同じ「ごみ箱へ移動」（trashMemocho。完全削除はしない）
@@ -527,11 +523,11 @@ function PoiMobileList() {
       {/* (#73 U2) 保存フィードバックのトースト（画面下部・約3秒で消滅） */}
       {memoToast && (
         <div className="fixed inset-x-0 bottom-0 z-30 px-3 pointer-events-none pb-3">
-          <div className={`mx-auto max-w-xl border rounded-lg shadow-md px-4 py-2 ${memoToast.kind === 'success' ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
-            <span className={`text-sm ${memoToast.kind === 'success' ? 'text-green-800' : 'text-red-800'}`}>
-              {memoToast.message}
-            </span>
-          </div>
+          <OperationNotice kind={memoToast.kind}
+            className={`mx-auto max-w-xl shadow-md ${memoToast.transient ? '' : 'pointer-events-auto'}`}
+            onDismiss={memoToast.transient ? undefined : () => setMemoToast(null)}>
+            {memoToast.message}
+          </OperationNotice>
         </div>
       )}
       {/* (#77 第1段階-2) ローカル施設追加パネル（入口ボタンで開く） */}

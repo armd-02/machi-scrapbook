@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import OperationNotice from '../OperationNotice'
 import { memochoKeyOf } from '../../utils/memocho'
 import { normalizeBookId } from '../../utils/scrapbooks'
 
@@ -96,21 +97,10 @@ export default function MemochoTrash({ items, onRestore, onRemove, onEmptyTrash,
 
       {/* 操作後のフィードバック */}
       {notice && (
-        <div
-          role="status"
-          className="mx-3 mb-1.5 flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 text-xs text-emerald-700"
-        >
+        <OperationNotice kind="success" className="mx-3 mb-1.5" onDismiss={() => setNotice(null)}>
           <span aria-hidden="true">✓</span>
           <span className="flex-1 min-w-0 break-words">{notice.text}</span>
-          <button
-            type="button"
-            aria-label="メッセージを閉じる"
-            onClick={() => setNotice(null)}
-            className="shrink-0 opacity-60 hover:opacity-100"
-          >
-            ✕
-          </button>
-        </div>
+        </OperationNotice>
       )}
 
       <div className="px-3 pb-3">

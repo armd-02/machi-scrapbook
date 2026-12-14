@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect } from 'react'
 import { useApp } from '../context/AppContext'
+import OperationNotice, { useOperationNotice } from './OperationNotice'
 
 const ERROR_LABELS = {
   timeout: 'タイムアウト',
@@ -10,32 +11,27 @@ const ERROR_LABELS = {
   invalid_query: 'クエリエラー'
 }
 
-// 取得成功報のトースト表示時間（自動消滅）
-const SUCCESS_TOAST_MS = 3000
-
 /**
  * 検索成功の取得報告（件数＋取得時刻＋エンドポイント注記）を一時表示するトースト。
  *
  * - fixed 配置で画面に重ねて表示する（常時バナーではなくポップアップ）
  *   位置はヘッダー（AppHeader）の直下。pointer-events: none で操作を妨げない
- * - 約3秒（SUCCESS_TOAST_MS）で自動的に消える。消えた後の縦スペースは
+ * - 約3秒で自動的に消える。消えた後の縦スペースは
  *   残らない（フロー外の fixed 要素のため）
  * - 新しい検索が成功するたびに再表示する（fetchedAt・件数の変化で
  *   タイマーがリセットされる。新規検索は status が loading になり
  *   いったんアンマウントされるため、成功時に毎回新規マウントされる）
  */
 function SuccessToast({ count, fetchMeta }) {
-  const [visible, setVisible] = useState(true)
+  const [notice, setNotice] = useOperationNotice()
   // 再表示のトリガー: 取得時刻＋件数。同じ検索の再描画では発火しない
   const trigger = `${fetchMeta?.fetchedAt ?? 0}|${count}`
 
   useEffect(() => {
-    setVisible(true)
-    const t = setTimeout(() => setVisible(false), SUCCESS_TOAST_MS)
-    return () => clearTimeout(t)
-  }, [trigger])
+    setNotice({ kind: 'success', transient: true })
+  }, [trigger, setNotice])
 
-  if (!visible) return null
+  if (!notice) return null
 
   const timeStr = fetchMeta?.fetchedAt
     ? new Date(fetchMeta.fetchedAt).toLocaleString('ja-JP', {
@@ -46,7 +42,7 @@ function SuccessToast({ count, fetchMeta }) {
 
   return (
     <div className="fixed inset-x-0 top-[57px] z-30 px-3 pointer-events-none">
-      <div className="mx-auto max-w-xl bg-green-50 border border-green-200 rounded-lg shadow-md px-4 py-2">
+      <OperationNotice kind={notice.kind} className="mx-auto max-w-xl shadow-md">
         <div className="flex items-center gap-3 flex-wrap">
           <span className="text-sm text-green-800">
             {count.toLocaleString()}件の結果を取得しました
@@ -60,7 +56,7 @@ function SuccessToast({ count, fetchMeta }) {
             </span>
           )}
         </div>
-      </div>
+      </OperationNotice>
     </div>
   )
 }
@@ -83,7 +79,7 @@ function StatusBanner() {
   if (status === 'error' && error && errorKind !== 'location' && errorKind !== 'category') {
     const label = errorType ? ERROR_LABELS[errorType] : null
     return (
-      <div className="bg-red-50 border-b border-red-200 px-4 py-2.5">
+      <OperationNotice kind="error">
         <div className="flex items-start gap-2">
           {/* whitespace-pre-line: メッセージ内の改行（\n）を保持して表示。改行なしのメッセージには影響しない */}
           <span className="text-red-600 text-sm font-medium shrink-0 mt-0.5 whitespace-pre-line">
@@ -95,7 +91,7 @@ function StatusBanner() {
             → {errorSuggestion}
           </p>
         )}
-      </div>
+      </OperationNotice>
     )
   }
 

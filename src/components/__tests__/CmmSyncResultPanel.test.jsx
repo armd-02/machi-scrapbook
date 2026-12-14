@@ -322,15 +322,16 @@ describe('公開地図URL（ピースJ）', () => {
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user1' })} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'リンクをコピー' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(urlOf('user1')))
-    expect(screen.getByRole('button', { name: 'コピーしました' })).toBeTruthy()
+    expect(await screen.findByText('公開マップのURLをコピーしました')).toBeTruthy()
   })
 
-  it('clipboard が使えない環境ではコピー失敗をエラーにせず、リンク表示だけが残る', () => {
+  it('clipboard が使えない環境では閉じるまで失敗を表示し、リンクも残る', async () => {
     delete navigator.clipboard
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user1' })} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'リンクをコピー' }))
-    // エラーにならず、「コピーしました」にもならず、リンク表示だけが残る
-    expect(screen.queryByText('コピーしました')).toBeNull()
+    expect((await screen.findByRole('alert')).textContent).toBe('公開マップのURLをコピーできませんでした')
+    fireEvent.click(screen.getByRole('button', { name: 'メッセージを閉じる' }))
+    expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByText('公開地図')).toBeTruthy()
     expect(screen.getByRole('link', { name: urlOf('user1') })).toBeTruthy()
   })

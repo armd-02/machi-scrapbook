@@ -6,6 +6,7 @@ import { bookTheme } from '../../utils/bookThemes'
 import MemoIcon from './MemoIcon'
 import { createPortal } from 'react-dom'
 import MobileFacilityCard from './MobileFacilityCard'
+import OperationNotice, { copyPublicUrlNotice, useOperationNotice } from '../OperationNotice'
 import MemochoTrash from './MemochoTrash'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
@@ -194,12 +195,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // (#77 第1段階-2) ローカル施設追加フローの開閉状態
   const [addLocalOpen, setAddLocalOpen] = useState(false)
   // (#77 第1段階-2) 「追加しました」通知（約3秒で自動消滅。一覧タブのトーストと同パターン）
-  const [addToast, setAddToast] = useState(null)
-  useEffect(() => {
-    if (!addToast) return
-    const t = setTimeout(() => setAddToast(null), 3000)
-    return () => clearTimeout(t)
-  }, [addToast])
+  const [addToast, setAddToast] = useOperationNotice()
 
   // (スクラップブック) ブック管理（モジュールレベルストア・他コンポーネントと共有）
   const { books, create: createBook, rename: renameBook, remove: removeBook, setPublic: setBookPublic, setDescription: setBookDescription, setTheme: setBookTheme } = useScrapbooks()
@@ -402,7 +398,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // 同じキーが既に登録済み）時に false を返すので、その場合はカードのすぐ横に
   // メッセージを出す。「同じブック」への選択は衝突ではない（no-op）ので
   // メッセージも出さない。編集モード終了（ボタンクリック）でもメッセージは消す
-  const [bookChangeError, setBookChangeError] = useState(null)
+  const [bookChangeNotice, setBookChangeNotice] = useState(null)
   // 冊子移動モード: チェックしたメモを指定の冊子へまとめて移動する
   const [checkedKeys, setCheckedKeys] = useState(() => new Set())
   const [moveDest, setMoveDest] = useState('')
@@ -417,14 +413,14 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     }
     let count = 0
     for (const [bookId, keys] of byBook) count += trashMany(keys, bookId)
-    setBookChangeError(`${count}件をごみ箱に移動しました`)
+    setBookChangeNotice({ kind: 'success', message: `${count}件をごみ箱に移動しました` })
     setConfirmBulkDelete(false)
     setCheckedKeys(new Set())
     setMoveDest('')
   }
   const toggleChecked = (itemKey) => {
     setConfirmBulkDelete(false)
-    setBookChangeError(null)
+    setBookChangeNotice(null)
     setCheckedKeys((prev) => {
       const next = new Set(prev)
       if (next.has(itemKey)) next.delete(itemKey)
@@ -443,11 +439,12 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       else skipped += 1
     }
     const destName = books.find((b) => b.id === moveDest)?.name ?? ''
-    setBookChangeError(
-      skipped > 0
+    setBookChangeNotice({
+      kind: skipped ? 'info' : 'success',
+      message: skipped > 0
         ? `${moved}件を「${destName}」へ移動しました（${skipped}件は移動先に同じ施設があるか、すでにその冊子のため移動しませんでした）`
         : `${moved}件を「${destName}」へ移動しました`,
-    )
+    })
     setCheckedKeys(new Set())
     setMoveDest('')
   }
@@ -457,7 +454,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     setDeleteConfirmKey(null)
     setConfirmBulkDelete(false)
     if (categoryEdit) {
-      setBookChangeError(null)
+      setBookChangeNotice(null)
       setCheckedKeys(new Set())
     }
     setMoveDest('')
@@ -742,10 +739,10 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           onSyncClose={cmmSync.dismissResult}
           lastUserId={cmmSync.lastUserId}
         />
-        {/* (Issue #76) 冊子変更の衝突案内: setBook が false を返したときだけ、
-            冊子バーの下に一時表示（保存成功トーストと同様の role="status"） */}
-        {bookChangeError && (
-          <p role="status" className="mt-1 text-xs text-red-700">{bookChangeError}</p>
+        {bookChangeNotice && (
+          <OperationNotice kind={bookChangeNotice.kind} className="mt-1" onDismiss={() => setBookChangeNotice(null)}>
+            {bookChangeNotice.message}
+          </OperationNotice>
         )}
       </div>
 
@@ -910,7 +907,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       <div ref={listRef} className="memo-list flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
         {/* (#77 第1段階-2) 「追加しました」通知 */}
         {addToast && (
-          <p role="status" className="text-xs text-green-700">{addToast}</p>
+          <OperationNotice kind={addToast.kind}>{addToast.message}</OperationNotice>
         )}
 
         {/* (共通フィルタバー) コントロール・選択肢・CSSクラス構成は ResultFilterBar に集約
@@ -1212,7 +1209,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           onClose={() => setAddLocalOpen(false)}
           onSaved={(name, bookId) => {
             const bookName = books.find((b) => b.id === bookId)?.name
-            setAddToast(bookName ? `『${bookName}』に追加しました` : '追加しました')
+            setAddToast({ kind: 'success', transient: true, message: bookName ? `『${bookName}』に追加しました` : '追加しました' })
           }}
         />
       )}
@@ -1531,14 +1528,10 @@ function ScrapbookBar({
     setDescriptionStatus(null)
     setRenameStatus(null)
   }, [bookFilter, manageOpen])
-  useEffect(() => {
-    if (descriptionStatus !== 'saved') return
-    const timer = setTimeout(() => setDescriptionStatus(null), 3500)
-    return () => clearTimeout(timer)
-  }, [descriptionStatus])
   const [renameDesc, setRenameDesc] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [copyFeedback, setCopyFeedback] = useState('')
+  const [copyFeedback, setCopyNotice] = useOperationNotice()
+  const setCopyFeedback = (message) => setCopyNotice(message ? { kind: 'info', message } : null)
 
   const selected = bookFilter === 'all' ? null : (books.find((b) => b.id === bookFilter) ?? null)
   const canDelete = selected != null && selected.id !== DEFAULT_BOOK_ID
@@ -1598,12 +1591,7 @@ function ScrapbookBar({
 
   const copyPublicMap = async (url) => {
     setCopyFeedback('')
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopyFeedback('公開マップのURLをコピーしました')
-    } catch {
-      setCopyFeedback('公開マップのURLをコピーできませんでした')
-    }
+    setCopyNotice(await copyPublicUrlNotice(url))
   }
 
   // (ピースL) 公開マップのURLコピーは、同期で使ったユーザーID（localStorage
@@ -1859,15 +1847,15 @@ function ScrapbookBar({
                         </button>
                       </div>
                       {renameStatus === 'saved' && (
-                        <p role="status" className="break-words text-sm font-medium text-emerald-800">
+                        <OperationNotice kind="success" inline>
                           ✓ 冊子名を「{selected.name}」に変更しました。
                           {selected.public && '公開マップへの反映は「共有」から行えます。'}
-                        </p>
+                        </OperationNotice>
                       )}
                       {renameStatus === 'error' && (
-                        <p role="alert" className="text-sm text-red-700">
+                        <OperationNotice kind="error" inline>
                           冊子名を保存できませんでした。端末の空き容量やブラウザーの保存設定を確認して、もう一度お試しください。
-                        </p>
+                        </OperationNotice>
                       )}
                     </div>
 
@@ -1905,12 +1893,12 @@ function ScrapbookBar({
                         </button>
                       </div>
                       {descriptionStatus === 'saved' && (
-                        <p role="status" className="text-xs font-medium text-emerald-800">
+                        <OperationNotice kind="success" inline>
                           この端末に保存しました。{selected.public && '公開マップへの反映は「共有」から行えます。'}
-                        </p>
+                        </OperationNotice>
                       )}
                       {descriptionStatus === 'error' && (
-                        <p role="alert" className="text-sm text-red-700">説明文を保存できませんでした。端末の空き容量やブラウザーの保存設定を確認して、もう一度お試しください。</p>
+                        <OperationNotice kind="error" inline>説明文を保存できませんでした。端末の空き容量やブラウザーの保存設定を確認して、もう一度お試しください。</OperationNotice>
                       )}
                     </div>
 
@@ -1992,7 +1980,12 @@ function ScrapbookBar({
           </div>
         )}
         {loginError && <p role="alert" className="text-xs text-red-700">{loginError}</p>}
-        {shareOpen && copyFeedback && <p role="status" className="text-xs text-slate-600">{copyFeedback}</p>}
+        {shareOpen && copyFeedback && (
+          <OperationNotice kind={copyFeedback.kind}
+            onDismiss={copyFeedback.transient ? undefined : () => setCopyNotice(null)}>
+            {copyFeedback.message}
+          </OperationNotice>
+        )}
       </div>
 
       {/* (CMM同期、ピースC) 直近の同期結果: 成功は件数サマリー（role=status）、

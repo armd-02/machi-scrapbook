@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import OperationNotice from './OperationNotice'
 import { useApp } from '../context/AppContext'
 import { useMemocho } from '../hooks/useMemocho'
 import { useCmmRestore } from '../hooks/useCmmRestore'
@@ -382,27 +383,14 @@ export default function HeaderMenu() {
       {/* 操作後のフィードバック（メニュー閉じたときだけ表示）。
           ✓ / ⚠️ アイコン＋色分けで成功/エラーを一目で区別し、ユーザーが気付けるようにする */}
       {notice && !menuOpen && (
-        <div
-          role="status"
-          className={`absolute right-0 top-full mt-1.5 z-40 flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-xs shadow-lg border max-w-[calc(100vw_-_1.25rem)] ${
-            notice.kind === 'err'
-              ? 'text-red-700 bg-red-50 border-red-200'
-              : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-          }`}
+        <OperationNotice
+          kind={notice.kind === 'err' ? 'error' : 'success'}
+          className="absolute right-0 top-full z-40 mt-1.5 w-max max-w-[calc(100vw_-_1.25rem)] shadow-lg"
+          onDismiss={() => setNotice(null)}
         >
-          <span aria-hidden="true" className="shrink-0 mt-px">
-            {notice.kind === 'err' ? '⚠️' : '✓'}
-          </span>
+          <span aria-hidden="true">{notice.kind === 'err' ? '⚠️ ' : '✓ '}</span>
           <span className="break-words">{notice.text}</span>
-          <button
-            type="button"
-            aria-label="メッセージを閉じる"
-            onClick={() => setNotice(null)}
-            className="shrink-0 opacity-60 hover:opacity-100"
-          >
-            ✕
-          </button>
-        </div>
+        </OperationNotice>
       )}
     </div>
   )

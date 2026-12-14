@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React from 'react'
+import OperationNotice, { copyPublicUrlNotice, useOperationNotice } from './OperationNotice'
 import { publicMapUrl } from '../utils/publicMapUrl'
 
 /**
@@ -47,31 +48,16 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
   return (
     <div className="space-y-1.5">
       {errors.length === 0 ? (
-        <div
-          role="status"
-          className="flex items-start gap-2 px-3 py-2 bg-emerald-50 border-b border-emerald-200 text-sm text-emerald-800"
-        >
+        <OperationNotice kind="success" onDismiss={onClose} dismissLabel="同期結果を閉じる">
           <span className="flex-1">
             同期完了: {result.created.length}件新規 {result.updated.length}件更新{' '}
             {result.deleted.length}件削除 {result.imported.length}件取り込み
             {migrated.length > 0 && ` ${migrated.length}件をOpenStreetMap IDに切替`}
             {unresolved > 0 && ` ${unresolved}件が特定できず保留されました`}
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="同期結果を閉じる"
-            className="shrink-0 w-6 h-6 flex items-center justify-center rounded-md
-              text-emerald-700 hover:bg-emerald-100"
-          >
-            ✕
-          </button>
-        </div>
+        </OperationNotice>
       ) : (
-        <div
-          role="alert"
-          className="flex items-start gap-2 px-3 py-2 bg-red-50 border-b border-red-200 text-sm text-red-700"
-        >
+        <OperationNotice kind="error" onDismiss={onClose} dismissLabel="エラーメッセージを閉じる">
           <div className="flex-1 space-y-1">
             <p className="font-medium">同期に失敗しました</p>
             {denied && (
@@ -92,16 +78,7 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
               <p key={index}>{errorMessage(error)}</p>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="エラーメッセージを閉じる"
-            className="shrink-0 w-6 h-6 flex items-center justify-center rounded-md
-              text-red-600 hover:bg-red-100"
-          >
-            ✕
-          </button>
-        </div>
+        </OperationNotice>
       )}
       {publicUrl != null && !authOrPermission && (
         <PublicUrlRow url={publicUrl} />
@@ -112,27 +89,18 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
 
 /**
  * （ピースJ）公開地図ページのURL表示。「公開地図」ラベル＋リンク（別タブ）
- * ＋「リンクをコピー」ボタン。コピー成功で一時的に「コピーしました」になる。
- * クリップボードが使えない環境ではコピー失敗をエラーにしない（リンクのみ残る）
+ * ＋「リンクをコピー」ボタン。コピー結果は共通の通知で表示する。
  */
 function PublicUrlRow({ url }) {
-  const [copied, setCopied] = useState(false)
-  const timerRef = useRef(null)
-
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current) }, [])
+  const [notice, setNotice] = useOperationNotice()
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-      if (timerRef.current) clearTimeout(timerRef.current)
-      timerRef.current = setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // クリップボードが使えない環境（jsdom・旧ブラウザ等）では何もしない
-    }
+    setNotice(null)
+    setNotice(await copyPublicUrlNotice(url))
   }
 
   return (
+    <>
     <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-200 text-sm text-blue-900">
       <span className="shrink-0 font-medium">公開地図</span>
       <a
@@ -148,9 +116,15 @@ function PublicUrlRow({ url }) {
         onClick={handleCopy}
         className="shrink-0 min-h-7 px-2 text-xs font-medium rounded-md border border-blue-300 bg-white text-blue-800 hover:bg-blue-100"
       >
-        {copied ? 'コピーしました' : 'リンクをコピー'}
+        リンクをコピー
       </button>
     </div>
+    {notice && (
+      <OperationNotice kind={notice.kind} onDismiss={notice.transient ? undefined : () => setNotice(null)}>
+        {notice.message}
+      </OperationNotice>
+    )}
+    </>
   )
 }
 
