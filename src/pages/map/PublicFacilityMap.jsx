@@ -19,41 +19,6 @@ import ScrapbookHeaderLayout from '../../components/ScrapbookHeaderLayout'
 
 const mapContext = { state: createInitialState() }
 
-function MapCameraControls({ map }) {
-  const [camera, setCamera] = useState(null)
-
-  useEffect(() => {
-    if (!map) return
-    const update = () => {
-      const zoom = map.getZoom().toFixed(1)
-      const bearing = Math.round(map.getBearing())
-      setCamera((previous) => previous?.zoom === zoom && previous.bearing === bearing
-        ? previous : { zoom, bearing })
-    }
-    update()
-    map.on('move', update)
-    return () => map.off('move', update)
-  }, [map])
-
-  if (!map || !camera) return null
-  return (
-    <div role="group" aria-label="地図コントロール"
-      className="absolute right-2 top-2 z-10 flex items-center divide-x divide-slate-200 overflow-hidden rounded-lg border border-slate-300 bg-white text-sm text-slate-700 shadow-sm">
-      <button type="button" aria-label="縮小" title="縮小" className="size-11 hover:bg-slate-50" onClick={() => map.zoomOut()}>
-        −
-      </button>
-      <span className="px-2 tabular-nums">ズーム {camera.zoom}</span>
-      <button type="button" aria-label="拡大" title="拡大" className="size-11 hover:bg-slate-50" onClick={() => map.zoomIn()}>
-        ＋
-      </button>
-      <button type="button" aria-label={`回転角度 ${camera.bearing}度。北を上に戻す`} title="北を上に戻す"
-        className="flex min-h-11 items-center gap-1 px-2 tabular-nums hover:bg-slate-50" onClick={() => map.resetNorth()}>
-        <span aria-hidden="true" className="inline-block" style={{ transform: `rotate(${-camera.bearing}deg)` }}>↑</span>
-        {camera.bearing}°
-      </button>
-    </div>
-  )
-}
 
 async function loadFacilities(owner, bookKey) {
   const groups = booksToGroups(await fetchPublicBooks(owner)).filter(
@@ -196,13 +161,12 @@ export default function PublicFacilityMap() {
         </div>
         <main className="relative min-h-0 flex-1">
           {data ? (
-            <MobileResultsMap fillHeight clusterPoi fitInitialResults results={results} onMapReady={setMap} onMarkerClick={setSelected} />
+            <MobileResultsMap fillHeight clusterPoi fitInitialResults showNavigation results={results} onMapReady={setMap} onMarkerClick={setSelected} />
           ) : (
             <div className="grid h-full place-items-center bg-slate-50 text-sm text-slate-600">
               {error || '地図を準備しています…'}
             </div>
           )}
-          <MapCameraControls map={map} />
           {selected && (
             <section aria-label="施設情報" data-book-theme={cardTheme}
               className="public-map-facility-panel absolute inset-x-1 bottom-8 z-10 max-h-[55%] max-w-md overflow-auto px-2 pb-3 pt-2">

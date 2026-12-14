@@ -1,19 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useEffect } from 'react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import PublicFacilityMap from '../PublicFacilityMap'
 import { fetchPublicBooks, fetchPublicBookMemos } from '../../../utils/scrapbookApi'
-
-const cameraMap = vi.hoisted(() => ({
-  getZoom: vi.fn(() => 12),
-  getBearing: vi.fn(() => 0),
-  on: vi.fn(),
-  off: vi.fn(),
-  zoomIn: vi.fn(),
-  zoomOut: vi.fn(),
-  resetNorth: vi.fn(),
-}))
 
 vi.mock('../../../utils/scrapbookApi', () => ({
   fetchPublicBooks: vi.fn(),
@@ -21,12 +10,13 @@ vi.mock('../../../utils/scrapbookApi', () => ({
 }))
 
 vi.mock('../../../components/mobile/MobileResultsMap', () => ({
-  default: ({ results, onMarkerClick, onMapReady }) => {
-    useEffect(() => { onMapReady(cameraMap) }, [onMapReady])
-    return results.map((item) => (
+  default: ({ results, onMarkerClick, showNavigation }) => (
+    <div data-testid="results-map" data-navigation={showNavigation}>
+      {results.map((item) => (
       <button key={item.id} onClick={() => onMarkerClick(item)}>{item.name}</button>
-    ))
-  },
+      ))}
+    </div>
+  ),
 }))
 
 afterEach(() => {
@@ -35,22 +25,10 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('地図の移動でズームと回転角度を更新し、拡大・縮小・方角リセットを操作できる', async () => {
+it('公開マップでは標準の地図コントロールを有効にする', async () => {
   fetchPublicBooks.mockResolvedValue([])
   render(<PublicFacilityMap />)
-  const controls = await screen.findByRole('group', { name: '地図コントロール' })
-  expect(within(controls).getByText('ズーム 12.0')).toBeTruthy()
-  cameraMap.getZoom.mockReturnValueOnce(14.5)
-  cameraMap.getBearing.mockReturnValueOnce(30)
-  const move = cameraMap.on.mock.calls.find(([event]) => event === 'move')[1]
-  act(() => move())
-  expect(within(controls).getByText('ズーム 14.5')).toBeTruthy()
-  fireEvent.click(within(controls).getByRole('button', { name: '拡大' }))
-  fireEvent.click(within(controls).getByRole('button', { name: '縮小' }))
-  fireEvent.click(within(controls).getByRole('button', { name: /回転角度 30度/ }))
-  expect(cameraMap.zoomIn).toHaveBeenCalledOnce()
-  expect(cameraMap.zoomOut).toHaveBeenCalledOnce()
-  expect(cameraMap.resetNorth).toHaveBeenCalledOnce()
+  expect((await screen.findByTestId('results-map')).getAttribute('data-navigation')).toBe('true')
 })
 
 it('複数の公開冊子にある同じ施設は一つのピンで表示し、掲載冊子へリンクする', async () => {

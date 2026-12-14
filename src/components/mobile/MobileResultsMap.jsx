@@ -408,7 +408,7 @@ function poiFitOptions(features) {
 // 安定した参照にすると applyData は実際にデータが変わるときのみ再実行される。
 const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 
-function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false }) {
+function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false, showNavigation = false }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -556,6 +556,7 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     })
     // タイル規約の表示義務を満足するため compact 表記制御を付ける
     map.addControl(new maplibregl.AttributionControl({ compact: true }))
+    if (showNavigation) map.addControl(new maplibregl.NavigationControl(), 'top-right')
     // 現在地ボタン: タップで現在地へ移動する (ユーザー指示 2026-12-01、全地図共通)
     map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }), 'bottom-right')
     mapRef.current = map
