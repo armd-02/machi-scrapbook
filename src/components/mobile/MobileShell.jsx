@@ -129,7 +129,7 @@ export default function MobileShell() {
   return (
     <div className="flex flex-col h-dvh scrapbook-bg text-slate-800 relative">
       {/* (#76) 共通ヘッダー: アイコン＋タイトル（押下でトップへ）＋ハンバーガーメニュー */}
-      <AppHeader onGoTop={goTop} />
+      <AppHeader onGoTop={goTop} menuMode={tab === 'other' ? null : tab === 'memo' ? 'memo' : 'search'} />
 
       {/* まちメモ帳タブ表示中は StatusBanner を出さない */}
       {tab !== 'memo' && <StatusBanner />}

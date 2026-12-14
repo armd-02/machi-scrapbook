@@ -232,7 +232,7 @@ export function QuickTopTiles({
   searchLabel = '指定した場所と種別で検索'
 }) {
   return (
-    <section className="bg-white rounded-xl p-3 shadow-sm space-y-2" aria-label="目的から探す">
+    <section className="border-t border-[#eadfc6] p-3 space-y-2" aria-label="目的から探す">
       <div className="grid grid-cols-2 gap-2">
         {QUICK_TILES.map((tile) => {
           const selected = selectedTileId === tile.id

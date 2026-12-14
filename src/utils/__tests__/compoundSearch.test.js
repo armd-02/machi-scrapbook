@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compoundCriteria, splitCompoundSearch } from '../compoundSearch'
 import { buildNameSearchQuery } from '../geo'
+import { haversineKm } from '../nearbyCandidates'
 
 const stations = [
   { name: '高槻', lat: 34.85162, lon: 135.61767 },
@@ -28,6 +29,17 @@ describe('場所と施設の複合検索', () => {
     expect(query('高槻 ラーメン')).toContain('cuisine=ramen')
     expect(query('コンビニ 高槻駅')).toContain('convenience')
   })
+  it('駅の範囲は検索半径の円で保持し、OSM areaには矩形を付けない', () => {
+    const target = split('高槻市駅 カフェ')[0]
+    const { searchArea } = compoundCriteria(target)
+    const [ring] = searchArea.coordinates
+    expect(ring.at(-1)).toEqual(ring[0])
+    for (const [lon, lat] of ring) {
+      expect(haversineKm(target.lat, target.lon, lat, lon) * 1000).toBeCloseTo(target.radius)
+    }
+    expect(compoundCriteria(split('高槻市 図書館')[0]).searchArea).toBeNull()
+  })
+
   it('同名駅の候補に検索語を保持し、単語だけなら通常検索に戻す', () => {
     expect(split('日本橋 スタバ').map(item => item.term)).toEqual(['スタバ', 'スタバ'])
     expect(split('高槻駅')).toBeNull()

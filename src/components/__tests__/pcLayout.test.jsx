@@ -395,54 +395,29 @@ describe('PC「その他」タブ機能（2ペインレイアウト下）', () =
   }, IT_TIMEOUT)
 })
 
-describe('ヘッダーのハンバーガーメニュー (#75)', () => {
-  it('ヘッダーの ☰ ボタンでメニューが開閉でき、検索結果なしでは保存系が disabled', () => {
+describe('ヘッダーのハンバーガーメニュー', () => {
+  it('画面を切り替えると、その画面の操作だけを表示する', () => {
     renderApp()
-
-    // ヘッダー内に「メニュー」ボタンがある
-    const header = document.querySelector('header')
-    const menuBtn = within(header).getByRole('button', { name: 'メニュー' })
-    expect(menuBtn).toBeTruthy()
-
-    // 検索結果が無い段階では保存系・全消去は disabled（項目自体は表示される）
-    fireEvent.click(menuBtn)
-    const menu = screen.getByRole('menu')
-    expect(within(menu).getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
-    expect(within(menu).getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
-    expect(within(menu).getByRole('menuitem', { name: /登録施設を全件削除/ }).disabled).toBe(true)
-
-    // 再度クリックで閉じる
-    fireEvent.click(menuBtn)
-    expect(screen.queryByRole('menu')).toBeNull()
-  })
-
-  it('どのタブ（検索/スクラップブック/その他）を表示していてもメニューが開け、3項目が表示される (#77-3)', () => {
-    renderApp()
-
-    // PCレイアウトではフッターnavのactiveは右ペイン内容（一覧→「検索」、スクラップブック、その他）に従う。
-    // 「検索」ボタンは右ペインの一覧表示を決める（左ペインの検索ビューは変えない）。各タブで
-    // そのタブの表示内容を確認してから、ヘッダーのメニューが開けることを検証する。
-    const steps = [
-      { label: '検索', check: () => expect(tabIsCurrent('検索')).toBe(true) },
-      { label: 'スクラップブック', check: () => expect(tabIsCurrent('スクラップブック')).toBe(true) },
-      { label: 'その他', check: () => expect(tabIsCurrent('その他')).toBe(true) },
-    ]
-
-    for (const { label, check } of steps) {
-      clickTab(label)
-      check()
-
-      // ヘッダー（タブ内容の外側・常時表示）に ☰ ボタンがあり、開くと3項目
-      const menuBtn = within(document.querySelector('header')).getByRole('button', { name: 'メニュー' })
-      fireEvent.click(menuBtn)
-      const menu = screen.getByRole('menu')
-      expect(within(menu).getByRole('menuitem', { name: /^📄 CSVで保存/ })).toBeTruthy()
-      expect(within(menu).getByRole('menuitem', { name: /GeoJSONで保存/ })).toBeTruthy()
-      expect(within(menu).getByRole('menuitem', { name: /登録施設を全件削除/ })).toBeTruthy()
-
-      // 閉じて次のタブへ
-      fireEvent.click(menuBtn)
-      expect(screen.queryByRole('menu')).toBeNull()
+    clickTab('検索')
+    const header = within(document.querySelector('header'))
+    const openMenu = () => {
+      fireEvent.click(header.getByRole('button', { name: 'メニュー' }))
+      return within(screen.getByRole('menu'))
     }
+
+    const searchMenu = openMenu()
+    expect(searchMenu.getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
+    expect(searchMenu.getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
+    expect(searchMenu.getAllByRole('menuitem')).toHaveLength(2)
+
+    clickTab('スクラップブック')
+    expect(screen.queryByRole('menu')).toBeNull()
+    const scrapbookMenu = openMenu()
+    expect(scrapbookMenu.getByRole('menuitem', { name: /バックアップを読み込む/ })).toBeTruthy()
+    expect(scrapbookMenu.queryByRole('menuitem', { name: /GeoJSONで保存/ })).toBeNull()
+
+    clickTab('その他')
+    expect(header.queryByRole('button', { name: 'メニュー' })).toBeNull()
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 })

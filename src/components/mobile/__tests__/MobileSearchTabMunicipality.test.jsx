@@ -157,10 +157,6 @@ function getPlaceInput() {
   return within(screen.getByRole('region', { name: 'どこで探すか' })).getByPlaceholderText('地名・駅名（例: 大阪駅）')
 }
 
-// (#59) 検索タブの根コンテナ。その他タブにも同じブロック（map-block など）が
-// 描画されるため、getByTestId は2件一致する。検索タブにスコープして取得する。
-const searchTab = () => screen.getByTestId('mobile-search-tab')
-
 // 下部ナビのタブボタン群
 function navButtons() {
   return within(screen.getByRole('navigation', { name: 'モバイルナビゲーション' }))
@@ -209,9 +205,8 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     expect(section.className).toMatch(/(^|\s)relative(\s|$)/)
     expect(section.className).toMatch(/(^|\s)z-\d+(\s|$)/)
 
-    // 見た目の角丸・影は維持される
-    expect(section.classList.contains('rounded-xl')).toBe(true)
-    expect(section.classList.contains('shadow-sm')).toBe(true)
+    // スクラップブック編集画面と同じ外枠を使う
+    expect(section.classList.contains('scrap-paper')).toBe(true)
   })
 
   it('既定: 「地名・施設から探す」タブが選択済みで中身が表示され、他のタブの中身は表示されない', async () => {
@@ -295,7 +290,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     renderApp()
 
     const section = getSection()
-    const mapBlock = within(searchTab()).getByTestId('map-block')
+    const mapBlock = within(section).getByTestId('map-block')
 
     // 既定（「地名・施設から探す」タブ）では地図ブロックは非表示（#63 の挙動維持）
     expect(mapBlock.hasAttribute('hidden')).toBe(true)
@@ -304,6 +299,8 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     // （ユーザーは範囲を決めるために地図を見て動かす必要がある）
     fireEvent.click(getTab(section, '地図で検索'))
     expect(mapBlock.hasAttribute('hidden')).toBe(false)
+    expect(within(section).getByRole('tabpanel', { name: '地図で検索' })).toBe(mapBlock)
+    expect(within(section).getByRole('region', { name: '目的から探す' })).toBeTruthy()
 
     // 「都道府県から探す」タブに戻すと再び非表示になる
     fireEvent.click(getTab(section, '都道府県から探す'))

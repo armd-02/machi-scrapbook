@@ -9,14 +9,13 @@ import PublicDiscoveryNav from '../pages/map/PublicDiscoveryNav'
  *
  * アプリアイコン＋タイトル（まちのスクラップブック）。タイトルボタンを押すと
  * 一般トップへ戻る（onGoTop コールバック。戻る先の操作はシェルごとに異なるため
- * プロップで渡す）。右端にはハンバーガーメニュー（HeaderMenu:
- * CSV/GeoJSON保存・まちメモ帳全消去）。
+ * プロップで渡す）。右端のメニューは表示中の画面の操作を出す。
  *
  * (#75) で HeaderMenu を導入する際、MobileShell と PcShell の両方に
  * 同じヘッダー実装（flex 行＋h1タイトルボタン＋HeaderMenu）が重複していた。
  * (#76) でこの共通コンポーネントに統合し、両シェルが同じ形を共有する。
  */
-export default function AppHeader({ onGoTop }) {
+export default function AppHeader({ onGoTop, menuMode = 'search' }) {
   return (
     <ScrapbookHeaderLayout
       title={
@@ -31,7 +30,7 @@ export default function AppHeader({ onGoTop }) {
           </button>
       }
       navigation={<PublicDiscoveryNav inHeader />}
-      actions={<HeaderMenu />}
+      actions={<HeaderMenu mode={menuMode} />}
     />
   )
 }

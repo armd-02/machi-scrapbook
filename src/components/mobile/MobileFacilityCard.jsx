@@ -54,6 +54,16 @@ function PowerWifiValue({ state, icon }) {
   return <span>未登録</span>
 }
 
+export function FacilityCardCheckbox({ label, checked, onChange }) {
+  return (
+    <label onClick={(event) => event.stopPropagation()}
+      className="shrink-0 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
+      <input type="checkbox" checked={checked} onChange={onChange} aria-label={label}
+        className="w-4 h-4 accent-primary-600" />
+    </label>
+  )
+}
+
 /**
  * モバイル施設カード（電話帳型）
  *

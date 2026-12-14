@@ -134,6 +134,11 @@ describe('useSearch: バリアフリー検索 (#62)', () => {
     expect(h.overpassCalls[0].options.timeout).toBe(150000)
     // キーワード絞り込みをしないため、name の無い要素も残る
     expect(resultsPayload()).toHaveLength(2)
+    const { south, west, north, east } = SMALL_BBOX
+    expect(dispatched('SET_RESULTS')[0].searchArea).toEqual({
+      type: 'Polygon',
+      coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+    })
     expect(dispatched('SET_RESULT_KIND')[0].payload).toBe('barrier_free')
     expect(dispatched('SET_STATUS').at(-1).payload).toBe('success')
   })

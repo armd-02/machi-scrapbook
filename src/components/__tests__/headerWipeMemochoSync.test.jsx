@@ -46,7 +46,7 @@ function renderShell() {
   return render(
     <AppContext.Provider value={{ state: createInitialState(), dispatch: vi.fn() }}>
       <div>
-        <AppHeader onGoTop={vi.fn()} />
+        <AppHeader onGoTop={vi.fn()} menuMode="memo" />
         <MemochoSection />
       </div>
     </AppContext.Provider>

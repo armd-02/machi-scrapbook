@@ -2,7 +2,7 @@ import { haversineKm } from './nearbyCandidates'
 import { CATEGORIES, CUISINES } from '../data/categories'
 import { exactMatchMunicipalities, municipalityToCandidate } from './municipalities'
 import { matchStationCandidatesExact } from './stationCandidates'
-import { squareBboxAround, namePattern } from './geo'
+import { squareBboxAround, namePattern, searchAreaGeometry } from './geo'
 import { buildScopedPoiBody } from './overpass'
 
 export function splitCompoundSearch(input, stations, municipalities) {
@@ -67,5 +67,6 @@ export function compoundCriteria(target) {
     const pattern = namePattern(term)
     body = `nwr[~"^(name|name:ja|brand|brand:ja|brand:en|alt_name)$"~"${pattern}",i](${scope});`
   }
-  return { bbox, compound: target, query: `[out:json][timeout:25];(\n${body}\n);out body bb center;` }
+  const searchArea = scope.startsWith('area:') ? null : searchAreaGeometry(bbox, radius ? target : null)
+  return { bbox, compound: target, searchArea, query: `[out:json][timeout:25];(\n${body}\n);out body bb center;` }
 }

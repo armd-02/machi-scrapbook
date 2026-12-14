@@ -1271,9 +1271,10 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
     await selectMunicipality('大阪府', '東大阪市', 'どの県で探す？', 'どの市区町村で探す？')
 
-    // 目的チップ「バリアフリー」でバリアフリー検索に（セクション内に限定）
-    fireEvent.click(within(sec).getByRole('button', { name: 'バリアフリー' }))
-    fireEvent.click(within(sec).getByRole('button', { name: '検索する' }))
+    // 自治体パネル内の目的チップでバリアフリー検索に切り替える。
+    const panel = within(sec).getByRole('tabpanel', { name: '都道府県から探す' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'バリアフリー' }))
+    fireEvent.click(within(panel).getByRole('button', { name: '検索する' }))
 
     await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
     expect(overpassCalls[0]).toContain('footway')
@@ -2445,45 +2446,28 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
   }, IT_TIMEOUT)
 })
 
-describe('ヘッダーのハンバーガーメニュー (#75)', () => {
-  it('ヘッダーに ☰ ボタンがあり、開くと保存系・全消去の3項目が並ぶ', () => {
+describe('ヘッダーのハンバーガーメニュー', () => {
+  it('画面を切り替えると、その画面の操作だけを表示する', () => {
     renderApp()
-
-    // ヘッダー内に「メニュー」ボタンがある
-    const header = document.querySelector('header')
-    const menuBtn = within(header).getByRole('button', { name: 'メニュー' })
-    expect(menuBtn).toBeTruthy()
-
-    // 検索結果が無い段階では保存系・全消去は disabled（項目自体は表示される）
-    fireEvent.click(menuBtn)
-    const menu = screen.getByRole('menu')
-    expect(within(menu).getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
-    expect(within(menu).getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
-    expect(within(menu).getByRole('menuitem', { name: /登録施設を全件削除/ }).disabled).toBe(true)
-
-    // 再度クリックで閉じる
-    fireEvent.click(menuBtn)
-    expect(screen.queryByRole('menu')).toBeNull()
-  })
-
-  it('どのタブ（検索/一覧/その他）を表示していてもメニューが開け、3項目が表示される (#77-3)', () => {
-    renderApp()
-
-    for (const label of ['検索', 'スクラップブック', 'その他']) {
-      clickTab(label)
-      expect(tabIsCurrent(label)).toBe(true)
-
-      // ヘッダー（タブ内容の外側・常時表示）に ☰ ボタンがあり、開くと3項目
-      const menuBtn = within(document.querySelector('header')).getByRole('button', { name: 'メニュー' })
-      fireEvent.click(menuBtn)
-      const menu = screen.getByRole('menu')
-      expect(within(menu).getByRole('menuitem', { name: /^📄 CSVで保存/ })).toBeTruthy()
-      expect(within(menu).getByRole('menuitem', { name: /GeoJSONで保存/ })).toBeTruthy()
-      expect(within(menu).getByRole('menuitem', { name: /登録施設を全件削除/ })).toBeTruthy()
-
-      // 閉じて次のタブへ
-      fireEvent.click(menuBtn)
-      expect(screen.queryByRole('menu')).toBeNull()
+    const header = within(document.querySelector('header'))
+    const openMenu = () => {
+      fireEvent.click(header.getByRole('button', { name: 'メニュー' }))
+      return within(screen.getByRole('menu'))
     }
+
+    const searchMenu = openMenu()
+    expect(searchMenu.getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
+    expect(searchMenu.getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
+    expect(searchMenu.getAllByRole('menuitem')).toHaveLength(2)
+
+    clickTab('スクラップブック')
+    expect(screen.queryByRole('menu')).toBeNull()
+    const scrapbookMenu = openMenu()
+    expect(scrapbookMenu.getByRole('menuitem', { name: /バックアップを読み込む/ })).toBeTruthy()
+    expect(scrapbookMenu.queryByRole('menuitem', { name: /GeoJSONで保存/ })).toBeNull()
+
+    clickTab('その他')
+    expect(header.queryByRole('button', { name: 'メニュー' })).toBeNull()
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 })

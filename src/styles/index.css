@@ -301,7 +301,7 @@ body {
   background-color: var(--book-bg);
   background-image: radial-gradient(var(--book-dot) 1.1px, transparent 1.1px);
 }
-.memo-section .book-picker {
+.book-picker {
   background-color: var(--book-bg);
   border-color: var(--book-line);
   color: var(--book-ink);
@@ -429,10 +429,11 @@ body {
 }
 .memo-tool-tabs .memo-tool + .memo-tool { border-inline-start: 1px solid var(--book-line, #eadfc6); }
 .memo-tool-tabs .memo-tool:hover { background-color: #fef3c7; }
-.memo-tool-tabs .memo-tool[aria-expanded="true"] {
+.memo-tool-tabs .memo-tool:is([aria-expanded="true"], [aria-selected="true"]) {
   background-color: var(--book-paper, #fffdf7);
   border-bottom-color: #a16425;
 }
+.location-search .memo-tool-tabs .memo-tool { white-space: normal; }
 .memo-tool-panel { border-top: 1px solid var(--book-line, #eadfc6); }
 
 @container (max-width: 354px) {

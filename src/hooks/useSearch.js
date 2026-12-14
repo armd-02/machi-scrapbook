@@ -16,7 +16,7 @@ import {
   isBarrierFreeCriteria,
   filterByBbox
 } from '../utils/barrierFreeResults'
-import { checkBboxSize } from '../utils/geo'
+import { checkBboxSize, searchAreaGeometry } from '../utils/geo'
 import { isValidBbox } from '../utils/searchBbox'
 import { getCategoryById } from '../data/categories'
 import { sortResultsDefault } from '../utils/resultSort'
@@ -186,6 +186,8 @@ export function useSearch() {
           : {})
       })
 
+      if (controller.signal.aborted) return
+
       // (#62) バリアフリー検索: キーワード絞り込みを適用しない
       // （歩道・縁石・音声案内ノードは name が無いことが多く、絞り込むと結果が消える）
       // 既定のOverpass接続先（armd-01）はキャッシュのため検索範囲をグリッド状に
@@ -207,7 +209,8 @@ export function useSearch() {
         : filtered
       dispatch({
         type: 'SET_RESULTS', payload: sortResultsDefault(withinRange, bbox),
-        sample: criteria?.sample, compound: target, resultContext
+        sample: criteria?.sample, compound: target, resultContext,
+        searchArea: criteria?.searchArea === undefined ? searchAreaGeometry(bbox) : criteria.searchArea
       })
       dispatch({ type: 'SET_RESULT_KIND', payload: queryKind })
       dispatch({ type: 'SET_FETCH_META', payload: meta })
@@ -237,7 +240,7 @@ export function useSearch() {
         })
       }
     } finally {
-      abortRef.current = null
+      if (abortRef.current === controller) abortRef.current = null
     }
   }, [dispatch])
 

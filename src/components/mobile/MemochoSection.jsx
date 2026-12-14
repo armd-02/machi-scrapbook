@@ -1,4 +1,5 @@
 import BookOptions from './BookOptions'
+import { BookPickerButton, BookPickerList, useBookPicker } from './BookPicker'
 import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { BookThemePicker, NewBookDialog } from './BookThemePicker'
@@ -9,7 +10,7 @@ import WorkspaceFilters from './WorkspaceFilters'
 import WorkspaceHeading from './WorkspaceHeading'
 import { genreLabelOf } from '../../utils/resultFilters'
 import { createPortal } from 'react-dom'
-import MobileFacilityCard from './MobileFacilityCard'
+import MobileFacilityCard, { FacilityCardCheckbox } from './MobileFacilityCard'
 import OperationNotice, { copyPublicUrlNotice, useOperationNotice } from '../OperationNotice'
 import MemochoTrash from './MemochoTrash'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
@@ -1386,16 +1387,11 @@ function MemochoCard({
         onSelect={editMode ? () => onToggleCheck(itemKey) : onSelect}
         selectionOnly={editMode}
         cornerAction={!confirmDelete && (editMode ? books.length > 0 && (
-          <label onClick={(event) => event.stopPropagation()}
-            className="shrink-0 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={checked}
-              onChange={() => onToggleCheck && onToggleCheck(itemKey)}
-              aria-label={`${item.name}を移動・削除対象に選ぶ`}
-              className="w-4 h-4 accent-primary-600"
-            />
-          </label>
+          <FacilityCardCheckbox
+            label={`${item.name}を移動・削除対象に選ぶ`}
+            checked={checked}
+            onChange={() => onToggleCheck?.(itemKey)}
+          />
         ) : (
           <button
             type="button"
@@ -1460,12 +1456,8 @@ function ScrapbookBar({
   const [renameStatus, setRenameStatus] = useState(null)
   const [renameName, setRenameName] = useState('')
   const [descriptionStatus, setDescriptionStatus] = useState(null)
-  const pickerButton = useRef(null)
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const closePicker = () => {
-    setPickerOpen(false)
-    pickerButton.current?.focus()
-  }
+  const picker = useBookPicker()
+  const { open: pickerOpen, setOpen: setPickerOpen } = picker
   useEffect(() => {
     setDescriptionStatus(null)
     setRenameStatus(null)
@@ -1573,49 +1565,17 @@ function ScrapbookBar({
     window.open(url, '_blank', 'noopener')
   }
 
-  const renderBook = (book, name) => (
-    <div key={book.id} className={`flex border-b border-slate-200/70 last:border-b-0 ${book.id === bookFilter ? 'bg-amber-50' : ''}`}>
-    {book.id === 'all' ? <span className="w-11 shrink-0" /> : (
-      <button type="button" className="memo-tool min-h-11 w-11 shrink-0 self-stretch hover:bg-slate-100"
-        aria-label={`「${book.name}」を編集`}
-        onClick={() => {
-          onSelectBook(book.id)
-          setCopyFeedback('')
-          closePicker()
-          setOpenPanel('manage')
-        }}>
-        <MemoIcon name="pencil" />
-      </button>
-    )}
-    <button type="button" value={book.id}
-      aria-pressed={book.id === bookFilter}
-      className="flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-amber-50"
-      onClick={() => {
-        onSelectBook(book.id)
-        setCopyFeedback('')
-        closePicker()
-      }}>
-      <span aria-hidden="true" className="w-4">{book.id === bookFilter && '✓'}</span>
-      <span className="flex-1 break-all">{name}</span>
-      {book.public && <span><span aria-hidden="true">🌐</span><span className="sr-only">（公開）</span></span>}
-    </button>
-    </div>
-  )
+  const selectBook = (id) => {
+    onSelectBook(id)
+    setCopyFeedback('')
+  }
 
   return (
     <div className="relative">
       <div className="scrap-paper p-2 flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <button type="button" ref={pickerButton} value={bookFilter}
-            aria-label={`スクラップブック：${selected?.name ?? 'すべての冊子'}`}
-            aria-expanded={pickerOpen}
-            onClick={() => setPickerOpen(!pickerOpen)}
-            onKeyDown={(event) => { if (event.key === 'Escape') closePicker() }}
-            className="book-picker flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 text-sm font-medium">
-            <span className="flex-1 truncate text-left">{selected?.name ?? 'すべての冊子'}</span>
-            {selected?.public && <span aria-label="公開">🌐</span>}
-            <span aria-hidden="true">{pickerOpen ? '▴' : '▾'}</span>
-          </button>
+          <BookPickerButton picker={picker} value={bookFilter} book={selected}
+            placeholder="すべての冊子" label="スクラップブック" />
           <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white"
             aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加" onClick={() => { setPickerOpen(false); setCreating(true) }}>
             <MemoIcon name="bookAdd" />
@@ -1632,13 +1592,12 @@ function ScrapbookBar({
           </button>
         </div>
         {pickerOpen ? (
-          <div className="memo-book-options rounded-lg border border-slate-200 bg-white"
-            onKeyDown={(event) => { if (event.key === 'Escape') closePicker() }}>
-            <div role="group" aria-label="冊子一覧" className="max-h-[35dvh] overflow-y-auto">
-              {renderBook({ id: 'all' }, 'すべての冊子')}
-              <BookOptions books={books}>{renderBook}</BookOptions>
-            </div>
-          </div>
+          <BookPickerList picker={picker} books={books} value={bookFilter} includeAll
+            onSelect={selectBook}
+            onEdit={(id) => {
+              selectBook(id)
+              setOpenPanel('manage')
+            }} />
         ) : openPanel && (
           <div className="memo-book-options space-y-3">
             {shareOpen && (
@@ -1913,7 +1872,7 @@ function ScrapbookBar({
                 <button type="button" className="memo-tool rounded-lg border border-slate-300 bg-white px-5 shadow-sm"
                   onClick={() => {
                     setOpenPanel(null)
-                    pickerButton.current?.focus()
+                    picker.close()
                   }}>
                   設定を閉じて一覧に戻る
                 </button>

@@ -68,6 +68,7 @@ export default function CollapsibleResultsMap({
   // state の bbox から暗黙に読まない）。null ならマーカーを出さない。メモ帳マップ・
   // 公開マップは渡さないのでマーカーが表示されない。
   center = null,
+  searchArea = null,
   // (公開マップ重ね表示A) true のときパネルを高さ100%の flex column にし、
   // 地図がパネル全体を満たすようにする（重ね表示用のコンテナで使う）
   fillHeight = false,
@@ -195,6 +196,7 @@ export default function CollapsibleResultsMap({
             onMapReady={handleMapReady}
             // (検索の中心マーカー) 距離計算の基準点を渡す（渡さないとマーカーは出ない）
             center={center}
+            searchArea={searchArea}
           />
           {onResearchArea && (
             <button

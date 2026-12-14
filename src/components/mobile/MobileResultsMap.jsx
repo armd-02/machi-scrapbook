@@ -408,7 +408,9 @@ function poiFitOptions(features) {
 // 安定した参照にすると applyData は実際にデータが変わるときのみ再実行される。
 const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 
-function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false, showNavigation = false }) {
+const SEARCH_AREA_SOURCE_ID = 'result-search-area'
+
+function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, searchArea = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false, showNavigation = false }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -452,8 +454,8 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
   })
 
   useEffect(() => {
-    latestRef.current = { results: poiResults, bbox: poiBbox, center }
-  }, [poiResults, poiBbox, center])
+    latestRef.current = { results: poiResults, bbox: poiBbox, center, searchArea }
+  }, [poiResults, poiBbox, center, searchArea])
 
   // (修正) onMarkerClick の最新値。イベントハンドラは地図生成時に一度だけ
   // 登録されるため、旧クロージャを防ぐために ref 経由で読む（MapView と同様）
@@ -496,7 +498,7 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     const map = mapRef.current
     if (!map || !loadedRef.current) return
     const seq = ++applySeqRef.current
-    const { results: rs, bbox: bb } = latestRef.current
+    const { results: rs, bbox: bb, searchArea: area } = latestRef.current
     const sourceId = kind === 'barrier_free' ? BF_SOURCE_ID : POI_SOURCE_ID
     // (アイコンピン) POI はアイコン画像の読み込み・登録を経て GeoJSON を作る
     // （非同期）。バリアフリーは従来どおり
@@ -508,11 +510,15 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     // モックの _lastGeoJSON がメインソースのデータとして保持されるようする。
     const centerSource = map.getSource(CENTER_SOURCE_ID)
     if (centerSource) centerSource.setData(centerMarkerGeoJSON(latestRef.current.center))
+    const areaData = area
+      ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: area, properties: {} }] }
+      : EMPTY_FC
+    map.getSource(SEARCH_AREA_SOURCE_ID)?.setData(areaData)
     const source = map.getSource(sourceId)
     if (source) source.setData(fc)
 
     // fitBounds の対象範囲（結果の extent、算出不能なら state.bbox）
-    const ext = extentOfGeoJSON(fc)
+    const ext = extentOfGeoJSON(area ? areaData : fc)
     let target = null
     if (ext) {
       target = [[ext.west, ext.south], [ext.east, ext.north]]
@@ -520,7 +526,7 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
       target = [[bb.west, bb.south], [bb.east, bb.north]]
     }
 
-    const fitOptions = adjustPoiZoom ? poiFitOptions(fc.features) : FIT_OPTIONS
+    const fitOptions = adjustPoiZoom && !area ? poiFitOptions(fc.features) : FIT_OPTIONS
     if (target && visibleRef.current) {
       map.fitBounds(target, fitOptions)
       // (ピースB) 範囲内のピンへの再フォーカスはスキップ（fitBounds のみで行う）
@@ -570,6 +576,15 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
       onMapReady?.(map)
       const filter = selectedKeyFilter(selectionRef.current)
       let clickableLayers
+      map.addSource(SEARCH_AREA_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
+      map.addLayer({
+        id: 'result-search-area-fill', type: 'fill', source: SEARCH_AREA_SOURCE_ID,
+        paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.14 },
+      })
+      map.addLayer({
+        id: 'result-search-area-outline', type: 'line', source: SEARCH_AREA_SOURCE_ID,
+        paint: { 'line-color': '#1d4ed8', 'line-width': 2 },
+      })
       if (kind === 'barrier_free') {
         map.addSource(BF_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
         // (修正) 当たり判定レイヤ（透明）は、線（bf-line-hit）を点（bf-node-hit）
@@ -711,7 +726,7 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
   // fitBounds/focusSelection が再実行されてカメラが揺れる（キュー186 回帰）。
   useEffect(() => {
     applyData()
-  }, [poiResults, poiBbox, applyData])
+  }, [poiResults, poiBbox, searchArea, applyData])
 
   const label = kind === 'barrier_free' ? 'バリアフリー要素マップ' : '検索結果マップ'
   // ラウンド枠（rounded-lg）は地図+ハンドルの外側wrapperに持ち、

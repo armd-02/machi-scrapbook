@@ -35,7 +35,7 @@ export function createInitialState() {
     bboxSource: null,
     status: 'idle',
     results: [],
-    resultSample: null, resultCompound: null, resultContext: null,
+    resultSample: null, resultCompound: null, resultContext: null, resultSearchArea: null,
     // (#62) 直近検索の結果種別: 'poi'（施設系）| 'barrier_free' | null（未取得）
     // バリアフリー検索の結果一覧は専用レイアウトで表示する（ResultsPanel / MobileListTab）
     resultKind: null,
@@ -138,7 +138,8 @@ export function appReducer(state, action) {
       // 新規検索時はアクティブ結果のハイライトをリセット（旧結果へのパンを防ぐ）
       const next = syncCategoryFilters({
         ...state, results: action.payload, resultSample: action.sample ?? null,
-        resultCompound: action.compound ?? null, resultContext: action.resultContext ?? null, activeResultId: null,
+        resultCompound: action.compound ?? null, resultContext: action.resultContext ?? null,
+        resultSearchArea: action.searchArea ?? null, activeResultId: null,
         resultFilters: action.compound ? createInitialState().resultFilters : state.resultFilters
       })
       // (#xx) 目的ごとの初期種別フィルタ（例: 「買う」は自販機を除く）。目的が除外
@@ -159,7 +160,7 @@ export function appReducer(state, action) {
     case 'SET_ERROR':
       return { ...state, error: action.payload, errorType: action.errorType || null, errorSuggestion: action.errorSuggestion || null, errorKind: action.errorKind || null }
     case 'CLEAR_RESULTS':
-      return { ...state, results: [], resultSample: null, resultCompound: null, resultContext: null, resultKind: null, error: null, errorType: null, errorSuggestion: null, errorKind: null, status: 'idle', fetchMeta: null }
+      return { ...state, results: [], resultSample: null, resultCompound: null, resultContext: null, resultSearchArea: null, resultKind: null, error: null, errorType: null, errorSuggestion: null, errorKind: null, status: 'idle', fetchMeta: null }
     case 'SET_ACTIVE_RESULT':
       return { ...state, activeResultId: action.payload }
     case 'SET_SEARCH_SOURCE': {

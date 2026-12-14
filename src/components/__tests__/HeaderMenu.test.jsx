@@ -17,7 +17,7 @@
  *   このメニューに集約された。書き出しは downloadFile（実物）＋serializeMemocho/toCSV
  *   （実物）で Blob の内容を検証。読み込みは parseMemochoJSON→importItems で合流し、
  *   結果・エラーメッセージ（role="status"）が出る
- * - グルーピング: [検索結果] と [スクラップブック] の2グループ見出し＋区切り線で整理。
+ * - 検索結果とスクラップブックの操作は表示中の画面に応じて出し分ける。
  *   全消去は危険操作として従来どおり赤字で区別表示
  * - 操作後のフィードバックはメニューの位置に role="status" のメッセージで表示。
  *   成功=✓・エラー=⚠️ アイコン付きで区別され、「メッセージを閉じる」（✕）で消せる。
@@ -114,37 +114,39 @@ afterEach(() => {
 
 describe('HeaderMenu: メニューの開閉', () => {
   it('☰ ボタンが表示され、閉じた状態ではメニュー項目が無い', () => {
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     const btn = screen.getByRole('button', { name: 'メニュー' })
     expect(btn).toBeTruthy()
     expect(btn.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('menuitem')).toBeNull()
   })
 
-  it('☰ クリックでメニューが開き、検索結果系・スクラップブック系・ごみ箱・全消去の8項目が表示される', () => {
-    render(<Harness><HeaderMenu /></Harness>)
+  it('検索画面では検索結果の保存だけを表示し、GeoJSONに地図アイコンがある', () => {
+    render(<Harness><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     expect(screen.getByRole('button', { name: 'メニュー' }).getAttribute('aria-expanded')).toBe('true')
-    // 検索結果系（旧ExportBar 由来）
     expect(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /GeoJSONで保存/ })).toBeTruthy()
-    // スクラップブック系（#79: MemochoSection の☰メニューから集約）
+    expect(screen.getByRole('menuitem', { name: /GeoJSONで保存/ }).querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+  })
+
+  it('スクラップブック画面ではバックアップ・復元・ごみ箱などの操作を表示する', () => {
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
+    fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
+    expect(screen.queryByRole('menuitem', { name: /GeoJSONで保存/ })).toBeNull()
     expect(screen.getByRole('menuitem', { name: /バックアップを保存（JSON）/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /登録施設をCSVで保存/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /バックアップを読み込む/ })).toBeTruthy()
-    // (#75) 公開冊子の復元
     expect(screen.getByRole('menuitem', { name: /公開冊子を復元/ })).toBeTruthy()
-    // ごみ箱（論理削除されたアイテムの表示・復元へ）
     expect(screen.getByRole('menuitem', { name: /^🗑 ごみ箱/ })).toBeTruthy()
-    // 全消去
     expect(screen.getByRole('menuitem', { name: /登録施設を全件削除/ })).toBeTruthy()
   })
 
   it('再度 ☰ をクリックするとメニューが閉じる', () => {
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     const btn = screen.getByRole('button', { name: 'メニュー' })
     fireEvent.click(btn)
-    expect(screen.queryAllByRole('menuitem')).toHaveLength(8)
+    expect(screen.getByRole('menu')).toBeTruthy()
     fireEvent.click(btn)
     expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
   })
@@ -152,19 +154,17 @@ describe('HeaderMenu: メニューの開閉', () => {
 
 describe('HeaderMenu: Overpass API 切替メニューは廃止済み', () => {
   it('メニューに Overpass API のグループ・ラジオ項目が表示されない', () => {
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     expect(screen.queryByRole('radiogroup', { name: 'Overpass API' })).toBeNull()
     expect(screen.queryAllByRole('radio')).toHaveLength(0)
     expect(screen.queryByText('Overpass API')).toBeNull()
-    // 他の項目（menuitem 8つ）はそのまま
-    expect(screen.queryAllByRole('menuitem')).toHaveLength(8)
   })
 })
 
 describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
   it('CSVクリックで downloadCSV がフィルタ済み結果・fetchMeta・既定prefixで呼ばれる', () => {
-    render(<Harness preActions={[SET_RESULTS, SET_FETCH_META]}><HeaderMenu /></Harness>)
+    render(<Harness preActions={[SET_RESULTS, SET_FETCH_META]}><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }))
     expect(exportUtils.downloadCSV).toHaveBeenCalledTimes(1)
@@ -176,7 +176,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
   })
 
   it('GeoJSONクリックで downloadGeoJSON が呼ばれる', () => {
-    render(<Harness preActions={[SET_RESULTS, SET_FETCH_META]}><HeaderMenu /></Harness>)
+    render(<Harness preActions={[SET_RESULTS, SET_FETCH_META]}><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /GeoJSONで保存/ }))
     expect(exportUtils.downloadGeoJSON).toHaveBeenCalledTimes(1)
@@ -190,7 +190,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
       SET_RESULTS,
       { type: 'SET_RESULT_FILTERS', payload: { nameFilter: 'カフェA' } },
     ]
-    render(<Harness preActions={actions}><HeaderMenu /></Harness>)
+    render(<Harness preActions={actions}><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     // 出力も絞り込み後の1件のみ
     fireEvent.click(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }))
@@ -200,7 +200,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
   })
 
   it('結果が無いときは保存系が disabled になり、クリックでも出力されない', () => {
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     const csvBtn = screen.getByRole('menuitem', { name: /^📄 CSVで保存/ })
     const geoBtn = screen.getByRole('menuitem', { name: /GeoJSONで保存/ })
@@ -219,7 +219,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
       SET_RESULTS,
       { type: 'SET_RESULT_FILTERS', payload: { nameFilter: '存在しない施設' } },
     ]
-    render(<Harness preActions={actions}><HeaderMenu /></Harness>)
+    render(<Harness preActions={actions}><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     expect(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
     expect(screen.getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
@@ -237,7 +237,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
         payload: { name: '高槻市', displayName: '高槻市', code: '272078' },
       },
     ]
-    render(<Harness preActions={actions}><HeaderMenu /></Harness>)
+    render(<Harness preActions={actions}><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }))
     expect(exportUtils.downloadCSV).toHaveBeenCalledWith(RESULTS, FETCH_META, 'osm-高槻市')
@@ -248,7 +248,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
 describe('HeaderMenu: 登録施設を全件削除（2段階）', () => {
   it('1回目で確認表示に切り替わり、2回目の押下で実行される', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem(), makeMemoItem({ id: 1002, name: 'パン屋B' })]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     const wipeBtn = screen.getByRole('menuitem', { name: '登録施設を全件削除（2件）' })
@@ -272,7 +272,7 @@ describe('HeaderMenu: 登録施設を全件削除（2段階）', () => {
   it('window.confirm を使っていない（confirm のスパイは呼ばれない）', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
     const confirmSpy = vi.spyOn(window, 'confirm')
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /登録施設を全件削除/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' }))
@@ -280,7 +280,7 @@ describe('HeaderMenu: 登録施設を全件削除（2段階）', () => {
   })
 
   it('スクラップブックが空のときは全消去・書き出し系が disabled になる（読み込みは常に有効） (#79)', () => {
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     expect(screen.getByRole('menuitem', { name: /登録施設を全件削除/ }).disabled).toBe(true)
     expect(screen.getByRole('menuitem', { name: /バックアップを保存（JSON）/ }).disabled).toBe(true)
@@ -303,7 +303,7 @@ describe('HeaderMenu: スクラップブックの書き出し (#79)', () => {
   it('JSON書き出し: Blob は serializeMemocho の内容（machi-memocho.json）', async () => {
     mockUrl()
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem({ memo: '訪問済み', rating: 2 })]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを保存（JSON）/ }))
 
@@ -327,7 +327,7 @@ describe('HeaderMenu: スクラップブックの書き出し (#79)', () => {
   it('CSV書き出し: 末尾に memo/rating/book 列が付いたCSVになる（通常 toCSV と列構成の違い）', async () => {
     mockUrl()
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem({ memo: 'メモ内容', rating: 3 })]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /登録施設をCSVで保存/ }))
 
@@ -358,7 +358,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
     const existing = makeMemoItem({ memo: '既存メモ' })
     const park = { ...makeMemoItem(), type: 'way', id: 77, name: 'みらい公園', tags: { name: 'みらい公園', leisure: 'park' } }
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([existing]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
 
     const imported = JSON.stringify({
       app: 'machi-memocho',
@@ -389,7 +389,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
       { id: 'default', name: 'デフォルト', createdAt: null },
       { id: 'sb_001', name: 'カフェ', createdAt: '2026-01-01T00:00:00.000Z' },
     ]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
 
     const imported = JSON.stringify({
       app: 'machi-memocho',
@@ -421,7 +421,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
 
   it('すべてが重複の場合は内容が変わらない', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
@@ -439,7 +439,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
 
   it('JSONでないファイルではエラーメッセージが出て内容が変わらない', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
@@ -457,7 +457,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
 
   it('読み込みの結果はメニューの位置に表示され、✕（メッセージを閉じる）で消せる (#80)', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
@@ -479,7 +479,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
 
   it('形式が一致しないファイル（app が違う）でもエラーで内容が変わらない', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを読み込む/ }))
@@ -502,7 +502,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
     }
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([]))
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify(books))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
 
     const imported = JSON.stringify({
       app: 'machi-memocho',
@@ -540,7 +540,7 @@ describe('HeaderMenu: スクラップブックの読み込み (#79)', () => {
     }
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([]))
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify(books))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
 
     const imported = JSON.stringify({
       app: 'machi-memocho',
@@ -583,7 +583,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     let dispatchMock
     render(
       <AppContext.Provider value={{ state: createInitialState(), dispatch: (dispatchMock = vi.fn()) }}>
-        <HeaderMenu />
+        <HeaderMenu mode="memo" />
       </AppContext.Provider>
     )
 
@@ -605,7 +605,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
       makeMemoItem({ memo: 'アクティブ', rating: 3 }),
       TRASHED(),
     ]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /登録施設をCSVで保存/ }))
 
@@ -623,7 +623,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
       makeMemoItem({ memo: 'アクティブ' }),
       TRASHED(),
     ]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /バックアップを保存（JSON）/ }))
 
@@ -634,7 +634,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
 
   it('すべて削除: ごみ箱のアイテムも含めて全件が完全削除される', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem(), TRASHED()]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
 
     // 件数表記はごみ箱を含んだ全件（2件）
@@ -650,7 +650,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
 describe('HeaderMenu: 外タップでの閉幕', () => {
   it('メニュー外をタップすると閉じ、2段階確認の状態もリセットされる', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeMemoItem()]))
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /登録施設を全件削除/ }))
     expect(screen.getByRole('menuitem', { name: '登録施設とごみ箱を空にしますか？' })).toBeTruthy()
@@ -683,7 +683,7 @@ describe('HeaderMenu: 公開冊子の復元 (#75)', () => {
   }
 
   function openMenu() {
-    render(<Harness><HeaderMenu /></Harness>)
+    render(<Harness><HeaderMenu mode="memo" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
   }
 

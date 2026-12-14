@@ -425,6 +425,32 @@ export function checkBboxSize(bbox) {
 // 地球の平均半径（km）。緯度・経度1°のkm換算に使う
 const EARTH_RADIUS_KM = 6371
 
+export function searchAreaGeometry({ south, west, north, east }, around) {
+  if (!around) {
+    return {
+      type: 'Polygon',
+      coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
+    }
+  }
+
+  const radians = Math.PI / 180
+  const latitude = around.lat * radians
+  const distance = around.radius / (EARTH_RADIUS_KM * 1000)
+  const ring = Array.from({ length: 64 }, (_, index) => {
+    const bearing = -index * 2 * Math.PI / 64
+    const destinationLat = Math.asin(
+      Math.sin(latitude) * Math.cos(distance) + Math.cos(latitude) * Math.sin(distance) * Math.cos(bearing)
+    )
+    const longitudeOffset = Math.atan2(
+      Math.sin(bearing) * Math.sin(distance) * Math.cos(latitude),
+      Math.cos(distance) - Math.sin(latitude) * Math.sin(destinationLat)
+    )
+    return [around.lon + longitudeOffset / radians, destinationLat / radians]
+  })
+  ring.push(ring[0])
+  return { type: 'Polygon', coordinates: [ring] }
+}
+
 /**
  * (#63) 指定点を中心にした約 sideKm 正方形のBBOXを生成する。
  * ジオコード結果が駅などの小さな範囲だった場合、それを約1.5km正方形に

@@ -141,7 +141,7 @@ export function formatCapacity(tags) {
 /**
  * 施設の所在階表示（level から整形）
  * OSM の level は 0 が地上階、負数が地下。日本式の階表記に直す:
- * 0 → 1階 / 2 → 3階 / -1 → 地下1階。単一数値でない値（範囲・複数）はそのまま返す。
+ * 0 は省略し、2 → 3階 / -1 → 地下1階と表示する。範囲・複数の値はそのまま返す。
  * @param {object|null} tags
  * @returns {string} 所在階表示（該当タグがなければ ''）
  */
@@ -150,8 +150,9 @@ export function formatLevel(tags) {
   const raw = tags.level
   if (raw == null || raw === '') return ''
   const n = Number(raw)
+  if (n === 0) return ''
   if (Number.isInteger(n)) {
-    if (n >= 0) return `${n + 1}階`
+    if (n > 0) return `${n + 1}階`
     return `地下${-n}階`
   }
   return String(raw)

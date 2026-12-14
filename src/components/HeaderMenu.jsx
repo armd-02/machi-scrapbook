@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import MemoIcon from './mobile/MemoIcon'
 import OperationNotice from './OperationNotice'
 import { useApp } from '../context/AppContext'
 import { useMemocho } from '../hooks/useMemocho'
@@ -34,9 +35,7 @@ import { loadSubmissionLinks, restoreSubmissionLinks } from '../utils/guildSubmi
  *   - ごみ箱                     スクラップブックタブのごみ箱ビューへ（memochoView を 'trash' に設定）
  *   - 登録施設を全件削除     wipeAll でアクティブ＋ごみ箱の全件を完全削除。2段階確認（window.confirm 不使用）
  *
- * メニューは [検索結果] と [スクラップブック] の2グループで見分けられるよう整理:
- * グループ見出し行（aria-hidden）＋区切り線（border-t）で区切る。
- * 全消去は危険操作として、スクラップブックの他の項目からも区切り線で分離し赤字で表示。
+ * 表示中の画面に対応する操作だけを表示する。全消去は区切り線と赤字で分離する。
  *
  * ODbL表記・自治体モードのファイル名prefix は旧ExportBarから引き継ぐ。
  * 保存件数表記（「3件を保存します」／フィルタ時は「全20件中、3件を保存します」）は
@@ -49,7 +48,7 @@ import { loadSubmissionLinks, restoreSubmissionLinks } from '../utils/guildSubmi
  * 狭い画面で長いメッセージが画面外にはみ出さないよう max-width＋折り返しを付す）。
  * 読み込みの結果・エラー（合流件数・無効なJSON等）もこのメッセージで通知する。
  */
-export default function HeaderMenu() {
+export default function HeaderMenu({ mode }) {
   const { state, dispatch } = useApp()
   // items = 全件（アクティブ＋ごみ箱）/ active = アクティブ（deletedAt 無し）のみ
   const { items, active, importItems, wipeAll } = useMemocho()
@@ -78,6 +77,11 @@ export default function HeaderMenu() {
     setNotice(null)
     setMenuOpen(true)
   }
+
+  useEffect(() => {
+    setMenuOpen(false)
+    setConfirmWipe(false)
+  }, [mode])
 
   // メニュー外をタップしたら閉じる（2段階削除の確認状態もリセット）。
   useEffect(() => {
@@ -245,6 +249,8 @@ export default function HeaderMenu() {
     setNotice({ kind: notice.kind, text: notice.text })
   }, [cmmRestore.result])
 
+  if (!mode) return null
+
   return (
     <div ref={rootRef} className="relative shrink-0">
       <button
@@ -265,108 +271,111 @@ export default function HeaderMenu() {
           aria-label="メニュー"
           className="absolute right-0 top-full mt-1.5 w-56 z-40 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden"
         >
-          {/* グループ見出し: 検索結果（視覚的なグルーピング用・スクリーンリーダーからは非表示） */}
-          <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">検索結果</p>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={onExportCSV}
-            disabled={exportDisabled}
-            className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            title="一覧をCSVとして保存します（Excelで開けます・UTF-8 BOM付き）"
-          >
-            <span>📄 CSVで保存</span>
-            <span className="text-[11px] text-slate-400">{countText}</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={onExportGeoJSON}
-            disabled={exportDisabled}
-            className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            title="GeoJSONとして保存（QGIS等の地図ツール向け）"
-          >
-            <span>GeoJSONで保存</span>
-            <span className="text-[11px] text-slate-400">{countText}</span>
-          </button>
-          {hasResults && (
-            <p className="px-3 pb-1.5 text-[10px] text-slate-400">
-              ODbL / © OpenStreetMap contributors
-            </p>
+          {mode === 'search' ? (
+            <>
+              <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">検索結果</p>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onExportCSV}
+                disabled={exportDisabled}
+                className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="一覧をCSVとして保存します（Excelで開けます・UTF-8 BOM付き）"
+              >
+                <span>📄 CSVで保存</span>
+                <span className="text-[11px] text-slate-400">{countText}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onExportGeoJSON}
+                disabled={exportDisabled}
+                className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="GeoJSONとして保存（QGIS等の地図ツール向け）"
+              >
+                <span className="inline-flex items-center gap-1"><MemoIcon name="map" />GeoJSONで保存</span>
+                <span className="text-[11px] text-slate-400">{countText}</span>
+              </button>
+              {hasResults && (
+                <p className="px-3 pb-1.5 text-[10px] text-slate-400">
+                  ODbL / © OpenStreetMap contributors
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <p aria-hidden="true" className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">スクラップブック</p>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onMemochoExportJSON}
+                disabled={items.length === 0}
+                className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="スクラップブックをJSONファイルとして書き出します（再読み込み用）"
+              >
+                <span>バックアップを保存（JSON）</span>
+                <span className="text-[11px] text-slate-400">{items.length}件（ごみ箱を含む）</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onMemochoExportCSV}
+                disabled={active.length === 0}
+                className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="スクラップブックをCSVとして書き出します（末尾に memo/rating 列を追加・ごみ箱のアイテムは除外）"
+              >
+                <span>登録施設をCSVで保存</span>
+                <span className="text-[11px] text-slate-400">{active.length}件</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onImportClick}
+                className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
+                title="スクラップブックのJSONファイルを読み込んで合流します"
+              >
+                <span>バックアップを読み込む</span>
+                <span className="text-[11px] text-slate-400">JSONファイルを選択</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onRestoreClick}
+                disabled={cmmRestore.restoring}
+                className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                title="自分の公開冊子を サーバーから復元します（読み取り専用。サーバーへの書き込みなし）"
+              >
+                <span>公開冊子を復元</span>
+                <span className="text-[11px] text-slate-400">{cmmRestore.restoring ? '復元中…' : 'サーバーから読み込み'}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onOpenTrash}
+                className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
+                title="ごみ箱（論理削除されたアイテム）を表示・復元します"
+              >
+                <span>🗑 ごみ箱</span>
+                <span className="text-[11px] text-slate-400">{trashCount}件</span>
+              </button>
+              <div className="border-t border-slate-200" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={onDeleteAll}
+                disabled={items.length === 0}
+                className={`w-full min-h-[44px] px-3 text-left text-sm disabled:opacity-40 disabled:cursor-not-allowed ${
+                  confirmWipe
+                    ? 'text-red-700 bg-red-50 font-semibold'
+                    : 'text-red-600 hover:bg-slate-50'
+                }`}
+              >
+                {confirmWipe
+                  ? '登録施設とごみ箱を空にしますか？'
+                  : `登録施設を全件削除${items.length > 0 ? `（${items.length}件）` : ''}`}
+              </button>
+            </>
           )}
-          <div className="border-t border-slate-200" />
-          {/* グループ見出し: スクラップブック（視覚的なグルーピング用・スクリーンリーダーからは非表示） */}
-          <p aria-hidden="true" className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">スクラップブック</p>
-          {/* スクラップブック系（#79: MemochoSection の☰メニューから集約） */}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={onMemochoExportJSON}
-            disabled={items.length === 0}
-            className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            title="スクラップブックをJSONファイルとして書き出します（再読み込み用）"
-          >
-            <span>バックアップを保存（JSON）</span>
-            <span className="text-[11px] text-slate-400">{items.length}件（ごみ箱を含む）</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={onMemochoExportCSV}
-            disabled={active.length === 0}
-            className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            title="スクラップブックをCSVとして書き出します（末尾に memo/rating 列を追加・ごみ箱のアイテムは除外）"
-          >
-            <span>登録施設をCSVで保存</span>
-            <span className="text-[11px] text-slate-400">{active.length}件</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={onImportClick}
-            className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
-            title="スクラップブックのJSONファイルを読み込んで合流します"
-          >
-            <span>バックアップを読み込む</span>
-            <span className="text-[11px] text-slate-400">JSONファイルを選択</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={onRestoreClick}
-            disabled={cmmRestore.restoring}
-            className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-            title="自分の公開冊子を サーバーから復元します（読み取り専用。サーバーへの書き込みなし）"
-          >
-            <span>公開冊子を復元</span>
-            <span className="text-[11px] text-slate-400">{cmmRestore.restoring ? '復元中…' : 'サーバーから読み込み'}</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={onOpenTrash}
-            className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
-            title="ごみ箱（論理削除されたアイテム）を表示・復元します"
-          >
-            <span>🗑 ごみ箱</span>
-            <span className="text-[11px] text-slate-400">{trashCount}件</span>
-          </button>
-          <div className="border-t border-slate-200" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={onDeleteAll}
-            disabled={items.length === 0}
-            className={`w-full min-h-[44px] px-3 text-left text-sm disabled:opacity-40 disabled:cursor-not-allowed ${
-              confirmWipe
-                ? 'text-red-700 bg-red-50 font-semibold'
-                : 'text-red-600 hover:bg-slate-50'
-            }`}
-          >
-            {confirmWipe
-              ? '登録施設とごみ箱を空にしますか？'
-              : `登録施設を全件削除${items.length > 0 ? `（${items.length}件）` : ''}`}
-          </button>
         </div>
       )}
 

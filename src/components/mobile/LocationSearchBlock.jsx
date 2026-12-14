@@ -53,89 +53,31 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
     handleTileSelect, handleTopSearch, handleMapAreaSearch, handleFetchAll, selectedTile,
   } = loc
 
-  // 地図ブロック（位置・表示範囲を保持するためマウントは維持）。
-  // 表示条件: 「地図で検索」タブ（topAreaTab === 'mapArea'）が選択されている間だけ
-  // 表示し、他タブ選択時は非表示。
-  const mapBlock = (
-    <div hidden={topAreaTab !== 'mapArea'} data-testid="map-block" className="rounded-xl overflow-hidden border border-slate-200">
-      <div className="relative h-[240px]" style={mapHeight.containerStyle}>
-        <MapView
-          onMarkerClick={onMarkerClick}
-          onMarkerTap={(result) => {
-            setTappedPoi(result)
-            dispatch({ type: 'SET_ACTIVE_RESULT', payload: `${result.type}/${result.id}` })
-          }}
-          registerAsShared={registerAsShared}
-          onMapCreated={(map) => { mapRef.current = map }}
-        />
-      </div>
-      {/* 凡例は地図ブロック側（固定領域）に置く。地図とセットで描画されるため、
-          本文のスクロールで凡例が流れていかない。（バリアフリー検索で結果1件以上
-          のときのみ表示。それ以外はnullで何も描画されない） */}
-      <BarrierFreeLegend />
-      {/* 高さドラッグハンドル（PC版と同一のフック） */}
-      <div
-        {...mapHeight.handleProps}
-        className="h-7 bg-primary-50 border-t border-[#eadfc6] flex items-center justify-center"
-      >
-        {/* 見た目のバーは細く（4px）・茶系の薄色。タップ領域は外枠 h-7 のまま */}
-        <span className="w-8 h-1 rounded-full bg-primary-300" />
-      </div>
-    </div>
-  )
-
   return (
-    <>
-      <section className="bg-white rounded-xl shadow-sm relative z-30" aria-label="場所の指定">
-        <div role="tablist" aria-label="検索エリアの指定" className="flex gap-1">
+    <section className="scrap-paper location-search relative z-30" aria-label="場所の指定">
+      <div role="tablist" aria-label="検索エリアの指定" className="memo-tool-tabs">
+        {[
+          { key: 'place', label: '地名・施設から探す' },
+          { key: 'municipality', label: '都道府県から探す' },
+          { key: 'mapArea', label: '地図で検索' },
+        ].map(({ key, label }) => (
           <button
+            key={key}
             type="button"
             role="tab"
-            id={`top-area-tab-${idPrefix}-place`}
-            aria-selected={topAreaTab === 'place'}
-            aria-controls={`top-area-panel-${idPrefix}-place`}
-            onClick={() => setTopAreaTab('place')}
-            className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
-              topAreaTab === 'place'
-                ? 'bg-primary-600 text-white font-bold shadow-sm border-b-2 border-primary-800'
-                : 'text-slate-500 border-b-2 border-slate-200 hover:text-slate-700'
-            }`}
+            id={`top-area-tab-${idPrefix}-${key}`}
+            aria-selected={topAreaTab === key}
+            aria-controls={`top-area-panel-${idPrefix}-${key}`}
+            onClick={() => setTopAreaTab(key)}
+            className="memo-tool"
           >
-            地名・施設から探す
+            {label}
           </button>
-          <button
-            type="button"
-            role="tab"
-            id={`top-area-tab-${idPrefix}-municipality`}
-            aria-selected={topAreaTab === 'municipality'}
-            aria-controls={`top-area-panel-${idPrefix}-municipality`}
-            onClick={() => setTopAreaTab('municipality')}
-            className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
-              topAreaTab === 'municipality'
-                ? 'bg-primary-600 text-white font-bold shadow-sm border-b-2 border-primary-800'
-                : 'text-slate-500 border-b-2 border-slate-200 hover:text-slate-700'
-            }`}
-          >
-            都道府県から探す
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id={`top-area-tab-${idPrefix}-maparea`}
-            aria-selected={topAreaTab === 'mapArea'}
-            aria-controls={`top-area-panel-${idPrefix}-maparea`}
-            onClick={() => setTopAreaTab('mapArea')}
-            className={`min-h-[44px] flex-1 text-[13px] rounded-lg transition-colors ${
-              topAreaTab === 'mapArea'
-                ? 'bg-primary-600 text-white font-bold shadow-sm border-b-2 border-primary-800'
-                : 'text-slate-500 border-b-2 border-slate-200 hover:text-slate-700'
-            }`}
-          >
-            地図で検索
-          </button>
-        </div>
+        ))}
+      </div>
+      <div className="memo-tool-panel">
         {topAreaTab === 'place' && (
-          <div role="tabpanel" id={`top-area-panel-${idPrefix}-place`} aria-labelledby={`top-area-tab-${idPrefix}-place`} className="p-3 space-y-3 border-t border-slate-100">
+          <div role="tabpanel" id={`top-area-panel-${idPrefix}-place`} aria-labelledby={`top-area-tab-${idPrefix}-place`} className="p-3 space-y-3">
             {/* (#161) 場所指定（地名・駅名入力）。タブの外に出た説明・入力欄をここに配置 */}
             <QuickTopPlaceInput
               id={`quick-place-input-${idPrefix}`}
@@ -163,7 +105,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
           </div>
         )}
         {topAreaTab === 'municipality' && (
-          <div role="tabpanel" id={`top-area-panel-${idPrefix}-municipality`} aria-labelledby={`top-area-tab-${idPrefix}-municipality`} className="p-3 space-y-3 border-t border-slate-100">
+          <div role="tabpanel" id={`top-area-panel-${idPrefix}-municipality`} aria-labelledby={`top-area-tab-${idPrefix}-municipality`} className="p-3 space-y-3">
             {/* 従来フォームと同一の MunicipalitySearch（モバイル変種）を内嵌 */}
             <MunicipalitySearch variant="mobile" locationOnly={Boolean(selectedTemplate)} />
             <button
@@ -176,19 +118,44 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
             </button>
           </div>
         )}
-        {topAreaTab === 'mapArea' && areaCardHasContent(state, mapBbox) && (
-          <div role="tabpanel" id={`top-area-panel-${idPrefix}-maparea`} aria-labelledby={`top-area-tab-${idPrefix}-maparea`} className="p-3 space-y-3 border-t border-slate-100">
-            {/* フォーム側と同一の AreaCard: 確定場所・範囲警告の表示。
-                ここでは検索ボタンを出さない（タイル下の「この範囲で検索」が検索実行入口） */}
-            <AreaCard state={state} liveBounds={mapBbox} />
+        {/* 地図の位置と表示範囲を保持するため、タブを切り替えてもマウントは維持する。 */}
+        <div
+          role="tabpanel"
+          id={`top-area-panel-${idPrefix}-mapArea`}
+          aria-labelledby={`top-area-tab-${idPrefix}-mapArea`}
+          hidden={topAreaTab !== 'mapArea'}
+          data-testid="map-block"
+          className="p-3 space-y-3"
+        >
+          {topAreaTab === 'mapArea' && <AreaCard state={state} liveBounds={mapBbox} />}
+          <div className="overflow-hidden rounded border border-[#eadfc6]">
+            <div className="relative h-[240px]" style={mapHeight.containerStyle}>
+              <MapView
+                onMarkerClick={onMarkerClick}
+                onMarkerTap={(result) => {
+                  setTappedPoi(result)
+                  dispatch({ type: 'SET_ACTIVE_RESULT', payload: `${result.type}/${result.id}` })
+                }}
+                registerAsShared={registerAsShared}
+                onMapCreated={(map) => { mapRef.current = map }}
+              />
+            </div>
+            {/* 凡例は地図ブロック側（固定領域）に置く。地図とセットで描画されるため、
+                本文のスクロールで凡例が流れていかない。（バリアフリー検索で結果1件以上
+                のときのみ表示。それ以外はnullで何も描画されない） */}
+            <BarrierFreeLegend />
+            {/* 高さドラッグハンドル（PC版と同一のフック） */}
+            <div
+              {...mapHeight.handleProps}
+              className="h-7 bg-primary-50 border-t border-[#eadfc6] flex items-center justify-center"
+            >
+              {/* 見た目のバーは細く（4px）・茶系の薄色。タップ領域は外枠 h-7 のまま */}
+              <span className="w-8 h-1 rounded-full bg-primary-300" />
+            </div>
           </div>
-        )}
-      </section>
-
-      {mapBlock}
-
-      {/* POI説明枠（地図のPOIをタップしたときの詳細）。地図の下に表示する */}
-      {tappedPoi && <PoiDescription tappedPoi={tappedPoi} />}
+          {tappedPoi && <PoiDescription tappedPoi={tappedPoi} />}
+        </div>
+      </div>
 
       {fetchAllMode ? (
         // (#xx) その他タブ用（2026-12-08）: 種別タイル・種別検索ボタンは出さず、
@@ -197,7 +164,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
         // 照合プール）。取得中/完了（件数）/失敗の表示は既存の検索ボタンと同じ流儀
         // （取得中「取得中…」・成功は StatusBanner の件数トースト・失敗はエラー表示）。
         // 場所未確定時は handleFetchAll が既存の場所未設定バリデーションで場所指定を促す
-        <section className="bg-white rounded-xl p-3 shadow-sm" aria-label="施設の取得">
+        <section className="border-t border-[#eadfc6] p-3" aria-label="施設の取得">
           <p className="text-xs text-slate-500 mb-2">
             確定した場所の範囲内にある施設を、種別で絞らずすべて取得します。取得した結果は「店名→座標」の照合に使われます。
           </p>
@@ -218,8 +185,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
           searching={state.status === 'loading'}
           disabled={state.status === 'loading'}
           searchLabel={topAreaTab === 'mapArea' ? 'この範囲で検索' : '指定した場所と種別で検索'}
-        >
-        </QuickTopTiles>
+        />
       )}
       {/* (#xx) 種別未選択のエラーは
           検索ボタンの直下にそのまま表示する（role="alert"）。改行は whitespace-pre-line で保持 */}
@@ -230,13 +196,12 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
           </span>
         </div>
       )}
-    </>
+    </section>
   )
 }
 
 /**
  * AreaCard が何かを描画するか（確定場所の表示、または範囲の警告）。
- * 「地図で検索」タブのパネルはこれに基づいて描画し、空のパネル帯を残さない。
  */
 function areaCardHasContent(state, liveBounds) {
   const { bbox, bboxSource } = state

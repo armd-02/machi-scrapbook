@@ -159,8 +159,9 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
     expect(src).toBeTruthy()
     expect(src.type).toBe('geojson')
     expect(src.cluster).toBeFalsy()
-    const [background, icon, fallback] = map._layers
+    const [, , background, icon, fallback] = map._layers
     expect(map._layers.map((l) => l.id)).toEqual([
+      'result-search-area-fill', 'result-search-area-outline',
       'poi-background', 'poi-icon', 'poi-fallback', 'poi-label', 'poi-selected-background', 'poi-selected-icon', 'poi-selected-label',
       // (検索の中心マーカー) 距離計算の基準点の専用レイヤ（施設ピンのレイヤより手前）
       'search-center-ring', 'search-center-dot',
@@ -191,6 +192,23 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
     const fit = callsOf(map, 'fitBounds')[0]
     expect(fit.args[0]).toEqual([[135.5, 34.7], [135.51, 34.71]])
     expect(fit.args[1]).toMatchObject({ padding: 24, maxZoom: 16 })
+  })
+
+  it('検索範囲は現在のBBOXと独立して表示し、結果が0件でも範囲に合わせる', async () => {
+    const searchArea = {
+      type: 'Polygon',
+      coordinates: [[[135.5, 34.7], [135.6, 34.7], [135.6, 34.8], [135.5, 34.8], [135.5, 34.7]]],
+    }
+    render(
+      <Harness preActions={[{ type: 'SET_BBOX', payload: { south: 35, west: 136, north: 36, east: 137 } }]}>
+        <MobileResultsMap searchArea={searchArea} />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    expect(map.getSource('result-search-area')._data.features[0].geometry).toEqual(searchArea)
+    expect(callsOf(map, 'fitBounds').at(-1).args[0]).toEqual([[135.5, 34.7], [135.6, 34.8]])
   })
 
   it('単一点の結果でもfitBoundsできる（範囲をわずかに拡張）', async () => {
@@ -342,7 +360,7 @@ describe('MobileResultsMap: バリアフリー結果（kind="barrier_free"）', 
     const map = getMap()
     // ソース・レイヤ: 'barrier-free' + bf-line/bf-node（＋当たり判定レイヤ）
     expect(map._sources.get('barrier-free')).toBeTruthy()
-    expect(map._layers.map((l) => l.id)).toEqual(['bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node', 'search-center-ring', 'search-center-dot'])
+    expect(map._layers.map((l) => l.id)).toEqual(['result-search-area-fill', 'result-search-area-outline', 'bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node', 'search-center-ring', 'search-center-dot'])
 
     const fc = map._lastGeoJSON.data
     expect(fc.features).toHaveLength(2)

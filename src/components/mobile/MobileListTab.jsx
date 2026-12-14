@@ -1,11 +1,12 @@
-import BookOptions from './BookOptions'
+import { BookPickerButton, BookPickerList, useBookPicker } from './BookPicker'
+import { bookTheme } from '../../utils/bookThemes'
 import OperationNotice, { useOperationNotice } from '../OperationNotice'
 import { compoundCriteria } from '../../utils/compoundSearch'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
 import { applyResultFilters, hasActiveFilters, genreLabelOf, cuisineLabelOf } from '../../utils/resultFilters'
 import EditPanel from '../EditPanel'
-import MobileFacilityCard from './MobileFacilityCard'
+import MobileFacilityCard, { FacilityCardCheckbox } from './MobileFacilityCard'
 import MemoIcon from './MemoIcon'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
 import WorkspaceToolPanel from './WorkspaceToolPanel'
@@ -32,7 +33,7 @@ import { isValidBbox } from '../../utils/searchBbox'
 import { searchCenterOf } from '../../utils/geo'
 import { haversineKm } from '../../utils/nearbyCandidates'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
-import { useMemocho } from '../../hooks/useMemocho'
+import { isLastSaveOk, useMemocho } from '../../hooks/useMemocho'
 import { memochoKeyOf } from '../../utils/memocho'
 import { useSearch } from '../../hooks/useSearch'
 import { buildSearchCriteria } from '../../utils/searchCriteria'
@@ -192,38 +193,69 @@ function PoiMobileList() {
   const hasResults = status === 'success' && (results || []).length > 0
   const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
   // 一括追加・一括削除のトースト/確認文で使う登録先冊子名
-  const targetBookName = books.find((book) => book.id === targetBookId)?.name || DEFAULT_BOOK_NAME
+  const targetBook = books.find((book) => book.id === targetBookId)
+  const targetBookName = targetBook?.name || DEFAULT_BOOK_NAME
+  const bookPicker = useBookPicker()
 
-  // 表示中の一覧を登録先冊子へ一括で追加/削除する（「全て追加」「全て削除」）。
-  // 対象は絞り込み後の visible（＝表示中の施設。非表示の施設には触れない）
   const memocho = useMemocho()
-  const bulkStats = useMemo(() => {
-    let registered = 0
-    for (const v of visible) {
-      if (memocho.has(memochoKeyOf(v), targetBookId)) registered += 1
-    }
-    return { registered, unregistered: visible.length - registered }
-    // memocho.items: 登録状態の変化を追跡する（has は閉じ変数を参照するため）
-  }, [visible, memocho.items, targetBookId])
-  // 「全て削除」の誤操作防止確認（画面内完結の確認表示。カード側の確認帯と同じ方式）
+  const selecting = activeTool === 'select'
+  const [checkedKeys, setCheckedKeys] = useState(() => new Set())
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false)
+  const selectedItems = visible.filter((item) => checkedKeys.has(memochoKeyOf(item)))
+  const registeredCount = selectedItems.filter((item) => memocho.has(memochoKeyOf(item), targetBookId)).length
 
-  const handleBulkAdd = () => {
-    const added = memocho.addMany(visible, targetBookId)
-    setMemoToast(added > 0
-      ? { kind: 'success', transient: true, message: `${added}件を『${targetBookName}』に追加しました` }
-      : { kind: 'success', transient: true, message: '表示中の施設はすべて登録済みです' })
+  useEffect(() => {
+    setCheckedKeys(new Set())
+    setBulkDeleteConfirm(false)
+  }, [results])
+
+  const toggleChecked = (key) => {
+    setBulkDeleteConfirm(false)
+    setCheckedKeys((previous) => {
+      const next = new Set(previous)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   }
 
-  // 削除は個別カードと同じ「ごみ箱へ移動」（trashMemocho。完全削除はしない）
+  const handleBulkAdd = () => {
+    const added = memocho.addMany(selectedItems, targetBookId)
+    if (added === 0 || !isLastSaveOk()) {
+      handleMemoFailed()
+      return
+    }
+    setCheckedKeys(new Set())
+    setMemoToast({ kind: 'success', transient: true, message: `${added}件を『${targetBookName}』に追加しました` })
+  }
+
   const handleBulkRemove = () => {
-    const trashed = memocho.trashMany(visible.map(memochoKeyOf), targetBookId)
+    const trashed = memocho.trashMany(selectedItems.map(memochoKeyOf), targetBookId)
     setBulkDeleteConfirm(false)
+    if (trashed === 0 || !isLastSaveOk()) {
+      setMemoToast({ kind: 'error', message: '選択した施設を削除できませんでした' })
+      return
+    }
+    setCheckedKeys(new Set())
     setMemoToast({ kind: 'success', message: `${trashed}件を『${targetBookName}』から削除しました` })
   }
 
+  const registrationBookButton = (
+    <BookPickerButton picker={bookPicker} value={targetBookId} book={targetBook}
+      placeholder={DEFAULT_BOOK_NAME} label="登録冊子" theme={bookTheme(targetBook?.theme)} />
+  )
+  const registrationBookList = bookPicker.open && (
+    <BookPickerList picker={bookPicker} books={books} value={targetBookId}
+      onSelect={(id) => {
+        setRegistrationBookId(id)
+        setBulkDeleteConfirm(false)
+      }} />
+  )
+
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(visible, results)
   const openTool = (tool) => {
+    bookPicker.setOpen(false)
+    setCheckedKeys(new Set())
     setBulkDeleteConfirm(false)
     setActiveTool((active) => active === tool ? null : tool)
   }
@@ -307,28 +339,12 @@ function PoiMobileList() {
           )}
         </aside>
       )}
-      {hasResults && (
-        <label className="scrap-paper mx-3 mt-2 flex shrink-0 items-center gap-2 p-2 text-sm font-medium text-slate-700">
-          <span className="shrink-0">登録冊子：</span>
-          <select
-            value={targetBookId}
-            onChange={(event) => {
-              setRegistrationBookId(event.target.value)
-              // 登録先が変わったら一括削除の確認は取り消す（前の冊子の確認文を残さない）
-              setBulkDeleteConfirm(false)
-            }}
-            className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-          >
-            <BookOptions books={books} />
-          </select>
-        </label>
-      )}
-      {hasResults && (
+      {(hasResults || (status === 'success' && state.resultSearchArea)) && (
         <WorkspaceToolPanel
           tools={[
             { key: 'map', label: 'マップ' },
-            { key: 'filter', label: '絞り込み' },
-            { key: 'select', label: '選択' },
+            { key: 'filter', label: '絞り込み', available: hasResults },
+            { key: 'select', label: '選択', available: hasResults },
           ]}
           activeTool={activeTool}
           onToolClick={openTool}
@@ -346,12 +362,13 @@ function PoiMobileList() {
               selection={selection}
               // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
               center={searchCenter}
+              searchArea={state.resultSearchArea}
               // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
               // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
               // state に無い）にはボタンを出さない
               onResearchArea={searchSource === 'municipality' || resultSample != null || resultCompound ? null : handleResearchArea}
             />
-          ) : activeTool === 'filter' ? (
+          ) : hasResults && activeTool === 'filter' ? (
             <WorkspaceFilters
               items={results}
               filters={resultFilters}
@@ -360,47 +377,63 @@ function PoiMobileList() {
               onClearAll={resetFilters}
               defaultSortLabel="距離の近い順"
             />
-          ) : activeTool === 'select' ? (
+          ) : hasResults && selecting ? (
             <div className="flex flex-wrap items-center gap-2 p-3">
               {bulkDeleteConfirm ? (
                 <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="一括削除の確認">
                   <span className="text-xs font-bold text-rose-700">
-                    表示中の{bulkStats.registered}件を『{targetBookName}』から削除しますか？
+                    選択した施設のうち{registeredCount}件を『{targetBookName}』から削除しますか？
                   </span>
                   <button
                     type="button"
                     onClick={handleBulkRemove}
-                    className="min-h-[36px] rounded-lg border border-rose-600 bg-rose-600 px-2.5 text-xs font-bold text-white hover:bg-rose-700 focus-visible:outline-primary-500"
+                    className="min-h-11 rounded-lg border border-rose-600 bg-rose-600 px-2.5 text-xs font-bold text-white hover:bg-rose-700 focus-visible:outline-primary-500"
                   >
                     削除する
                   </button>
                   <button
                     type="button"
                     onClick={() => setBulkDeleteConfirm(false)}
-                    className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-[#faf3e3] focus-visible:outline-primary-500"
+                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-[#faf3e3] focus-visible:outline-primary-500"
                   >
                     キャンセル
                   </button>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-1.5">
+                <>
+                  <span aria-live="polite" className="text-sm text-slate-700">{selectedItems.length}件選択中</span>
+                  <button type="button" onClick={() => setCheckedKeys(new Set(visible.map(memochoKeyOf)))}
+                    disabled={visible.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
+                    全て選択
+                  </button>
+                  <button type="button" onClick={() => setCheckedKeys(new Set())}
+                    disabled={selectedItems.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
+                    全て解除
+                  </button>
+                  <div className="flex w-56 max-w-full items-center gap-2">
+                    {registrationBookButton}
+                    <button
+                      type="button"
+                      onClick={handleBulkAdd}
+                      disabled={selectedItems.length === registeredCount}
+                      className="min-h-11 shrink-0 rounded-lg border border-primary-600 bg-primary-600 px-2.5 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      追加
+                    </button>
+                  </div>
                   <button
                     type="button"
-                    onClick={handleBulkAdd}
-                    disabled={bulkStats.unregistered === 0}
-                    className="min-h-[36px] rounded-lg border border-primary-600 bg-primary-600 px-2.5 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                    onClick={() => {
+                      bookPicker.setOpen(false)
+                      setBulkDeleteConfirm(true)
+                    }}
+                    disabled={registeredCount === 0}
+                    className="min-h-11 rounded-lg border border-rose-300 bg-white px-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    全て追加
+                    削除
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setBulkDeleteConfirm(true)}
-                    disabled={bulkStats.registered === 0}
-                    className="min-h-[36px] rounded-lg border border-rose-300 bg-white px-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    全て削除
-                  </button>
-                </div>
+                  {registrationBookList}
+                </>
               )}
             </div>
           ) : null}
@@ -461,7 +494,16 @@ function PoiMobileList() {
               registrationBookId={targetBookId}
               selected={selectedKey === `${r.type}/${r.id}`}
               showMapThumb
-              onSelect={handleFacilitySelect}
+              onSelect={selecting ? () => toggleChecked(memochoKeyOf(r)) : handleFacilitySelect}
+              selectionOnly={selecting}
+              hideMemoToggle={selecting}
+              cornerAction={selecting && (
+                <FacilityCardCheckbox
+                  label={`${facilityName(r, '（名称無し）')}を追加・削除対象に選ぶ`}
+                  checked={checkedKeys.has(memochoKeyOf(r))}
+                  onChange={() => toggleChecked(memochoKeyOf(r))}
+                />
+              )}
               onMemoAdded={handleMemoAdded}
               onMemoFailed={handleMemoFailed}
             />
@@ -574,7 +616,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
 
   return (
     <div className="h-full flex flex-col scrapbook-bg [container-type:size]">
-      {hasResults && (
+      {(hasResults || (status === 'success' && state.resultSearchArea)) && (
         <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
           <CollapsibleResultsMap
             panelClassName="scrap-paper"
@@ -586,6 +628,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
             onMarkerClick={handleMarkerSelect}
             // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
             center={searchCenter}
+            searchArea={state.resultSearchArea}
             // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
             // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
             // state に無い）にはボタンを出さない

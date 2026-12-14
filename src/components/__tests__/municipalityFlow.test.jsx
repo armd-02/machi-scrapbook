@@ -192,8 +192,8 @@ function openMuniSection() {
   fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
 }
 
-// 「場所の指定」セクション要素（scope 用）
-const muniSection = () => screen.getByRole('region', { name: '場所の指定' })
+// 共通の目的タイルを除き、自治体検索タブ内のフォームを操作する。
+const muniSection = () => screen.getByRole('tabpanel', { name: '都道府県から探す' })
 
 // セクション内の「検索する」ボタン（トップ画面には同名ボタンが複数あるため必ずscope指定）
 const sectionSearchBtn = (scope) => within(scope).getByRole('button', { name: '検索する' })

@@ -132,7 +132,7 @@ export default function PcShell() {
   return (
     <div className="flex flex-col h-dvh scrapbook-bg text-slate-800 relative">
       {/* (#76) 共通ヘッダー: アイコン＋タイトル（押下でトップへ）＋ハンバーガーメニュー。全幅 */}
-      <AppHeader onGoTop={goTop} />
+      <AppHeader onGoTop={goTop} menuMode={active === 'other' ? null : active} />
 
       <StatusBanner />
 
