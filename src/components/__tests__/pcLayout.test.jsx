@@ -186,8 +186,8 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     await expectRightListVisible()
 
     // 右ペイン: 一覧。モックはクエリ問わず3件返し、種別フィルタ（catFilter）は
-    // 検索フォームのカテゴリをミラーしないため、全3件が表示される（3件中、3件）。
-    expect(within(getRightPane()).getByText(/3件中、3件を表示/)).toBeTruthy()
+    // 検索フォームのカテゴリをミラーしないため、全3件が表示される。
+    expect(within(getRightPane()).getByText('全3件')).toBeTruthy()
     // 左ペイン: 検索（トップ表示）がそのまま（地図モードの検索ボタンが在席）
     expect(getLeftPane().hasAttribute('hidden')).toBe(false)
     expect(within(getLeftPane()).getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()

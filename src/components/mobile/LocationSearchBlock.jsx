@@ -44,7 +44,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
     // 「場所の指定」セクション
     topAreaTab, setTopAreaTab,
     placeQuery, handlePlaceQueryChange, handleGeocodePlace, handlePlaceFocus, handlePlaceBlur,
-    geocoding, searchError, stationError, placeAreaSet, unifiedSuggest, candidatesHeading, onPlaceSelect,
+    geocoding, searchError, stationError, placeAreaSet, showHistory, unifiedSuggest, candidatesHeading, onPlaceSelect,
     handleUseCurrentLocation, locating, locationFlash,
     selectedTemplate, muniCriteria, handleMuniSectionSearch,
     // POI説明
@@ -147,11 +147,13 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
               onPlaceBlur={handlePlaceBlur}
               geocodeDisabled={geocoding}
               searchError={searchError}
+              locationError={state.errorKind === 'location' && !placeAreaSet ? state.error : null}
               stationError={stationError}
               areaSet={placeAreaSet}
               geocoding={geocoding}
               disabled={state.status === 'loading'}
               candidates={unifiedSuggest}
+              floatCandidates={showHistory}
               candidatesHeading={candidatesHeading}
               onCandidateSelect={onPlaceSelect}
               onUseCurrentLocation={handleUseCurrentLocation}
@@ -219,9 +221,9 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
         >
         </QuickTopTiles>
       )}
-      {/* (#xx) バリデーションエラー（場所未設定・種別未選択）は上部の StatusBanner ではなく、
+      {/* (#xx) 種別未選択のエラーは
           検索ボタンの直下にそのまま表示する（role="alert"）。改行は whitespace-pre-line で保持 */}
-      {(state.errorKind === 'location' || state.errorKind === 'category') && (
+      {state.errorKind === 'category' && (
         <div role="alert" className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 mt-2">
           <span className="text-red-600 text-sm font-medium whitespace-pre-line">
             ⚠️ {state.error}

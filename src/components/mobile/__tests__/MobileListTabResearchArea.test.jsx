@@ -75,7 +75,7 @@ describe('MobileListTab: このエリアで再検索 (onResearchArea)', () => {
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
 
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     // 地図の生成と load の完了を待つ
     await waitFor(() => {
       const map = mockState.api._state.maps[0]
@@ -119,7 +119,7 @@ describe('MobileListTab: このエリアで再検索 (onResearchArea)', () => {
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
 
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     expect(screen.queryByRole('button', { name: 'このエリアで再検索' })).toBeNull()
   })
 
@@ -129,7 +129,7 @@ describe('MobileListTab: このエリアで再検索 (onResearchArea)', () => {
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
 
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     expect(screen.queryByRole('button', { name: 'このエリアで再検索' })).toBeNull()
   })
 })

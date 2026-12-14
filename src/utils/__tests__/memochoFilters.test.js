@@ -42,11 +42,12 @@ const item = (over = {}) => ({
 })
 
 describe('DEFAULT_MEMO_FILTERS', () => {
-  it('全条件未適用の初期値であり、キー名は resultFilters（検索一覧）と統一されている', () => {
+  it('全条件未適用の初期値を持つ', () => {
     expect(DEFAULT_MEMO_FILTERS).toEqual({
       nameFilter: '',
       catFilter: null,
       cuisine: '',
+      genres: null,
       wifi: 'all',
       power: 'all',
       wheelchair: 'all',

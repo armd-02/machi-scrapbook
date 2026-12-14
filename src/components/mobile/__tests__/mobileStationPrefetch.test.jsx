@@ -14,7 +14,7 @@ import { clearCache } from '../../../utils/overpass'
  *
  * - 駅ファイルの読み込みはトップ表示時に開始される（入力欄のフォーカスなしで
  *   fetch が出る）
- * - 駅候補は入力だけで取得できる（フォーカス不要）。トップ表示時点でデータが
+ * - 駅候補は入力欄のフォーカスで表示する。トップ表示時点でデータが
  *   準備済みであることの確認
  *
  * 失敗経路（通信エラーの表示）は mobileStationLoadError.test.jsx で検証する。
@@ -123,7 +123,7 @@ describe('駅ファイルはトップ表示時に読み込まれる', () => {
     expect(stationsFetchUrls[0]).toContain('data/stations.json')
   })
 
-  it('駅候補は入力だけで取得できる（フォーカス不要）。トップ表示時点でデータが準備済み', async () => {
+  it('駅候補は入力欄のフォーカスで表示する。トップ表示時点でデータが準備済み', async () => {
     renderApp()
 
     // フォーカスせずに入力する
@@ -131,7 +131,10 @@ describe('駅ファイルはトップ表示時に読み込まれる', () => {
     expect(document.activeElement).not.toBe(input)
     fireEvent.change(input, { target: { value: '梅田' } })
 
-    // 駅ファイル由来の候補が出る（フォーカスなし・周辺 Overpass 取得なし）。
+    expect(getSuggestOptions()).toHaveLength(0)
+    fireEvent.focus(input)
+
+    // 駅ファイル由来の候補が出る。
     // 入力時点で駅ファイルがまだ反映されていなくても、反映後にサジェストが
     // 再導出されるため候補が出る（waitFor で待機）
     await waitFor(() => {

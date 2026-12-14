@@ -606,16 +606,18 @@ const ratingGroup = () => screen.getByRole('group', { name: '評価で絞る' })
 // フィルタの意味を反映: ★N以上で絞り込む（N=1..4）／★5のみで絞り込む
 const RATING_STAR_NAMES = ['★1以上で絞り込む', '★2以上で絞り込む', '★3以上で絞り込む', '★4以上で絞り込む', '★5のみで絞り込む']
 const ratingStar = (n) => within(ratingGroup()).getByRole('button', { name: RATING_STAR_NAMES[n - 1] })
-// セレクトボックス風ボタン（「料理ジャンル: …」＋ ▾）。aria-label「料理ジャンルで絞り込む」
-const cuisineHeader = () => screen.queryByRole('button', { name: /料理ジャンル/ })
+// セレクトボックス風ボタン（選択内容＋ ▾）。aria-label「料理ジャンルで絞り込む」
+const cuisineHeader = () => screen.queryByRole('button', { name: 'ジャンルで絞り込む' })
 // ドロップダウン内の選択肢グループ（チェックボックス群）
-const cuisineGroup = () => screen.queryByRole('group', { name: '料理ジャンルの選択肢' })
+const cuisineGroup = () => screen.queryByRole('group', { name: 'ジャンルの選択肢' })
 // 選択肢のチェックボックス（件数付きラベル）
 const cuisineCheck = (name) => within(cuisineGroup()).getByRole('checkbox', { name })
+const clearCuisines = () => fireEvent.click(within(cuisineGroup()).getByRole('button', { name: '全て解除' }))
+const selectAllCuisines = () => fireEvent.click(within(cuisineGroup()).getByRole('button', { name: '全て選択' }))
 const keywordInput = () => screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
 
 // (メモマップ) 折りたたみ見出し（開くのは見出しボタン「メモマップ」、閉じるのは ✕ ボタン）
-const memoMapToggle = () => screen.getByRole('button', { name: /メモマップ/ })
+const memoMapToggle = () => screen.getByRole('button', { name: 'マップ' })
 
 // 折りたたみ展開 → モックmapの load をフラッシュ
 async function openMemoMap() {
@@ -655,12 +657,12 @@ describe('MemochoSection: フィルタバー', () => {
       expect(ratingStar(n).getAttribute('aria-pressed')).toBe('false')
       expect(ratingStar(n).textContent).toBe('☆')
     }
-    // 料理行: ボタンから開くと、アイテムの tags.cuisine を集計したチェックボックス選択肢（件数付き）・未選択
+    // 料理行: ボタンから開くと、アイテムの tags.cuisine を集計したチェックボックス選択肢（件数付き）・初期状態は全選択
     // coffee は CUISINE_LABELS に載っていないため、仕様どおり生の値で表示される
     fireEvent.click(cuisineHeader())
-    expect(cuisineCheck('coffee（2件）').checked).toBe(false)
-    expect(cuisineCheck('ラーメン（2件）').checked).toBe(false)
-    expect(cuisineCheck('寿司（1件）').checked).toBe(false)
+    expect(cuisineCheck('coffee（2件）').checked).toBe(true)
+    expect(cuisineCheck('ラーメン（2件）').checked).toBe(true)
+    expect(cuisineCheck('寿司（1件）').checked).toBe(true)
 
     // フィルタ未適用: 全6件表示・件数は「6件」・クリアシンボルは非表示（スロットは確保済み）
     expect(screen.getByText('6件')).toBeTruthy()
@@ -705,12 +707,13 @@ describe('MemochoSection: フィルタバー', () => {
     expect(screen.getByText('6件')).toBeTruthy()
   })
 
-  it('料理の種別: チェックボックスでジャンルを選ぶとを含むアイテムだけ残り、外すと解除される', () => {
+  it('料理の種別: ジャンルを選ぶと該当アイテムに絞られ、全て選択で全件に戻る', () => {
     seedFilterItems()
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     fireEvent.click(cuisineHeader())
+    clearCuisines()
     fireEvent.click(cuisineCheck('ラーメン（2件）'))
     for (const name of ['ラーメンC', 'ラーメンE']) {
       expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
@@ -720,10 +723,38 @@ describe('MemochoSection: フィルタバー', () => {
     }
     expect(screen.getByText('全6件中、2件を表示')).toBeTruthy()
 
-    // チェック中の選択肢を外す → 解除（全件に戻る）
-    fireEvent.click(cuisineCheck('ラーメン（2件）'))
+    selectAllCuisines()
+    expect(cuisineCheck('寿司（1件）').checked).toBe(true)
     expect(screen.getByText('6件')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'カフェA（デフォルト）' })).toBeTruthy()
+  })
+
+  it('4種類のタグを件数付きで表示し、グループをまたいで選択できる', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      makeItem({ id: 1, name: '和食店', tags: { cuisine: 'japanese; Japanese' } }),
+      makeItem({ id: 2, name: '競技場', tags: { sport: 'baseball; tennis' } }),
+      makeItem({ id: 3, name: '博物館', tags: { museum: 'history' } }),
+      makeItem({ id: 4, name: '自販機', tags: { vending: 'drinks' } }),
+      makeItem({ id: 5, name: '公園', tags: {} }),
+    ]))
+    renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
+    fireEvent.click(cuisineHeader())
+    for (const [group, choice] of [
+      ['料理', '和食（1件）'], ['競技', '野球（1件）'],
+      ['展示テーマ', '歴史（1件）'], ['自販機の取扱品', '飲料（1件）'],
+    ]) {
+      expect(within(within(cuisineGroup()).getByRole('group', { name: group })).getByRole('checkbox', { name: choice }).checked).toBe(true)
+    }
+
+    clearCuisines()
+    fireEvent.click(cuisineCheck('和食（1件）'))
+    fireEvent.click(cuisineCheck('野球（1件）'))
+    expect(screen.getByText('全5件中、2件を表示')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /和食店/ })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /競技場/ })).toBeTruthy()
+    selectAllCuisines()
+    expect(screen.getByRole('heading', { name: /公園/ })).toBeTruthy()
   })
 
   it('料理ジャンル行は初期状態が閉じたセレクト（ボタンは表示・ドロップダウンは非表示・aria-expanded=false）', () => {
@@ -733,7 +764,7 @@ describe('MemochoSection: フィルタバー', () => {
 
     const header = cuisineHeader()
     expect(header).toBeTruthy()
-    expect(header.textContent).toContain('料理ジャンル: すべて')
+    expect(header.textContent).toContain('すべて')
     expect(header.getAttribute('aria-expanded')).toBe('false')
     expect(cuisineGroup()).toBeNull()
   })
@@ -745,12 +776,13 @@ describe('MemochoSection: フィルタバー', () => {
 
     // 開く → ラーメン選択肢にチェック → 再度閉じる
     fireEvent.click(cuisineHeader())
+    clearCuisines()
     fireEvent.click(cuisineCheck('ラーメン（2件）'))
     fireEvent.click(cuisineHeader())
 
-    // 閉じた状態＋選択中: ボタンは「料理ジャンル: ラーメン」・ドロップダウンは DOM に無い
+    // 閉じた状態＋選択中: ボタンは「ラーメン」・ドロップダウンは DOM に無い
     const header = cuisineHeader()
-    expect(header.textContent).toContain('料理ジャンル: ラーメン')
+    expect(header.textContent).toContain('ラーメン')
     expect(header.getAttribute('aria-expanded')).toBe('false')
     expect(cuisineGroup()).toBeNull()
     // フィルタ自体は効いたまま（2件だけ表示）
@@ -893,7 +925,8 @@ describe('MemochoSection: フィルタバー', () => {
 
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
     fireEvent.click(cuisineHeader())
-    expect(within(cuisineGroup()).queryByRole('checkbox', { name: '寿司（1件）' })).toBeNull()
+    expect(cuisineCheck('寿司（1件）')).toBeTruthy()
+    clearCuisines()
     fireEvent.click(cuisineCheck('ラーメン（2件）'))
 
     expect(screen.getByRole('heading', { name: 'ラーメンC（デフォルト）' })).toBeTruthy()
@@ -958,7 +991,8 @@ describe('MemochoSection: フィルタバー', () => {
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
     fireEvent.click(wcCheck())
     fireEvent.click(cuisineHeader())
-    fireEvent.click(cuisineCheck('ラーメン（1件）'))
+    clearCuisines()
+    fireEvent.click(cuisineCheck('ラーメン（2件）'))
     fireEvent.click(ratingStar(2))
 
     // 5条件の AND で一致するのはラーメンCだけ（rating 3 が ★2以上を満足）
@@ -987,7 +1021,7 @@ describe('MemochoSection: フィルタバー', () => {
     for (let n = 1; n <= 5; n++) {
       expect(ratingStar(n).getAttribute('aria-pressed')).toBe('false')
     }
-    expect(cuisineCheck('ラーメン（2件）').checked).toBe(false)
+    expect(cuisineCheck('ラーメン（2件）').checked).toBe(true)
     expect(screen.getByText('6件')).toBeTruthy()
     for (const name of ['カフェA', 'カフェB', 'ラーメンC', 'ラーメンE', '寿司D', 'みらい公園']) {
       expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
@@ -1009,7 +1043,7 @@ describe('MemochoSection: フィルタバー', () => {
     expect(screen.getByRole('button', { name: 'フィルタをクリア' })).toBeTruthy()
   })
 
-  it('cuisine タグを持つアイテムが皆無なら料理ジャンル行は出ない（見出し行も含めて行ごと非表示・他は出る）', () => {
+  it('ジャンルを持つ施設がなければ、ジャンル欄に選択肢がないと表示する', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([PARK]))
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
@@ -1018,7 +1052,8 @@ describe('MemochoSection: フィルタバー', () => {
     expect(wifiGroup()).toBeTruthy()
     expect(wcCheck()).toBeTruthy()
     expect(ratingGroup()).toBeTruthy()
-    expect(cuisineHeader()).toBeNull()
+    expect(cuisineHeader().disabled).toBe(true)
+    expect(cuisineHeader().textContent).toContain('該当ジャンルなし')
     expect(cuisineGroup()).toBeNull()
   })
 
@@ -1109,13 +1144,26 @@ describe('MemochoSection: 横長コンパクトフィルタバー（id 28。1行
 })
 
 describe('MemochoSection: メモマップ（保存済み施設を地図で表示）', () => {
-  it('メモマップと絞り込みは同じ紙のスタイルを使う', () => {
+  it('地図・フィルタ・選択操作が同じパネルを切り替える', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()
-    const panel = memoMapToggle().closest('.results-map-panel')
-    expect(panel.classList.contains('scrap-paper')).toBe(true)
-    expect(panel.classList.contains('bg-white')).toBe(false)
-    expect(screen.getByRole('button', { name: /絞り込み/ }).closest('.scrap-paper')).toBeTruthy()
+    const map = memoMapToggle()
+    const filter = screen.getByRole('button', { name: /絞り込み/ })
+    const select = screen.getByRole('button', { name: '選択' })
+    const panel = document.getElementById(map.getAttribute('aria-controls'))
+
+    expect(panel.hidden).toBe(true)
+    fireEvent.click(map)
+    expect(panel.querySelector('.results-map-body')).toBeTruthy()
+    fireEvent.click(filter)
+    expect(panel.querySelector('.results-map-body')).toBeNull()
+    expect(within(panel).getByRole('textbox')).toBeTruthy()
+    fireEvent.click(select)
+    expect(within(panel).queryByRole('textbox')).toBeNull()
+    expect(within(panel).getByRole('button', { name: '全て選択' })).toBeTruthy()
+    fireEvent.click(map)
+    expect(within(panel).queryByRole('button', { name: '全て選択' })).toBeNull()
+    expect(panel.querySelector('.results-map-body')).toBeTruthy()
   })
 
   it('座標を持つアイテムが施設アイコンピンで地図に表示される（既定は折りたたみ・展開でピンが出る）', async () => {
@@ -1147,15 +1195,16 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
       makeItem({ id: 2002, name: 'ラーメン屋', tags: { name: 'ラーメン屋', cuisine: 'ramen' } }),
     ]))
     renderSection()
-    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
     await openMemoMap()
     const map = getMemoMap()
     await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
 
     // キーワード「珈琲」で絞り込む → 珈琲店だけ残る
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
     fireEvent.change(keywordInput(), { target: { value: '珈琲' } })
+    await openMemoMap()
     await waitFor(() => {
-      const features = map._lastGeoJSON.data.features
+      const features = getMemoMap()._lastGeoJSON.data.features
       expect(features).toHaveLength(1)
       expect(features[0].properties.key).toBe('default/node/1001')
     })
@@ -1216,13 +1265,12 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     ]))
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
-    await openMemoMap()
-    const map = getMemoMap()
-    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
 
     // キーワード「珈琲」で絞り込む（ラーメン屋が除外される）
     fireEvent.change(keywordInput(), { target: { value: '珈琲' } })
-    await waitFor(() => expect(getMemoMap()._lastGeoJSON.data.features).toHaveLength(1))
+    await openMemoMap()
+    const map = getMemoMap()
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(1))
 
     // 除外されたラーメン屋のピンをタップ → 選択されない
     act(() => {
@@ -1243,7 +1291,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
 
     // カードは表示されるが、地図ブロックは出ない
     expect(screen.getByText('テスト珈琲店')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /メモマップ/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'マップ' })).toBeNull()
     expect(mockState.api._state.maps).toHaveLength(0)
   })
 
@@ -1253,7 +1301,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     ]))
     renderSection({ view: 'trash' })
 
-    expect(screen.queryByRole('button', { name: /メモマップ/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'マップ' })).toBeNull()
     expect(mockState.api._state.maps).toHaveLength(0)
   })
 
@@ -1297,7 +1345,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
 
 // ===== レイアウト: 検索結果画面（MobileListTab）に揃える =====
 describe('MemochoSection: レイアウト（見出しとメモマップを固定・リストは独立スクロール）', () => {
-  it('見出しと並び順が最上部に固定され、地図の下でフィルタとカードリストがスクロールする', () => {
+  it('見出しと操作タブは固定され、カードリストは独立してスクロールする', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()
 
@@ -1308,7 +1356,7 @@ describe('MemochoSection: レイアウト（見出しとメモマップを固定
     expect(section.className).toContain('flex-col')
 
     // メモマップは見出しより後の固定領域
-    const mapBlock = screen.getByRole('button', { name: /メモマップ/ }).closest('.shrink-0')
+    const mapBlock = screen.getByRole('button', { name: 'マップ' }).closest('.shrink-0')
     const heading = screen.getByRole('heading', { name: 'スクラップブック' })
     expect(mapBlock).toBeTruthy()
     expect(mapBlock.className).toContain('shrink-0')
@@ -1317,7 +1365,11 @@ describe('MemochoSection: レイアウト（見出しとメモマップを固定
     // フィルタ・カードリストは独立スクロールエリア内
     const scrollArea = section.querySelector('.overflow-y-auto')
     expect(section.firstElementChild.contains(heading)).toBe(true)
-    expect(section.firstElementChild.contains(screen.getByRole('combobox', { name: '並び順' }))).toBe(true)
+    expect(screen.queryByRole('combobox', { name: '並び順' })).toBeNull()
+    const filter = screen.getByRole('button', { name: '絞り込み' })
+    fireEvent.click(filter)
+    const panel = document.getElementById(filter.getAttribute('aria-controls'))
+    expect(within(panel).getByRole('combobox', { name: '並び順' }).value).toBe('none')
     expect(scrollArea.className).toContain('overflow-y-auto')
     expect(scrollArea.className).toContain('min-h-0')
     const card = document.getElementById('memocho-card-default/node/1001')
@@ -1339,7 +1391,7 @@ describe('MemochoSection: レイアウト（見出しとメモマップを固定
     const heading = screen.getByRole('heading', { name: 'スクラップブック' })
     expect(scrollArea.contains(heading)).toBe(false)
     expect(section.firstElementChild.contains(heading)).toBe(true)
-    expect(screen.queryByRole('button', { name: /メモマップ/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'マップ' })).toBeNull()
   })
 })
 
@@ -1575,14 +1627,15 @@ describe('MemochoSection: カード列数の仕様を3画面で統一しCSSを�
   })
 })
 
-// 折りたたみ中も条件を保持し、固定行から並び順を操作できる。
+// 折りたたみ中も条件と並び順を保持する。
 describe('MemochoSection: フィルタの開閉と要約', () => {
-  it('設備・種別・料理と星5の条件を指定順の要約で表示する', () => {
+  it('設備・料理と星5の条件を要約し、種別の列挙は表示しない', () => {
     seedFilterItems()
     renderSection()
     const toggle = screen.getByRole('button', { name: /^絞り込み/ })
     fireEvent.click(toggle)
     fireEvent.click(cuisineHeader())
+    clearCuisines()
     fireEvent.click(cuisineCheck('ラーメン（2件）'))
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: '電源' }))
     fireEvent.click(wcCheck())
@@ -1590,11 +1643,10 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     const category = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(category)
     const checks = within(screen.getByRole('group', { name: '種別の選択肢' })).getAllByRole('checkbox')
-    const label = checks[0].parentElement.textContent.replace(/（.*$/, '')
     // 未設定（全選択）なので、最初選択肢以外を外すと最初の選択肢だけが残る
     checks.slice(1).forEach((c) => fireEvent.click(c))
     fireEvent.click(toggle)
-    expect(screen.getByText(`電源・車椅子・★5以上・種別: ${label}・料理: ラーメン`)).toBeTruthy()
+    expect(screen.getByText('電源・車椅子・★5以上・ジャンル: ラーメン')).toBeTruthy()
   })
 
   it('初期状態は閉じており、開閉後も適用条件の要約と絞り込み結果を保持する', () => {
@@ -1605,6 +1657,7 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle.closest('.scrap-paper').contains(keywordInput())).toBe(true)
     fireEvent.change(keywordInput(), { target: { value: 'カフェ' } })
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
     fireEvent.click(ratingStar(3))
@@ -1613,9 +1666,12 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
     expect(screen.getByText('キーワード「カフェ」・Wi-Fi・★3以上')).toBeTruthy()
-    fireEvent.change(screen.getByRole('combobox', { name: '並び順' }), { target: { value: 'asc' } })
-    expect(toggle.textContent).not.toContain('名前あ行順')
+    expect(screen.queryByRole('combobox', { name: '並び順' })).toBeNull()
     fireEvent.click(toggle)
+    fireEvent.change(screen.getByRole('combobox', { name: '並び順' }), { target: { value: 'asc' } })
+    fireEvent.click(toggle)
+    fireEvent.click(toggle)
+    expect(screen.getByRole('combobox', { name: '並び順' }).value).toBe('asc')
     expect(keywordInput().value).toBe('カフェ')
     fireEvent.click(screen.getByRole('button', { name: 'フィルタをクリア' }))
     expect(screen.queryByText('キーワード「カフェ」・Wi-Fi・★3以上')).toBeNull()

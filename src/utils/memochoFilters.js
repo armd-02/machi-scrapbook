@@ -5,15 +5,15 @@
  * 共通の判定関数（matchesKeyword / matchesWifi / matchesWheelchair /
  * matchesRating）と適用処理（applyResultFilters / hasActiveFilters）は
  * utils/resultFilters.js に集約されており、このモジュールでは
- * 「メモ帳側のフィルタ状態の既定形状」とその利便ラッパーのみを持つ。
+ * メモ帳側の既定値を補う。
  *
- * 状態のキー名は検索一覧の resultFilters と同じ（形状統一）。
  * メモ帳のフィルタ状態は画面ローカル（useState）に置かれ、
  * アプリ全体の resultFilters（App reducer）とは混ぜない。
  *
  *   - nameFilter:    キーワード（name + name:ja + メモ本文の部分一致）
  *   - catFilter:     施設タイプラベル（facilityTypeLabel）。カードに現れる種別名で一致
- *   - cuisine:       料理ジャンル
+ *   - cuisine:       共通の料理ジャンル条件
+ *   - genres:        複数の OSM タグキーを横断するジャンル選択
  *   - wifi:          WiFi（all | yes | no。未登録はどちらにも含めない）
  *   - power:         電源（all | yes。「あり」= 3状態判定の 'yes' のみ）
  *   - wheelchair:    車椅子対応（しきい値型の単一選択）。'all' | 'gte_partial' | 'gte_yes'。
@@ -36,11 +36,12 @@ import {
 // 共通ロジックの再エクスポート（既存の import 先を維持するためのブリッジ）
 export { matchesKeyword, matchesWifi, matchesWheelchair, matchesRating }
 
-/** メモ帳フィルタの既定値（全キー明示。キー名は resultFilters と統一） */
+/** メモ帳フィルタの既定値（全キー明示） */
 export const DEFAULT_MEMO_FILTERS = {
   nameFilter: '',
   catFilter: null, // null = 未設定（絞り込みなし）。[] は明示的な空選択（0件）
   cuisine: '',
+  genres: null,
   wifi: 'all',
   power: 'all',
   wheelchair: 'all',

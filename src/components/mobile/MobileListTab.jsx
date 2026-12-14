@@ -3,16 +3,18 @@ import OperationNotice, { useOperationNotice } from '../OperationNotice'
 import { compoundCriteria } from '../../utils/compoundSearch'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
-import { applyResultFilters, hasActiveFilters, cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
+import { applyResultFilters, hasActiveFilters, genreLabelOf, cuisineLabelOf } from '../../utils/resultFilters'
 import EditPanel from '../EditPanel'
 import MobileFacilityCard from './MobileFacilityCard'
 import MemoIcon from './MemoIcon'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
+import WorkspaceToolPanel from './WorkspaceToolPanel'
+import WorkspaceFilters from './WorkspaceFilters'
+import WorkspaceHeading from './WorkspaceHeading'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import BarrierFreeSummary from './BarrierFreeSummary'
 import {
-  FilterInput, FilterSelect, WifiPowerRow, CategorySelect, CuisineChips,
-  PairedFilterRow, FilterCheckbox, KEYWORD_LABEL
+  FilterInput, FilterSelect, FilterCheckbox, KEYWORD_LABEL
 } from '../ResultFilterBar'
 import AttributeCompleteness from '../AttributeCompleteness'
 import WorkspacePowerWifiSummary from '../WorkspacePowerWifiSummary'
@@ -116,17 +118,13 @@ function FilterToggleButton({ open, active, summary, onToggle }) {
 
 function PoiMobileList() {
   const { state, dispatch } = useApp()
-  const { results, status, resultFilters, searchSource, resultSample, resultCompound } = state
-  const { nameFilter, sortDir } = resultFilters
+  const { results, status, resultFilters, searchSource, resultSample, resultCompound, resultContext } = state
   const { books } = useScrapbooks()
   // (#76 V3) 登録先冊子はモジュールストア＋localStorage に持ち、一覧タブと詳細シートで共有する
   const { registrationBookId, setRegistrationBookId } = useRegistrationBook()
   const [dismissedSample, setDismissedSample] = useState(null)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
-  // (折りたたみフィルタバー) 絞り込みパネルの開閉（スクラップブック・公開マップと
-  // 揃えて初期は閉じ、見出しボタンで開閉する。折りたたみ中も条件が有効なら
-  // 要約を添えて分かるようにする）
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [activeTool, setActiveTool] = useState(null)
   const targetBookId = books.some((book) => book.id === registrationBookId)
     ? registrationBookId
     : DEFAULT_BOOK_ID
@@ -173,29 +171,24 @@ function PoiMobileList() {
   )
   const filtersActive = hasActiveFilters(poiFilters)
 
-  // 折りたたみ中に表示する有効条件の要約（この画面のUIが扱う条件のみ。
-  // 他に有効な条件があるのに要約が空ならトグル側が「絞り込み中」を出す）
-  const poiSelectedCategories = normalizeCategoryFilter(poiFilters.catFilter) || []
+  // 有効な絞り込みを一覧の件数欄で確認できるようにする。
   const poiFilterSummary = [
     (poiFilters.nameFilter || '').trim() && `キーワード「${poiFilters.nameFilter.trim()}」`,
     poiFilters.wifi !== 'all' && 'Wi-Fi',
     poiFilters.power !== 'all' && '電源',
     poiFilters.wheelchair !== 'all' && '車椅子',
-    poiSelectedCategories.length > 0 && `種別: ${poiSelectedCategories.join('、')}`,
+    Array.isArray(poiFilters.genres) && (poiFilters.genres.length
+      ? `ジャンル: ${genreLabelOf(poiFilters.genres[0])}` + (poiFilters.genres.length > 1 ? ` ほか${poiFilters.genres.length - 1}件` : '')
+      : 'ジャンル: 選択なし'),
     poiFilters.cuisine && `料理: ${cuisineLabelOf(poiFilters.cuisine)}`,
     poiFilters.sortDir !== 'none' && '並び順変更',
   ].filter(Boolean).join('・')
 
-  // 料理ジャンルの件数は、同じジャンルでさらに絞る前の結果から集計する。
-  const cuisineFacets = useMemo(() => cuisineFacetValues(
-    applyResultFilters(results, { ...poiFilters, cuisine: '', sortDir: 'none' }),
-    10,
-    poiFilters.cuisine,
-  ), [results, poiFilters])
-  // 「フィルタ適用中」マーカーはフィルタが実際に件数を減らしているときだけ出す
-  // （検索時にカテゴリを選択済みの場合は結果が既に絞り込まれているため不要）
   const narrowing = filtersActive && filtered.length < (results || []).length
-
+  const { place, subject } = resultContext ?? {}
+  const resultTitle = `${place ? place + 'の' : ''}${subject ? `「${subject}」` : ''}検索結果`
+  const totalLabel = `全${(results || []).length.toLocaleString()}件`
+  const resultCount = narrowing ? `${totalLabel}中、${filtered.length.toLocaleString()}件を表示` : totalLabel
   const hasResults = status === 'success' && (results || []).length > 0
   const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
   // 一括追加・一括削除のトースト/確認文で使う登録先冊子名
@@ -230,6 +223,18 @@ function PoiMobileList() {
   }
 
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(visible, results)
+  const openTool = (tool) => {
+    setBulkDeleteConfirm(false)
+    setActiveTool((active) => active === tool ? null : tool)
+  }
+  const handleFacilitySelect = (item, geometry, options) => {
+    selectFacility(item, geometry, options)
+    const key = `${item.type}/${item.id}`
+    if (selectedKey !== key && (geometry || (Number.isFinite(item.lon) && Number.isFinite(item.lat)))) {
+      setBulkDeleteConfirm(false)
+      setActiveTool('map')
+    }
+  }
   const listRef = useRef(null)
   const { search } = useSearch()
   const handleResearchArea = useResearchArea(search)
@@ -245,11 +250,23 @@ function PoiMobileList() {
   const resetFilters = () => {
     // 検索フォームのカテゴリ・目的選択も一緒に解除する（状態の整合性）
     dispatch({ type: searchFormType, payload: { category: '', purpose: '' } })
-    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: null, purposeFilter: '', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' })
+    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: null, purposeFilter: '', sortDir: 'none', cuisine: '', genres: null, wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' })
   }
 
   return (
     <div className="relative h-full flex flex-col scrapbook-bg [container-type:size]">
+      {status === 'success' && (
+        <WorkspaceHeading title={resultTitle}>
+          {hasResults ? (
+            <button type="button" aria-expanded={summaryExpanded}
+              className="inline-flex min-h-5 items-center gap-1 rounded hover:bg-amber-50 focus-visible:outline-primary-500"
+              onClick={() => setSummaryExpanded((expanded) => !expanded)}>
+              <span>{resultCount}</span>
+              <MemoIcon name={summaryExpanded ? 'up' : 'down'} />
+            </button>
+          ) : resultCount}
+        </WorkspaceHeading>
+      )}
       {status === 'success' && resultCompound && (
         <div className="mx-3 mt-2 flex shrink-0 flex-wrap items-center gap-2 text-sm">
           <strong className="break-all">{resultCompound.place} {resultCompound.term}</strong>
@@ -291,23 +308,103 @@ function PoiMobileList() {
         </aside>
       )}
       {hasResults && (
-        <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
-          <CollapsibleResultsMap
-            panelClassName="scrap-paper"
-            onViewportChange={setResultsMapCenter}
-            results={visible}
-            fitPoiDensity
-            showWindowControls
-            onMarkerClick={handleMarkerSelect}
-            selection={selection}
-            // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
-            center={searchCenter}
-            // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
-            // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
-            // state に無い）にはボタンを出さない
-            onResearchArea={searchSource === 'municipality' || resultSample != null || resultCompound ? null : handleResearchArea}
-          />
-        </div>
+        <label className="scrap-paper mx-3 mt-2 flex shrink-0 items-center gap-2 p-2 text-sm font-medium text-slate-700">
+          <span className="shrink-0">登録冊子：</span>
+          <select
+            value={targetBookId}
+            onChange={(event) => {
+              setRegistrationBookId(event.target.value)
+              // 登録先が変わったら一括削除の確認は取り消す（前の冊子の確認文を残さない）
+              setBulkDeleteConfirm(false)
+            }}
+            className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+          >
+            <BookOptions books={books} />
+          </select>
+        </label>
+      )}
+      {hasResults && (
+        <WorkspaceToolPanel
+          tools={[
+            { key: 'map', label: 'マップ' },
+            { key: 'filter', label: '絞り込み' },
+            { key: 'select', label: '選択' },
+          ]}
+          activeTool={activeTool}
+          onToolClick={openTool}
+        >
+          {activeTool === 'map' ? (
+            <CollapsibleResultsMap
+              panelClassName=""
+              collapsible={false}
+              onRequestClose={() => setActiveTool(null)}
+              onViewportChange={setResultsMapCenter}
+              results={visible}
+              fitPoiDensity
+              showWindowControls
+              onMarkerClick={handleMarkerSelect}
+              selection={selection}
+              // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
+              center={searchCenter}
+              // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
+              // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
+              // state に無い）にはボタンを出さない
+              onResearchArea={searchSource === 'municipality' || resultSample != null || resultCompound ? null : handleResearchArea}
+            />
+          ) : activeTool === 'filter' ? (
+            <WorkspaceFilters
+              items={results}
+              filters={resultFilters}
+              onChange={setFilters}
+              filtersActive={filtersActive}
+              onClearAll={resetFilters}
+              defaultSortLabel="距離の近い順"
+            />
+          ) : activeTool === 'select' ? (
+            <div className="flex flex-wrap items-center gap-2 p-3">
+              {bulkDeleteConfirm ? (
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="一括削除の確認">
+                  <span className="text-xs font-bold text-rose-700">
+                    表示中の{bulkStats.registered}件を『{targetBookName}』から削除しますか？
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleBulkRemove}
+                    className="min-h-[36px] rounded-lg border border-rose-600 bg-rose-600 px-2.5 text-xs font-bold text-white hover:bg-rose-700 focus-visible:outline-primary-500"
+                  >
+                    削除する
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkDeleteConfirm(false)}
+                    className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-[#faf3e3] focus-visible:outline-primary-500"
+                  >
+                    キャンセル
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleBulkAdd}
+                    disabled={bulkStats.unregistered === 0}
+                    className="min-h-[36px] rounded-lg border border-primary-600 bg-primary-600 px-2.5 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    全て追加
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkDeleteConfirm(true)}
+                    disabled={bulkStats.registered === 0}
+                    className="min-h-[36px] rounded-lg border border-rose-300 bg-white px-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    全て削除
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </WorkspaceToolPanel>
       )}
       {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
       <button
@@ -328,101 +425,17 @@ function PoiMobileList() {
 
         {status === 'success' && (results || []).length === 0 && <EditPanel />}
 
-        {hasResults && (
-          <div className="scrap-paper">
-            <div className="flex flex-wrap items-center gap-x-4 px-3">
-              <button
-                type="button"
-                aria-expanded={summaryExpanded}
-                onClick={() => setSummaryExpanded((expanded) => !expanded)}
-                className="flex min-h-11 items-center gap-2 text-left text-sm font-semibold text-slate-700 hover:bg-amber-50 focus-visible:outline-primary-500"
-              >
-                <MemoIcon name={summaryExpanded ? 'up' : 'down'} />
-                <span>
-                  {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
-                  {narrowing ? '（フィルタ適用中）' : ''}
-                </span>
-              </button>
-              <WorkspacePowerWifiSummary results={filtered} className="py-2" />
-            </div>
+        {hasResults && <LocalOsmDetectedPanel results={results} />}
 
-            {/* (#77 第3段階-2) 検索結果に対するローカル施設の登録済み検出
-                （一致があるときだけ件数表示の直下に出る） */}
-            <LocalOsmDetectedPanel results={results} />
-
-            {/* (B1) 属性の充足率: 表示中結果を追従 */}
-            {summaryExpanded && <AttributeCompleteness results={filtered} className="mx-3 mb-3" />}
-
-            {/* (共通フィルタバー) コントロール・選択肢・CSSクラス構成は ResultFilterBar に集約
-                （スクラップブックと共用。ロジックは utils/resultFilters.js）。
-                折りたたみ式（スクラップブック・公開マップと同じ）で初期は閉じる。
-                折りたたみ中も条件が有効なら要約を添えて分かるようにする */}
-            <FilterToggleButton
-              open={filtersOpen}
-              active={filtersActive}
-              summary={poiFilterSummary}
-              onToggle={() => setFiltersOpen((open) => !open)}
-            />
-            {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
-                種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま */}
-            {filtersOpen && (
-            <div className="border-t border-[#eadfc6] p-3 flex flex-wrap items-center gap-2">
-              {/* キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
-                  伝わるため）。フィルタ全クリアシンボル（✕）はボックス内の右端に出る
-                  （表示・非表示でレイアウトがずれない） */}
-              <FilterInput
-                label={KEYWORD_LABEL}
-                value={nameFilter}
-                onChange={(e) => setFilters({ nameFilter: e.target.value })}
-                filter="keyword"
-                heading={null}
-                className="flex-[1_1_14rem]"
-                showClearAll={filtersActive}
-                onClearAll={resetFilters}
-              />
-              <WifiPowerRow
-                className="flex-[1_1_16rem]"
-                wifiValue={resultFilters.wifi}
-                onWifiChange={(v) => setFilters({ wifi: v })}
-                powerValue={resultFilters.power}
-                onPowerChange={(v) => setFilters({ power: v })}
-                wheelchairValue={resultFilters.wheelchair}
-                onWheelchairChange={(v) => setFilters({ wheelchair: v })}
-              />
-              {/* 並び順と種別詳細は1行にまとめる（並び順だけで1行使わない。
-                  幅が足りない画面では PairedFilterRow の flex-wrap で折り返す） */}
-              <PairedFilterRow className="flex-[1_1_18rem]">
-                <FilterSelect
-                  label="並び順"
-                  value={sortDir}
-                  onChange={(e) => setFilters({ sortDir: e.target.value })}
-                  className="flex-[1_1_9rem] min-w-0"
-                  filter="sort"
-                  heading={null}
-                >
-                  <option value="none">距離の近い順</option>
-                  <option value="asc">名前あ行順</option>
-                  <option value="desc">名前逆順</option>
-                </FilterSelect>
-                <CategorySelect
-                  items={results}
-                  value={resultFilters.catFilter}
-                  onChange={(labels) => setFilters({ catFilter: labels })}
-                  className="flex-[1_1_12rem] min-w-0"
-                  heading={null}
-                />
-              </PairedFilterRow>
-              {/* 料理ジャンル: 結果にcuisineタグがあるときだけチップ行を表示
-                  （単一選択トグル。再クリックで解除） */}
-              <CuisineChips
-                className="flex-[1_1_14rem]"
-                facets={cuisineFacets}
-                value={resultFilters.cuisine || ''}
-                onChange={(v) => setFilters({ cuisine: v })}
-              />
-            </div>
-            )}
+        {hasResults && summaryExpanded && (
+          <div className="scrap-paper p-3">
+            <WorkspacePowerWifiSummary results={filtered} className="pb-2" />
+            <AttributeCompleteness results={filtered} />
           </div>
+        )}
+
+        {hasResults && poiFilterSummary && (
+          <p className="text-xs text-slate-600">{poiFilterSummary}</p>
         )}
 
         {hasResults && filtered.length === 0 && (
@@ -438,64 +451,6 @@ function PoiMobileList() {
           </div>
         )}
 
-        {visible.length > 0 && (
-          <div className="scrap-paper flex flex-wrap items-center gap-2 p-2">
-            <label className="flex min-w-0 max-w-full items-center gap-2 text-sm font-medium text-slate-700">
-              <span className="shrink-0">登録冊子：</span>
-              <select
-                value={targetBookId}
-                onChange={(event) => {
-                  setRegistrationBookId(event.target.value)
-                  // 登録先が変わったら一括削除の確認は取り消す（前の冊子の確認文を残さない）
-                  setBulkDeleteConfirm(false)
-                }}
-                className="min-h-[44px] min-w-0 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-              >
-                <BookOptions books={books} />
-              </select>
-            </label>
-            {bulkDeleteConfirm ? (
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="一括削除の確認">
-                <span className="text-xs font-bold text-rose-700">
-                  表示中の{bulkStats.registered}件を『{targetBookName}』から削除しますか？
-                </span>
-                <button
-                  type="button"
-                  onClick={handleBulkRemove}
-                  className="min-h-[36px] rounded-lg border border-rose-600 bg-rose-600 px-2.5 text-xs font-bold text-white hover:bg-rose-700 focus-visible:outline-primary-500"
-                >
-                  削除する
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBulkDeleteConfirm(false)}
-                  className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-[#faf3e3] focus-visible:outline-primary-500"
-                >
-                  キャンセル
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleBulkAdd}
-                  disabled={bulkStats.unregistered === 0}
-                  className="min-h-[36px] rounded-lg border border-primary-600 bg-primary-600 px-2.5 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  全て追加
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBulkDeleteConfirm(true)}
-                  disabled={bulkStats.registered === 0}
-                  className="min-h-[36px] rounded-lg border border-rose-300 bg-white px-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  全て削除
-                </button>
-              </div>
-            )}
-          </div>
-        )}
         <div className="card-grid">
           {visible.map((r) => (
             <MobileFacilityCard
@@ -506,7 +461,7 @@ function PoiMobileList() {
               registrationBookId={targetBookId}
               selected={selectedKey === `${r.type}/${r.id}`}
               showMapThumb
-              onSelect={selectFacility}
+              onSelect={handleFacilitySelect}
               onMemoAdded={handleMemoAdded}
               onMemoFailed={handleMemoFailed}
             />
@@ -560,7 +515,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
 
   // バリアフリー要素には意味のないフィルタ（料理ジャンル・
   // WiFi・電源・車椅子）は適用しない（旧POI検索の残値で全件が消えるのを防ぐ）
-  const bfFilters = { ...resultFilters, cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all' }
+  const bfFilters = { ...resultFilters, cuisine: '', genres: null, wifi: 'all', power: 'all', wheelchair: 'all' }
   const filtered = useMemo(
     () => applyResultFilters(results || [], bfFilters),
     [results, resultFilters]
@@ -586,7 +541,7 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
   // バリアフリー検索ではフォームのカテゴリ（barrier_free）は検索条件そのものなので、
   // リセットは表示フィルタのみに限る
   const resetFilters = () => {
-    setFilters({ nameFilter: '', typeFilter: 'all', sortDir: 'none', cuisine: '', wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' })
+    setFilters({ nameFilter: '', typeFilter: 'all', sortDir: 'none', cuisine: '', genres: null, wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' })
   }
 
   const hasResults = status === 'success' && (results || []).length > 0

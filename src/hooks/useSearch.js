@@ -18,6 +18,7 @@ import {
 } from '../utils/barrierFreeResults'
 import { checkBboxSize } from '../utils/geo'
 import { isValidBbox } from '../utils/searchBbox'
+import { getCategoryById } from '../data/categories'
 import { sortResultsDefault } from '../utils/resultSort'
 
 /**
@@ -153,6 +154,18 @@ export function useSearch() {
         }
       }
 
+      const snapshot = stateRef.current
+      const isMunicipality = (criteria?.searchSource ?? snapshot.searchSource) === 'municipality'
+      const conditions = criteria?.query ? criteria
+        : isMunicipality ? snapshot.municipalitySearch
+          : snapshot.searchMode === 'advanced' ? snapshot.advancedSearch : snapshot.simpleSearch
+      const resultContext = {
+        place: criteria?.compound?.place || criteria?.placeLabel || criteria?.sample?.place ||
+          (isMunicipality ? snapshot.selectedMunicipality?.name : null),
+        subject: criteria?.compound?.term || conditions?.purpose ||
+          getCategoryById(conditions?.category)?.label || conditions?.keyword,
+      }
+
       const { results, meta } = await executeOverpassQuery(query, {
         signal: controller.signal,
         // 第一候補エンドポイントは常に既定値（DEFAULT_ENDPOINT = 'custom'）。
@@ -194,7 +207,7 @@ export function useSearch() {
         : filtered
       dispatch({
         type: 'SET_RESULTS', payload: sortResultsDefault(withinRange, bbox),
-        sample: criteria?.sample, compound: target
+        sample: criteria?.sample, compound: target, resultContext
       })
       dispatch({ type: 'SET_RESULT_KIND', payload: queryKind })
       dispatch({ type: 'SET_FETCH_META', payload: meta })

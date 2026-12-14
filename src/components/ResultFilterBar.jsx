@@ -456,7 +456,12 @@ export function RatingStarsRow({ value, onChange, filter = 'rating', className =
  * @param {string} value - 現在選択中のジャンル値（'' = 未選択）
  * @param {(value: string) => void} onChange - 新値（'' = 解除）を渡して呼ばれる
  */
-export function CuisineChips({ facets, value, onChange, className = '', label = FILTER_META.cuisine.heading, multiple = false }) {
+export function CuisineChips({ facets, ...props }) {
+  return <FacetSelect {...props} groups={[{ facets: Array.isArray(facets) ? facets : [] }]} labelOf={cuisineLabelOf} icon={FILTER_META.cuisine.icon}
+    label={props.label ?? FILTER_META.cuisine.heading} />
+}
+
+export function FacetSelect({ groups, value, onChange, label, labelOf, icon, className = '', multiple = false, showEmpty = false }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   const buttonRef = useRef(null)
@@ -471,49 +476,53 @@ export function CuisineChips({ facets, value, onChange, className = '', label = 
     return () => document.removeEventListener('pointerdown', outside)
   }, [open])
 
-  if (!Array.isArray(facets) || facets.length === 0) return null
+  const facets = groups.flatMap((group) => group.facets ?? [])
+  const empty = facets.length === 0
+  if (empty && !showEmpty) return null
+  const disabled = empty && !value
+  const expanded = open && !disabled
 
-  // 選択中ジャンルのラベル（ボタン summary に表示）。まず該当ファセットの
-  // ラベルを使う。ファセットが消失した場合（例: 新規検索で結果セットが替わった
-  // stale な選択）は CUISINE_LABELS 辞書のラベル、それも無いときは生の値に
-  // フォールバックする（cuisineLabelOf と同じ辞書を共用）。
   const selected = Array.isArray(value) ? value : value ? [value] : multiple ? facets.map((facet) => facet.value) : []
-  const selectedLabel = selected.length === 0
+  const selectedLabel = disabled ? '該当ジャンルなし' : selected.length === 0
     ? (multiple ? '選択なし' : 'すべて')
     : multiple && !value
       ? 'すべて'
-      : (facets.find((facet) => facet.value === selected[0])?.label ?? cuisineLabelOf(selected[0])) + (selected.length > 1 ? ` ほか${selected.length - 1}件` : '')
-  const summary = `${label}: ${selectedLabel}`
+      : (facets.find((facet) => facet.value === selected[0])?.label ?? labelOf(selected[0])) + (selected.length > 1 ? ` ほか${selected.length - 1}件` : '')
 
   return (
     <div ref={rootRef} className={`${className} ${ROW_CLASS} relative`} onKeyDown={(event) => {
       if (event.key === 'Escape') { setOpen(false); buttonRef.current?.focus() }
     }}>
-      <FilterHeading icon={FILTER_META.cuisine.icon} heading={label} />
-      <button ref={buttonRef} type="button" aria-label={`${label}で絞り込む`} aria-expanded={open} aria-controls={panelId}
-        className={`flex-1 min-w-0 text-left ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
-        {summary}<span aria-hidden="true"> ▾</span>
+      <FilterHeading icon={icon} heading={label} />
+      <button ref={buttonRef} type="button" aria-label={`${label}で絞り込む`} aria-expanded={expanded} aria-controls={panelId} disabled={disabled}
+        className={`flex flex-1 min-w-0 items-center gap-1 text-left disabled:text-slate-500 ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
+        <span className="min-w-0 flex-1 truncate">{selectedLabel}</span><span aria-hidden="true" className="shrink-0"> ▾</span>
       </button>
-      {open && (
+      {expanded && (
         <div id={panelId} role="group" aria-label={`${label}の選択肢`} className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">
           <div className="flex gap-2 p-2 border-b border-slate-200">
             {multiple && <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange('')}>全て選択</button>}
             <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(multiple ? [] : '')}>{multiple ? '全て解除' : 'すべて解除'}</button>
           </div>
           <div className="max-h-64 overflow-y-auto">
-            {facets.map((f) => (
-              <label key={f.value} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
-                <input type="checkbox" checked={selected.includes(f.value)} onChange={(event) => {
-                  const checked = event.target.checked
-                  if (!multiple) {
-                    onChange(checked ? f.value : '')
-                    return
-                  }
-                  const next = checked ? [...selected, f.value] : selected.filter((entry) => entry !== f.value)
-                  onChange(facets.every((facet) => next.includes(facet.value)) ? '' : next)
-                }} />
-                <span>{f.label}（{f.count.toLocaleString('ja-JP')}件）</span>
-              </label>
+            {groups.map((group) => (
+              <div key={group.key ?? label} role={group.label ? 'group' : undefined} aria-label={group.label}>
+                {group.label && <p className="border-t border-slate-100 px-3 pt-2 text-xs font-semibold text-slate-600">{group.label}</p>}
+                {group.facets?.map((f) => (
+                  <label key={f.value} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
+                    <input type="checkbox" checked={selected.includes(f.value)} onChange={(event) => {
+                      const checked = event.target.checked
+                      if (!multiple) {
+                        onChange(checked ? f.value : '')
+                        return
+                      }
+                      const next = checked ? [...selected, f.value] : selected.filter((entry) => entry !== f.value)
+                      onChange(next)
+                    }} />
+                    <span>{f.label}（{f.count.toLocaleString('ja-JP')}件）</span>
+                  </label>
+                ))}
+              </div>
             ))}
           </div>
         </div>
@@ -567,8 +576,8 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
     }}>
       <FilterHeading icon={meta.icon} heading={heading === undefined ? meta.heading : heading} />
       <button ref={buttonRef} type="button" aria-label="種別で絞り込む" aria-expanded={open} aria-controls={panelId}
-        className={`flex-1 min-w-0 text-left ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
-        {summary}<span aria-hidden="true"> ▾</span>
+        className={`flex flex-1 min-w-0 items-center gap-1 text-left ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
+        <span className="min-w-0 flex-1 truncate">{summary}</span><span aria-hidden="true" className="shrink-0"> ▾</span>
       </button>
       {open && (
         <div id={panelId} role="group" aria-label="種別の選択肢" className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">

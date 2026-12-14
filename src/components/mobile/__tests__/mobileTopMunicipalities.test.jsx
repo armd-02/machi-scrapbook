@@ -191,6 +191,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     await waitForMuniDataLoaded()
 
     // 「宇治」と入力した直後（デバウンスなし・同期で）候補が出る
+    fireEvent.focus(getPlaceInput())
     fireEvent.change(getPlaceInput(), { target: { value: '宇治' } })
 
     // 同期で候補リストが存在し、先頭が自治体候補「宇治市（自治体・京都府）」
@@ -211,6 +212,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
   it('サジェストで自治体候補を選ぶと、自治体のbboxが検索エリアになる（緑＋フィードバック、施設検索は実行されない）', async () => {
     renderApp()
     await waitForMuniDataLoaded()
+    fireEvent.focus(getPlaceInput())
     fireEvent.change(getPlaceInput(), { target: { value: '宇治' } })
 
     // 候補の先頭（自治体候補）をタップ
@@ -276,6 +278,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     await waitForMuniDataLoaded()
 
     // 「伊達市」と入力した直後（同期で）完全一致の2件が候補として出る
+    fireEvent.focus(getPlaceInput())
     fireEvent.change(getPlaceInput(), { target: { value: '伊達市' } })
     let opts = within(screen.getByRole('listbox')).getAllByRole('option')
     expect(opts.map((o) => o.textContent)).toEqual([

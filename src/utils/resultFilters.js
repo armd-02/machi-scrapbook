@@ -415,6 +415,51 @@ export function initialCategoryFilterForPurpose(purposeName, results) {
   return [...labels].filter((label) => !excludedLabels.has(label))
 }
 
+const GENRE_GROUPS = [
+  { key: 'cuisine', label: '料理', labelOf: cuisineLabelOf },
+  { key: 'sport', label: '競技', labels: {
+    baseball: '野球', soccer: 'サッカー', tennis: 'テニス', basketball: 'バスケットボール',
+    volleyball: 'バレーボール', swimming: '水泳', athletics: '陸上競技', multi: '複数競技',
+  } },
+  { key: 'museum', label: '展示テーマ', labels: {
+    art: '美術', history: '歴史', science: '科学', railway: '鉄道', technology: '技術',
+  } },
+  { key: 'vending', label: '自販機の取扱品', labels: {
+    drinks: '飲料', snacks: '菓子', tickets: '切符', coffee: 'コーヒー',
+  } },
+]
+
+function genreTokens(item, key) {
+  const raw = item?.tags?.[key]
+  return typeof raw === 'string'
+    ? raw.split(';').map((value) => value.trim().toLowerCase()).filter(Boolean)
+    : []
+}
+
+export function genreLabelOf(value) {
+  const separator = value.indexOf(':')
+  const key = value.slice(0, separator)
+  const token = value.slice(separator + 1)
+  const group = GENRE_GROUPS.find((entry) => entry.key === key)
+  return group?.labelOf?.(token) ?? (Object.hasOwn(group?.labels ?? {}, token) ? group.labels[token] : token)
+}
+
+export function genreFacetGroups(items) {
+  return GENRE_GROUPS.map(({ key, label }) => {
+    const counts = new Map()
+    for (const item of items) {
+      for (const token of new Set(genreTokens(item, key))) {
+        counts.set(token, (counts.get(token) ?? 0) + 1)
+      }
+    }
+    const facets = Array.from(counts, ([token, count]) => {
+      const value = `${key}:${token}`
+      return { value, count, label: genreLabelOf(value) }
+    }).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ja'))
+    return { key, label, facets }
+  }).filter(({ facets }) => facets.length > 0)
+}
+
 export function hasActiveFilters(filters) {
   const f = filters || {}
   return !!(
@@ -422,6 +467,7 @@ export function hasActiveFilters(filters) {
     (f.typeFilter && f.typeFilter !== 'all') ||
     normalizeCategoryFilter(f.catFilter) !== null ||
     (f.purposeFilter || '') ||
+    Array.isArray(f.genres) ||
     (Array.isArray(f.cuisine) || (f.cuisine || '').trim() !== '') ||
     (f.wifi && f.wifi !== 'all') ||
     (f.power && f.power !== 'all') ||
@@ -483,6 +529,13 @@ export function applyResultFilters(results, filters) {
         return Array.isArray(cuisine) ? cuisine.includes(token) : token.includes(cuisine)
       })
     })
+  }
+
+  if (Array.isArray(f.genres)) {
+    const selected = new Set(f.genres)
+    out = out.filter((item) => GENRE_GROUPS.some(({ key }) =>
+      genreTokens(item, key).some((token) => selected.has(`${key}:${token}`))
+    ))
   }
 
   // 一覧・まちメモ帳共通: WiFi / 電源 / 車椅子 / ★評価

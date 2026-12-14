@@ -63,7 +63,7 @@ export default function HeaderMenu() {
   const rootRef = useRef(null)
   const fileInputRef = useRef(null) // スクラップブックの読み込み用（非表示ファイル入力）
 
-  const { results, fetchMeta, searchSource, selectedMunicipality, resultFilters } = state
+  const { results, fetchMeta, searchSource, selectedMunicipality, resultFilters, resultKind } = state
 
   const closeMenu = () => {
     setMenuOpen(false)
@@ -91,8 +91,9 @@ export default function HeaderMenu() {
 
   // ===== 保存操作（旧ExportBar と同じロジック） =====
   const hasResults = !!(results && results.length > 0)
-  const filtered = hasResults ? applyResultFilters(results, resultFilters) : []
-  const filtersOn = hasActiveFilters(resultFilters)
+  const exportFilters = resultKind === 'barrier_free' ? { ...resultFilters, genres: null } : resultFilters
+  const filtered = hasResults ? applyResultFilters(results, exportFilters) : []
+  const filtersOn = hasActiveFilters(exportFilters)
   const exportDisabled = !hasResults || filtered.length === 0
 
   // 保存件数表記（CSV/GeoJSON 項目に共通）

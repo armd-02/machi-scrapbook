@@ -125,11 +125,13 @@ export function QuickTopPlaceInput({
   onPlaceBlur,
   geocodeDisabled = false,
   searchError = null,
+  locationError = null,
   stationError = null,
   areaSet = false,
   geocoding = false,
   disabled = false,
   candidates = null,
+  floatCandidates = false,
   candidatesHeading = null,
   onCandidateSelect = null,
   onUseCurrentLocation = null,
@@ -146,41 +148,52 @@ export function QuickTopPlaceInput({
       onGeocode()
     }
   }
+  const candidateList = candidates?.length > 0 && (
+    <GeocodeCandidateList
+      candidates={candidates}
+      heading={candidatesHeading}
+      onSelect={onCandidateSelect}
+      disabled={disabled}
+    />
+  )
+
   return (
-    <section className="space-y-2" aria-label="どこで探すか" onBlur={onPlaceBlur}>
+    <section className="flex flex-col gap-2" aria-label="どこで探すか" onBlur={onPlaceBlur}>
       <div>
         <label htmlFor={id} className="text-sm font-semibold text-slate-700">どこあたりの場所？</label>
         {id === 'quick-place-input-search' && <span className="ml-2 text-xs font-normal text-slate-600">例：高槻駅 カフェ</span>}
       </div>
-      <PlaceNameInput
-        id={id}
-        value={placeQuery}
-        onChange={onPlaceQueryChange}
-        onKeyDown={handleKeyDown}
-        onFocus={onFocus}
-        geocodeLabel={compound ? '施設検索' : '地名検索'}
-        onGeocode={onGeocode}
-        placeholder="地名・駅名（例: 大阪駅）"
-        disabled={disabled}
-        geocoding={geocoding}
-        geocodeDisabled={geocodeDisabled}
-        areaSet={areaSet}
-        onCurrentLocation={onUseCurrentLocation}
-        currentLocationBusy={locating}
-        highlight={highlight}
-      />
-      {/* 地名候補リスト（入力欄の下）。サジェスト（入力中の候補: 自治体＋
-          Overpass 周辺キャッシュ）と「候補が複数あります」の提示で共通の
-          GeocodeCandidateList を使う。候補タップで検索エリアが設定され、
-          リストは閉じる（親で制御） */}
-      {candidates && candidates.length > 0 && (
-        <GeocodeCandidateList
-          candidates={candidates}
-          heading={candidatesHeading}
-          onSelect={onCandidateSelect}
+      <div className="relative">
+        <PlaceNameInput
+          id={id}
+          value={placeQuery}
+          onChange={onPlaceQueryChange}
+          onKeyDown={handleKeyDown}
+          onFocus={onFocus}
+          geocodeLabel={compound ? '施設検索' : '地名検索'}
+          onGeocode={onGeocode}
+          placeholder="地名・駅名（例: 大阪駅）"
           disabled={disabled}
+          geocoding={geocoding}
+          geocodeDisabled={geocodeDisabled}
+          areaSet={areaSet}
+          onCurrentLocation={onUseCurrentLocation}
+          currentLocationBusy={locating}
+          highlight={highlight}
+          errorId={locationError ? `${id}-error` : undefined}
         />
+        {floatCandidates && candidateList && (
+          <div className="absolute inset-x-0 top-full z-40 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+            {candidateList}
+          </div>
+        )}
+      </div>
+      {locationError && (
+        <div id={`${id}-error`} role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+          <span className="text-sm font-medium text-red-600 whitespace-pre-line">⚠️ {locationError}</span>
+        </div>
       )}
+      {!floatCandidates && candidateList}
       {searchError && (
         <p role="alert" className="text-sm text-red-600">{searchError}</p>
       )}

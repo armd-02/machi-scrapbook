@@ -169,13 +169,25 @@ describe('MobileListTab: 公式サイトアイコン', () => {
 })
 
 describe('MobileListTab: 属性の充足率表示 (B1)', () => {
+  it('場所と目的の見出し、件数、登録冊子を順に表示する', () => {
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: [cafeWithWeb, park], resultContext: { place: '上新庄', subject: '食べる' } },
+      { type: 'SET_STATUS', payload: 'success' },
+    ]} />)
+    const title = screen.getByRole('heading', { name: '上新庄の「食べる」検索結果' })
+    const count = screen.getByRole('button', { name: '全2件' })
+    const book = screen.getByRole('combobox', { name: /登録冊子/ })
+    expect(title.parentElement.contains(count)).toBe(true)
+    expect(title.compareDocumentPosition(book) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('登録状況は初期状態では閉じ、件数行で開閉できる', () => {
     const cafePhone = { type: 'node', id: 3, name: 'カフェB', tags: { amenity: 'cafe', phone: '06-1111-0000', 'addr:street': '天神3-4-5', name: 'カフェB' } }
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: [cafeWithWeb, cafePhone, park] },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
-    const toggle = screen.getByRole('button', { name: '3件中、3件を表示' })
+    const toggle = screen.getByRole('button', { name: '全3件' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByLabelText('主要属性の充足率')).toBeNull()
     fireEvent.click(toggle)
@@ -202,7 +214,7 @@ describe('MobileListTab: 属性の充足率表示 (B1)', () => {
     // 未設定（全選択）なので、対象外の公園を外すとカフェ2件だけが残る
     fireEvent.click(screen.getByRole('checkbox', { name: '公園（1件）' }))
 
-    fireEvent.click(screen.getByRole('button', { name: '3件中、2件を表示（フィルタ適用中）' }))
+    fireEvent.click(screen.getByRole('button', { name: '全3件中、2件を表示' }))
 
     // park が絞られて 2 件ベースに再計算される
     expect(screen.getByText(/電話あり 1\/2件/)).toBeTruthy()
@@ -672,7 +684,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     // 初期状態は折りたたみ: 地図は描画されず、「地図を表示」ボタンが出る
     expect(screen.queryByRole('application', { name: '検索結果マップ' })).toBeNull()
     expect(mockState.api._state.maps).toHaveLength(0)
-    const toggle = screen.getByRole('button', { name: /地図を表示/ })
+    const toggle = screen.getByRole('button', { name: 'マップ' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
 
     // 展開: 地図が表示され、結果座標が設定され、結果範囲にfitBoundsされる
@@ -694,20 +706,20 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
 
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(() => expect(mockState.api._state.maps).toHaveLength(1))
     const map = mockState.api._state.maps[0]
 
     fireEvent.click(screen.getByRole('button', { name: '地図を閉じる' }))
     expect(screen.queryByRole('application', { name: '検索結果マップ' })).toBeNull()
     expect(map._removed).toBe(true)
-    expect(screen.getByRole('button', { name: /地図を表示/ }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('button', { name: 'マップ' }).getAttribute('aria-expanded')).toBe('false')
   })
 
   it('結果がない場合は結果マップ（・折りたたみボタン）が表示されない', () => {
     render(<Harness />)
     expect(screen.queryByRole('application', { name: '検索結果マップ' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /地図を表示/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'マップ' })).toBeNull()
     expect(mockState.api._state.maps).toHaveLength(0)
   })
 
@@ -720,7 +732,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     ]} />)
 
     // 展開して地図を表示する
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(() => {
       const map = mockState.api._state.maps.at(-1)
       expect(map._sources.get('search-center')).toBeTruthy()
@@ -742,7 +754,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(screen.queryByRole('button', { name: '地図を最大化' })).toBeNull()
     expect(screen.queryByRole('button', { name: '地図を閉じる' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     expect(screen.getByRole('application', { name: '検索結果マップ' })).toBeTruthy()
     const panel = () => document.querySelector('.results-map-panel')
     expect(panel().className).not.toContain('fixed')
@@ -761,7 +773,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     fireEvent.click(screen.getByRole('button', { name: '地図を閉じる' }))
     expect(screen.queryByRole('application', { name: '検索結果マップ' })).toBeNull()
     expect(screen.queryByRole('button', { name: '地図を閉じる' })).toBeNull()
-    expect(screen.getByRole('button', { name: /地図を表示/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'マップ' })).toBeTruthy()
   })
 
   it('一覧のWi-Fi・電源・車椅子・料理ジャンルの絞り込みを地図のピンにも反映する', async () => {
@@ -773,42 +785,28 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
       ] },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
-    const map = mockState.api._state.maps.at(-1)
-    const expectPins = (...keys) => waitFor(() => {
-      expect(map._lastGeoJSON?.data.features.map((f) => f.properties.key)).toEqual(keys)
-    })
-    await expectPins('node/30', 'node/31')
-    openFilters()
+    const mapTab = screen.getByRole('button', { name: 'マップ' })
+    const filterTab = screen.getByRole('button', { name: '絞り込み' })
+    fireEvent.click(mapTab)
+    await waitFor(() => expect(mockState.api._state.maps.at(-1)._lastGeoJSON?.data.features).toHaveLength(2))
+    fireEvent.click(filterTab)
+    expect(screen.queryByRole('application', { name: '検索結果マップ' })).toBeNull()
 
-    const wifi = screen.getByRole('checkbox', { name: 'Wi-Fi' })
-    const power = screen.getByRole('checkbox', { name: '電源' })
-    const wheelchair = screen.getByRole('checkbox', { name: '車椅子' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Wi-Fi' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '車椅子' }))
     fireEvent.click(cuisineHeader())
-    expect(cuisineCheck('和食（1件）')).toBeTruthy()
-    fireEvent.click(wifi)
-    await expectPins('node/30')
-    expect(screen.queryByRole('checkbox', { name: '和食（1件）' })).toBeNull()
-    fireEvent.click(power)
-    await expectPins()
-    fireEvent.click(wifi)
-    await expectPins('node/31')
-    expect(screen.getByRole('checkbox', { name: '和食（1件）' })).toBeTruthy()
-    fireEvent.click(power)
-    fireEvent.click(wheelchair)
-    await expectPins('node/30')
-    expect(screen.queryByRole('checkbox', { name: '和食（1件）' })).toBeNull()
-    fireEvent.click(wheelchair)
-    const japanese = cuisineCheck('和食（1件）')
-    fireEvent.click(japanese)
-    await expectPins('node/31')
-    fireEvent.click(wifi)
-    await expectPins()
-    fireEvent.click(cuisineCheck('和食（0件）'))
-    await expectPins('node/30')
-    fireEvent.click(wifi)
-    await expectPins('node/30', 'node/31')
-    expect(mockState.api._state.maps.at(-1)).toBe(map)
+    fireEvent.click(within(cuisinePanel()).getByRole('button', { name: '全て解除' }))
+    fireEvent.click(cuisineCheck('coffee（1件）'))
+    fireEvent.click(mapTab)
+    await waitFor(() => {
+      const features = mockState.api._state.maps.at(-1)._lastGeoJSON?.data.features
+      expect(features?.map((feature) => feature.properties.key)).toEqual(['node/30'])
+    })
+
+    fireEvent.click(filterTab)
+    fireEvent.click(screen.getByRole('checkbox', { name: '電源' }))
+    fireEvent.click(mapTab)
+    await waitFor(() => expect(mockState.api._state.maps.at(-1)._lastGeoJSON?.data.features).toHaveLength(0))
   })
 
   it('施設カードを選ぶと地図を開き、選んだピンにズームする', async () => {
@@ -871,7 +869,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     )
 
     // 折りたたみを展開して結果マップをマウントし、結果の設定を待つ
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(async () => {
       const map = mockState.api._state.maps.at(-1)
       expect(map._lastGeoJSON?.data?.features?.length).toBe(2)
@@ -918,7 +916,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     )
 
     // 折りたたみを展開して結果マップをマウントし、結果の設定を待つ
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(async () => {
       const map = mockState.api._state.maps.at(-1)
       expect(map._lastGeoJSON?.data?.features?.length).toBe(2)
@@ -957,7 +955,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     render(<Inner />)
 
     // 折りたたみを展開して結果マップをマウントし、結果の設定を待つ
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(async () => {
       const map = mockState.api._state.maps.at(-1)
       expect(map._lastGeoJSON?.data?.features?.length).toBe(2)
@@ -1100,14 +1098,14 @@ const sushiShop = { type: 'node', id: 141, name: '寿司屋B', tags: { amenity: 
 const multiShop = { type: 'node', id: 142, name: 'ラーメン&Sushi C', tags: { amenity: 'restaurant', cuisine: 'ramen;sushi', name: 'ラーメン&Sushi C' } }
 const CUISINE_RESULTS = [ramenCafe, sushiShop, multiShop]
 
-// セレクトボックス風ボタン（「料理ジャンル: …」＋ ▾）。aria-label「料理ジャンルで絞り込む」
-const cuisineHeader = () => screen.queryByRole('button', { name: /料理ジャンル/ })
+// セレクトボックス風ボタン（選択内容＋ ▾）。aria-label「料理ジャンルで絞り込む」
+const cuisineHeader = () => screen.queryByRole('button', { name: 'ジャンルで絞り込む' })
 // ドロップダウン内の選択肢グループ（チェックボックス群）
-const cuisinePanel = () => screen.queryByRole('group', { name: '料理ジャンルの選択肢' })
+const cuisinePanel = () => screen.queryByRole('group', { name: 'ジャンルの選択肢' })
 // 選択肢のチェックボックス（件数付きラベル）
 const cuisineCheck = (name) => within(cuisinePanel()).getByRole('checkbox', { name })
 
-describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
+describe('MobileListTab: ジャンルセレクト（POI一覧）', () => {
   it('結果にcuisineタグがあれば、ボタンから開くと日本語ラベルと件数付きのチェックボックス選択肢が出る', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
@@ -1123,8 +1121,8 @@ describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
     // ramenは2件（ラーメン店A + C）、sushiも2件（寿司屋B + C）
     expect(cuisineCheck('ラーメン（2件）')).toBeTruthy()
     expect(cuisineCheck('寿司（2件）')).toBeTruthy()
-    // 初期状態: 何も選択されていない
-    expect(cuisineCheck('ラーメン（2件）').checked).toBe(false)
+    // 初期状態: すべて選択されている
+    expect(cuisineCheck('ラーメン（2件）').checked).toBe(true)
   })
 
   it('チェックボックスを選ぶと該当する結果だけ残る（チェックも更新される）', () => {
@@ -1135,7 +1133,7 @@ describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
 
     openFilters()
     fireEvent.click(cuisineHeader())
-    fireEvent.click(cuisineCheck('ラーメン（2件）'))
+    fireEvent.click(cuisineCheck('寿司（2件）'))
 
     expect(screen.getByText('ラーメン店A')).toBeTruthy()
     expect(screen.getByText('ラーメン&Sushi C')).toBeTruthy()
@@ -1145,46 +1143,44 @@ describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
     expect(cuisineCheck('寿司（2件）').checked).toBe(false)
   })
 
-  it('選択済みの選択肢を外すと解除され全件に戻る', async () => {
+  it('料理と競技を複数選択でき、全て選択でジャンル未登録の施設も表示する', () => {
     render(<Harness preActions={[
-      { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
-      { type: 'SET_STATUS', payload: 'success' }
+      { type: 'SET_RESULTS', payload: [ramenCafe, sushiShop, park, { ...park, id: 300, name: '競技場', tags: { sport: 'baseball' } }] },
+      { type: 'SET_STATUS', payload: 'success' },
     ]} />)
-
     openFilters()
     fireEvent.click(cuisineHeader())
-    fireEvent.click(cuisineCheck('ラーメン（2件）'))
-    expect(screen.queryByText('寿司屋B')).toBeNull()
-
-    fireEvent.click(cuisineCheck('ラーメン（2件）'))
-    await waitFor(() => {
-      expect(screen.getByText('寿司屋B')).toBeTruthy()
-    })
-    expect(screen.getByText(/3件中、3件を表示/)).toBeTruthy()
-    expect(cuisineCheck('ラーメン（2件）').checked).toBe(false)
+    fireEvent.click(within(cuisinePanel()).getByRole('button', { name: '全て解除' }))
+    fireEvent.click(cuisineCheck('ラーメン（1件）'))
+    fireEvent.click(cuisineCheck('野球（1件）'))
+    expect(screen.getByText(/4件中、2件を表示/)).toBeTruthy()
+    fireEvent.click(within(cuisinePanel()).getByRole('button', { name: '全て選択' }))
+    expect(screen.getByText('全4件')).toBeTruthy()
   })
 
-  it('結果にcuisineタグが無ければセレクト行は表示されない', () => {
+  it('ジャンルのタグが無ければジャンル欄を無効にする', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
-    expect(cuisineHeader()).toBeNull()
+    openFilters()
+    expect(cuisineHeader().disabled).toBe(true)
+    expect(cuisineHeader().textContent).toContain('該当ジャンルなし')
     expect(cuisinePanel()).toBeNull()
   })
 
-  it('ドロップダウンを閉じた状態で料理ジャンルを選択済みの場合、ボタンに選択中ジャンルのラベルが表示される', () => {
+  it('ドロップダウンを閉じた状態でジャンルを選択済みの場合、ボタンに選択中ジャンルのラベルが表示される', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
       { type: 'SET_STATUS', payload: 'success' },
-      { type: 'SET_RESULT_FILTERS', payload: { cuisine: 'ramen' } }
+      { type: 'SET_RESULT_FILTERS', payload: { genres: ['cuisine:ramen'] } }
     ]} />)
     openFilters()
 
-    // 閉じた状態＋選択中: ボタンは「料理ジャンル: ラーメン」・ドロップダウンは DOM に無い
+    // 閉じた状態＋選択中: ボタンは「ラーメン」・ドロップダウンは DOM に無い
     const header = cuisineHeader()
     expect(header).toBeTruthy()
-    expect(header.textContent).toContain('料理ジャンル: ラーメン')
+    expect(header.textContent).toContain('ラーメン')
     expect(cuisinePanel()).toBeNull()
     expect(header.getAttribute('aria-expanded')).toBe('false')
 
@@ -1194,14 +1190,14 @@ describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
     expect(header.getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('「フィルタをリセット」で料理ジャンルの絞り込みも解除される', async () => {
+  it('「フィルタをリセット」でジャンルの絞り込みも解除される', async () => {
     const log = []
     // cuisine=italian で全件除外される結果セット（0件 → 「フィルタをリセット」ボタン表示）
     render(<Harness
       preActions={[
         { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
         { type: 'SET_STATUS', payload: 'success' },
-        { type: 'SET_RESULT_FILTERS', payload: { cuisine: 'italian' } }
+        { type: 'SET_RESULT_FILTERS', payload: { genres: ['cuisine:italian'] } }
       ]}
       log={log}
     />)
@@ -1209,7 +1205,7 @@ describe('MobileListTab: 料理ジャンルセレクト（POI一覧）', () => {
     expect(screen.getByText(/現在の絞り込み条件に一致する施設はありません/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'フィルタをリセット' }))
 
-    expect(log.some((a) => a.type === 'SET_RESULT_FILTERS' && a.payload.cuisine === '')).toBe(true)
+    expect(log.some((a) => a.type === 'SET_RESULT_FILTERS' && a.payload.genres === null)).toBe(true)
     await waitFor(() => {
       expect(screen.getByText('ラーメン店A')).toBeTruthy()
       expect(screen.getByText('寿司屋B')).toBeTruthy()
@@ -1353,7 +1349,7 @@ describe('MobileListTab: 縁石の高さセレクトは施設一覧に出ない'
       { type: 'SET_RESULT_FILTERS', payload: { kerbHeight: 'flat' } }
     ]} />)
     // poiFilters が kerbHeight を 'any' に固定するため全3件表示される
-    expect(screen.getByText(/3件中、3件を表示/)).toBeTruthy()
+    expect(screen.getByText('全3件')).toBeTruthy()
   })
 })
 
@@ -1368,6 +1364,7 @@ describe('MobileListTab: 作業スペース系の電源・Wi-Fi 集計', () => {
       { type: 'SET_RESULTS', payload: [cafeA, cafeB, ramen] },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
+    fireEvent.click(screen.getByRole('button', { name: '全3件' }))
     // 母数=対象2件（cafe）。restaurant の wifi は集計に含まれない
     expect(screen.getByText('⚡ 電源あり 1件（50%）')).toBeTruthy()
     expect(screen.getByText('📶 Wi-Fi あり 1件（50%）')).toBeTruthy()
@@ -1380,6 +1377,7 @@ describe('MobileListTab: 作業スペース系の電源・Wi-Fi 集計', () => {
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
     openFilters()
+    fireEvent.click(screen.getByRole('button', { name: '全2件' }))
     // フィルタ前: 母数2・wifiあり2件（100%）
     expect(screen.getByText('📶 Wi-Fi あり 2件（100%）')).toBeTruthy()
     // 名前フィルタ「カフェ」→ カフェAのみ → 母数1
@@ -1640,7 +1638,7 @@ describe('MobileListTab: 絞り込みパネルは折りたたみ式（初期は�
     expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
   })
 
-  it('POI一覧: フィルタ適用中は「絞り込み」の右側に条件の要約が出る', () => {
+  it('POI一覧: フィルタ適用中は件数欄に条件の要約が出る', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
       { type: 'SET_STATUS', payload: 'success' },
@@ -1649,8 +1647,7 @@ describe('MobileListTab: 絞り込みパネルは折りたたみ式（初期は�
 
     const toggle = screen.getByRole('button', { name: /^絞り込み/ })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.textContent).toContain('キーワード「カフェ」')
-    expect(toggle.textContent).toContain('Wi-Fi')
+    expect(screen.getByText('キーワード「カフェ」・Wi-Fi')).toBeTruthy()
   })
 
   it('バリアフリー一覧: 初期は折りたたみで、「絞り込み」で開閉を切り替えられる', () => {
@@ -1698,12 +1695,16 @@ describe('MobileListTab: 登録冊子', () => {
     resetScrapbooksStore()
   })
 
-  it('カードの直前で登録先を選び、選択した冊子に追加する', () => {
+  it('タブより上で登録先を選び、選択した冊子に追加する', () => {
     render(<Harness preActions={preActions} />)
 
     const destination = screen.getByRole('combobox', { name: /登録冊子/ })
     const card = document.getElementById('facility-card-node/1')
-    expect(card.parentElement.previousElementSibling.contains(destination)).toBe(true)
+    const tab = screen.getByRole('button', { name: '選択' })
+    expect(destination.compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '全て追加' })).toBeNull()
+    fireEvent.click(tab)
+    expect(within(document.getElementById(tab.getAttribute('aria-controls'))).getByRole('button', { name: '全て追加' })).toBeTruthy()
     expect(destination.value).toBe('default')
     fireEvent.change(destination, { target: { value: 'outing' } })
     fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
@@ -1719,6 +1720,7 @@ describe('MobileListTab: 登録冊子', () => {
       deletedAt: new Date().toISOString(),
     }]))
     render(<Harness preActions={preActions} />)
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
 
     fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), {
       target: { value: 'outing' },
@@ -1740,6 +1742,7 @@ describe('MobileListTab: 登録冊子', () => {
       deletedAt: new Date().toISOString(),
     }]))
     render(<Harness preActions={preActions} />)
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
 
     fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), {
       target: { value: 'outing' },
@@ -1794,6 +1797,7 @@ describe('MobileListTab: 一括追加・一括削除（「全て追加」「全�
       { ...cafeWithWeb, bookId: 'outing', memo: '既存のメモ' },
     ]))
     render(<Harness preActions={bulkPreActions} />)
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
     fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), { target: { value: 'outing' } })
 
     fireEvent.click(screen.getByRole('button', { name: '全て追加' }))
@@ -1816,6 +1820,7 @@ describe('MobileListTab: 一括追加・一括削除（「全て追加」「全�
       { ...cafeWithWeb, bookId: 'default', memo: '他冊子のメモ' },
     ]))
     render(<Harness preActions={bulkPreActions} />)
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
     fireEvent.change(screen.getByRole('combobox', { name: /登録冊子/ }), { target: { value: 'outing' } })
 
     fireEvent.click(screen.getByRole('button', { name: '全て削除' }))
@@ -1841,6 +1846,7 @@ describe('MobileListTab: 一括追加・一括削除（「全て追加」「全�
   it('対象が無いときボタンが disabled になる', () => {
     // 初期（未検索・登録なし）: 全て削除だけ無効、全て追加は有効
     render(<Harness preActions={bulkPreActions} />)
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
     expect(screen.getByRole('button', { name: '全て削除' }).disabled).toBe(true)
     expect(screen.getByRole('button', { name: '全て追加' }).disabled).toBe(false)
 
@@ -1934,7 +1940,7 @@ describe('MobileListTab: 施設追加の初期中心', () => {
       { type: 'SET_RESULTS', payload: [{ ...cafeWithWeb, lon: 135.5, lat: 34.5 }] },
       { type: 'SET_STATUS', payload: 'success' }
     ]} />)
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(() => expect(mockState.api._state.maps[0]?._sources.get('results')).toBeTruthy())
     const map = mockState.api._state.maps[0]
     map._options.center = [139.75, 35.68]
@@ -1962,7 +1968,7 @@ describe('MobileListTab: 500件超の結果では地図のピンも表示中の�
     // カードは500件まで＋件数注記
     expect(screen.getByText(/最初の500件を表示しています（全501件）/)).toBeTruthy()
     // 地図を開き、results ソースへ渡った GeoJSON の件数がカードと一致する
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(() => expect(mockState.api._state.maps[0]?._sources.get('results')?._data).toBeTruthy())
     const features = mockState.api._state.maps[0]._sources.get('results')._data.features
     expect(features).toHaveLength(500)
@@ -2100,6 +2106,6 @@ describe('MobileListTab: 点字ブロック・bfOnly は施設一覧に影響し
       { type: 'SET_RESULT_FILTERS', payload: { bfOnly: true, tactile: 'yes' } }
     ]} />)
     // poiFilters が bfOnly / tactile を既定値に固定するため全3件表示される
-    expect(screen.getByText(/3件中、3件を表示/)).toBeTruthy()
+    expect(screen.getByText('全3件')).toBeTruthy()
   })
 })

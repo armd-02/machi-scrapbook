@@ -44,6 +44,7 @@ export function useLocationSearch(idPrefix = 'search') {
   const [searchError, setSearchError] = useState(null)
   // 検索エリアとして設定した場所の表示名（成功フィードバック用）
   const [areaName, setAreaName] = useState(null)
+  const [confirmedPlaceLabel, setConfirmedPlaceLabel] = useState(null)
   // 「検索する」で geocode → 検索エリア設定に成功したか。true の場合、
   // 場所入力欄を緑色で表示する。入力内容の編集やエラー時は解除される
   const [placeAreaSet, setPlaceAreaSet] = useState(false)
@@ -187,11 +188,7 @@ export function useLocationSearch(idPrefix = 'search') {
     setSuggestCenter(nearby.center)
   }, [stations, nearby.candidates, nearby.center, placeQuery, placeAreaSet])
 
-  // (#xx) 場所未設定エラー: 「地名・施設から探す」タブへ切り替えたあと、
-  // 地名入力欄へスクロールして約2.5秒間枠を強調する。フォーカスにはしない
-  // （モバイルキーボードの表示を避ける）。scrollIntoView は jsdom には無いので
-  // 存在チェックして呼び出す。スクロールのトリガーは scrollToLocation カウンターで、
-  // 同じエラーが繰り返されても毎回実行される
+  // 場所未設定エラーのたびに入力欄へスクロールし、枠を一時的に強調する。
   useEffect(() => {
     if (scrollToLocation === 0) return
     const el = document.getElementById(`quick-place-input-${idPrefix}`)
@@ -213,9 +210,10 @@ export function useLocationSearch(idPrefix = 'search') {
   // （複数候補の提示→選択→再度「地名検索」の流れで、提示がループしないように）
   const [areaSetQuery, setAreaSetQuery] = useState(null)
 
-  const confirmPlace = ({ query, displayName, bbox, remember = true }) => {
+  const confirmPlace = ({ query, displayName, bbox, remember = true, placeLabel = query || displayName }) => {
     dispatch({ type: 'SET_BBOX', payload: bbox })
     setAreaName(displayName)
+    setConfirmedPlaceLabel(placeLabel.split(/[,，]/, 1)[0].trim())
     setPlaceAreaSet(true)
     setPlaceQuery(displayName)
     setAreaSetQuery(displayName)
@@ -289,6 +287,7 @@ export function useLocationSearch(idPrefix = 'search') {
       })
       // 場所未設定エラー: 「地名・施設から探す」タブへ切り替え、入力欄へスクロールして強調する
       setTopAreaTab('place')
+      setPlaceFocused(false)
       setScrollToLocation((n) => n + 1)
       return
     }
@@ -347,7 +346,7 @@ export function useLocationSearch(idPrefix = 'search') {
       })
       return
     }
-    search({ ...criteria, sample })
+    search({ ...criteria, sample, placeLabel: sample?.place ?? (placeAreaSet ? confirmedPlaceLabel : null) })
   }
 
   const compoundChoices = useMemo(() => idPrefix === 'search'
@@ -662,6 +661,7 @@ export function useLocationSearch(idPrefix = 'search') {
     confirmPlace({
       query: placeQuery.trim() || candidate.displayName,
       displayName: candidate.displayName,
+      placeLabel: candidate.name || candidate.displayName,
       // (#xx) 自治体候補（代表点あり）のときは bbox に center を付ける（距離計算の基準点）
       bbox: attachMunicipalityCenter({
         ...areaBbox,
@@ -762,7 +762,7 @@ export function useLocationSearch(idPrefix = 'search') {
         ...entry,
         label: entry.query === entry.displayName ? entry.query : `${entry.query}（${entry.displayName}）`,
       }))
-    : pendingCandidates ?? unifySuggestCandidates(muniSuggest, suggestCandidates, suggestCenter, placeQuery)
+    : pendingCandidates ?? (placeFocused ? unifySuggestCandidates(muniSuggest, suggestCandidates, suggestCenter, placeQuery) : [])
   const candidatesHeading = showHistory
     ? '最近使った地名'
     : pendingCandidates ? '候補が複数あります。選んでください。' : null

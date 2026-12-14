@@ -415,16 +415,28 @@ body {
   border-color: #d6ae65;
   color: #854d0e;
 }
-.memo-map-panel { flex: 0 0 auto; }
-.memo-map-panel:has(.results-map-body) {
-  flex-basis: 100%;
-  border-color: #d6ae65;
+.memo-tool-tabs {
+  display: flex;
+  background: #f6efdd;
+  border-radius: 5px;
 }
-.memo-map-panel:has(.results-map-body) > :first-child { background-color: #fef3c7; }
-.memo-map-panel button[aria-expanded] { padding-inline: 8px; }
+.memo-tool-tabs .memo-tool {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 0.25rem;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.memo-tool-tabs .memo-tool + .memo-tool { border-inline-start: 1px solid var(--book-line, #eadfc6); }
+.memo-tool-tabs .memo-tool:hover { background-color: #fef3c7; }
+.memo-tool-tabs .memo-tool[aria-expanded="true"] {
+  background-color: var(--book-paper, #fffdf7);
+  border-bottom-color: #a16425;
+}
+.memo-tool-panel { border-top: 1px solid var(--book-line, #eadfc6); }
+
 @container (max-width: 354px) {
-  .memo-tools .memo-tool { gap: 2px; padding-inline: 2px; }
-  .memo-tools .memo-tool[aria-expanded] svg:first-child { display: none; }
+  .memo-tool-tabs .memo-tool { gap: 2px; padding-inline: 2px; font-size: 0.75rem; }
   .memo-thumbnail { width: 30%; }
 }
 
@@ -437,7 +449,7 @@ body {
 }
 .memo-book-options { max-width: 54rem; margin-inline: auto; width: 100%; }
 .memo-settings input[type="text"] { background: white; }
-.memo-section:has(.memo-settings) > :is(.memo-tools, .memo-move-bar, .memo-list),
+.memo-section:has(.memo-settings) > :is(.memo-tools, .memo-list),
 .memo-section:has(.memo-book-options) > button[aria-label="施設を追加"] {
   display: none;
 }

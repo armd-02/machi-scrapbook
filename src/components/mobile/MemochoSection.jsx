@@ -4,6 +4,10 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { BookThemePicker, NewBookDialog } from './BookThemePicker'
 import { bookTheme } from '../../utils/bookThemes'
 import MemoIcon from './MemoIcon'
+import WorkspaceToolPanel from './WorkspaceToolPanel'
+import WorkspaceFilters from './WorkspaceFilters'
+import WorkspaceHeading from './WorkspaceHeading'
+import { genreLabelOf } from '../../utils/resultFilters'
 import { createPortal } from 'react-dom'
 import MobileFacilityCard from './MobileFacilityCard'
 import OperationNotice, { copyPublicUrlNotice, useOperationNotice } from '../OperationNotice'
@@ -15,12 +19,8 @@ import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { memochoKeyOf, activeItems, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { captureMapImage } from '../../utils/mapCapture'
 import { linkifySegments } from '../../utils/linkify'
-import { cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
-import {
-  FilterInput, WifiPowerRow, CategorySelect, CuisineChips,
-  RatingStarsRow, PairedFilterRow, FilterSelect, KEYWORD_LABEL
-} from '../ResultFilterBar'
+import { RatingStarsRow } from '../ResultFilterBar'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { normalizeBookId, DEFAULT_BOOK_ID, MAX_BOOKS } from '../../utils/scrapbooks'
 import { useCmmSync } from '../../hooks/useCmmSync'
@@ -55,13 +55,13 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  * - フィルタバー（スクラップブック絞り込み）: スクロール領域の先頭に初期閉のフィルタUIを置く。状態は
  *   スクラップブックローカル（本コンポーネントの useState）で、アプリ全体の
  *   resultFilters（App reducer）とは混ぜないため、検索一覧や書き出しには
- *   影響しない。絞り込みロジックは検索一覧と完全に統一されており
+ *   影響しない。共通の絞り込み条件は検索一覧と同じロジックを使い
  *   （(共通フィルタバー) utils/resultFilters.js の applyResultFilters 等を
  *    utils/memochoFilters.js が薄いアダプタとして再利用）、以下の条件は
  *   すべて AND 結合:
  *   - キーワード（nameFilter）: 名前（name / name:ja）とメモ本文の対象にした部分一致
  *   - カテゴリ（catFilter）: 一覧と同じ facilityTypeLabel（カードに現れる施設種別ラベル）
- *   - 料理の種別（cuisine）: アイテムの tags.cuisine を cuisineFacetValues で集計
+ *   - ジャンル（genres）: 料理・競技・展示テーマ・取扱品の選択肢を冊子から集計
  *   - WiFi（wifi）: internet_access タグの3状態判定（wifiStatus）。あり＝'yes'、
  *     なし＝'no'。未登録（unknown）はどちらにも含めない
  *   - 電源（power）: powerSupply タグの3状態判定（powerStatus）。「あり」＝'yes' のみ
@@ -180,16 +180,15 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // アプリ全体の resultFilters（App reducer）とは混ぜない（検索一覧・書き出しに影響しない）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   const listRef = useRef(null)
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const selectedCategoryLabels = normalizeCategoryFilter(memoFilters.catFilter) || []
+  const [activeTool, setActiveTool] = useState(null)
+  const { genres } = memoFilters
   const filterSummary = [
     memoFilters.nameFilter && `キーワード「${memoFilters.nameFilter}」`,
     memoFilters.wifi !== 'all' && 'Wi-Fi',
     memoFilters.power !== 'all' && '電源',
     memoFilters.wheelchair !== 'all' && '車椅子',
     /^(gte[1-4]|eq5)$/.test(memoFilters.rating) && `★${memoFilters.rating.slice(-1)}以上`,
-    selectedCategoryLabels.length > 0 && `種別: ${selectedCategoryLabels.join('、')}`,
-    memoFilters.cuisine && `料理: ${cuisineLabelOf(memoFilters.cuisine)}`,
+    genres && (genres.length === 0 ? 'ジャンル: 選択なし' : `ジャンル: ${genreLabelOf(genres[0])}` + (genres.length > 1 ? ` ほか${genres.length - 1}件` : '')),
   ].filter(Boolean).join('・')
 
   // (#77 第1段階-2) ローカル施設追加フローの開閉状態
@@ -379,7 +378,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   }
 
   // カード一覧で冊子編集を開始・終了する。
-  const [categoryEdit, setCategoryEdit] = useState(false)
+  const categoryEdit = activeTool === 'select'
 
   // (スクラップブックバー) ブックを削除する: そのブックのメモ（ごみ箱含む）をすべて
   // 「デフォルト」へ移してからブックを削除する
@@ -449,8 +448,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     setMoveDest('')
   }
 
-  // (Issue #76) 冊子移動モードを開始・終了する。終了時は選択とメッセージを消す
-  const toggleCategoryEdit = () => {
+  // 選択タブを離れると一括操作の対象と移動先をリセットする。
+  const openTool = (tool) => {
     setDeleteConfirmKey(null)
     setConfirmBulkDelete(false)
     if (categoryEdit) {
@@ -458,7 +457,8 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       setCheckedKeys(new Set())
     }
     setMoveDest('')
-    setCategoryEdit((editing) => !editing)
+    if (tool === 'filter' && activeTool !== 'filter') listRef.current.scrollTop = 0
+    setActiveTool(activeTool === tool ? null : tool)
   }
 
   // 選択中ブックのアクティブメモ件数（削除確認に表示する）
@@ -497,11 +497,10 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     [bookFiltered, memoFilters]
   )
 
-  const cuisineFacets = useMemo(() => cuisineFacetValues(
-    applyMemochoFilters(bookFiltered, { ...memoFilters, cuisine: '' }),
-    10,
-    memoFilters.cuisine,
-  ), [bookFiltered, memoFilters])
+  const updateBulkSelection = (itemsToSelect) => {
+    setBookChangeNotice(null)
+    setCheckedKeys(new Set(itemsToSelect.map(memochoItemKey)))
+  }
 
   // いずれかの条件が有効なら「絞り込み中」（純粋関数 isMemoFilterActive＋ブック選択）
   const filtersActive = isMemoFilterActive(memoFilters) || effectiveBookFilter !== 'all'
@@ -589,6 +588,11 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // でピン選択を区別する（カードとの対応を 1:1 に保つ）
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(filtered, undefined, memochoItemKey)
 
+  const handleFacilitySelect = (item, geometry, options) => {
+    selectFacility(item, geometry, options)
+    if (!categoryEdit && item.lat != null && item.lon != null) setActiveTool('map')
+  }
+
   // メモマップのピンタップ: カードが表示されているならスクロールして選択する。
   // カードが非表示（フィルタ除外）なら何もしない。
   const handlePinSelect = useCallback((item) => {
@@ -663,32 +667,14 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
 
   return (
     // レイアウトは検索結果画面（MobileListTab）に合わせる: フル高さ flex（h-full flex flex-col）で
-    // 見出し・件数・並び順、冊子バー、メモマップを固定し、
+    // 見出し・件数、冊子バー、メモマップを固定し、
     // その下の flex-1 overflow-y-auto エリアでフィルタ・カードリストがスクロールする
     <section aria-label="スクラップブック" data-book-theme={bookTheme(books.find((b) => b.id === effectiveBookFilter)?.theme)} className="relative h-full flex flex-col scrapbook-bg memo-section [container-type:size]">
-      {/* 見出し・件数・並び順を最上部に固定 */}
-      <div className="shrink-0 px-3 pt-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 flex-wrap min-w-0">
-          <h2 className="text-sm font-bold text-slate-800">スクラップブック</h2>
-          <span className="text-xs text-slate-500">
-            {filtersActive
-              ? `全${active.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
-              : `${active.length}件`}
-          </span>
-        </div>
-        <FilterSelect
-          label="並び順"
-          value={memoFilters.sortDir}
-          onChange={(e) => setMemoFilters((f) => ({ ...f, sortDir: e.target.value }))}
-          className="flex-none"
-          filter="sort"
-          heading={null}
-        >
-          <option value="none">並び順</option>
-          <option value="asc">名前あ行順</option>
-          <option value="desc">名前逆順</option>
-        </FilterSelect>
-      </div>
+      <WorkspaceHeading title="スクラップブック">
+        {filtersActive
+          ? `全${active.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
+          : `${active.length}件`}
+      </WorkspaceHeading>
       {/* (#77 第3段階-3) OSM 登録の通知: 結果照会で付け替えた施設があるときだけ。
           登録先そのものを指す場面なので OpenStreetMap と明記する（既存例外）。
           閉じると記録は破棄され再表示しない */}
@@ -821,12 +807,21 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       )}
 
       {active.length > 0 && (
-        <div className="memo-tools shrink-0 flex flex-wrap items-center gap-2 px-3 pt-2">
-          {mapItems.length > 0 && (
+        <WorkspaceToolPanel
+          tools={[
+            { key: 'map', label: 'マップ', available: mapItems.length > 0 },
+            { key: 'filter', label: '絞り込み' },
+            { key: 'select', label: '選択', available: filtered.length > 0 || categoryEdit },
+          ]}
+          activeTool={activeTool}
+          onToolClick={openTool}
+        >
+          {activeTool === 'map' && mapItems.length > 0 ? (
             <CollapsibleResultsMap
-              title="メモマップ"
-              compactToggle
-              panelClassName="scrap-paper memo-map-panel"
+              title="マップ"
+              collapsible={false}
+              onRequestClose={() => setActiveTool(null)}
+              panelClassName=""
               results={mapItems}
               onMarkerClick={handlePinSelect}
               selection={selection}
@@ -835,62 +830,64 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               // (Issue #76) 選択用キーは bookId を含む複合キーで管理（カードとの 1:1 対応）
               keyOf={memochoItemKey}
             />
-          )}
-          <button
-            type="button"
-            aria-expanded={filtersOpen}
-            onClick={() => {
-              if (!filtersOpen) listRef.current.scrollTop = 0
-              setFiltersOpen(!filtersOpen)
-            }}
-            className="scrap-paper memo-tool flex-1 min-w-0"
-          >
-            <MemoIcon name="filter" />
-            <span className="shrink-0">絞り込み</span>
-            <MemoIcon name={filtersOpen ? 'up' : 'down'} />
-          </button>
-          {(filtered.length > 0 || categoryEdit) && (
-            <button type="button" aria-pressed={categoryEdit} onClick={toggleCategoryEdit}
-              className="memo-tool rounded-md px-2 text-primary-700 hover:bg-amber-100">
-              <MemoIcon name={categoryEdit ? 'close' : 'select'} />
-              {categoryEdit ? '解除' : '選択'}
-            </button>
-          )}
-        </div>
-      )}
-      {categoryEdit && (
-        <div className="memo-move-bar flex flex-wrap shrink-0 items-center gap-2 px-3 pt-2 text-sm text-slate-700">
-          {confirmBulkDelete ? (
-            <>
-              <span className="flex-1 min-w-32" aria-live="polite">選択した{checkedKeys.size}件をごみ箱に移動しますか？</span>
-              <button type="button" onClick={() => setConfirmBulkDelete(false)}
-                className="min-h-11 px-2 rounded-lg border bg-white">キャンセル</button>
-              <button type="button" onClick={handleBulkDelete}
-                className="min-h-11 px-3 rounded-lg bg-red-700 text-white">削除する</button>
-            </>
-          ) : (
-            <>
-              <span aria-live="polite">{checkedKeys.size}件選択中</span>
-              {checkedKeys.size > 0 ? (
+          ) : activeTool === 'filter' ? (
+            <WorkspaceFilters
+              items={bookFiltered}
+              categoryItems={active}
+              filters={memoFilters}
+              onChange={(patch) => setMemoFilters((current) => ({ ...current, ...patch }))}
+              filtersActive={filtersActive}
+              onClearAll={resetMemoFilters}
+              defaultSortLabel="登録順"
+            >
+              <RatingStarsRow
+                value={memoFilters.rating}
+                onChange={(rating) => setMemoFilters((current) => ({ ...current, rating }))}
+              />
+            </WorkspaceFilters>
+          ) : categoryEdit ? (
+            <div className="memo-move-bar flex flex-wrap items-center gap-2 p-3 text-sm text-slate-700">
+              {confirmBulkDelete ? (
                 <>
-                  <select value={moveDest} onChange={(e) => setMoveDest(e.target.value)}
-                    aria-label="移動先の冊子" className="flex-1 min-w-0 min-h-11 px-2 border border-slate-200 rounded-lg bg-white">
-                    <option value="">移動先の冊子</option>
-                    <BookOptions books={books} />
-                  </select>
-                  <button type="button" onClick={handleBulkMove} disabled={!moveDest}
-                    className="min-h-11 px-3 font-semibold text-white bg-primary-600 rounded-lg disabled:opacity-40">
-                    移動する
-                  </button>
-                  <button type="button" onClick={() => setConfirmBulkDelete(true)}
-                    className="min-h-11 px-2 rounded-lg border border-red-300 bg-white text-red-700">
-                    削除
-                  </button>
+                  <span className="flex-1 min-w-32" aria-live="polite">選択した{checkedKeys.size}件をごみ箱に移動しますか？</span>
+                  <button type="button" onClick={() => setConfirmBulkDelete(false)}
+                    className="min-h-11 px-2 rounded-lg border bg-white">キャンセル</button>
+                  <button type="button" onClick={handleBulkDelete}
+                    className="min-h-11 px-3 rounded-lg bg-red-700 text-white">削除する</button>
                 </>
-              ) : <span className="text-xs text-slate-500">移動・削除する施設を選んでください</span>}
-            </>
-          )}
-        </div>
+              ) : (
+                <>
+                  <span aria-live="polite">{checkedKeys.size}件選択中</span>
+                  <button type="button" onClick={() => updateBulkSelection(filtered)} disabled={filtered.length === 0}
+                    className="min-h-11 px-2 rounded-lg border bg-white disabled:opacity-40">
+                    全て選択
+                  </button>
+                  <button type="button" onClick={() => updateBulkSelection([])} disabled={checkedKeys.size === 0}
+                    className="min-h-11 px-2 rounded-lg border bg-white disabled:opacity-40">
+                    全て解除
+                  </button>
+                  {checkedKeys.size > 0 ? (
+                    <>
+                      <select value={moveDest} onChange={(e) => setMoveDest(e.target.value)}
+                        aria-label="移動先の冊子" className="flex-1 min-w-0 min-h-11 px-2 border border-slate-200 rounded-lg bg-white">
+                        <option value="">移動先の冊子</option>
+                        <BookOptions books={books} />
+                      </select>
+                      <button type="button" onClick={handleBulkMove} disabled={!moveDest}
+                        className="min-h-11 px-3 font-semibold text-white bg-primary-600 rounded-lg disabled:opacity-40">
+                        移動する
+                      </button>
+                      <button type="button" onClick={() => setConfirmBulkDelete(true)}
+                        className="min-h-11 px-2 rounded-lg border border-red-300 bg-white text-red-700">
+                        削除
+                      </button>
+                    </>
+                  ) : <span className="text-xs text-slate-500">移動・削除する施設を選んでください</span>}
+                </>
+              )}
+            </div>
+          ) : null}
+        </WorkspaceToolPanel>
       )}
 
       {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
@@ -904,70 +901,14 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         <span aria-hidden="true">＋</span>
       </button>
 
-      {/* フィルタ・カードリスト: 独立スクロール（地図は上部に固定される） */}
+      {/* カードリスト: 独立スクロール（地図は上部に固定される） */}
       <div ref={listRef} className="memo-list flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
         {/* (#77 第1段階-2) 「追加しました」通知 */}
         {addToast && (
           <OperationNotice kind={addToast.kind}>{addToast.message}</OperationNotice>
         )}
 
-        {/* (共通フィルタバー) コントロール・選択肢・CSSクラス構成は ResultFilterBar に集約
-            （検索一覧と共用）。状態はスクラップブックローカルで、検索結果の resultFilters とは
-            独立している（キー名は resultFilters と統一） */}
         {filterSummary && <p className="text-xs text-slate-600 break-words">{filterSummary}</p>}
-        {active.length > 0 && filtersOpen && (
-          <div className="scrap-paper p-3 space-y-2">
-              {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
-                  種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま。
-                  キーワード行: 見出し文言「キーワード」は除去（プレースホルダで意味が
-                  伝わるため）。フィルタ全クリアシンボル（✕）はボックス内の右端に出、絞り込み中は
-                  クリックで全条件を一括解除できる（表示・非表示でレイアウトが
-                  ずれない） */}
-              <div className="flex flex-wrap items-center gap-2">
-              <FilterInput
-                label={KEYWORD_LABEL}
-                value={memoFilters.nameFilter}
-                onChange={(e) => setMemoFilters((f) => ({ ...f, nameFilter: e.target.value }))}
-                filter="keyword"
-                heading={null}
-                className="flex-[1_1_14rem]"
-                showClearAll={filtersActive}
-                onClearAll={resetMemoFilters}
-              />
-              <WifiPowerRow
-                className="flex-[1_1_16rem]"
-                wifiValue={memoFilters.wifi}
-                onWifiChange={(v) => setMemoFilters((f) => ({ ...f, wifi: v }))}
-                powerValue={memoFilters.power}
-                onPowerChange={(v) => setMemoFilters((f) => ({ ...f, power: v }))}
-                wheelchairValue={memoFilters.wheelchair}
-                onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
-              />
-              {/* 評価・種別詳細は1行にまとめ、幅が足りない画面では折り返す */}
-              <PairedFilterRow className="flex-[1_1_18rem]">
-                <RatingStarsRow
-                  value={memoFilters.rating}
-                  onChange={(v) => setMemoFilters((f) => ({ ...f, rating: v }))}
-                />
-                <CategorySelect
-                  items={activeItems(items)}
-                  value={memoFilters.catFilter}
-                  onChange={(labels) => setMemoFilters((f) => ({ ...f, catFilter: labels }))}
-                  className="flex-[1_1_12rem] min-w-0"
-                  heading={null}
-                />
-              </PairedFilterRow>
-              {/* 料理の種別: アイテムに cuisine タグがあるときだけ行を表示（一覧タブと同じ
-                  CuisineChips 共用・折りたたみ式） */}
-              <CuisineChips
-                className="flex-[1_1_14rem]"
-                facets={cuisineFacets}
-                value={memoFilters.cuisine || ''}
-                onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
-              />
-              </div>
-          </div>
-        )}
         {/* 一覧（0件のときは案内文、絞り込みで0件のときはリセット案内） */}
         {active.length === 0 ? (
           <p className="text-sm text-slate-500 bg-[#fffdf7]/70 border-2 border-dashed border-[#e3d3ae] rounded-md p-4 text-center">
@@ -998,7 +939,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
                   bookName={effectiveBookFilter === 'all'
                     ? books.find((book) => book.id === (item.bookId ?? DEFAULT_BOOK_ID))?.name
                     : undefined}
-                  onSelect={selectFacility}
+                  onSelect={handleFacilitySelect}
                   draft={memoDrafts[itemKey]}
                   onDraftChange={onDraftChange}
                   onDraftCommit={onDraftCommit}
@@ -1081,7 +1022,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               <MemochoCard
                 key={maximizedKey}
                 item={active.find((it) => memochoItemKey(it) === maximizedKey)}
-                onSelect={selectFacility}
+                onSelect={handleFacilitySelect}
                 draft={memoDrafts[maximizedKey]}
                 onDraftChange={onDraftChange}
                 onDraftCommit={onDraftCommit}

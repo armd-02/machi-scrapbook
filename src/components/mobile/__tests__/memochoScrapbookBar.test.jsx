@@ -300,7 +300,7 @@ describe('ブック絞り込み', () => {
 
     // 「カフェ」を選択して地図を開く
     selectBook('sb_cafe')
-    fireEvent.click(screen.getByRole('button', { name: 'メモマップ' }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     const map = getMemoMap()
 
     await waitFor(() => {
@@ -696,7 +696,7 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     expect(box.checked).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(box.checked).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: '解除' }))
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
     expect(screen.getByRole('button', { name: /を地図で選択/ })).toBeTruthy()
   })
 
@@ -717,8 +717,26 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
 
     fireEvent.click(editButton)
     expect(screen.getByRole('checkbox', { name: 'テスト珈琲店を移動・削除対象に選ぶ' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: '解除' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '選択' }).getAttribute('aria-expanded')).toBe('true')
     expect(screen.queryByRole('combobox', { name: '移動先の冊子' })).toBeNull()
+  })
+
+  it('全て選択は表示中の冊子の施設だけを選び、全て解除しても選択モードは続く', () => {
+    seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
+    seedMemos([makeItem(), makeItem({ id: 2345, bookId: 'sb_cafe' })])
+    renderSection()
+    selectBook('default')
+    enterEditMode()
+
+    fireEvent.click(screen.getByRole('button', { name: '全て選択' }))
+    const checkbox = screen.getByRole('checkbox', { name: /を移動・削除対象に選ぶ/ })
+    expect(checkbox.checked).toBe(true)
+    expect(screen.getByText('1件選択中')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '全て解除' }))
+    expect(checkbox.checked).toBe(false)
+    expect(screen.getByText('0件選択中')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '選択' }).getAttribute('aria-expanded')).toBe('true')
   })
 
   it('移動モード中も冊子の管理フォームを開閉でき、ボタンから終了できる', () => {
@@ -731,8 +749,8 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     expect(screen.getByLabelText('冊子の名前')).toBeTruthy()
     closeManage()
 
-    fireEvent.click(screen.getByRole('button', { name: '解除' }))
-    expect(screen.getByRole('button', { name: '選択' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
+    expect(screen.getByRole('button', { name: '選択' }).getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('checkbox', { name: /を移動・削除対象に選ぶ/ })).toBeNull()
   })
 

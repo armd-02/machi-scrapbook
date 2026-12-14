@@ -743,7 +743,7 @@ describe('(#59) 検索タブ: 地図モード検索', () => {
     expect(screen.getByRole('heading', { name: /テスト珈琲店/ })).toBeTruthy()
     expect(screen.getByRole('heading', { name: /ラーメン屋テスト/ })).toBeTruthy()
     expect(screen.getByRole('heading', { name: /テスト書店/ })).toBeTruthy()
-    expect(screen.getByText(/3件中、\s*3\s*件を表示/)).toBeTruthy()
+    expect(screen.getByText('全3件')).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('タブを離れても選択中の目的タイルが保持される', async () => {
@@ -851,7 +851,7 @@ describe('(#59) 一覧タブ: 結果マップのピンタップ→カード選�
     }, { timeout: 8000 })
 
     // 折りたたみの結果マップを展開（「地図を表示」で MobileResultsMap がマウントされる）
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
 
     // 結果マップはグローバルレジストリ（getMapInstance）に登録されないため、
     // 検索タブの地図を除く MapLibre インスタンスを取得する。
@@ -989,7 +989,7 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
     await waitFor(() => {
       expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
-    expect(screen.getByText(/3件中、3件を表示/)).toBeTruthy()
+    expect(screen.getByText('全3件')).toBeTruthy()
 
     // (折りたたみフィルタバー) 絞り込みパネルを開いてから名前フィルタを操作する
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
@@ -1157,10 +1157,10 @@ describe('StatusBanner: スクラップブックタブ表示中は出さない',
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
   }, IT_TIMEOUT)
 
-  it('検証エラー: 検索タブの検索ボタン下にのみ表示され、StatusBanner には出ない', async () => {
+  it('場所未設定エラーは地名入力欄の直下に表示され、StatusBanner には出ない', async () => {
     renderApp()
 
-    // 検索エリア未設定のままタイル選択+「検索する」 → 検証エラーが検索ボタンの直下に
+    // 検索エリア未設定のままタイル選択+「検索する」 → 検証エラーが地名入力欄の直下に
     // 表示される（StatusBanner には出ない）。Overpass クエリは送出されない＝高速
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
@@ -1172,7 +1172,11 @@ describe('StatusBanner: スクラップブックタブ表示中は出さない',
 
     // 表示要素は role="alert"、かつ検索タブパネル（main）内（StatusBanner は main 外）
     const err = within(searchTab()).getByText(/場所がまだ設定されていません/)
-    expect(err.closest('[role="alert"]')).toBeTruthy()
+    const alert = err.closest('[role="alert"]')
+    expect(alert).toBeTruthy()
+    const input = getPlaceInput()
+    expect(input.getAttribute('aria-describedby')).toBe(alert.id)
+    expect(input.closest('section').contains(alert)).toBe(true)
     expect(err.closest('main')).toBeTruthy()
 
     // 他タブへ切替すると検索タブが hidden になるためエラーも非表示（DOM には残る）
@@ -1773,6 +1777,8 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     expect(screen.queryByText(/場所がまだ設定されていません/)).toBeNull()
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '梅田の「食べる」検索結果' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^全3件/ })).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('確定した地名を保存し、再表示時に空の入力欄へフォーカスすると履歴から選べる', async () => {
@@ -1792,7 +1798,10 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     expect(input.value).toBe('')
     expect(screen.queryByText('最近使った地名')).toBeNull()
     fireEvent.focus(input)
-    expect(screen.getByText('最近使った地名')).toBeTruthy()
+    const history = screen.getByRole('listbox', { name: '地名の候補' })
+    expect(within(searchTab()).getByText('最近使った地名')).toBeTruthy()
+    const dropdown = history.closest('.absolute')
+    expect(dropdown.parentElement.contains(input)).toBe(true)
     fireEvent.blur(input, { relatedTarget: getTopSearchButton() })
     expect(screen.queryByText('最近使った地名')).toBeNull()
     fireEvent.focus(input)
@@ -1805,7 +1814,12 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(1)
   }, IT_TIMEOUT)
 
-  it('場所未設定エラー: 検索ボタンの直下に表示され、「地名・施設から探す」タブへ切替して入力欄へスクロール+約2.5秒の強調', async () => {
+  it('場所未設定エラー: 地名入力欄の下に表示し、スクロールするが履歴は入力欄のフォーカスで開く', async () => {
+    localStorage.setItem(PLACE_HISTORY_KEY, JSON.stringify([{
+      query: '大阪市',
+      displayName: '大阪市',
+      bbox: { south: 34.68, north: 34.70, west: 135.49, east: 135.51, source: 'geocode' },
+    }]))
     renderApp()
     const scrollIntoView = vi.fn()
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true })
@@ -1816,7 +1830,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
       fireEvent.click(screen.getByRole('button', { name: '食べる' }))
       fireEvent.click(getTopSearchButton())
 
-      // エラーが検索ボタンの直下に表示される（role="alert"）
+      // エラーが地名入力欄の直下に表示される（role="alert"）
       await waitFor(() => {
         expect(within(searchTab()).getByText(/場所がまだ設定されていません/)).toBeTruthy()
       }, { timeout: 8000 })
@@ -1830,8 +1844,10 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
       expect(input.className).toContain('ring-2')
       expect(input.className).toContain('ring-red-500')
       expect(input.className).toContain('bg-red-50')
-      // フォーカスにはしない（モバイルキーボードの表示を避ける）
       expect(document.activeElement).not.toBe(input)
+      expect(within(searchTab()).queryByText('最近使った地名')).toBeNull()
+      fireEvent.focus(input)
+      expect(within(searchTab()).getByText('最近使った地名')).toBeTruthy()
 
       // 2.5秒で自動的に元へ戻る（強調のみ消える。エラー表示は残る）
       await waitFor(() => expect(input.className).not.toContain('ring-2'), { timeout: 8000 })
@@ -1852,7 +1868,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
       // タイルを選択せず「指定した場所と種別で検索」 → 種別未選択エラー
       fireEvent.click(getTopSearchButton())
 
-      // エラーが検索ボタンの直下に表示される（role="alert"）
+      // エラーが地名入力欄の直下に表示される（role="alert"）
       await waitFor(() => {
         expect(within(searchTab()).getByText(/種別を選んでください/)).toBeTruthy()
       }, { timeout: 8000 })

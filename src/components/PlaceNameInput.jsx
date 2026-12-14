@@ -51,6 +51,7 @@ export default function PlaceNameInput({
   onCurrentLocation = null,
   currentLocationBusy = false,
   highlight = false,
+  errorId,
 }) {
   const className = [
     'w-full pl-3 py-2 text-sm border rounded-lg',
@@ -65,6 +66,8 @@ export default function PlaceNameInput({
       <div className="relative flex-1 min-w-0">
         <input
           id={id}
+          aria-invalid={errorId ? true : undefined}
+          aria-describedby={errorId}
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
