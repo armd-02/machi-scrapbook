@@ -614,7 +614,7 @@ const cuisineGroup = () => screen.queryByRole('group', { name: '料理ジャン�
 const cuisineCheck = (name) => within(cuisineGroup()).getByRole('checkbox', { name })
 const keywordInput = () => screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
 
-// (メモマップ) 折りたたみ見出し（開くのは見出しボタン「地図を表示」、閉じるのは ✕ ボタン）
+// (メモマップ) 折りたたみ見出し（開くのは見出しボタン「メモマップ」、閉じるのは ✕ ボタン）
 const memoMapToggle = () => screen.getByRole('button', { name: /メモマップ/ })
 
 // 折りたたみ展開 → モックmapの load をフラッシュ

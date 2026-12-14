@@ -300,7 +300,7 @@ describe('ブック絞り込み', () => {
 
     // 「カフェ」を選択して地図を開く
     selectBook('sb_cafe')
-    fireEvent.click(screen.getByRole('button', { name: /メモマップ.*地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'メモマップ' }))
     const map = getMemoMap()
 
     await waitFor(() => {
