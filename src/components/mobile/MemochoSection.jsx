@@ -825,6 +825,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           {mapItems.length > 0 && (
             <CollapsibleResultsMap
               title="メモマップ"
+              compactToggle
               panelClassName="scrap-paper memo-map-panel"
               results={mapItems}
               onMarkerClick={handlePinSelect}

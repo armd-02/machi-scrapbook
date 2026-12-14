@@ -50,6 +50,7 @@ export default function CollapsibleResultsMap({
   onMarkerClick = null,
   selection = null,
   title = '検索結果マップ',
+  compactToggle = false,
   panelClassName = 'bg-white border border-slate-200 rounded-xl',
   results = null,
   fitPoiDensity,
@@ -120,6 +121,14 @@ export default function CollapsibleResultsMap({
       setVisible(true)
     }
   }, [selection])
+  const mapTitle = compactToggle ? (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+        <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15" />
+      </svg>
+      {title}
+    </span>
+  ) : <span>🗺️ {title}</span>
   const panel = (
     <div className={maximized
       ? 'results-map-panel bg-white border border-slate-200 overflow-hidden fixed inset-0 z-50 flex flex-col'
@@ -127,7 +136,7 @@ export default function CollapsibleResultsMap({
       <div className="flex items-center shrink-0">
         {(!collapsible || showWindowControls) && visible ? (
           <div className="flex-1 min-h-[44px] px-3 py-2 flex items-center gap-2 text-sm font-medium text-slate-700">
-            <span>🗺️ {title}</span>
+            {mapTitle}
           </div>
         ) : (
           <button
@@ -136,8 +145,8 @@ export default function CollapsibleResultsMap({
             aria-expanded={visible}
             className="flex-1 min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-sm font-medium text-slate-700"
           >
-            <span>🗺️ {title}</span>
-            <span className="shrink-0 text-xs text-slate-500">{visible ? '地図を隠す' : '地図を表示'}</span>
+            {mapTitle}
+            {!compactToggle && <span className="shrink-0 text-xs text-slate-500">{visible ? '地図を隠す' : '地図を表示'}</span>}
           </button>
         )}
         {showWindowControls && visible && (
