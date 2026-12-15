@@ -52,8 +52,9 @@ describe('ユーティリティ関数（facilityLabels.js 経由の再エクス�
     expect(facilityLinks(tags)[0]).toMatchObject({ label, url })
   })
 
-  it('facilityName: name → name:ja → 種別名 → フォールバックの順で解決する', () => {
+  it('facilityName: name:ja → name → 種別名 → フォールバックの順で解決する', () => {
     expect(facilityName(COFFEE)).toBe('テスト珈琲店')
+    expect(facilityName({ name: '呉市海事歴史科学館', tags: { 'name:ja': '大和ミュージアム' } })).toBe('大和ミュージアム')
     expect(facilityName({ tags: { 'name:ja': '日本語名' } })).toBe('日本語名')
     // 名前の無い施設は種別名（辞書ラベル）を表示
     expect(facilityName({ tags: { amenity: 'toilets' } })).toBe('トイレ')

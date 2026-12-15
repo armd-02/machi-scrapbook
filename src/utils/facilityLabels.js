@@ -37,15 +37,27 @@ const NAME_SENTINELS = new Set(['名称なし'])
  * （表示名の変化に追随させない）。
  */
 export function hasFacilityName(result) {
-  if (!result) return false
-  const name = result.name
-  if (typeof name === 'string' && name !== '' && !NAME_SENTINELS.has(name)) return true
-  const nameJa = result.tags && result.tags['name:ja']
-  return typeof nameJa === 'string' && nameJa !== ''
+  return facilityNames(result).length > 0
+}
+
+function facilityNames(result) {
+  return [result?.tags?.['name:ja'], result?.name, result?.tags?.name]
+    .filter((name) => typeof name === 'string')
+    .map((name) => name.trim())
+    .filter((name) => name && !NAME_SENTINELS.has(name))
+}
+
+export function facilityAliases(result) {
+  const [primary, ...otherNames] = facilityNames(result)
+  const tags = result?.tags
+  const aliases = [tags?.alt_name, tags?.['alt_name:ja']]
+    .filter((value) => typeof value === 'string')
+    .flatMap((value) => value.split(';').map((name) => name.trim()))
+  return [...new Set([...otherNames, ...aliases])].filter((name) => name && name !== primary)
 }
 
 /**
- * 施設名を取得（name → name:ja → 種別名 → フォールバック）
+ * 施設名を取得（name:ja → name → 種別名 → フォールバック）
  * 名前の無い施設は、タグから導ける種別名（トイレ・レストラン等の
  * 日本語ラベル）を返す。種別名が導けない場合（facilityTypeLabel が生値や
  * 「施設」に落ちるケース）はフォールバック（既定 NAME_FALLBACK＝（名称不明））。
@@ -53,14 +65,7 @@ export function hasFacilityName(result) {
  * データ側の name 値は変更しない（表示だけの解決）。
  */
 export function facilityName(result, fallback = NAME_FALLBACK) {
-  if (!result) return fallback
-  if (hasFacilityName(result)) {
-    const name = result.name
-    const realName =
-      typeof name === 'string' && name !== '' && !NAME_SENTINELS.has(name) ? name : null
-    return realName || result.tags['name:ja']
-  }
-  return derivedTypeLabel(result) || fallback
+  return facilityNames(result)[0] || derivedTypeLabel(result) || fallback
 }
 
 /**

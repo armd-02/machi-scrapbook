@@ -777,3 +777,7 @@ it('宗派を日本語で集計し、選択した宗派の施設を絞り込め�
   ]))
   expect(applyResultFilters(items, { ...BASE, genres: ['denomination:shingon_shu'] })).toEqual([temple])
 })
+
+it('別名だけで施設を絞り込める', () => {
+  expect(matchesKeyword({ name: '呉市海事歴史科学館', tags: { alt_name: '大和ミュージアム' } }, '大和ミュージアム')).toBe(true)
+})

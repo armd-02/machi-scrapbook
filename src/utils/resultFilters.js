@@ -47,7 +47,7 @@
  * catFilter は表示フィルタとしてカードに現れる施設タイプラベル（日本語）の配列を保持する。
  */
 import { categoryMatchesElement } from './categoryMatch'
-import { facilityName, facilityTypeLabel } from './facilityLabels'
+import { facilityAliases, facilityName, facilityTypeLabel } from './facilityLabels'
 import { getCategoriesForPurpose, getCategoryById } from '../data/categories'
 import { kerbHeightClass, barrierFreeGroup, hasBarrierFreeFeature, tactilePavingState } from './barrierFreeResults'
 import { wheelchairState } from './accessibility'
@@ -249,7 +249,7 @@ export function matchesKeyword(item, keyword) {
   const kw = (keyword || '').trim().toLowerCase()
   if (!kw) return true
   const tags = (item && item.tags) || {}
-  const haystack = [item && item.name, tags['name:ja'], item && item.memo]
+  const haystack = [item && item.name, tags['name:ja'], tags.name, ...facilityAliases(item), item && item.memo]
     .filter(Boolean)
     .join(' ')
     .toLowerCase()

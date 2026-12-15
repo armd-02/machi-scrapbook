@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  facilityAliases,
   facilityName,
   formatAddress,
   formatBuildingLevels,
@@ -93,6 +94,7 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
 export default function MobileFacilityCard({ result, onOpen, onSelect, compact = Boolean(onSelect), bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null, bookName }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
+  const aliases = facilityAliases(result)
   const typeLabel = facilityTypeLabel(result)
   const address = formatAddress(tags)
   const phone = tags.phone || tags['contact:phone']
@@ -317,6 +319,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
           {name}
           {levelLabel && <span className="inline-block text-sm font-medium text-slate-600">（{levelLabel}）</span>}
           {bookName && <span className="text-sm font-normal text-slate-600">（{bookName}）</span>}
+          {aliases.length > 0 && <span className="block text-xs font-normal text-slate-600">{aliases.join(" / ")}</span>}
         </h3>
         {isLocal && (
           <span className="shrink-0 text-[11px] text-slate-600 bg-slate-100 border border-slate-300 rounded-md px-1.5 py-0.5">

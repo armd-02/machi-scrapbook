@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import {
+  facilityAliases,
   facilityName,
   facilityTypeLabel,
   formatAddress,
@@ -98,6 +99,7 @@ export default function MobileFacilityDetail({ detail, onClose }) {
   const { result } = detail
   const tags = result.tags || {}
   const name = facilityName(result)
+  const aliases = facilityAliases(result)
   const typeLabel = facilityTypeLabel(result)
   const address = formatAddress(tags)
   const phone = tags.phone || tags['contact:phone']
@@ -267,6 +269,7 @@ export default function MobileFacilityDetail({ detail, onClose }) {
               {typeLabel}
             </span>
           </div>
+          {aliases.length > 0 && <p className="mt-1 break-words text-xs text-slate-600">{aliases.join(" / ")}</p>}
           {!isLocal && (
             <p className="text-[11px] text-slate-400 font-mono mt-0.5">{result.type}/{result.id}</p>
           )}
