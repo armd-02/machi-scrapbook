@@ -162,8 +162,8 @@ describe('#59 その他タブの場所指定＋施設取得ブロック', () => 
 
     // 「場所の指定」セクションの3タブがある（場所決めは従来どおり）
     const section = within(otherTab()).getByRole('region', { name: '場所の指定' })
-    expect(within(section).getByRole('tab', { name: '地名・施設から探す' })).toBeTruthy()
-    expect(within(section).getByRole('tab', { name: '都道府県から探す' })).toBeTruthy()
+    expect(within(section).getByRole('tab', { name: '地名・施設で探す' })).toBeTruthy()
+    expect(within(section).getByRole('tab', { name: '都道府県で探す' })).toBeTruthy()
     expect(within(section).getByRole('tab', { name: '地図で検索' })).toBeTruthy()
 
     // 地名入力欄がある

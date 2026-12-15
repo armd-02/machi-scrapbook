@@ -461,7 +461,7 @@ export function CuisineChips({ facets, ...props }) {
     label={props.label ?? FILTER_META.cuisine.heading} />
 }
 
-export function FacetSelect({ groups, value, onChange, label, labelOf, icon, className = '', multiple = false, showEmpty = false }) {
+export function FacetSelect({ groups, value, onChange, label, labelOf, icon, labelInButton = false, className = '', multiple = false, showEmpty = false }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   const buttonRef = useRef(null)
@@ -493,10 +493,10 @@ export function FacetSelect({ groups, value, onChange, label, labelOf, icon, cla
     <div ref={rootRef} className={`${className} ${ROW_CLASS} relative`} onKeyDown={(event) => {
       if (event.key === 'Escape') { setOpen(false); buttonRef.current?.focus() }
     }}>
-      <FilterHeading icon={icon} heading={label} />
+      <FilterHeading icon={icon} heading={labelInButton ? null : label} />
       <button ref={buttonRef} type="button" aria-label={`${label}で絞り込む`} aria-expanded={expanded} aria-controls={panelId} disabled={disabled}
         className={`flex flex-1 min-w-0 items-center gap-1 text-left disabled:text-slate-500 ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
-        <span className="min-w-0 flex-1 truncate">{selectedLabel}</span><span aria-hidden="true" className="shrink-0"> ▾</span>
+        <span className="min-w-0 flex-1 truncate">{labelInButton && `${label}: `}{selectedLabel}</span><span aria-hidden="true" className="shrink-0"> ▾</span>
       </button>
       {expanded && (
         <div id={panelId} role="group" aria-label={`${label}の選択肢`} className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">

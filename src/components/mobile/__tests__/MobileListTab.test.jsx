@@ -1113,7 +1113,7 @@ describe('MobileListTab: ジャンルセレクト（POI一覧）', () => {
     openFilters()
 
     // 初期状態: セレクト風ボタンは表示されるがドロップダウンは閉じている（group が DOM に無い）
-    expect(cuisineHeader()).toBeTruthy()
+    expect(cuisineHeader().textContent).toContain('ジャンル: すべて')
     expect(cuisinePanel()).toBeNull()
     // ボタンをタップして開くと選択肢が表示される
     fireEvent.click(cuisineHeader())
@@ -1179,7 +1179,7 @@ describe('MobileListTab: ジャンルセレクト（POI一覧）', () => {
     // 閉じた状態＋選択中: ボタンは「ラーメン」・ドロップダウンは DOM に無い
     const header = cuisineHeader()
     expect(header).toBeTruthy()
-    expect(header.textContent).toContain('ラーメン')
+    expect(header.textContent).toContain('ジャンル: ラーメン')
     expect(cuisinePanel()).toBeNull()
     expect(header.getAttribute('aria-expanded')).toBe('false')
 

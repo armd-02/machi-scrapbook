@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * (#xx) 自治体検索 E2E 統合テスト — トップ画面「都道府県から探す」セクション
+ * (#xx) 自治体検索 E2E 統合テスト — トップ画面「都道府県で探す」セクション
  *
  * 背景: 「くわしく探す」フォームは廃止され、自治体検索はトップ画面の
- * 「都道府県から探す」タブ（MunicipalitySearch: 都道府県→市区町村→カテゴリ等）から
+ * 「都道府県で探す」タブ（MunicipalitySearch: 都道府県→市区町村→カテゴリ等）から
  * 実行する単一導線になった。本テストはセクション経由のフローを検証する。
  *
  * (#47 追跡) ユーザー報告: 「カテゴリが全く変わってない」— 自治体検索でカテゴリ
@@ -186,14 +186,14 @@ function renderApp(query = '') {
   render(<App />)
 }
 
-// (#161) トップ画面の「場所の指定」セクション。既定は「地名・施設から探す」タブなので、
-// 「都道府県から探す」タブの中身を出すにはタブ切り替えが必要
+// (#161) トップ画面の「場所の指定」セクション。既定は「地名・施設で探す」タブなので、
+// 「都道府県で探す」タブの中身を出すにはタブ切り替えが必要
 function openMuniSection() {
-  fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
+  fireEvent.click(screen.getByRole('tab', { name: '都道府県で探す' }))
 }
 
 // 共通の目的タイルを除き、自治体検索タブ内のフォームを操作する。
-const muniSection = () => screen.getByRole('tabpanel', { name: '都道府県から探す' })
+const muniSection = () => screen.getByRole('tabpanel', { name: '都道府県で探す' })
 
 // セクション内の「検索する」ボタン（トップ画面には同名ボタンが複数あるため必ずscope指定）
 const sectionSearchBtn = (scope) => within(scope).getByRole('button', { name: '検索する' })
@@ -232,7 +232,7 @@ async function selectMunicipality(prefText, munText) {
   fireEvent.click(munOpt)
 }
 
-describe('自治体検索 E2E（トップ画面「都道府県から探す」セクション）', () => {
+describe('自治体検索 E2E（トップ画面「都道府県で探す」セクション）', () => {
   it('市区町村選択→カテゴリ変更→検索: クエリに選択カテゴリが反映される', async () => {
     renderApp()
 

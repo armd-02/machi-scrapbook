@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 回帰テスト: 一般向けトップで「食べる」などの目的タイルを選んでから
- * 「都道府県から探す」で自治体を選ぶと、タイル下の「指定した場所と種別で検索」では
+ * 「都道府県で探す」で自治体を選ぶと、タイル下の「指定した場所と種別で検索」では
  * 種別が効くのに、セクション内の「検索する」では種別が引き継がれず全件検索に
  * なっていた（ユーザー報告 2026-11-16）。
  *
@@ -94,9 +94,9 @@ describe('再現: タイル選択 → 都道府県・市区町村選択', () => 
     fireEvent.click(eatTile)
     expect(eatTile.getAttribute('aria-pressed')).toBe('true')
 
-    // 2. 「都道府県から探す」タブに切替（#161 既定は「地名・施設から探す」）
+    // 2. 「都道府県で探す」タブに切替（#161 既定は「地名・施設で探す」）
     const section = screen.getByRole('region', { name: '場所の指定' })
-    fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
+    fireEvent.click(screen.getByRole('tab', { name: '都道府県で探す' }))
 
     // 3. 都道府県=大阪府 を選択
     const prefSelect = await waitFor(() => within(section).getByLabelText('どの県で探す？'), { timeout: 3000 })
@@ -132,7 +132,7 @@ describe('再現: タイル選択 → 都道府県・市区町村選択', () => 
     const tilesRegion = () => screen.getByRole('region', { name: '目的から探す' })
     fireEvent.click(within(tilesRegion()).getByRole('button', { name: /食べる/ }))
     const section = screen.getByRole('region', { name: '場所の指定' })
-    fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
+    fireEvent.click(screen.getByRole('tab', { name: '都道府県で探す' }))
     const prefSelect = await waitFor(() => within(section).getByLabelText('どの県で探す？'), { timeout: 3000 })
     const prefOpt = [...prefSelect.querySelectorAll('option')].find((o) => o.textContent === '大阪府')
     fireEvent.change(prefSelect, { target: { value: prefOpt.value } })
@@ -156,7 +156,7 @@ describe('再現: タイル選択 → 都道府県・市区町村選択', () => 
     window.history.replaceState(null, '', '/')
     render(<App />)
     const section = screen.getByRole('region', { name: '場所の指定' })
-    fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
+    fireEvent.click(screen.getByRole('tab', { name: '都道府県で探す' }))
     const prefSelect = await waitFor(() => within(section).getByLabelText('どの県で探す？'), { timeout: 3000 })
     const prefOpt = [...prefSelect.querySelectorAll('option')].find((o) => o.textContent === '大阪府')
     fireEvent.change(prefSelect, { target: { value: prefOpt.value } })

@@ -39,9 +39,11 @@ export default function WorkspaceFilters({
           heading={null}
         />
         <FacetSelect
-          className="flex-[1_1_14rem]"
+          className="flex-[1_1_14rem] min-w-0"
           groups={groups}
           label="ジャンル"
+          icon="🏷️"
+          labelInButton
           labelOf={genreLabelOf}
           multiple
           showEmpty

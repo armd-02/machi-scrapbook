@@ -428,7 +428,7 @@ const facilityOverpassCalls = () =>
 
 // (#63) タイル下の「指定した場所と種別で検索」ボタン（施設検索の実行入口）。
 // 「目的から探す」セクション内にスコープする: 下部ナビの「検索」タブや
-// 「都道府県から探す」セクションの「検索する」との混同を防ぐため。
+// 「都道府県で探す」セクションの「検索する」との混同を防ぐため。
 // タイルタップは選択のみのため、施設検索はこのボタンで実行される。
 function getTopSearchButton() {
   return within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: '指定した場所と種別で検索' })
@@ -1046,14 +1046,14 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
 })
 
 describe('(#59) 自治体モード検索', () => {
-  it('トップ「都道府県から探す」セクション→市区町村選択→検索: 自治体BBOXのPOIクエリが送出される', async () => {
+  it('トップ「都道府県で探す」セクション→市区町村選択→検索: 自治体BBOXのPOIクエリが送出される', async () => {
     overpassElements = OVERPASS_ELEMENTS_UMEDA
     renderApp()
 
     // (#xx) 自治体検索はトップ画面の「場所の指定」セクションから
-    // (#161) 「都道府県から探す」タブに切替して中身を表示する
+    // (#161) 「都道府県で探す」タブに切替して中身を表示する
     const sec = screen.getByRole('region', { name: '場所の指定' })
-    fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
+    fireEvent.click(screen.getByRole('tab', { name: '都道府県で探す' }))
 
     // 大阪府→大阪市（都府県レベル）を選択（モバイルラベル）
     await selectMunicipality('大阪府', '大阪市（都府県）', 'どの県で探す？', 'どの市区町村で探す？')
@@ -1266,13 +1266,13 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     overpassElements = BF_ELEMENTS_HIGASHIOSAKA
 
     // (#xx) 自治体検索はトップ画面の「場所の指定」セクションから
-    // (#161) 「都道府県から探す」タブに切替して中身を表示する
+    // (#161) 「都道府県で探す」タブに切替して中身を表示する
     const sec = screen.getByRole('region', { name: '場所の指定' })
-    fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
+    fireEvent.click(screen.getByRole('tab', { name: '都道府県で探す' }))
     await selectMunicipality('大阪府', '東大阪市', 'どの県で探す？', 'どの市区町村で探す？')
 
     // 自治体パネル内の目的チップでバリアフリー検索に切り替える。
-    const panel = within(sec).getByRole('tabpanel', { name: '都道府県から探す' })
+    const panel = within(sec).getByRole('tabpanel', { name: '都道府県で探す' })
     fireEvent.click(within(panel).getByRole('button', { name: 'バリアフリー' }))
     fireEvent.click(within(panel).getByRole('button', { name: '検索する' }))
 
@@ -1683,7 +1683,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     expect(screen.queryByText(/接続エラー/)).toBeNull()
 
     // ガイダンス文言（地名の「地名検索」または自治体選択の案内）も表示される
-    expect(within(searchTab()).getByText(/「都道府県から探す」で自治体を選択してください/)).toBeTruthy()
+    expect(within(searchTab()).getByText(/「都道府県で探す」で自治体を選択してください/)).toBeTruthy()
 
     // (改行) 案内メッセージは文の区切りで改行され、3行で表示される。
     // 表示側は whitespace-pre-line により改行を保持する（文の途中で折り返さない）
@@ -1692,18 +1692,18 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     expect(lines).toHaveLength(3)
     expect(lines[0]).toBe('⚠️ 場所がまだ設定されていません。')
     expect(lines[1]).toBe('地名・駅名を入力して「地名検索」を押すか、')
-    expect(lines[2]).toBe('「都道府県から探す」で自治体を選択してください。')
+    expect(lines[2]).toBe('「都道府県で探す」で自治体を選択してください。')
     expect(banner.className).toContain('whitespace-pre-line')
   }, IT_TIMEOUT)
 
-  it('自治体選択（トップの「都道府県から探す」）の後、タイルでその自治体の範囲で検索が実行される', async () => {
+  it('自治体選択（トップの「都道府県で探す」）の後、タイルでその自治体の範囲で検索が実行される', async () => {
     overpassElements = OVERPASS_ELEMENTS_UMEDA
     renderApp()
 
     // トップの「場所の指定」セクションで市区町村を選択する。
-    // (#161) 「都道府県から探す」タブに切替して中身を表示する
+    // (#161) 「都道府県で探す」タブに切替して中身を表示する
     const section = screen.getByRole('region', { name: '場所の指定' })
-    fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
+    fireEvent.click(screen.getByRole('tab', { name: '都道府県で探す' }))
 
     // 都道府県選択（sr-only select。MobileSearchTabMunicipality.test.jsx と同一パターン）
     const prefSelect = await waitFor(() => {
@@ -1825,8 +1825,8 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     const scrollIntoView = vi.fn()
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true })
     try {
-      // 「都道府県から探す」タブへ切替（place タブから離れた状態でエラーを出して切替を検証）
-      fireEvent.click(screen.getByRole('tab', { name: '都道府県から探す' }))
+      // 「都道府県で探す」タブへ切替（place タブから離れた状態でエラーを出して切替を検証）
+      fireEvent.click(screen.getByRole('tab', { name: '都道府県で探す' }))
       // タイル選択+「検索する」 → 場所未設定エラー
       fireEvent.click(screen.getByRole('button', { name: '食べる' }))
       fireEvent.click(getTopSearchButton())
@@ -1836,8 +1836,8 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
         expect(within(searchTab()).getByText(/場所がまだ設定されていません/)).toBeTruthy()
       }, { timeout: 8000 })
       expect(within(searchTab()).getByText(/場所がまだ設定されていません/).closest('[role="alert"]')).toBeTruthy()
-      // 「地名・施設から探す」タブへ切替される
-      expect(screen.getByRole('tab', { name: '地名・施設から探す' }).getAttribute('aria-selected')).toBe('true')
+      // 「地名・施設で探す」タブへ切替される
+      expect(screen.getByRole('tab', { name: '地名・施設で探す' }).getAttribute('aria-selected')).toBe('true')
       // 地名入力欄へスクロール（smooth / center）
       expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
       // 入力欄に赤いリング＋背景色の強調が付けられる
@@ -1950,7 +1950,7 @@ describe('(top) 検索完了後にボタンが通常表示へ戻る（「検索�
 
 // 検索エリア設定成功時に場所入力欄を緑色表示。入力編集で緑と検索エリアを
 // 解除（未設定ガードが再び働く）、見つからなかった場合は緑にならない。
-// 都道府県から探すでの自治体選択は緑の対象外（既存の地名入力欄のみが対象）。
+// 都道府県で探すでの自治体選択は緑の対象外（既存の地名入力欄のみが対象）。
 describe('(place) 場所入力欄の緑色表示（検索エリア設定成功の視覚フィードバック）', () => {
   it('場所検索（geocode）に成功すると、入力欄に候補の表示名が入る（設定した場所が分かる）', async () => {
     renderApp()

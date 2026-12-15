@@ -13,7 +13,7 @@ import { checkBboxSize } from '../../utils/geo'
  *
  * 検索タブ（MobileSearchTab）とその他タブ（MobileOtherTab）の両方で使う。
  * ブロックの範囲:
- *   - 「場所の指定」セクション: 3つのタブ（地名・施設から探す／都道府県から探す／地図で検索）とそのパネル
+ *   - 「場所の指定」セクション: 3つのタブ（地名・施設で探す／都道府県で探す／地図で検索）とそのパネル
  *   - トップ地図（MapView）
  *   - 種別タイルと「指定した場所と種別で検索」ボタン（検証エラーの表示位置などの既存挙動を含む）
  *     ※ fetchAllMode（その他タブ）では種別タイル・種別検索ボタンの代わりに
@@ -57,8 +57,8 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
     <section className="scrap-paper location-search relative z-30" aria-label="場所の指定">
       <div role="tablist" aria-label="検索エリアの指定" className="memo-tool-tabs">
         {[
-          { key: 'place', label: '地名・施設から探す' },
-          { key: 'municipality', label: '都道府県から探す' },
+          { key: 'place', label: '地名・施設で探す' },
+          { key: 'municipality', label: '都道府県で探す' },
           { key: 'mapArea', label: '地図で検索' },
         ].map(({ key, label }) => (
           <button

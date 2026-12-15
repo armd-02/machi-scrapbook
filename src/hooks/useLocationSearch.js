@@ -16,7 +16,7 @@ import { useDraggableHeight, MAP_HEIGHT_STORAGE_KEY_MOBILE } from './useDraggabl
  * (#59/#63) モバイル「場所の指定」ブロックの状態・ハンドラーを管理するフック。
  *
  * 検索タブ（MobileSearchTab）とその他タブ（MobileOtherTab）の両方で同じ
- * 場所指定ブロック（地名・施設から探す／都道府県から探す／地図で検索、トップ地図、
+ * 場所指定ブロック（地名・施設で探す／都道府県で探す／地図で検索、トップ地図、
  * 種別タイル、検索ボタン、検証エラー表示）を共用できるように、状態とハンドラーを
  * ここに集中する。各タブは独立したインスタンス（useState はタブごとに別）で、
  * 検索実行時は共通の appState（bbox・results 等）に反映される。
@@ -55,9 +55,9 @@ export function useLocationSearch(idPrefix = 'search') {
   const [selectedTemplate, setSelectedTemplate] = useState(null)
 
   // (top) 「場所の指定」セクションのタブ選択:
-  // 'place'（地名・施設から探す）/ 'municipality'（都道府県から探す）/ 'mapArea'（地図で検索）。既定は「地名・施設から探す」
+  // 'place'（地名・施設で探す）/ 'municipality'（都道府県で探す）/ 'mapArea'（地図で検索）。既定は「地名・施設で探す」
   const [topAreaTab, setTopAreaTab] = useState('place')
-  // (#xx) 場所未設定エラー時の「地名・施設から探す」入力欄へのスクロール・枠強調。
+  // (#xx) 場所未設定エラー時の「地名・施設で探す」入力欄へのスクロール・枠強調。
   // scrollToLocation はカウント（1回の押下ごとに増やす）。locationFlash は入力欄の
   // 赤いリング・背景色を付けるかどうか（約2.5秒で自動的に元へ戻る）
   const [scrollToLocation, setScrollToLocation] = useState(0)
@@ -281,11 +281,11 @@ export function useLocationSearch(idPrefix = 'search') {
       dispatch({
         type: 'SET_ERROR',
         // 文の区切りで改行（\n）。表示側は whitespace-pre-line で改行を保持する
-        payload: '場所がまだ設定されていません。\n地名・駅名を入力して「地名検索」を押すか、\n「都道府県から探す」で自治体を選択してください。',
+        payload: '場所がまだ設定されていません。\n地名・駅名を入力して「地名検索」を押すか、\n「都道府県で探す」で自治体を選択してください。',
         errorType: 'validation',
         errorKind: 'location'
       })
-      // 場所未設定エラー: 「地名・施設から探す」タブへ切り替え、入力欄へスクロールして強調する
+      // 場所未設定エラー: 「地名・施設で探す」タブへ切り替え、入力欄へスクロールして強調する
       setTopAreaTab('place')
       setPlaceFocused(false)
       setScrollToLocation((n) => n + 1)
@@ -373,7 +373,7 @@ export function useLocationSearch(idPrefix = 'search') {
   // (#xx)「この場所の施設を取得」（その他タブ専用）: 確定した場所（state.bbox）の
   // bbox 内全施設を種別で絞らず（全種別詳細対象）に取得する。
   // 場所未確定時は runTopSearch の場所未設定エラー（errorKind='location'）で
-  // 場所指定を促す（「地名・施設から探す」タブへの切替・スクロール込み）。
+  // 場所指定を促す（「地名・施設で探す」タブへの切替・スクロール込み）。
   // 上限・失敗時の挙動も「指定した場所と種別で検索」と同一。
   const handleFetchAll = () => runTopSearch(null, bbox, null, { allFacilities: true })
 
@@ -640,7 +640,7 @@ export function useLocationSearch(idPrefix = 'search') {
     // エリアが設定される。市区町村レベルの候補（自治体データ由来、または
     // Nominatim の addresstype が市区町村レベルの行政区域）はガードの対象外
     // （大きな市（例: 高山市）を地名入力から検索できる仕様・
-    // 「都道府県から探す」等の自治体検索経路を現行仕様に維持）
+    // 「都道府県で探す」等の自治体検索経路を現行仕様に維持）
     if (!isMunicipalityCandidate(candidate) && isBboxTooLarge(candidate.boundingbox)) {
       dispatch({ type: 'SET_BBOX', payload: null })
       setAreaName(null)
@@ -684,7 +684,7 @@ export function useLocationSearch(idPrefix = 'search') {
   }
   const mapHeight = useDraggableHeight({ defaultHeight: 240, minHeight: 160, maxHeight: 480, storageKey: MAP_HEIGHT_STORAGE_KEY_MOBILE, onResize: handleMapResize })
 
-  // (#63) 「都道府県から探す」セクションで
+  // (#63) 「都道府県で探す」セクションで
   // 自治体が選択されたら、その範囲を検索エリア（state.bbox）として保持する。
   // これでトップ画面でタイルを選択して「検索する」を押すと、その自治体の範囲で
   // 検索できる（入力が空ならこのエリアがそのまま使われる）。
@@ -698,7 +698,7 @@ export function useLocationSearch(idPrefix = 'search') {
     if (mun && mun.bbox && isValidBbox(mun.bbox)) {
       dispatch({ type: 'SET_BBOX', payload: { ...mun.bbox } })
       // 目的タイルが選択済みなら、その種別を自治体モードの条件にも引き継ぐ
-      // （「都道府県から探す」セクション内の「検索する」でも、タイルで選んだ
+      // （「都道府県で探す」セクション内の「検索する」でも、タイルで選んだ
       // 種別が効くようにする。タイルだけ見て検索する流れとの一貫性のため）
       if (selectedTile) {
         dispatch({ type: 'SET_MUNICIPALITY_SEARCH', payload: tileConditions(selectedTile) })

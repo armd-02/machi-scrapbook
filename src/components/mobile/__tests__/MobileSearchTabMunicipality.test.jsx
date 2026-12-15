@@ -3,13 +3,13 @@
  * (top) モバイル「検索」タブ 一般向けトップ表示: 「場所の指定」セクション（タブ化）テスト
  *
  * 説明（QuickTopIntro）のすぐ下・地図（mapBlock）の上に配置されたセクションの検証:
- * - 見出し行の位置に「地名・施設から探す」/「都道府県から探す」/「地図で検索」の3タブを横並びで配置。
- *   既定は「地名・施設から探す」タブが選択済みで、その中身（場所入力: QuickTopPlaceInput）は
+ * - 見出し行の位置に「地名・施設で探す」/「都道府県で探す」/「地図で検索」の3タブを横並びで配置。
+ *   既定は「地名・施設で探す」タブが選択済みで、その中身（場所入力: QuickTopPlaceInput）は
  *   従来どおり描画される
- * - 「都道府県から探す」タブに切替すると、MunicipalitySearch と「検索する」が表示される
+ * - 「都道府県で探す」タブに切替すると、MunicipalitySearch と「検索する」が表示される
  * - 「地図で検索」タブに切替すると、AreaCard（確定場所のみ表示）が表示される。検索は
  *   タイル下の「この範囲で検索」ボタンで実行され、地図の表示範囲（liveBounds）で検索される
- * - 「都道府県から探す」タブの市区町村選択→「検索する」で、自治体モードの検索が実行される
+ * - 「都道府県で探す」タブの市区町村選択→「検索する」で、自治体モードの検索が実行される
  *   （#47 パターン: 状態スナップショット → buildSearchCriteria → search()）。
  *   クエリに市区町村のBBOXが含まれ、成功時に一覧タブへ自動切替（既存の挙動）
  *
@@ -139,13 +139,13 @@ function renderApp() {
   return render(<App />)
 }
 
-// 「場所の指定」セクション（<section aria-label="場所の指定">）。(#161) 「都道府県から探す」から
-// 3タブ（地名・施設から探す / 都道府県から探す / 地図で検索）に拡張
+// 「場所の指定」セクション（<section aria-label="場所の指定">）。(#161) 「都道府県で探す」から
+// 3タブ（地名・施設で探す / 都道府県で探す / 地図で検索）に拡張
 function getSection() {
   return screen.getByRole('region', { name: '場所の指定' })
 }
 
-// タブボタン（「地名・施設から探す」/「都道府県から探す」/「地図で検索」）
+// タブボタン（「地名・施設で探す」/「都道府県で探す」/「地図で検索」）
 function getTab(section, name) {
   return within(section).getByRole('tab', { name })
 }
@@ -173,7 +173,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
 
     const heading = screen.getByText('まちを探す。集める。共有する。')
     const muniSec = getSection()
-    // (#161) 場所入力（「どこで探すか」）は「地名・施設から探す」タブの中身としてセクション内に含まれる
+    // (#161) 場所入力（「どこで探すか」）は「地名・施設で探す」タブの中身としてセクション内に含まれる
     const placeSec = screen.getByRole('region', { name: 'どこで探すか' })
     // 地図ブロック: 高さドラッグハンドル（モバイルトップ画面で唯一の h-7・bg-primary-50・border-t 組み合わせ）の親要素
     const handle = container.querySelector('div[class*="h-7"][class*="bg-primary-50"][class*="border-t"]')
@@ -209,21 +209,21 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     expect(section.classList.contains('scrap-paper')).toBe(true)
   })
 
-  it('既定: 「地名・施設から探す」タブが選択済みで中身が表示され、他のタブの中身は表示されない', async () => {
+  it('既定: 「地名・施設で探す」タブが選択済みで中身が表示され、他のタブの中身は表示されない', async () => {
     renderApp()
 
     const section = getSection()
-    const placeTab = getTab(section, '地名・施設から探す')
-    const muniTab = getTab(section, '都道府県から探す')
+    const placeTab = getTab(section, '地名・施設で探す')
+    const muniTab = getTab(section, '都道府県で探す')
     const mapAreaTab = getTab(section, '地図で検索')
     expect(placeTab.getAttribute('aria-selected')).toBe('true')
     expect(muniTab.getAttribute('aria-selected')).toBe('false')
     expect(mapAreaTab.getAttribute('aria-selected')).toBe('false')
 
-    // 「地名・施設から探す」タブの中身: 場所入力（「どこで探すか」）が描画される
+    // 「地名・施設で探す」タブの中身: 場所入力（「どこで探すか」）が描画される
     expect(within(section).getByRole('region', { name: 'どこで探すか' })).toBeTruthy()
 
-    // 「都道府県から探す」タブの中身（MunicipalitySearch）は表示されない
+    // 「都道府県で探す」タブの中身（MunicipalitySearch）は表示されない
     expect(within(section).queryByText('どの県で探す？')).toBeNull()
 
     // 「地図で検索」タブの中身（検索ボタンは出さない）も表示されない
@@ -238,7 +238,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     expect(screen.queryByRole('tab', { name: '地図から探す' })).toBeNull()
   })
 
-  it('タブ切替: 「地図で検索」タブに切替するとタイル下のボタンが「この範囲で検索」になり、戻すと「都道府県から探す」の中身に戻る', async () => {
+  it('タブ切替: 「地図で検索」タブに切替するとタイル下のボタンが「この範囲で検索」になり、戻すと「都道府県で探す」の中身に戻る', async () => {
     renderApp()
 
     const section = getSection()
@@ -249,7 +249,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     // 「地図で検索」タブに切替
     fireEvent.click(getTab(section, '地図で検索'))
     expect(getTab(section, '地図で検索').getAttribute('aria-selected')).toBe('true')
-    expect(getTab(section, '都道府県から探す').getAttribute('aria-selected')).toBe('false')
+    expect(getTab(section, '都道府県で探す').getAttribute('aria-selected')).toBe('false')
 
     // 中身が切り替わる: 「地図で検索」パネルには「検索する」ボタンが無い、MunicipalitySearch も非表示
     // （未確定時は AreaCard は何も描画しないためパネル自体も出ない）
@@ -258,21 +258,21 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     // タイル下のボタンの文言が「この範囲で検索」に変わる
     expect(within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
 
-    // 「都道府県から探す」タブに戻す
-    fireEvent.click(getTab(section, '都道府県から探す'))
-    expect(getTab(section, '都道府県から探す').getAttribute('aria-selected')).toBe('true')
+    // 「都道府県で探す」タブに戻す
+    fireEvent.click(getTab(section, '都道府県で探す'))
+    expect(getTab(section, '都道府県で探す').getAttribute('aria-selected')).toBe('true')
     await waitFor(() => {
       expect(within(section).getByText('どの県で探す？')).toBeTruthy()
     }, { timeout: 3000 })
   })
 
-  it('タブ切替: 「地名・施設から探す」タブに切替すると場所入力が表示され、他タブでは非表示', async () => {
+  it('タブ切替: 「地名・施設で探す」タブに切替すると場所入力が表示され、他タブでは非表示', async () => {
     renderApp()
 
     const section = getSection()
 
-    // 既定で「地名・施設から探す」タブが選択済み（場所入力表示）
-    expect(getTab(section, '地名・施設から探す').getAttribute('aria-selected')).toBe('true')
+    // 既定で「地名・施設で探す」タブが選択済み（場所入力表示）
+    expect(getTab(section, '地名・施設で探す').getAttribute('aria-selected')).toBe('true')
     expect(within(section).getByRole('region', { name: 'どこで探すか' })).toBeTruthy()
 
     // 「地図で検索」タブに切替すると場所入力が非表示になり、タイル下のボタンが「この範囲で検索」になる
@@ -280,9 +280,9 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     expect(within(section).queryByRole('region', { name: 'どこで探すか' })).toBeNull()
     expect(within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
 
-    // 「地名・施設から探す」タブに戻すと場所入力が再表示される
-    fireEvent.click(getTab(section, '地名・施設から探す'))
-    expect(getTab(section, '地名・施設から探す').getAttribute('aria-selected')).toBe('true')
+    // 「地名・施設で探す」タブに戻すと場所入力が再表示される
+    fireEvent.click(getTab(section, '地名・施設で探す'))
+    expect(getTab(section, '地名・施設で探す').getAttribute('aria-selected')).toBe('true')
     expect(within(section).getByRole('region', { name: 'どこで探すか' })).toBeTruthy()
   })
 
@@ -292,7 +292,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     const section = getSection()
     const mapBlock = within(section).getByTestId('map-block')
 
-    // 既定（「地名・施設から探す」タブ）では地図ブロックは非表示（#63 の挙動維持）
+    // 既定（「地名・施設で探す」タブ）では地図ブロックは非表示（#63 の挙動維持）
     expect(mapBlock.hasAttribute('hidden')).toBe(true)
 
     // 「地図で検索」タブに切替すると地図ブロックが表示される
@@ -302,8 +302,8 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     expect(within(section).getByRole('tabpanel', { name: '地図で検索' })).toBe(mapBlock)
     expect(within(section).getByRole('region', { name: '目的から探す' })).toBeTruthy()
 
-    // 「都道府県から探す」タブに戻すと再び非表示になる
-    fireEvent.click(getTab(section, '都道府県から探す'))
+    // 「都道府県で探す」タブに戻すと再び非表示になる
+    fireEvent.click(getTab(section, '都道府県で探す'))
     expect(mapBlock.hasAttribute('hidden')).toBe(true)
   })
 
@@ -311,8 +311,8 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     renderApp()
 
     const section = getSection()
-    // (#161) 既定は「地名・施設から探す」タブ。中身を調べると「都道府県から探す」タブに切替する
-    fireEvent.click(getTab(section, '都道府県から探す'))
+    // (#161) 既定は「地名・施設で探す」タブ。中身を調べると「都道府県で探す」タブに切替する
+    fireEvent.click(getTab(section, '都道府県で探す'))
 
     // 都道府県選択（sr-only select フォールバック。既存テストと同一パターン）
     const prefSelect = await waitFor(() => {
