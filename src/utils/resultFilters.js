@@ -427,13 +427,23 @@ const GENRE_GROUPS = [
   { key: 'vending', label: '自販機の取扱品', labels: {
     drinks: '飲料', snacks: '菓子', tickets: '切符', coffee: 'コーヒー',
   } },
+  { key: 'denomination', label: '宗派', labels: {
+    jodo_shu: '浄土宗', jodo_shinshu: '浄土真宗', shingon_shu: '真言宗',
+    soto: '曹洞宗', rinzai: '臨済宗', obaku: '黄檗宗',
+    nichiren: '日蓮宗', tendai: '天台宗', zen: '禅宗',
+  } },
 ]
 
 function genreTokens(item, key) {
-  const raw = item?.tags?.[key]
-  return typeof raw === 'string'
-    ? raw.split(';').map((value) => value.trim().toLowerCase()).filter(Boolean)
-    : []
+  const tags = item?.tags
+  const raw = tags?.[key]
+  if (typeof raw !== 'string') return []
+  if (key === 'denomination') {
+    const templeOrShrine = tags.building === 'temple' || tags.building === 'shrine'
+      || (tags.amenity === 'place_of_worship' && ['buddhist', 'shinto'].includes(tags.religion))
+    if (!templeOrShrine) return []
+  }
+  return raw.split(';').map((value) => value.trim().toLowerCase()).filter(Boolean)
 }
 
 export function genreLabelOf(value) {

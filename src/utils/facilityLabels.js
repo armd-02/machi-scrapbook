@@ -340,6 +340,13 @@ export function facilityCategoryId(result) {
   return null
 }
 
+// 礼拝施設のプリセットがない場合は、建物タグで分かる種別を使う。
+const WORSHIP_BUILDING_LABELS = new Map([
+  ['shrine', '神社'],
+  ['temple', '寺院'],
+  ['church', '教会'],
+])
+
 /**
  * 要素の施設タイプを日本語ラベルで返す（導出できた場合のみ）。
  * 辞書・カテゴリ照合のどちらにも一致しなければ null を返す。
@@ -352,12 +359,18 @@ function derivedTypeLabel(result) {
 
   // 1. iDプリセット由来の辞書で日本語化（最も具体的なプリセット）
   const presetLabel = resolvePresetLabel(tags)
-  if (presetLabel) return presetLabel
+  if (presetLabel) {
+    if (tags.amenity === 'place_of_worship' && !tags.religion) {
+      return WORSHIP_BUILDING_LABELS.get(tags.building) ?? presetLabel
+    }
+    return presetLabel
+  }
 
   // 2. カテゴリ照合（例: leisure=marina → 「公園」に該当しなければ次へ…）
   for (const catId of CATEGORY_MATCH_ORDER) {
     if (categoryMatchesElement(catId, result)) {
       const cat = CATEGORIES.find((c) => c.id === catId)
+      if (catId === 'worship') return WORSHIP_BUILDING_LABELS.get(tags.building) ?? '宗教施設全般'
       if (cat) return cat.label
     }
   }

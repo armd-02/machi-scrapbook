@@ -11,6 +11,18 @@ describe('施設種別ラベル（iD プリセット由来の生成テーブル�
     expect(facilityTypeLabel({ tags: { amenity: 'place_of_worship', religion: 'christian' } })).toBe('キリスト教の教会')
   })
 
+  it('建物タグだけの寺院・神社・教会も施設種別ごとにまとめる', () => {
+    expect(facilityTypeLabel({ tags: { building: 'shrine' } })).toBe('神社')
+    expect(facilityTypeLabel({
+      tags: { amenity: 'place_of_worship', building: 'shrine' },
+    })).toBe('神社')
+    expect(facilityTypeLabel({ tags: { building: 'temple' } })).toBe('寺院')
+    expect(facilityTypeLabel({ tags: { building: 'church' } })).toBe('教会')
+    expect(facilityTypeLabel({
+      tags: { amenity: 'place_of_worship', religion: 'hindu', building: 'temple' },
+    })).toBe('ヒンドゥー教寺院')
+  })
+
   it('代表的な単一タグのラベルを固定する', () => {
     // 水飲み場アプリの根幹ラベル。旧 hand-written 辞書では「饮水」等だったが、
     // iD 日本語訳どおり「水飲み場」に固定する。

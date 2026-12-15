@@ -677,7 +677,9 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     fireEvent.click(screen.getByRole('button', { name: '選択' }))
   }
   const check = (name) => fireEvent.click(screen.getByRole('checkbox', { name: `${name}を移動・削除対象に選ぶ` }))
+  const openMove = () => fireEvent.click(screen.getByRole('button', { name: '冊子へ移動' }))
   const moveTo = (bookId) => {
+    if (!screen.queryByRole('combobox', { name: '移動先の冊子' })) openMove()
     fireEvent.change(screen.getByRole('combobox', { name: '移動先の冊子' }), { target: { value: bookId } })
     fireEvent.click(screen.getByRole('button', { name: '移動する' }))
   }
@@ -771,6 +773,8 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     renderSection()
     enterEditMode()
     check('テスト珈琲店')
+    expect(screen.queryByRole('combobox', { name: '移動先の冊子' })).toBeNull()
+    openMove()
     const destination = screen.getByRole('combobox', { name: '移動先の冊子' })
     const group = within(destination).getByRole('group', { name: '大阪' })
     expect(within(group).getAllByRole('option').map(option => option.value)).toEqual(['sb_a', 'sb_b'])

@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  applyResultFilters, hasActiveFilters, cuisineFacetValues,
+  applyResultFilters, hasActiveFilters, cuisineFacetValues, genreFacetGroups,
   matchesKeyword, matchesWifi, matchesPower, matchesWheelchair, matchesRating,
   normalizeWheelchair, initialCategoryFilterForPurpose, categoryTypeLabel,
 } from '../resultFilters'
@@ -758,4 +758,22 @@ describe('hasActiveFilters: bfOnly / tactile（バリアフリー一覧）', () 
     expect(hasActiveFilters({ ...BASE, tactile: 'no' })).toBe(true)
     expect(hasActiveFilters({ ...BASE, tactile: 'unknown' })).toBe(true)
   })
+})
+
+it('宗派を日本語で集計し、選択した宗派の施設を絞り込める', () => {
+  const temple = { id: 10, tags: { amenity: 'place_of_worship', religion: 'buddhist', denomination: 'shingon_shu;shingon_shu' } }
+  const otherTemple = { id: 11, tags: { building: 'temple', denomination: 'unlisted_sect' } }
+  const church = { id: 12, tags: { building: 'church', denomination: 'catholic' } }
+  const unrelated = { ...park, tags: { ...park.tags, denomination: 'shingon_shu' } }
+  const items = [temple, otherTemple, church, unrelated]
+  expect(genreFacetGroups([church, unrelated])).toEqual([])
+  const group = genreFacetGroups(items).find(({ key }) => key === 'denomination')
+
+  expect(group.label).toBe('宗派')
+  expect(group.facets).toHaveLength(2)
+  expect(group.facets).toEqual(expect.arrayContaining([
+    { value: 'denomination:shingon_shu', count: 1, label: '真言宗' },
+    { value: 'denomination:unlisted_sect', count: 1, label: 'unlisted_sect' },
+  ]))
+  expect(applyResultFilters(items, { ...BASE, genres: ['denomination:shingon_shu'] })).toEqual([temple])
 })

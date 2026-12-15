@@ -89,7 +89,7 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *   - ごみ箱ビュー（view='trash'）にはバーを出さない
  *
  * - 「選択」でカードのごみ箱ボタンをチェックボックスに切り替える。
- *   1件以上選ぶと、一覧の上に移動先と「移動する」「削除」が表示される。
+ *   1件以上選ぶと、一覧の上から冊子への移動や削除を開始できる。
  *
  * - コンテキストメニュー＋最大化表示（(ピースO)）: カードを右クリック（PC）または
  *   長押し（モバイル、約550ms。iOS Safari は contextmenu が発火しないため）すると、
@@ -402,7 +402,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // 冊子移動モード: チェックしたメモを指定の冊子へまとめて移動する
   const [checkedKeys, setCheckedKeys] = useState(() => new Set())
   const [moveDest, setMoveDest] = useState('')
-  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false)
+  const [bulkAction, setBulkAction] = useState(null)
   const handleBulkDelete = () => {
     const byBook = new Map()
     for (const item of active) {
@@ -414,12 +414,13 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     let count = 0
     for (const [bookId, keys] of byBook) count += trashMany(keys, bookId)
     setBookChangeNotice({ kind: 'success', message: `${count}件をごみ箱に移動しました` })
-    setConfirmBulkDelete(false)
+    setBulkAction(null)
     setCheckedKeys(new Set())
     setMoveDest('')
   }
   const toggleChecked = (itemKey) => {
-    setConfirmBulkDelete(false)
+    setBulkAction(null)
+    setMoveDest('')
     setBookChangeNotice(null)
     setCheckedKeys((prev) => {
       const next = new Set(prev)
@@ -445,6 +446,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         ? `${moved}件を「${destName}」へ移動しました（${skipped}件は移動先に同じ施設があるか、すでにその冊子のため移動しませんでした）`
         : `${moved}件を「${destName}」へ移動しました`,
     })
+    setBulkAction(null)
     setCheckedKeys(new Set())
     setMoveDest('')
   }
@@ -452,7 +454,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   // 選択タブを離れると一括操作の対象と移動先をリセットする。
   const openTool = (tool) => {
     setDeleteConfirmKey(null)
-    setConfirmBulkDelete(false)
+    setBulkAction(null)
     if (categoryEdit) {
       setBookChangeNotice(null)
       setCheckedKeys(new Set())
@@ -847,43 +849,53 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               />
             </WorkspaceFilters>
           ) : categoryEdit ? (
-            <div className="memo-move-bar flex flex-wrap items-center gap-2 p-3 text-sm text-slate-700">
-              {confirmBulkDelete ? (
+            <div className="space-y-2 p-3 text-sm text-slate-700">
+              {bulkAction === 'delete' ? (
                 <>
-                  <span className="flex-1 min-w-32" aria-live="polite">選択した{checkedKeys.size}件をごみ箱に移動しますか？</span>
-                  <button type="button" onClick={() => setConfirmBulkDelete(false)}
-                    className="min-h-11 px-2 rounded-lg border bg-white">キャンセル</button>
-                  <button type="button" onClick={handleBulkDelete}
-                    className="min-h-11 px-3 rounded-lg bg-red-700 text-white">削除する</button>
+                  <p className="font-medium" aria-live="polite">選択した{checkedKeys.size}件をごみ箱に移動しますか？</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => setBulkAction(null)}
+                      className="min-h-11 rounded-lg border border-slate-200 bg-white px-2">キャンセル</button>
+                    <button type="button" onClick={handleBulkDelete}
+                      className="min-h-11 rounded-lg bg-red-700 px-2 text-white">削除する</button>
+                  </div>
+                </>
+              ) : bulkAction === 'move' ? (
+                <>
+                  <label className="block font-medium">
+                    <span>{checkedKeys.size}件の移動先</span>
+                    <select value={moveDest} onChange={(event) => setMoveDest(event.target.value)}
+                      aria-label="移動先の冊子" className="mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2">
+                      <option value="">冊子を選んでください</option>
+                      <BookOptions books={books} />
+                    </select>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => { setBulkAction(null); setMoveDest('') }}
+                      className="min-h-11 rounded-lg border border-slate-200 bg-white px-2">キャンセル</button>
+                    <button type="button" onClick={handleBulkMove} disabled={!moveDest}
+                      className="min-h-11 rounded-lg bg-primary-600 px-2 font-medium text-white disabled:opacity-40">移動する</button>
+                  </div>
                 </>
               ) : (
                 <>
-                  <span aria-live="polite">{checkedKeys.size}件選択中</span>
-                  <button type="button" onClick={() => updateBulkSelection(filtered)} disabled={filtered.length === 0}
-                    className="min-h-11 px-2 rounded-lg border bg-white disabled:opacity-40">
-                    全て選択
-                  </button>
-                  <button type="button" onClick={() => updateBulkSelection([])} disabled={checkedKeys.size === 0}
-                    className="min-h-11 px-2 rounded-lg border bg-white disabled:opacity-40">
-                    全て解除
-                  </button>
-                  {checkedKeys.size > 0 ? (
-                    <>
-                      <select value={moveDest} onChange={(e) => setMoveDest(e.target.value)}
-                        aria-label="移動先の冊子" className="flex-1 min-w-0 min-h-11 px-2 border border-slate-200 rounded-lg bg-white">
-                        <option value="">移動先の冊子</option>
-                        <BookOptions books={books} />
-                      </select>
-                      <button type="button" onClick={handleBulkMove} disabled={!moveDest}
-                        className="min-h-11 px-3 font-semibold text-white bg-primary-600 rounded-lg disabled:opacity-40">
-                        移動する
-                      </button>
-                      <button type="button" onClick={() => setConfirmBulkDelete(true)}
-                        className="min-h-11 px-2 rounded-lg border border-red-300 bg-white text-red-700">
-                        削除
-                      </button>
-                    </>
-                  ) : <span className="text-xs text-slate-500">移動・削除する施設を選んでください</span>}
+                  <div className="flex flex-wrap items-center justify-between gap-x-2">
+                    <span className="font-semibold tabular-nums" aria-live="polite">{checkedKeys.size}件選択中</span>
+                    <div className="flex gap-1">
+                      <button type="button" onClick={() => updateBulkSelection(filtered)} disabled={filtered.length === 0}
+                        className="min-h-11 whitespace-nowrap px-2 text-primary-700 disabled:opacity-40">全て選択</button>
+                      <button type="button" onClick={() => updateBulkSelection([])} disabled={checkedKeys.size === 0}
+                        className="min-h-11 whitespace-nowrap px-2 text-primary-700 disabled:opacity-40">全て解除</button>
+                    </div>
+                  </div>
+                  {checkedKeys.size > 0 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => setBulkAction('move')}
+                        className="min-h-11 rounded-lg border border-primary-600 bg-white px-2 font-medium text-primary-700">冊子へ移動</button>
+                      <button type="button" onClick={() => setBulkAction('delete')}
+                        className="min-h-11 rounded-lg border border-red-200 bg-white px-2 text-red-700">削除</button>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -892,15 +904,17 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       )}
 
       {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
-      <button
-        type="button"
-        onClick={() => setAddLocalOpen(true)}
-        aria-label="施設を追加"
-        title="施設を追加"
-        className="absolute right-4 bottom-4 z-20 grid size-12 place-items-center rounded-full border border-slate-300 bg-slate-200 text-2xl text-slate-600 shadow-sm hover:bg-slate-300 focus-visible:outline-primary-500"
-      >
-        <span aria-hidden="true">＋</span>
-      </button>
+      {!categoryEdit && (
+        <button
+          type="button"
+          onClick={() => setAddLocalOpen(true)}
+          aria-label="施設を追加"
+          title="施設を追加"
+          className="absolute right-4 bottom-4 z-20 grid size-12 place-items-center rounded-full border border-slate-300 bg-slate-200 text-2xl text-slate-600 shadow-sm hover:bg-slate-300 focus-visible:outline-primary-500"
+        >
+          <span aria-hidden="true">＋</span>
+        </button>
+      )}
 
       {/* カードリスト: 独立スクロール（地図は上部に固定される） */}
       <div ref={listRef} className="memo-list flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
