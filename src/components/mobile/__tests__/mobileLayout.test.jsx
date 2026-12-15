@@ -412,9 +412,16 @@ function getMapAreaSearchButton() {
 // 後続でタイル選択+「指定した場所と種別で検索」で実際に検索するテストがこれを利用する。
 // （トップ画面には地図を描画しないため、旧「ユーザーが地図を動かした」の
 // 再現方法はなくなった。検索エリアは地名検索または自治体選択で設定される。）
+async function chooseUmedaArea() {
+  const area = await screen.findByRole('option', { name: /^梅田（.*大阪/ }, { timeout: 8000 })
+  expect(screen.getByRole('option', { name: /^梅田駅（駅/ })).toBeTruthy()
+  fireEvent.click(area)
+}
+
 async function setAreaByGeocode() {
   fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
   fireEvent.click(getGeocodeButton())
+  await chooseUmedaArea()
   await waitFor(() => {
     expect(getPlaceInput().className).toContain('border-green-500')
   }, { timeout: 8000 })
@@ -1756,6 +1763,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     // 地名を入力して「地名検索」を押す（fetchモックがNominatim結果を返す → 検索エリア設定）
     fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
     fireEvent.click(getGeocodeButton())
+    await chooseUmedaArea()
 
     // 検索エリアが設定される（緑＋入力欄に候補の表示名が入る）
     await waitFor(() => {
@@ -1787,6 +1795,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
     expect(localStorage.getItem(PLACE_HISTORY_KEY)).toBeNull()
     fireEvent.click(getGeocodeButton())
+    await chooseUmedaArea()
     await waitFor(() => expect(getPlaceInput().value).toBe(UEDA_ROW.display_name))
     expect(nominatimCalls).toBe(1)
     expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))[0]).toMatchObject({
@@ -2406,11 +2415,12 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     // 「地名検索」ボタン自体は問い合わせ中なので無効化される
     expect(getGeocodeButton().disabled).toBe(true)
 
-    // リクエスト完了（1件返却）→ スピナー消滅 ＋ 検索エリア設定
+    // リクエスト完了 → スピナー消滅。駅と地名の候補から範囲を選ぶ。
     nominatimDeferred.resolve([UEDA_ROW])
     await waitFor(() => {
       expect(screen.queryByTestId('place-input-spinner')).toBeNull()
     }, { timeout: 8000 })
+    await chooseUmedaArea()
     // 検索エリアが設定される（入力欄に候補の表示名が入る）
     await waitFor(() => {
       expect(getPlaceInput().value).toBe('大阪府大阪市北区梅田1丁目')
