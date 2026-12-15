@@ -14,7 +14,7 @@ const PRIMARY_TAG_OVERRIDES = new Map([
 /** 種別詳細から、施設を表す OSM タグを1組返す。対象外・未知の種別は null。 */
 export function primaryTagForCategory(categoryId) {
   const category = getCategoryById(categoryId)
-  if (!category || categoryId === 'barrier_free') return null
+  if (!category || categoryId === 'barrier_free' || category.logic === 'and') return null
 
   const override = PRIMARY_TAG_OVERRIDES.get(categoryId)
   if (override) return { ...override }
@@ -29,8 +29,7 @@ export function primaryTagForCategory(categoryId) {
  * ID を返す。一致するものが無ければ null。
  *
  * 編集フォームで現在の種別を初期選択するために使う。複数の種別が同じ代表タグを
- * 持つ場合は CATEGORIES の順序で最初に一致したものを返す。barrier_free（代表タグを
- * 持たない）は常に除外される。
+ * 持つ場合は CATEGORIES の順序で最初に一致したものを返す。
  * @param {object|null} tags
  * @returns {string|null}
  */

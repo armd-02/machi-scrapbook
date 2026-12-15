@@ -17,8 +17,7 @@ import {
 
 // 新構成（再編）の12種別: 「すること」系→「生活の施設」系の順
 const GROUP_NAMES = [
-  '食べる', '買う', '遊ぶ・巡る', '学ぶ・仕事', '医療・福祉', '公共施設', '防災・緊急', '暮らし',
-  '銀行・金融', '会社・事務所', '移動・交通', 'バリアフリー'
+  '食べる', '買う', '観光・名所', '寺社・教会', '公園・遊び', '泊まる', '移動・交通', '医療・福祉', '教育・仕事', '公共・暮らし', '防災・緊急', 'バリアフリー'
 ]
 
 describe('カテゴリの目的ベースグループ化（#44 生活者目線UI・再編）', () => {
@@ -140,30 +139,30 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
   it('getPurposeOfCategory: カテゴリ→唯一の所属種別名を解決できる', () => {
     expect(getPurposeOfCategory('cafe')).toBe('食べる')
     expect(getPurposeOfCategory('convenience')).toBe('買う')
-    expect(getPurposeOfCategory('park')).toBe('遊ぶ・巡る')
-    expect(getPurposeOfCategory('accommodation')).toBe('遊ぶ・巡る')
+    expect(getPurposeOfCategory('park')).toBe('公園・遊び')
+    expect(getPurposeOfCategory('accommodation')).toBe('泊まる')
     expect(getPurposeOfCategory('hospital')).toBe('医療・福祉')
-    expect(getPurposeOfCategory('public_facility')).toBe('公共施設')
-    expect(getPurposeOfCategory('bank')).toBe('銀行・金融')
-    expect(getPurposeOfCategory('school')).toBe('学ぶ・仕事')
-    expect(getPurposeOfCategory('kindergarten')).toBe('学ぶ・仕事')
-    expect(getPurposeOfCategory('primary_school')).toBe('学ぶ・仕事')
-    expect(getPurposeOfCategory('university')).toBe('学ぶ・仕事')
-    expect(getPurposeOfCategory('prep_school')).toBe('学ぶ・仕事')
-    expect(getPurposeOfCategory('toilets')).toBe('公共施設')
-    expect(getPurposeOfCategory('telephone')).toBe('公共施設')
-    expect(getPurposeOfCategory('drinking_water')).toBe('公共施設')
-    expect(getPurposeOfCategory('aed')).toBe('公共施設')
-    expect(getPurposeOfCategory('post_box')).toBe('公共施設')
-    expect(getPurposeOfCategory('company_office')).toBe('会社・事務所')
+    expect(getPurposeOfCategory('public_facility')).toBe('公共・暮らし')
+    expect(getPurposeOfCategory('bank')).toBe('公共・暮らし')
+    expect(getPurposeOfCategory('school')).toBe('教育・仕事')
+    expect(getPurposeOfCategory('kindergarten')).toBe('教育・仕事')
+    expect(getPurposeOfCategory('primary_school')).toBe('教育・仕事')
+    expect(getPurposeOfCategory('university')).toBe('教育・仕事')
+    expect(getPurposeOfCategory('prep_school')).toBe('教育・仕事')
+    expect(getPurposeOfCategory('toilets')).toBe('公共・暮らし')
+    expect(getPurposeOfCategory('telephone')).toBe('公共・暮らし')
+    expect(getPurposeOfCategory('drinking_water')).toBe('公共・暮らし')
+    expect(getPurposeOfCategory('aed')).toBe('公共・暮らし')
+    expect(getPurposeOfCategory('post_box')).toBe('公共・暮らし')
+    expect(getPurposeOfCategory('company_office')).toBe('教育・仕事')
     // (#再編) 新カテゴリの所属
-    expect(getPurposeOfCategory('funeral')).toBe('暮らし')
+    expect(getPurposeOfCategory('funeral')).toBe('公共・暮らし')
     expect(getPurposeOfCategory('vending_machine')).toBe('買う')
-    expect(getPurposeOfCategory('entertainment')).toBe('遊ぶ・巡る')
-    expect(getPurposeOfCategory('bath')).toBe('暮らし')
-    expect(getPurposeOfCategory('coworking')).toBe('学ぶ・仕事')
-    expect(getPurposeOfCategory('community_centre')).toBe('学ぶ・仕事')
-    expect(getPurposeOfCategory('lessons')).toBe('学ぶ・仕事')
+    expect(getPurposeOfCategory('entertainment')).toBe('公園・遊び')
+    expect(getPurposeOfCategory('bath')).toBe('公共・暮らし')
+    expect(getPurposeOfCategory('coworking')).toBe('教育・仕事')
+    expect(getPurposeOfCategory('community_centre')).toBe('教育・仕事')
+    expect(getPurposeOfCategory('lessons')).toBe('教育・仕事')
     expect(getPurposeOfCategory('veterinary')).toBe('医療・福祉')
     expect(getPurposeOfCategory('welfare')).toBe('医療・福祉')
     expect(getPurposeOfCategory('transport')).toBe('移動・交通')
@@ -186,7 +185,7 @@ describe('新規の種別詳細（公衆電話・水飲み場・AED・郵便ポ�
       expect(cat).toBeTruthy()
       expect(cat.label).toBe(e.label)
       expect(categoryToQueryFilter(cat).unionFilters).toEqual([e.filter])
-      expect(getPurposeOfCategory(e.id)).toBe('公共施設')
+      expect(getPurposeOfCategory(e.id)).toBe('公共・暮らし')
     }
   })
 })
@@ -237,7 +236,7 @@ describe('#44 目的スコープ検索（getPurposeUnionFilters / getPurposeLabe
     expect(filters).toContain('building=hotel')
     expect(filters).toContain('amenity~"^(cinema|theatre|karaoke_box|nightclub|casino|internet_cafe)$"')
     expect(filters).toContain('amenity~"^(events_venue|arts_centre|exhibition_centre|conference_centre|social_centre)$"')
-    expect(filters).toContain('tourism~"^(museum|art_gallery|viewpoint|attraction)$"')
+    expect(filters).toContain('tourism~"^(museum|gallery|art_gallery)$"')
     expect(filters).not.toContain('amenity=public_bath')
     // 単一カテゴリ（カフェ）のフィルタが混入しない
     expect(filters).not.toContain('amenity=cafe')
@@ -347,7 +346,7 @@ describe('会社・事務所カテゴリ', () => {
   })
 
   it('「会社・事務所」種別に属する（唯一の所属グループ）', () => {
-    expect(getPurposeOfCategory('company_office')).toBe('会社・事務所')
+    expect(getPurposeOfCategory('company_office')).toBe('教育・仕事')
   })
 
   it('フード系カテゴリではない（料理フィルタに組み込まれない）', () => {
@@ -358,14 +357,14 @@ describe('会社・事務所カテゴリ', () => {
 describe('#再編 新カテゴリ（コワーキング・公民館・習い事・映画・娯楽・銭湯・サウナ・動物病院・福祉・葬儀）', () => {
   it('8件の新カテゴリが存在し、正しいラベル・所属種別を持つ', () => {
     const expected = [
-      { id: 'coworking', label: 'コワーキング', purpose: '学ぶ・仕事' },
-      { id: 'community_centre', label: '公民館・コミュニティ', purpose: '学ぶ・仕事' },
-      { id: 'lessons', label: '習い事・教習', purpose: '学ぶ・仕事' },
-      { id: 'entertainment', label: '映画・娯楽', purpose: '遊ぶ・巡る' },
-      { id: 'bath', label: '銭湯・サウナ', purpose: '暮らし' },
+      { id: 'coworking', label: 'コワーキング', purpose: '教育・仕事' },
+      { id: 'community_centre', label: '公民館・コミュニティ', purpose: '教育・仕事' },
+      { id: 'lessons', label: '習い事・教習', purpose: '教育・仕事' },
+      { id: 'entertainment', label: '映画・娯楽', purpose: '公園・遊び' },
+      { id: 'bath', label: '銭湯・サウナ', purpose: '公共・暮らし' },
       { id: 'veterinary', label: '動物病院', purpose: '医療・福祉' },
       { id: 'welfare', label: '福祉施設', purpose: '医療・福祉' },
-      { id: 'funeral', label: '葬儀', purpose: '暮らし' }
+      { id: 'funeral', label: '葬儀', purpose: '公共・暮らし' }
     ]
     for (const e of expected) {
       const cat = getCategoryById(e.id)
@@ -378,7 +377,7 @@ describe('#再編 新カテゴリ（コワーキング・公民館・習い事�
   it('bank は「銀行・金融」に所属し、質屋・金貸し・郵便局・金融タグを持つ', () => {
     const cat = getCategoryById('bank')
     expect(cat.label).toBe('銀行・金融')
-    expect(getPurposeOfCategory('bank')).toBe('銀行・金融')
+    expect(getPurposeOfCategory('bank')).toBe('公共・暮らし')
     const f = categoryToQueryFilter(cat)
     expect(f.unionFilters).toEqual([
       'amenity~"^(bank|atm|money_lending|post_office)$"',
@@ -389,7 +388,7 @@ describe('#再編 新カテゴリ（コワーキング・公民館・習い事�
 
   it('public_facility は「公共施設」に所属し、community_centre を持たず courthouse・public_building を持つ', () => {
     const cat = getCategoryById('public_facility')
-    expect(getPurposeOfCategory('public_facility')).toBe('公共施設')
+    expect(getPurposeOfCategory('public_facility')).toBe('公共・暮らし')
     const f = categoryToQueryFilter(cat)
     expect(f.unionFilters).toContain('amenity~"^(townhall|post_office|police|fire_station|recycling|shelter|courthouse|public_building)$"')
     // community_centre は独立カテゴリへ移転（public_facility に残さない）
@@ -406,8 +405,8 @@ describe('#再編 新カテゴリ（コワーキング・公民館・習い事�
   it('「役所・手続き」「公共設備」「遊ぶ・公園」「学ぶ」は廃止され、新名称・独立種別へ', () => {
     expect(CATEGORY_GROUPS.find((g) => g.name === '役所・手続き')).toBeUndefined()
     expect(getCategoriesForPurpose('役所・手続き')).toBeNull()
-    expect(CATEGORY_GROUPS.find((g) => g.name === '銀行・金融')).toBeTruthy()
-    expect(CATEGORY_GROUPS.find((g) => g.name === '公共施設')).toBeTruthy()
+    expect(CATEGORY_GROUPS.find((g) => g.name === '銀行・金融')).toBeUndefined()
+    expect(CATEGORY_GROUPS.find((g) => g.name === '公共・暮らし')).toBeTruthy()
     expect(CATEGORY_GROUPS.find((g) => g.name === '公共設備')).toBeUndefined()
     expect(CATEGORY_GROUPS.find((g) => g.name === '遊ぶ・公園')).toBeUndefined()
     expect(CATEGORY_GROUPS.find((g) => g.name === '学ぶ')).toBeUndefined()
@@ -486,4 +485,19 @@ describe('避難場所の shelter_type 除外（防災・緊急）', () => {
     expect(shelterTag.exclude).toBeUndefined()
     expect(categoryMatchesElement('public_facility', { tags: { amenity: 'shelter', shelter_type: 'picnic_shelter' } })).toBe(true)
   })
+})
+
+it('観光・寺社・公園・宿泊の検索条件を独立させる', () => {
+  const shrine = { tags: { amenity: 'place_of_worship', religion: 'shinto' } }
+  const grounds = { tags: { landuse: 'religious', religion: 'shinto', tourism: 'yes' } }
+  const matches = (purpose, item) => getCategoriesForPurpose(purpose).some(cat => categoryMatchesElement(cat.id, item))
+  expect(matches('観光・名所', shrine)).toBe(false)
+  expect(matches('寺社・教会', shrine)).toBe(true)
+  expect(matches('観光・名所', grounds)).toBe(true)
+  expect(matches('寺社・教会', grounds)).toBe(true)
+  expect(matches('観光・名所', { tags: { heritage: 'no' } })).toBe(false)
+  expect(matches('観光・名所', { tags: { historic: 'wayside_shrine' } })).toBe(false)
+  expect(matches('公園・遊び', { tags: { tourism: 'hotel' } })).toBe(false)
+  expect(matches('泊まる', { tags: { tourism: 'hotel' } })).toBe(true)
+  expect(getPurposeUnionFilters('寺社・教会')).toContain('landuse=religious][religion~"^(shinto|buddhist)$"')
 })

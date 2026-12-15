@@ -79,8 +79,8 @@ describe('CategoryPicker（mobile: 目的チップ）', () => {
   it('選択中カテゴリと異なる目的を展開すると旧選択がクリアされる（stale条件の防止）', () => {
     const onChange = vi.fn()
     renderControlledPickerLegacy('cafe', onChange) // カフェ（目的: 食べる）が選択中
-    // 「遊ぶ・巡る」目的チップをタップ → 選択中バッジが消え、遊ぶ・巡るカテゴリが展開
-    fireEvent.click(screen.getByRole('button', { name: '遊ぶ・巡る' }))
+    // 「公園・遊び」目的チップをタップ → 選択中バッジが消え、公園・遊びカテゴリが展開
+    fireEvent.click(screen.getByRole('button', { name: '公園・遊び' }))
     expect(onChange).toHaveBeenCalledWith('')
     expect(screen.queryByRole('button', { name: '解除' })).toBeNull()
     expect(screen.getByRole('button', { name: '公園・広場' })).toBeTruthy()
@@ -92,16 +92,16 @@ describe('CategoryPicker（mobile: 目的スコープ報告 #44）', () => {
   it('目的チップをタップ（展開）すると onPurposeChange(目的名) が呼ばれる', () => {
     const onPurposeChange = vi.fn()
     renderPicker('', vi.fn(), onPurposeChange)
-    fireEvent.click(screen.getByRole('button', { name: '遊ぶ・巡る' }))
-    expect(onPurposeChange).toHaveBeenCalledWith('遊ぶ・巡る')
+    fireEvent.click(screen.getByRole('button', { name: '公園・遊び' }))
+    expect(onPurposeChange).toHaveBeenCalledWith('公園・遊び')
   })
 
   it('同じ目的チップを再タップ（閉じる）すると onPurposeChange(null) が呼ばれる', () => {
     const onPurposeChange = vi.fn()
     renderPicker('', vi.fn(), onPurposeChange)
-    fireEvent.click(screen.getByRole('button', { name: '遊ぶ・巡る' }))
+    fireEvent.click(screen.getByRole('button', { name: '公園・遊び' }))
     onPurposeChange.mockClear()
-    fireEvent.click(screen.getByRole('button', { name: '遊ぶ・巡る' }))
+    fireEvent.click(screen.getByRole('button', { name: '公園・遊び' }))
     expect(onPurposeChange).toHaveBeenCalledWith(null)
   })
 
@@ -109,8 +109,8 @@ describe('CategoryPicker（mobile: 目的スコープ報告 #44）', () => {
     const onChange = vi.fn()
     const onPurposeChange = vi.fn()
     renderPicker('', onChange, onPurposeChange)
-    fireEvent.click(screen.getByRole('button', { name: '遊ぶ・巡る' }))
-    expect(onPurposeChange).toHaveBeenLastCalledWith('遊ぶ・巡る')
+    fireEvent.click(screen.getByRole('button', { name: '公園・遊び' }))
+    expect(onPurposeChange).toHaveBeenLastCalledWith('公園・遊び')
     onPurposeChange.mockClear()
     fireEvent.click(screen.getByRole('button', { name: '公園・広場' }))
     expect(onChange).toHaveBeenCalledWith('park')
@@ -130,9 +130,9 @@ describe('CategoryPicker（mobile: 目的スコープ報告 #44）', () => {
     const onChange = vi.fn()
     const onPurposeChange = vi.fn()
     renderControlledPicker('cafe', onChange, onPurposeChange) // カフェ（食べる）選択中
-    fireEvent.click(screen.getByRole('button', { name: '遊ぶ・巡る' }))
+    fireEvent.click(screen.getByRole('button', { name: '公園・遊び' }))
     expect(onChange).toHaveBeenCalledWith('')
-    expect(onPurposeChange).toHaveBeenCalledWith('遊ぶ・巡る')
+    expect(onPurposeChange).toHaveBeenCalledWith('公園・遊び')
   })
 
   it('同じ目的のカテゴリ選択中は目的チップ展開でスコープがセットされない', () => {
@@ -204,13 +204,13 @@ describe('CategoryPicker（pc: グループ付きselect）', () => {
 })
 
 describe('CategoryPicker（mobile: 種類別の表示順・バリアフリー）', () => {
-  it('目的チップは「すること」系（食べる・買う・遊ぶ・巡る・学ぶ・仕事）→「生活の施設」系（医療・福祉・公共施設・防災・緊急・暮らし・銀行・金融・会社・事務所・移動・交通・バリアフリー）の順で表示される', () => {
+  it('目的チップを12分類の順に表示する', () => {
     const { container } = renderPicker()
     const grid = container.querySelector('div.grid')
     const chips = [...grid.querySelectorAll('button')]
     expect(chips.map((b) => b.textContent)).toEqual([
-      '🍜食べる', '🛍️買う', '🎠遊ぶ・巡る', '📚学ぶ・仕事',
-      '🏥医療・福祉', '🏛️公共施設', '⛑️防災・緊急', '🧺暮らし', '🏦銀行・金融', '🏢会社・事務所', '🚉移動・交通', '♿バリアフリー'
+      '🍜食べる', '🛍️買う', '📷観光・名所', '⛩️寺社・教会', '🎠公園・遊び', '🛏️泊まる',
+      '🚉移動・交通', '🏥医療・福祉', '📚教育・仕事', '🏛️公共・暮らし', '⛑️防災・緊急', '♿バリアフリー'
     ])
   })
 

@@ -26,8 +26,7 @@ describe('QUICK_TILES: タイルデータ', () => {
 
   it('タイルの表示順・ラベル・アイコンは CATEGORY_GROUPS と同一（全12種別）', () => {
     expect(QUICK_TILES.map((t) => t.label)).toEqual([
-      '食べる', '買う', '遊ぶ・巡る', '学ぶ・仕事',
-      '医療・福祉', '公共施設', '防災・緊急', '暮らし', '銀行・金融', '会社・事務所', '移動・交通', 'バリアフリー'
+      '食べる', '買う', '観光・名所', '寺社・教会', '公園・遊び', '泊まる', '移動・交通', '医療・福祉', '教育・仕事', '公共・暮らし', '防災・緊急', 'バリアフリー'
     ])
     for (const tile of QUICK_TILES) {
       const group = CATEGORY_GROUPS.find((g) => g.name === tile.purpose)
@@ -37,20 +36,11 @@ describe('QUICK_TILES: タイルデータ', () => {
     }
   })
 
-  it('新規タイル: 公共施設（🏛️）・銀行・金融（🏦）・会社・事務所（🏢）・移動・交通（🚉）が生活の施設系に並ぶ', () => {
-    const byLabel = (label) => QUICK_TILES.find((t) => t.label === label)
-    expect(byLabel('公共施設').icon).toBe('🏛️')
-    expect(byLabel('公共施設').purpose).toBe('公共施設')
-    expect(byLabel('銀行・金融').icon).toBe('🏦')
-    expect(byLabel('銀行・金融').purpose).toBe('銀行・金融')
-    expect(byLabel('会社・事務所').icon).toBe('🏢')
-    expect(byLabel('会社・事務所').purpose).toBe('会社・事務所')
-    expect(byLabel('移動・交通').icon).toBe('🚉')
-    expect(byLabel('移動・交通').purpose).toBe('移動・交通')
-    // 単一カテゴリ由来の旧タイル（泊まる・駅・交通・トイレ）は廃止
-    for (const label of ['泊まる', '駅・交通', 'トイレ']) {
-      expect(byLabel(label)).toBeUndefined()
-    }
+  it('統合した生活系タイルと宿泊タイルを表示する', () => {
+    const byLabel = (label) => QUICK_TILES.find((tile) => tile.label === label)
+    expect(byLabel('公共・暮らし').icon).toBe('🏛️')
+    expect(byLabel('教育・仕事').icon).toBe('📚')
+    expect(byLabel('泊まる').icon).toBe('🛏️')
   })
 
   it('各タイルは id が一意で、purpose と category をちょうど片方だけ持つ', () => {
@@ -63,9 +53,9 @@ describe('QUICK_TILES: タイルデータ', () => {
     }
   })
 
-  it('バリアフリーは QUICK_TILES に含まれ、「移動・交通」の直後（右隣）に配置される', () => {
+  it('バリアフリーは QUICK_TILES に含まれ、「防災・緊急」の直後（右隣）に配置される', () => {
     const labels = QUICK_TILES.map((t) => t.label)
-    const transportIdx = labels.indexOf('移動・交通')
+    const transportIdx = labels.indexOf('防災・緊急')
     const bfIdx = labels.indexOf('バリアフリー')
     expect(bfIdx).toBe(transportIdx + 1)
     const bfTile = QUICK_TILES[bfIdx]
@@ -178,8 +168,8 @@ describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
   it('サンプルの種別は所属する目的グループに一意に対応する（タイル選択状態の根拠）', () => {
     const byId = (id) => SEARCH_TEMPLATES.find((t) => t.id === id)
     expect(getPurposeOfCategory(byId('station-cafe').category)).toBe('食べる')
-    expect(getPurposeOfCategory(byId('wheelchair-toilets').category)).toBe('公共施設')
-    expect(getPurposeOfCategory(byId('kyoto-worship').category)).toBe('遊ぶ・巡る')
+    expect(getPurposeOfCategory(byId('wheelchair-toilets').category)).toBe('公共・暮らし')
+    expect(getPurposeOfCategory(byId('kyoto-worship').category)).toBe('寺社・教会')
   })
 
   it('3件のサンプルをボタンとして描画する', () => {

@@ -310,9 +310,39 @@ export const CATEGORIES = [
   {
     id: 'museum',
     label: '美術館・博物館',
-    tags: [{ key: 'tourism', values: ['museum', 'art_gallery', 'viewpoint', 'attraction'] }],
+    tags: [{ key: 'tourism', values: ['museum', 'gallery', 'art_gallery'] }],
     logic: 'or',
-    description: '博物館・美術館・展望台・観光名所'
+    description: '博物館・美術館・ギャラリー'
+  },
+  {
+    id: 'sightseeing',
+    label: '観光名所・展望台',
+    tags: [{ key: 'tourism', values: ['attraction', 'yes', 'viewpoint'] }],
+    logic: 'or'
+  },
+  {
+    id: 'historic_site',
+    label: '史跡・文化財',
+    tags: [
+      { key: 'historic', values: ['castle', 'ruins', 'archaeological_site', 'monument'] },
+      { key: 'heritage', values: [], exclude: { key: 'heritage', values: ['no'] } }
+    ],
+    logic: 'or'
+  },
+  {
+    id: 'visitor_leisure',
+    label: '動物園・水族館・テーマパーク',
+    tags: [{ key: 'tourism', values: ['zoo', 'aquarium', 'theme_park'] }],
+    logic: 'or'
+  },
+  {
+    id: 'religious_grounds',
+    label: '寺社の境内',
+    tags: [
+      { key: 'landuse', values: ['religious'] },
+      { key: 'religion', values: ['shinto', 'buddhist'] }
+    ],
+    logic: 'and'
   },
   {
     // (#再編) 「暮らし」へ: 葬儀場・葬儀社
@@ -365,7 +395,7 @@ export const CATEGORIES = [
     tags: [
       { key: 'amenity', values: ['cinema', 'theatre', 'karaoke_box', 'nightclub', 'casino', 'internet_cafe'] },
       { key: 'leisure', values: ['amusement_arcade', 'adult_gaming_centre'] },
-      { key: 'tourism', values: ['zoo', 'theme_park'] }
+      { key: 'tourism', values: ['zoo', 'theme_park', 'aquarium'] }
     ],
     logic: 'or',
     description: '映画・劇場・カラオケ・ゲームセンター・パチンコ・動物園・テーマパーク・ナイトクラブ・カジノ・ネットカフェ'
@@ -558,26 +588,32 @@ export function getCategoryById(id) {
  * 各カテゴリはちょうど1つのグループにだけ所属する（重複所属はない）。
  * icon は目的チップ・タイル表示用（emoji）。
  * グループ内の順序はここで制御する（CATEGORIES 配列の順序に依存しない）。
- * 表示順は「すること」系（食べる・買う・遊ぶ・巡る・学ぶ・仕事）→「生活の施設」系
- * （医療・福祉・公共施設・防災・緊急・暮らし・銀行・金融・会社・事務所・移動・交通）で、
- * チップ・セレクト・タイルすべてでこの定義順をそのまま使う。
+ * チップ・セレクト・タイルでこの定義順を使う。
  */
 export const CATEGORY_GROUPS = [
   { name: '食べる', icon: '🍜', ids: ['food_drink', 'cafe', 'restaurant', 'fast_food', 'bar_izakaya'] },
   { name: '買う', icon: '🛍️', ids: ['retail', 'convenience', 'vending_machine'] },
-  { name: '遊ぶ・巡る', icon: '🎠', ids: ['park', 'sports', 'museum', 'worship', 'accommodation', 'venue', 'entertainment'] },
-  // (#再編) 「学ぶ」を「学ぶ・仕事」に改名（表示名のみ）。coworking・community_centre・lessons を追加。
-  { name: '学ぶ・仕事', icon: '📚', ids: ['kindergarten', 'primary_school', 'university', 'prep_school', 'school', 'library', 'coworking', 'community_centre', 'lessons'] },
-  { name: '医療・福祉', icon: '🏥', ids: ['hospital', 'pharmacy', 'veterinary', 'welfare'] },
-  // (#再編) 「公共設備」を「公共施設」に改名（表示名のみ）。public_facility を移入（旧「役所・手続き」廃止）。
-  { name: '公共施設', icon: '🏛️', ids: ['toilets', 'telephone', 'drinking_water', 'aed', 'post_box', 'public_facility'] },
-  { name: '防災・緊急', icon: '⛑️', ids: ['evacuation', 'fire_station', 'emergency_aed', 'water_supply', 'emergency_phone', 'fire_hydrant', 'fire_extinguisher', 'disaster_response'] },
-  { name: '暮らし', icon: '🧺', ids: ['funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental', 'craft'] },
-  { name: '銀行・金融', icon: '🏦', ids: ['bank'] },
-  { name: '会社・事務所', icon: '🏢', ids: ['company_office'] },
+  { name: '観光・名所', icon: '📷', ids: ['sightseeing', 'museum', 'historic_site', 'visitor_leisure'] },
+  { name: '寺社・教会', icon: '⛩️', ids: ['worship', 'religious_grounds'] },
+  { name: '公園・遊び', icon: '🎠', ids: ['park', 'sports', 'venue', 'entertainment'] },
+  { name: '泊まる', icon: '🛏️', ids: ['accommodation'] },
   { name: '移動・交通', icon: '🚉', ids: ['transport'] },
+  { name: '医療・福祉', icon: '🏥', ids: ['hospital', 'pharmacy', 'veterinary', 'welfare'] },
+  { name: '教育・仕事', icon: '📚', ids: ['kindergarten', 'primary_school', 'university', 'prep_school', 'school', 'library', 'coworking', 'community_centre', 'lessons', 'company_office'] },
+  { name: '公共・暮らし', icon: '🏛️', ids: ['toilets', 'telephone', 'drinking_water', 'aed', 'post_box', 'public_facility', 'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental', 'craft', 'bank'] },
+  { name: '防災・緊急', icon: '⛑️', ids: ['evacuation', 'fire_station', 'emergency_aed', 'water_supply', 'emergency_phone', 'fire_hydrant', 'fire_extinguisher', 'disaster_response'] },
   { name: 'バリアフリー', icon: '♿', ids: ['barrier_free'] }
 ]
+
+// 保存済みの検索条件で使われる旧目的名。
+const LEGACY_PURPOSE_CATEGORIES = new Map([
+  ['遊ぶ・巡る', ['park', 'sports', 'museum', 'worship', 'accommodation', 'venue', 'entertainment']],
+  ['学ぶ・仕事', ['kindergarten', 'primary_school', 'university', 'prep_school', 'school', 'library', 'coworking', 'community_centre', 'lessons']],
+  ['公共施設', ['toilets', 'telephone', 'drinking_water', 'aed', 'post_box', 'public_facility']],
+  ['暮らし', ['funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental', 'craft']],
+  ['銀行・金融', ['bank']],
+  ['会社・事務所', ['company_office']],
+])
 
 /**
  * (#54) 料理（cuisine）フィルタの選択肢。
@@ -616,13 +652,14 @@ export function isFoodCategory(id) {
 
 /**
  * (#44) 目的グループ名（'食べる'など）からカテゴリ一覧を取得
- * @param {string} purposeName - '食べる' | '買う' | '遊ぶ・巡る' | '学ぶ・仕事' | '医療・福祉' | '公共施設' | '防災・緊急' | '暮らし' | '銀行・金融' | '会社・事務所' | '移動・交通' | 'バリアフリー'
+ * @param {string} purposeName - 目的グループ名
  * @returns {Array<object>|null} カテゴリ配列、未知の目的ならnull
  */
 export function getCategoriesForPurpose(purposeName) {
   const group = CATEGORY_GROUPS.find((g) => g.name === purposeName)
-  if (!group) return null
-  return group.ids.map((id) => getCategoryById(id)).filter(Boolean)
+  const ids = group?.ids ?? LEGACY_PURPOSE_CATEGORIES.get(purposeName)
+  if (!ids) return null
+  return ids.map((id) => getCategoryById(id)).filter(Boolean)
 }
 
 /**
@@ -652,14 +689,13 @@ export function getPurposeUnionFilters(purposeName) {
   const seen = new Set()
   for (const cat of cats) {
     const f = categoryToQueryFilter(cat)
-    for (const fl of f.unionFilters) {
+    const branches = f.andFilters.length ? [f.andFilters.join('][')] : f.unionFilters
+    for (const fl of branches) {
       if (!seen.has(fl)) {
         seen.add(fl)
         filters.push(fl)
       }
     }
-    // 注: 現行カテゴリはすべてlogic='or'のためandFiltersは空。
-    // 将来AND条件カテゴリが目的グループに入ったら、ここでunionブランチ化を追加する。
   }
   return filters
 }

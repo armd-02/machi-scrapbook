@@ -318,7 +318,7 @@ function resolvePresetLabel(tags) {
 const CATEGORY_MATCH_ORDER = [
   'cafe', 'restaurant', 'fast_food', 'bar_izakaya', 'convenience',
   'retail', 'pharmacy', 'hospital', 'school', 'bank', 'toilets', 'telephone',
-  'public_facility', 'park', 'sports', 'museum', 'worship',
+  'public_facility', 'park', 'sports', 'museum', 'worship', 'religious_grounds', 'sightseeing', 'historic_site', 'visitor_leisure',
   'accommodation', 'transport', 'food_drink',
   'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental',
   'venue', 'entertainment', 'evacuation', 'aed', 'water_supply', 'emergency_phone',

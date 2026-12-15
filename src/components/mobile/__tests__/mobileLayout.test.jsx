@@ -1335,7 +1335,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(screen.getByRole('region', { name: 'どこで探すか' })).toBeTruthy()
 
     // 目的（種別）タイル12種（バリアフリー含む）が揃って表示される
-    for (const label of ['食べる', '買う', '遊ぶ・巡る', '学ぶ・仕事', '医療・福祉', '公共施設', '防災・緊急', '暮らし', '銀行・金融', '会社・事務所', '移動・交通', 'バリアフリー']) {
+    for (const label of ['食べる', '買う', '観光・名所', '寺社・教会', '公園・遊び', '泊まる', '移動・交通', '医療・福祉', '教育・仕事', '公共・暮らし', '防災・緊急', 'バリアフリー']) {
       expect(screen.getByRole('button', { name: label })).toBeTruthy()
     }
 
@@ -1368,7 +1368,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
       wheelchairOnly: false,
       place: '上野公園周辺',
       initialWheelchair: 'gte_partial',
-      purposeTile: '公共施設',
+      purposeTile: '公共・暮らし',
       // 地名検索（Nominatim）で解決する上野公園の候補（公園の boundingbox を持つ）
       candidate: { name: '上野公園', lat: 35.7140191, lon: 139.7739291, boundingbox: { south: 35.7094463, north: 35.7211723, west: 139.7678948, east: 139.7786394 } },
       setup: () => { nominatimRows = [UENO_ROW] },
@@ -1390,7 +1390,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
       wheelchairOnly: false,
       place: '京都・東山',
       initialWheelchair: null,
-      purposeTile: '遊ぶ・巡る',
+      purposeTile: '寺社・教会',
       // 自治体候補（municipalities.json）で解決する東山区の候補（自治体の boundingbox を持つ）
       candidate: municipalityToCandidate({ code: '261050', prefCode: '26', prefecture: '京都府', name: '東山区', adminLevel: 8, bbox: { south: 34.97128, west: 135.76464, north: 35.01085, east: 135.79086 } }),
       setup: () => {},
@@ -1634,13 +1634,13 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
   }, IT_TIMEOUT)
 
-  it('目的タイル（公共施設）: グループ内6カテゴリのunionで検索が実行される', async () => {
+  it('目的タイル（公共・暮らし）: グループ内カテゴリのunionで検索が実行される', async () => {
     renderApp()
     // (#63) タイル選択前に検索エリアを設定（ジオコード）する
     await setAreaByGeocode()
 
     // タイルを選択して「検索する」で検索を実行
-    fireEvent.click(screen.getByRole('button', { name: '公共施設' }))
+    fireEvent.click(screen.getByRole('button', { name: '公共・暮らし' }))
     fireEvent.click(getTopSearchButton())
 
     await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })

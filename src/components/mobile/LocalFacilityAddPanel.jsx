@@ -32,10 +32,10 @@ import LocalLocationPicker from './LocalLocationPicker'
  * tags に含める（barrier_free は代表タグが無く、ここからは除外）。
  */
 
-// 種別セレクト用: グループ（optgroup）ごとに並べ、barrier_free は除外する。
-const CATEGORY_GROUPS_WITHOUT_BF = CATEGORY_GROUPS.map((g) => ({
+// 種別セレクト用: グループ（optgroup）ごとに並べ、代表タグがある種別だけを表示する。
+const LOCAL_CATEGORY_GROUPS = CATEGORY_GROUPS.map((g) => ({
   name: g.name,
-  categories: g.ids.map((id) => getCategoryById(id)).filter((c) => c && c.id !== 'barrier_free'),
+  categories: g.ids.map((id) => getCategoryById(id)).filter((c) => c && primaryTagForCategory(c.id)),
 }))
 
 export default function LocalFacilityAddPanel({
@@ -197,7 +197,7 @@ export default function LocalFacilityAddPanel({
                     required
                     className="w-full min-h-[44px] px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                   >
-                    {CATEGORY_GROUPS_WITHOUT_BF.map((g) => (
+                    {LOCAL_CATEGORY_GROUPS.map((g) => (
                       <optgroup key={g.name} label={g.name}>
                         {g.categories.map((c) => (
                           <option key={c.id} value={c.id}>{c.label}</option>

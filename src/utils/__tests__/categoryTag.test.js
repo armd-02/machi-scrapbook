@@ -9,9 +9,9 @@ const FACILITY_KEYS = [
 ]
 
 describe('primaryTagForCategory', () => {
-  it.each(CATEGORIES)('$id の代表タグを返す（barrier_free は対象外）', ({ id }) => {
+  it.each(CATEGORIES)('$id の代表タグを返す（バリアフリーと複合条件は対象外）', ({ id, logic }) => {
     const tag = primaryTagForCategory(id)
-    if (id === 'barrier_free') {
+    if (id === 'barrier_free' || logic === 'and') {
       expect(tag).toBeNull()
       return
     }
@@ -76,7 +76,7 @@ describe('categoryIdForPrimaryTag', () => {
     expect(categoryIdForPrimaryTag(bfTag)).toBe(null)
   })
 
-  it.each(CATEGORIES.filter((c) => c.id !== 'barrier_free'))('%s の代表タグから、代表タグを持つ種別の ID が逆引きできる', (category) => {
+  it.each(CATEGORIES.filter((c) => c.id !== 'barrier_free' && c.logic !== 'and'))('%s の代表タグから、代表タグを持つ種別の ID が逆引きできる', (category) => {
     const tag = primaryTagForCategory(category.id)
     expect(tag).not.toBeNull()
     const found = categoryIdForPrimaryTag({ [tag.key]: tag.value })

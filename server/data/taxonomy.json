@@ -707,14 +707,89 @@
           "key": "tourism",
           "values": [
             "museum",
-            "art_gallery",
-            "viewpoint",
-            "attraction"
+            "gallery",
+            "art_gallery"
           ]
         }
       ],
       "logic": "or",
-      "description": "博物館・美術館・展望台・観光名所"
+      "description": "博物館・美術館・ギャラリー"
+    },
+    {
+      "id": "sightseeing",
+      "label": "観光名所・展望台",
+      "tags": [
+        {
+          "key": "tourism",
+          "values": [
+            "attraction",
+            "yes",
+            "viewpoint"
+          ]
+        }
+      ],
+      "logic": "or"
+    },
+    {
+      "id": "historic_site",
+      "label": "史跡・文化財",
+      "tags": [
+        {
+          "key": "historic",
+          "values": [
+            "castle",
+            "ruins",
+            "archaeological_site",
+            "monument"
+          ]
+        },
+        {
+          "key": "heritage",
+          "values": [],
+          "exclude": {
+            "key": "heritage",
+            "values": [
+              "no"
+            ]
+          }
+        }
+      ],
+      "logic": "or"
+    },
+    {
+      "id": "visitor_leisure",
+      "label": "動物園・水族館・テーマパーク",
+      "tags": [
+        {
+          "key": "tourism",
+          "values": [
+            "zoo",
+            "aquarium",
+            "theme_park"
+          ]
+        }
+      ],
+      "logic": "or"
+    },
+    {
+      "id": "religious_grounds",
+      "label": "寺社の境内",
+      "tags": [
+        {
+          "key": "landuse",
+          "values": [
+            "religious"
+          ]
+        },
+        {
+          "key": "religion",
+          "values": [
+            "shinto",
+            "buddhist"
+          ]
+        }
+      ],
+      "logic": "and"
     },
     {
       "id": "funeral",
@@ -820,7 +895,8 @@
           "key": "tourism",
           "values": [
             "zoo",
-            "theme_park"
+            "theme_park",
+            "aquarium"
           ]
         }
       ],
@@ -1143,31 +1219,45 @@
       ]
     },
     {
-      "label": "遊ぶ・巡る",
+      "label": "観光・名所",
+      "icon": "📷",
+      "ids": [
+        "sightseeing",
+        "museum",
+        "historic_site",
+        "visitor_leisure"
+      ]
+    },
+    {
+      "label": "寺社・教会",
+      "icon": "⛩️",
+      "ids": [
+        "worship",
+        "religious_grounds"
+      ]
+    },
+    {
+      "label": "公園・遊び",
       "icon": "🎠",
       "ids": [
         "park",
         "sports",
-        "museum",
-        "worship",
-        "accommodation",
         "venue",
         "entertainment"
       ]
     },
     {
-      "label": "学ぶ・仕事",
-      "icon": "📚",
+      "label": "泊まる",
+      "icon": "🛏️",
       "ids": [
-        "kindergarten",
-        "primary_school",
-        "university",
-        "prep_school",
-        "school",
-        "library",
-        "coworking",
-        "community_centre",
-        "lessons"
+        "accommodation"
+      ]
+    },
+    {
+      "label": "移動・交通",
+      "icon": "🚉",
+      "ids": [
+        "transport"
       ]
     },
     {
@@ -1181,7 +1271,23 @@
       ]
     },
     {
-      "label": "公共施設",
+      "label": "教育・仕事",
+      "icon": "📚",
+      "ids": [
+        "kindergarten",
+        "primary_school",
+        "university",
+        "prep_school",
+        "school",
+        "library",
+        "coworking",
+        "community_centre",
+        "lessons",
+        "company_office"
+      ]
+    },
+    {
+      "label": "公共・暮らし",
       "icon": "🏛️",
       "ids": [
         "toilets",
@@ -1189,7 +1295,16 @@
         "drinking_water",
         "aed",
         "post_box",
-        "public_facility"
+        "public_facility",
+        "funeral",
+        "bath",
+        "hair_beauty",
+        "cleaning",
+        "car_repair",
+        "tattoo",
+        "storage_rental",
+        "craft",
+        "bank"
       ]
     },
     {
@@ -1204,41 +1319,6 @@
         "fire_hydrant",
         "fire_extinguisher",
         "disaster_response"
-      ]
-    },
-    {
-      "label": "暮らし",
-      "icon": "🧺",
-      "ids": [
-        "funeral",
-        "bath",
-        "hair_beauty",
-        "cleaning",
-        "car_repair",
-        "tattoo",
-        "storage_rental",
-        "craft"
-      ]
-    },
-    {
-      "label": "銀行・金融",
-      "icon": "🏦",
-      "ids": [
-        "bank"
-      ]
-    },
-    {
-      "label": "会社・事務所",
-      "icon": "🏢",
-      "ids": [
-        "company_office"
-      ]
-    },
-    {
-      "label": "移動・交通",
-      "icon": "🚉",
-      "ids": [
-        "transport"
       ]
     },
     {
