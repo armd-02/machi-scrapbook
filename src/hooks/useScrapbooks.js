@@ -117,11 +117,11 @@ export function useScrapbooks() {
     },
 
     /** 新規ブックを作成する。作成されたブックを返す（名前が空なら null） */
-    create: (name, theme) => {
+    create: (name, theme, { requireSave = false } = {}) => {
       const current = getStore()
       const next = createBook(current, name, theme)
       if (next === current) return null
-      setStore(next)
+      if (!setStore(next, { requireSave }) && requireSave) return null
       return next[next.length - 1]
     },
 

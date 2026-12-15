@@ -926,6 +926,14 @@ describe('splitPlaceTypeQuery / nameMatchesSplitQuery（地名＋種別名の分
 describe('mergeGeocodeCandidates（Nominatim＋名前検索の統合）', () => {
   const center = { lat: 34.7, lon: 135.5 }
 
+  it('地名検索「呉」で、距離が近い部分一致候補より呉駅を先にする', () => {
+    const road = { name: '呉服町', lat: 34.7, lon: 135.5, kind: '道路' }
+    const station = { name: '呉駅', lat: 34.24464, lon: 132.55747, kind: '駅' }
+
+    expect(mergeGeocodeCandidates([road], [station], road, '呉')).toEqual([station, road])
+    expect(mergeGeocodeCandidates([road], [station], null, '呉')).toEqual([station, road])
+  })
+
   it('同名で近い候補は1件に集約する（範囲（boundingbox）を持つ側を優先）', () => {
     const nom = [{ lat: 34.7, lon: 135.5, name: '関西大学', boundingbox: null, kind: 'bus_stop' }]
     const name = [{ lat: 34.701, lon: 135.501, name: '関西大学', boundingbox: { south: 34.7, west: 135.5, north: 34.702, east: 135.502 }, kind: '施設' }]

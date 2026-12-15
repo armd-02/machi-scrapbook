@@ -28,7 +28,7 @@ export function BookPickerButton({ picker, value, book, placeholder, label, them
   )
 }
 
-export function BookPickerList({ picker, books, value, onSelect, onEdit, includeAll = false }) {
+export function BookPickerList({ picker, books, value, onSelect, onEdit, onCreate, floating = false, includeAll = false }) {
   const renderBook = (book, name) => {
     const active = book.id === value
     return (
@@ -58,8 +58,15 @@ export function BookPickerList({ picker, books, value, onSelect, onEdit, include
   }
 
   return (
-    <div className="memo-book-options basis-full rounded-lg border border-slate-200 bg-white"
+    <div className={`memo-book-options rounded-lg border border-slate-200 bg-white ${floating ? "absolute inset-x-0 top-full mt-1 shadow-lg" : "basis-full"}`}
       onKeyDown={(event) => { if (event.key === 'Escape') picker.close() }}>
+      {onCreate && (
+        <button type="button" onClick={onCreate}
+          className="flex min-h-11 w-full items-center gap-2 rounded-t-lg border-b border-slate-200 px-3 text-sm font-medium text-primary-700 hover:bg-amber-50">
+          <MemoIcon name="bookAdd" />
+          新しい冊子を作成
+        </button>
+      )}
       <div role="group" aria-label="冊子一覧" className="max-h-[35dvh] overflow-y-auto">
         {includeAll && renderBook({ id: 'all' }, 'すべての冊子')}
         <BookOptions books={books}>{renderBook}</BookOptions>

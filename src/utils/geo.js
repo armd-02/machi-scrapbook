@@ -863,7 +863,14 @@ export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center =
   // その後は現在地からの距離順。現在地が無い場合は完全一致だけを前に出し、
   // 他は入力順（Nominatim 先、名前検索後）を保持する
   const q = String(query || '').trim()
-  const exactOf = (c) => (q && nameOf(c) === q ? 0 : 1)
+  const exactOf = (c) => {
+    if (!q) return 1
+    const name = nameOf(c)
+    const exact = c.kind === '駅'
+      ? name.replace(/駅$/, '') === q.replace(/駅$/, '')
+      : name === q
+    return exact ? 0 : 1
+  }
   if (center) {
     merged.sort((a, b) => {
       const ea = exactOf(a)

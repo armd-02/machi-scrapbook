@@ -469,7 +469,13 @@ export function useLocationSearch(idPrefix = 'search') {
       // 2026-12-07）。「JR高槻駅周辺」のように Nominatim で名前一致が
       // 出ない入力でも、統合後に駅候補が残るため従来どおり選べる（他に
       // 候補が無ければ単一候補として自動確定する）
-      const stationCands = matchStationCandidatesExact(stations, q)
+      // 初回の読み込み中に検索しても、駅ファイルを候補の統合に間に合わせる。
+      const stationCandsPromise = stations.length > 0
+        ? Promise.resolve(matchStationCandidatesExact(stations, q))
+        : loadStationFile()
+          .then((rows) => matchStationCandidatesExact(stationFileToCandidates(rows), q))
+          .catch(() => [])
+
       // 完全一致なし: Nominatim の流れ。Nominatim を問い合わせる前に現在位置
       // の取得が確定するのを待つ（既に取れていれば即決。進行中なら確定を待ち、
       // 未開始ならその場で取得を開始して待つ。拒否・失敗・タイムアウトなら
@@ -484,11 +490,12 @@ export function useLocationSearch(idPrefix = 'search') {
       // 名前検索の失敗・タイムアウトは空で扱い、Nominatim のみで進む（Nominatim の
       // 結果だけが使われる）。両者は mergeGeocodeCandidates で統合する（重複集約・上限・
       // 距離順）。Nominatim の候補（名前に検索語を含まないものも含む）は全て保留する
-      const [nomCands, nameSearchCands] = await Promise.all([
+      const [nomCands, nameSearchCands, stationCands] = await Promise.all([
         viewbox
           ? geocodeCandidates(q, { viewbox, limit: GEOCODE_CANDIDATE_LIMIT })
           : geocodeCandidates(q, { limit: GEOCODE_CANDIDATE_LIMIT }),
         overpassNameSearch(q, { center: pos, maxCount: GEOCODE_CANDIDATE_LIMIT }),
+        stationCandsPromise,
       ])
       const nomSorted = viewbox
         ? sortCandidatesByDistance(nomCands, pos, GEOCODE_CANDIDATE_LIMIT)

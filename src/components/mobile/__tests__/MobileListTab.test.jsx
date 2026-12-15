@@ -1718,6 +1718,22 @@ describe('MobileListTab: 登録冊子', () => {
     expect(within(card).getByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
   })
 
+  it('登録冊子の候補から新しい冊子を作り、その冊子に施設を追加できる', () => {
+    render(<Harness preActions={preActions} />)
+    fireEvent.click(screen.getByRole('button', { name: /^登録冊子：/ }))
+    fireEvent.click(screen.getByRole('button', { name: '新しい冊子を作成' }))
+    const dialog = within(screen.getByRole('dialog', { name: '新しい冊子を作成' }))
+    fireEvent.change(dialog.getByRole('textbox', { name: '新規冊子の名前' }), { target: { value: '呉まち歩き' } })
+    fireEvent.click(dialog.getByRole('button', { name: '作成' }))
+
+    const picker = screen.getByRole('button', { name: '登録冊子：呉まち歩き' })
+    expect(picker.getAttribute('aria-expanded')).toBe('false')
+    const card = document.getElementById('facility-card-node/1')
+    fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
+    expect(loadMemocho()).toEqual([expect.objectContaining({ id: 1, bookId: picker.value })])
+    expect(screen.getByText('『呉まち歩き』に保存しました')).toBeTruthy()
+  })
+
   it('ごみ箱にある施設を選択した冊子に復元し、元のメモを引き継ぐ', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([{
       ...cafeWithWeb,

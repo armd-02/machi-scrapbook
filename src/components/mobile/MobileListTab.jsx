@@ -1,4 +1,5 @@
 import { BookPickerButton, BookPickerList, useBookPicker } from './BookPicker'
+import { NewBookDialog } from './BookThemePicker'
 import { bookTheme } from '../../utils/bookThemes'
 import OperationNotice, { useOperationNotice } from '../OperationNotice'
 import { compoundCriteria } from '../../utils/compoundSearch'
@@ -37,7 +38,7 @@ import { isLastSaveOk, useMemocho } from '../../hooks/useMemocho'
 import { memochoKeyOf } from '../../utils/memocho'
 import { useSearch } from '../../hooks/useSearch'
 import { buildSearchCriteria } from '../../utils/searchCriteria'
-import { DEFAULT_BOOK_NAME } from '../../utils/scrapbooks'
+import { DEFAULT_BOOK_NAME, MAX_BOOKS } from '../../utils/scrapbooks'
 
 /**
  * (#59) モバイル「一覧」タブ
@@ -120,7 +121,7 @@ function FilterToggleButton({ open, active, summary, onToggle }) {
 function PoiMobileList() {
   const { state, dispatch } = useApp()
   const { results, status, resultFilters, searchSource, resultSample, resultCompound, resultContext } = state
-  const { books } = useScrapbooks()
+  const { books, create: createBook } = useScrapbooks()
   // (#76 V3) 登録先冊子はモジュールストア＋localStorage に持ち、一覧タブと詳細シートで共有する
   const { selectedRegistrationBookId, setRegistrationBookId } = useRegistrationBook()
   const [dismissedSample, setDismissedSample] = useState(null)
@@ -196,6 +197,36 @@ function PoiMobileList() {
   const targetBook = books.find((book) => book.id === targetBookId)
   const targetBookName = targetBook?.name || DEFAULT_BOOK_NAME
   const bookPicker = useBookPicker()
+  const registrationPickerRef = useRef(null)
+  const [creatingBook, setCreatingBook] = useState(false)
+  const [createBookError, setCreateBookError] = useState('')
+  const { open: bookPickerOpen, setOpen: setBookPickerOpen } = bookPicker
+
+  useEffect(() => {
+    if (!bookPickerOpen) return
+    const closeOnOutsideClick = (event) => {
+      if (!registrationPickerRef.current?.contains(event.target)) setBookPickerOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
+  }, [bookPickerOpen, setBookPickerOpen])
+
+  const closeNewBook = () => {
+    setCreatingBook(false)
+    setCreateBookError('')
+    bookPicker.close()
+  }
+
+  const createRegistrationBook = (name, theme) => {
+    const book = createBook(name, theme, { requireSave: true })
+    if (!book) {
+      setCreateBookError('冊子を作成できませんでした。')
+      return
+    }
+    setRegistrationBookId(book.id)
+    setBulkDeleteConfirm(false)
+    closeNewBook()
+  }
 
   const memocho = useMemocho()
   const selecting = activeTool === 'select'
@@ -247,7 +278,11 @@ function PoiMobileList() {
       placeholder="冊子を選択" label="登録冊子" theme={bookTheme(targetBook?.theme)} />
   )
   const registrationBookList = bookPicker.open && (
-    <BookPickerList picker={bookPicker} books={books} value={targetBookId}
+    <BookPickerList picker={bookPicker} books={books} value={targetBookId} floating
+      onCreate={() => {
+        bookPicker.close()
+        setCreatingBook(true)
+      }}
       onSelect={(id) => {
         setRegistrationBookId(id)
         setBulkDeleteConfirm(false)
@@ -438,11 +473,15 @@ function PoiMobileList() {
         </WorkspaceToolPanel>
       )}
       {hasResults && (
-        <div className="scrap-paper mx-3 mt-2 flex shrink-0 flex-wrap items-center gap-2 p-2">
+        <div ref={registrationPickerRef} className={`scrap-paper relative mx-3 mt-2 flex shrink-0 items-center gap-2 p-2 ${bookPicker.open ? "z-30" : ""}`}>
           <span className="shrink-0 text-sm font-medium">登録冊子</span>
           {registrationBookButton}
           {registrationBookList}
         </div>
+      )}
+      {creatingBook && (
+        <NewBookDialog atLimit={books.length >= MAX_BOOKS} limit={MAX_BOOKS}
+          onCreate={createRegistrationBook} onClose={closeNewBook} error={createBookError} />
       )}
       {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
       <button

@@ -21,7 +21,7 @@ export function BookThemePicker({ value, onChange, disabled = false }) {
   )
 }
 
-export function NewBookDialog({ onCreate, onClose, atLimit, limit }) {
+export function NewBookDialog({ onCreate, onClose, atLimit, limit, error }) {
   const dialog = useRef(null)
   const [name, setName] = useState('')
   const [theme, setTheme] = useState('natural')
@@ -54,6 +54,7 @@ export function NewBookDialog({ onCreate, onClose, atLimit, limit }) {
             className="mt-1.5 block w-full min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-base" />
         </label>
         <BookThemePicker value={theme} onChange={setTheme} disabled={atLimit} />
+        {error && !atLimit && <p role="alert" className="text-sm text-red-700">{error}</p>}
         {atLimit && <p role="alert" className="text-sm text-red-700">冊子の上限（{limit}冊）に達しているため、新しい冊子を作成できません。</p>}
         <div className="flex justify-end gap-2">
           <button type="button" className="min-h-11 rounded-lg bg-white px-4 text-sm" onClick={onClose}>キャンセル</button>
