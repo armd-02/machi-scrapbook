@@ -169,7 +169,7 @@ describe('MobileListTab: 公式サイトアイコン', () => {
 })
 
 describe('MobileListTab: 属性の充足率表示 (B1)', () => {
-  it('場所と目的の見出しと件数を表示し、通常表示では登録冊子の欄を出さない', () => {
+  it('場所と目的の見出しと件数を表示し、通常表示にも登録冊子の欄を出す', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: [cafeWithWeb, park], resultContext: { place: '上新庄', subject: '食べる' } },
       { type: 'SET_STATUS', payload: 'success' },
@@ -177,7 +177,7 @@ describe('MobileListTab: 属性の充足率表示 (B1)', () => {
     const title = screen.getByRole('heading', { name: '上新庄の「食べる」検索結果' })
     const count = screen.getByRole('button', { name: '全2件' })
     expect(title.parentElement.contains(count)).toBe(true)
-    expect(screen.queryByRole('button', { name: /^登録冊子：/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^登録冊子：/ })).toBeTruthy()
   })
 
   it('登録状況は初期状態では閉じ、件数行で開閉できる', () => {
@@ -1688,6 +1688,8 @@ describe('MobileListTab: 登録冊子', () => {
   beforeEach(() => {
     localStorage.removeItem(MEMOCHO_STORAGE_KEY)
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([{ id: 'outing', name: '遊ぶ・巡る' }]))
+    localStorage.removeItem(REGISTRATION_BOOK_STORAGE_KEY)
+    resetRegistrationBookStore()
     resetMemochoStore()
     resetScrapbooksStore()
   })
@@ -1699,21 +1701,17 @@ describe('MobileListTab: 登録冊子', () => {
     resetScrapbooksStore()
   })
 
-  it('選択モードで登録冊子を追加ボタンの左に表示し、閉じた後のカード追加にも使う', () => {
+  it('冊子選択を一覧の前に表示し、冊子を選んだ後にカードから追加できる', () => {
     render(<Harness preActions={preActions} />)
 
     const card = document.getElementById('facility-card-node/1')
     const tab = screen.getByRole('button', { name: '選択' })
     expect(screen.queryByRole('button', { name: '追加' })).toBeNull()
-    fireEvent.click(tab)
-    const panel = within(document.getElementById(tab.getAttribute('aria-controls')))
-    const inlineDestination = panel.getByRole('button', { name: /^登録冊子：/ })
-    expect(panel.getByRole('button', { name: '追加' }).previousElementSibling).toBe(inlineDestination)
-    expect(screen.getAllByRole('button', { name: /^登録冊子：/ })).toHaveLength(1)
-    expect(inlineDestination.value).toBe('default')
+    const destination = screen.getByRole('button', { name: '登録冊子：冊子を選択' })
+    expect(tab.compareDocumentPosition(destination) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(destination.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: /スクラップブックに追加/ })).toBeNull()
     chooseRegistrationBook('遊ぶ・巡る')
-    fireEvent.click(tab)
-    expect(screen.queryByRole('button', { name: /^登録冊子：/ })).toBeNull()
     fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
     expect(loadMemocho()).toEqual([expect.objectContaining({ id: 1, bookId: 'outing' })])
     expect(screen.getByText('『遊ぶ・巡る』に保存しました')).toBeTruthy()
@@ -1857,7 +1855,7 @@ describe('MobileListTab: 選択した施設の一括追加・削除', () => {
   it('選択モードでカード操作がチェックに切り替わり、未選択の施設は追加されない', () => {
     render(<Harness preActions={bulkPreActions} />)
     const card = within(document.getElementById('facility-card-node/1'))
-    expect(card.getByRole('button', { name: 'スクラップブックに追加' })).toBeTruthy()
+    expect(card.queryByRole('button', { name: 'スクラップブックに追加' })).toBeNull()
     const select = screen.getByRole('button', { name: '選択' })
     fireEvent.click(select)
     expect(card.queryByRole('button', { name: 'スクラップブックに追加' })).toBeNull()
@@ -1866,6 +1864,8 @@ describe('MobileListTab: 選択した施設の一括追加・削除', () => {
 
     fireEvent.click(card.getByRole('checkbox'))
     expect(screen.getByText('1件選択中')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '追加' }).disabled).toBe(true)
+    chooseRegistrationBook('デフォルト')
     fireEvent.click(screen.getByRole('button', { name: '追加' }))
     expect(loadMemocho().map((item) => item.id)).toEqual([1])
     expect(screen.getByText('0件選択中')).toBeTruthy()
@@ -1902,6 +1902,8 @@ describe('MobileListTab: カード列数の仕様を3画面で統一しCSSを共
 describe('MobileListTab: スクラップブックの保存フィードバック (#73 U2)', () => {
   beforeEach(() => {
     localStorage.clear()
+    localStorage.setItem(REGISTRATION_BOOK_STORAGE_KEY, 'default')
+    resetRegistrationBookStore()
     resetMemochoStore()
     resetScrapbooksStore()
   })

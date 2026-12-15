@@ -159,9 +159,9 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
     expect(src).toBeTruthy()
     expect(src.type).toBe('geojson')
     expect(src.cluster).toBeFalsy()
-    const [, , background, icon, fallback] = map._layers
+    const [, background, icon, fallback] = map._layers
     expect(map._layers.map((l) => l.id)).toEqual([
-      'result-search-area-fill', 'result-search-area-outline',
+      'result-search-area-outline',
       'poi-background', 'poi-icon', 'poi-fallback', 'poi-label', 'poi-selected-background', 'poi-selected-icon', 'poi-selected-label',
       // (検索の中心マーカー) 距離計算の基準点の専用レイヤ（施設ピンのレイヤより手前）
       'search-center-ring', 'search-center-dot',
@@ -360,7 +360,7 @@ describe('MobileResultsMap: バリアフリー結果（kind="barrier_free"）', 
     const map = getMap()
     // ソース・レイヤ: 'barrier-free' + bf-line/bf-node（＋当たり判定レイヤ）
     expect(map._sources.get('barrier-free')).toBeTruthy()
-    expect(map._layers.map((l) => l.id)).toEqual(['result-search-area-fill', 'result-search-area-outline', 'bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node', 'search-center-ring', 'search-center-dot'])
+    expect(map._layers.map((l) => l.id)).toEqual(['result-search-area-outline', 'bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node', 'search-center-ring', 'search-center-dot'])
 
     const fc = map._lastGeoJSON.data
     expect(fc.features).toHaveLength(2)

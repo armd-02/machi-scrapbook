@@ -37,7 +37,7 @@ import { isLastSaveOk, useMemocho } from '../../hooks/useMemocho'
 import { memochoKeyOf } from '../../utils/memocho'
 import { useSearch } from '../../hooks/useSearch'
 import { buildSearchCriteria } from '../../utils/searchCriteria'
-import { DEFAULT_BOOK_ID, DEFAULT_BOOK_NAME } from '../../utils/scrapbooks'
+import { DEFAULT_BOOK_NAME } from '../../utils/scrapbooks'
 
 /**
  * (#59) モバイル「一覧」タブ
@@ -122,13 +122,13 @@ function PoiMobileList() {
   const { results, status, resultFilters, searchSource, resultSample, resultCompound, resultContext } = state
   const { books } = useScrapbooks()
   // (#76 V3) 登録先冊子はモジュールストア＋localStorage に持ち、一覧タブと詳細シートで共有する
-  const { registrationBookId, setRegistrationBookId } = useRegistrationBook()
+  const { selectedRegistrationBookId, setRegistrationBookId } = useRegistrationBook()
   const [dismissedSample, setDismissedSample] = useState(null)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [activeTool, setActiveTool] = useState(null)
-  const targetBookId = books.some((book) => book.id === registrationBookId)
-    ? registrationBookId
-    : DEFAULT_BOOK_ID
+  const targetBookId = books.some((book) => book.id === selectedRegistrationBookId)
+    ? selectedRegistrationBookId
+    : ''
   // (#77 第1段階-2) ローカル施設追加フローの開閉状態。
   // 入口ボタン（一覧上部の固定領域）から開く。
   const [addLocalOpen, setAddLocalOpen] = useState(false)
@@ -202,7 +202,7 @@ function PoiMobileList() {
   const [checkedKeys, setCheckedKeys] = useState(() => new Set())
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false)
   const selectedItems = visible.filter((item) => checkedKeys.has(memochoKeyOf(item)))
-  const registeredCount = selectedItems.filter((item) => memocho.has(memochoKeyOf(item), targetBookId)).length
+  const registeredCount = !targetBookId ? 0 : selectedItems.filter((item) => memocho.has(memochoKeyOf(item), targetBookId)).length
 
   useEffect(() => {
     setCheckedKeys(new Set())
@@ -220,6 +220,7 @@ function PoiMobileList() {
   }
 
   const handleBulkAdd = () => {
+    if (!targetBookId) return
     const added = memocho.addMany(selectedItems, targetBookId)
     if (added === 0 || !isLastSaveOk()) {
       handleMemoFailed()
@@ -230,6 +231,7 @@ function PoiMobileList() {
   }
 
   const handleBulkRemove = () => {
+    if (!targetBookId || registeredCount === 0) return
     const trashed = memocho.trashMany(selectedItems.map(memochoKeyOf), targetBookId)
     setBulkDeleteConfirm(false)
     if (trashed === 0 || !isLastSaveOk()) {
@@ -242,7 +244,7 @@ function PoiMobileList() {
 
   const registrationBookButton = (
     <BookPickerButton picker={bookPicker} value={targetBookId} book={targetBook}
-      placeholder={DEFAULT_BOOK_NAME} label="登録冊子" theme={bookTheme(targetBook?.theme)} />
+      placeholder="冊子を選択" label="登録冊子" theme={bookTheme(targetBook?.theme)} />
   )
   const registrationBookList = bookPicker.open && (
     <BookPickerList picker={bookPicker} books={books} value={targetBookId}
@@ -410,17 +412,14 @@ function PoiMobileList() {
                     disabled={selectedItems.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
                     全て解除
                   </button>
-                  <div className="flex w-56 max-w-full items-center gap-2">
-                    {registrationBookButton}
-                    <button
-                      type="button"
-                      onClick={handleBulkAdd}
-                      disabled={selectedItems.length === registeredCount}
-                      className="min-h-11 shrink-0 rounded-lg border border-primary-600 bg-primary-600 px-2.5 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      追加
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleBulkAdd}
+                    disabled={!targetBookId || selectedItems.length === registeredCount}
+                    className="min-h-11 shrink-0 rounded-lg border border-primary-600 bg-primary-600 px-2.5 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    追加
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -432,12 +431,18 @@ function PoiMobileList() {
                   >
                     削除
                   </button>
-                  {registrationBookList}
                 </>
               )}
             </div>
           ) : null}
         </WorkspaceToolPanel>
+      )}
+      {hasResults && (
+        <div className="scrap-paper mx-3 mt-2 flex shrink-0 flex-wrap items-center gap-2 p-2">
+          <span className="shrink-0 text-sm font-medium">登録冊子</span>
+          {registrationBookButton}
+          {registrationBookList}
+        </div>
       )}
       {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
       <button
@@ -496,7 +501,7 @@ function PoiMobileList() {
               showMapThumb
               onSelect={selecting ? () => toggleChecked(memochoKeyOf(r)) : handleFacilitySelect}
               selectionOnly={selecting}
-              hideMemoToggle={selecting}
+              hideMemoToggle={selecting || !targetBookId}
               cornerAction={selecting && (
                 <FacilityCardCheckbox
                   label={`${facilityName(r, '（名称無し）')}を追加・削除対象に選ぶ`}

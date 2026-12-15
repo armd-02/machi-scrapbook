@@ -704,37 +704,6 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           </div>
         </div>
       )}
-      {/* (スクラップブックバー) メモマップの上（スクロールしない固定領域）に置く。
-          ブックの切り替え＋新規作成・名前変更・削除。
-          ごみ箱ビューにはバーを出さない（view='trash' は上の早期 return） */}
-      <div className="shrink-0 px-3 pt-3">
-        <ScrapbookBar
-          books={books}
-          bookFilter={effectiveBookFilter}
-          onSelectBook={selectBook}
-          onCreate={createBook}
-          onRename={renameBook}
-          onSetDescription={setBookDescription}
-          onSetTheme={setBookTheme}
-          onSetPublic={handleSetPublic}
-          onDelete={handleDeleteBook}
-          bookCount={selectedBookCount}
-          onSyncClick={handleSyncClick}
-          onTakedownClick={handleTakedownClick}
-          loginError={loginError}
-          syncing={completingLogin || cmmSync.syncing || cmmRestore.restoring}
-          lastSyncAt={cmmSync.lastSyncAt}
-          syncResult={cmmSync.result}
-          onSyncClose={cmmSync.dismissResult}
-          lastUserId={cmmSync.lastUserId}
-        />
-        {bookChangeNotice && (
-          <OperationNotice kind={bookChangeNotice.kind} className="mt-1" onDismiss={() => setBookChangeNotice(null)}>
-            {bookChangeNotice.message}
-          </OperationNotice>
-        )}
-      </div>
-
       {/* (U5) 非公開への切り替えで同期済みメモがある冊子: 取り下げの確認。
           設定変更は既に反映されているので、ここは確認のみ（取り下げる／あとで） */}
       {privateTakedownPrompt && (
@@ -902,6 +871,34 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           ) : null}
         </WorkspaceToolPanel>
       )}
+
+      <div className="shrink-0 px-3 pt-2">
+        <ScrapbookBar
+          books={books}
+          bookFilter={effectiveBookFilter}
+          onSelectBook={selectBook}
+          onCreate={createBook}
+          onRename={renameBook}
+          onSetDescription={setBookDescription}
+          onSetTheme={setBookTheme}
+          onSetPublic={handleSetPublic}
+          onDelete={handleDeleteBook}
+          bookCount={selectedBookCount}
+          onSyncClick={handleSyncClick}
+          onTakedownClick={handleTakedownClick}
+          loginError={loginError}
+          syncing={completingLogin || cmmSync.syncing || cmmRestore.restoring}
+          lastSyncAt={cmmSync.lastSyncAt}
+          syncResult={cmmSync.result}
+          onSyncClose={cmmSync.dismissResult}
+          lastUserId={cmmSync.lastUserId}
+        />
+        {bookChangeNotice && (
+          <OperationNotice kind={bookChangeNotice.kind} className="mt-1" onDismiss={() => setBookChangeNotice(null)}>
+            {bookChangeNotice.message}
+          </OperationNotice>
+        )}
+      </div>
 
       {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
       {!categoryEdit && (
@@ -1162,7 +1159,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
       {/* (#77 第1段階-2) ローカル施設追加パネル（入口ボタンで開く） */}
       {addLocalOpen && (
         <LocalFacilityAddPanel
-          defaultBookId={effectiveBookFilter}
+          defaultBookId={effectiveBookFilter === 'all' ? '' : effectiveBookFilter}
           onClose={() => setAddLocalOpen(false)}
           onSaved={(name, bookId) => {
             const bookName = books.find((b) => b.id === bookId)?.name

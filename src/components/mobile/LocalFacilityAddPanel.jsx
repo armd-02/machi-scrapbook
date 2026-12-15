@@ -60,7 +60,7 @@ export default function LocalFacilityAddPanel({
   // 登録先冊子: defaultBookId が 'all'（全冊子フィルタ中）の場合は
   // 登録先冊子（既定）を使う。編集モードでは使わない
   const [bookId, setBookId] = useState(
-    defaultBookId && defaultBookId !== 'all' ? defaultBookId : registrationBookId,
+    defaultBookId === 'all' ? registrationBookId : defaultBookId,
   )
   const [error, setError] = useState('')
 
@@ -95,6 +95,10 @@ export default function LocalFacilityAddPanel({
       // 保存成功: フローを閉じ、親に通知（「変更しました」表示）
       onSaved?.(trimmed)
       onClose?.()
+      return
+    }
+    if (!books.some((book) => book.id === bookId)) {
+      setError('登録先の冊子を選んでください。')
       return
     }
     const newFacility = createLocalFacility({ name: trimmed, lat, lon, tags })
@@ -220,6 +224,7 @@ export default function LocalFacilityAddPanel({
                       required
                       className="w-full min-h-[44px] px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                     >
+                      <option value="" disabled>冊子を選択</option>
                       <BookOptions books={books} />
                     </select>
                   </div>

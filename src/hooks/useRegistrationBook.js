@@ -6,14 +6,14 @@ import { normalizeBookId, DEFAULT_BOOK_ID } from '../utils/scrapbooks'
  *
  * useMemocho / useScrapbooks と同じ構造: モジュールレベルのストア＋購読。
  *
- *   - モジュール変数 storeBookId が唯一の正（登録先冊子の ID。既定は 'default'）
+ *   - モジュール変数 storeBookId が唯一の正（登録先冊子の ID。未選択は空文字）
  *   - すべての変更は setStore() 経由で localStorage（REGISTRATION_BOOK_STORAGE_KEY）へ保存しつつ
  *     購読者（各フックインスタンス）に通知する
  *
  * したがって、検索一覧タブで選んだ登録先冊子が、施設詳細シートなど他の
  * コンポーネントでも即座に反映される。
  *
- * 保存値が不正（欠落・空文字・文字列以外）の場合は 'default'（既定冊子）とする。
+ * 未選択を区別する画面は selectedRegistrationBookId を使う。
  */
 
 export const REGISTRATION_BOOK_STORAGE_KEY = 'machi-registration-book-v1'
@@ -42,9 +42,9 @@ function loadRegistrationBook() {
   try {
     raw = localStorage.getItem(REGISTRATION_BOOK_STORAGE_KEY)
   } catch {
-    return DEFAULT_BOOK_ID
+    return ''
   }
-  return normalizeBookId(raw)
+  return raw || ''
 }
 
 /**
@@ -73,7 +73,8 @@ export function useRegistrationBook() {
   }, [])
 
   return {
-    registrationBookId,
+    registrationBookId: registrationBookId || DEFAULT_BOOK_ID,
+    selectedRegistrationBookId: registrationBookId,
 
     /** 登録先冊子を変更する。不正値は 'default' に正規化する */
     setRegistrationBookId: (id) => setStore(normalizeBookId(id)),

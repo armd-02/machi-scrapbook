@@ -578,10 +578,6 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
       let clickableLayers
       map.addSource(SEARCH_AREA_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
       map.addLayer({
-        id: 'result-search-area-fill', type: 'fill', source: SEARCH_AREA_SOURCE_ID,
-        paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.14 },
-      })
-      map.addLayer({
         id: 'result-search-area-outline', type: 'line', source: SEARCH_AREA_SOURCE_ID,
         paint: { 'line-color': '#1d4ed8', 'line-width': 2 },
       })
