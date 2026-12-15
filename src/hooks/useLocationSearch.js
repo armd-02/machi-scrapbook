@@ -500,7 +500,7 @@ export function useLocationSearch(idPrefix = 'search') {
       const nomSorted = viewbox
         ? sortCandidatesByDistance(nomCands, pos, GEOCODE_CANDIDATE_LIMIT)
         : nomCands
-      const cands = mergeGeocodeCandidates(nomSorted, [...stationCands, ...nameSearchCands], pos, q)
+      const cands = mergeGeocodeCandidates(nomSorted, nameSearchCands, pos, q, stationCands)
 
       if (cands.length === 0) {
         setSearchError('場所が見つかりませんでした。別の表記で試してください。')

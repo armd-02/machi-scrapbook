@@ -926,6 +926,31 @@ describe('splitPlaceTypeQuery / nameMatchesSplitQuery（地名＋種別名の分
 describe('mergeGeocodeCandidates（Nominatim＋名前検索の統合）', () => {
   const center = { lat: 34.7, lon: 135.5 }
 
+  it('停車位置は同名のバス停が近くにある場合だけ候補から外す', () => {
+    const stop = { name: '市役所前', kind: '停車位置', lat: 34.2, lon: 132.5 }
+    const busStop = { ...stop, kind: 'バス停' }
+    expect(mergeGeocodeCandidates([stop, busStop], [], null, '市役所前')).toEqual([busStop])
+    expect(mergeGeocodeCandidates([stop], [], null, '市役所前')).toEqual([stop])
+  })
+
+  it('駅名の検索ではホームや部分一致の道路を下げ、出入口名の完全一致は優先する', () => {
+    const station = { name: '呉', kind: '駅', lat: 34.2, lon: 132.5 }
+    const platform = { ...station, kind: 'ホーム' }
+    const road = { ...station, name: '呉服橋', kind: '道路' }
+    const entrance = { ...station, name: '呉駅A1出口', kind: '駅出入口' }
+    expect(mergeGeocodeCandidates([platform, road, station], [], null, '呉')[0]).toBe(station)
+    expect(mergeGeocodeCandidates([station, entrance], [], null, '呉駅A1出口')[0]).toBe(entrance)
+    expect(mergeGeocodeCandidates([station, road], [], null, '呉服橋')[0]).toBe(road)
+  })
+
+  it('同名の地名は残し、近くの鉄道停車位置より端末内の駅を優先する', () => {
+    const station = { name: '呉', kind: '駅', lat: 34.24464, lon: 132.55747 }
+    const stop = { ...station, kind: '停車位置', lat: 34.24465, boundingbox: {} }
+    const place = { ...station, kind: '', boundingbox: {} }
+
+    expect(mergeGeocodeCandidates([stop, place], [], null, '呉', [station])).toEqual([station, place])
+  })
+
   it('地名検索「呉」で、距離が近い部分一致候補より呉駅を先にする', () => {
     const road = { name: '呉服町', lat: 34.7, lon: 135.5, kind: '道路' }
     const station = { name: '呉駅', lat: 34.24464, lon: 132.55747, kind: '駅' }

@@ -155,8 +155,10 @@ export async function geocode(query, { viewbox = null } = {}) {
  * ラベル上で区別するために使う。地名そのもの（place/boundary）は種別なし。
  */
 const NOMINATIM_KIND_LABELS = {
-  'railway:station': '駅', 'railway:halt': '駅',
+  'railway:station': '駅', 'railway:halt': '駅', 'railway:stop': '停車位置',
   'railway:tram_stop': '電停', 'railway:subway_entry': '地下鉄出入口',
+  'railway:subway_entrance': '地下鉄出入口', 'railway:train_station_entrance': '駅出入口',
+  'railway:platform': 'ホーム', 'public_transport:stop_position': '停車位置',
   'building:train_station': '駅',
   'highway:bus_stop': 'バス停', 'highway:platform': 'バス停',
   'amenity:bus_station': 'バスターミナル', 'amenity:bicycle_rental': 'レンタサイクル',
@@ -167,8 +169,9 @@ const NOMINATIM_KIND_LABELS = {
 }
 
 function nominatimKind(row) {
-  if (!row || !row.class || !row.type) return ''
-  return NOMINATIM_KIND_LABELS[row.class + ':' + row.type] || ''
+  const category = row?.class ?? row?.category
+  if (!category || !row.type) return ''
+  return NOMINATIM_KIND_LABELS[category + ':' + row.type] || (category === 'highway' ? '道路' : '')
 }
 
 // 地名ジオコード候補の提示上限件数。Nominatim の取得件数（limit）、
@@ -786,9 +789,11 @@ const SAME_NAME_CLOSE_KM = 2
  * @param {Array<object>} nominatimCands Nominatim による候補（geocodeCandidates の出力）
  * @param {Array<object>} nameSearchCands Overpass 全国名前検索による候補（overpassNameSearch の出力）
  * @param {{ lat: number, lon: number }|null} [center] 現在地（距離順ソートの基準）
+ * @param {string} query 検索語
+ * @param {Array<object>} localStations 端末内データで完全一致した駅候補
  * @returns {Array<object>} 統合した候補リスト
  */
-export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center = null, query = '') {
+export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center = null, query = '', localStations = []) {
   const nom = Array.isArray(nominatimCands) ? nominatimCands : []
   const nameCands = Array.isArray(nameSearchCands) ? nameSearchCands : []
   // 検索語と無関係な Nominatim 候補の除外: Nominatim は検索語の一部
@@ -814,13 +819,21 @@ export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center =
       nomPool = nom.filter(isRelated)
     }
   }
-  const ordered = [...nomPool, ...nameCands]
-  if (!ordered.length) return []
+  const local = new Set(localStations)
+  const candidates = [...local, ...nomPool, ...nameCands]
+  if (!candidates.length) return []
 
   const distFrom = (c) => (center && c && c.lat != null && c.lon != null) ? haversineKm(center.lat, center.lon, c.lat, c.lon) : null
   const distBetween = (a, b) => haversineKm(a.lat, a.lon, b.lat, b.lon)
   const hasRange = (c) => c && c.boundingbox != null
   const nameOf = (c) => (c && c.name ? c.name.trim() : '')
+  const stationName = (c) => nameOf(c).replace(/駅$/, '')
+  const stops = candidates.filter((c) => ['駅', 'バス停', '電停', 'バスターミナル'].includes(c.kind))
+  const ordered = candidates.filter((c) => c.kind !== '停車位置'
+    || !stationName(c)
+    || !stops.some((stop) => stationName(stop) === stationName(c) && distBetween(c, stop) <= 0.2))
+  const isTransportDetail = (c) => ['ホーム', '駅出入口', '地下鉄出入口', '停車位置'].includes(c.kind)
+
 
   // 候補を配列順に処理し、既にある候補と同名で近い場合は統合、そうでなければ追加する。
   const merged = []
@@ -831,18 +844,27 @@ export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center =
       let bestIdx = -1
       let bestDist = Infinity
       merged.forEach((rep, i) => {
-        if (!nameOf(rep) || nameOf(rep) !== name) return
+        if (rep.kind !== c.kind && (isTransportDetail(rep) || isTransportDetail(c))) return
+        const stationPair = local.has(rep) !== local.has(c)
+        if (stationPair) {
+          const external = local.has(rep) ? c : rep
+          if (external.kind !== '駅') return
+          if (nameOf(rep).replace(/駅$/, '') !== name.replace(/駅$/, '')) return
+        } else if (nameOf(rep) !== name) {
+          return
+        }
         const d = distBetween(c, rep)
         if (d < bestDist) {
           bestDist = d
           bestIdx = i
         }
       })
-      if (bestIdx >= 0 && bestDist <= SAME_NAME_CLOSE_KM) {
+      if (bestIdx >= 0 && bestDist <= (local.has(c) !== local.has(merged[bestIdx]) ? 0.2 : SAME_NAME_CLOSE_KM)) {
         matched = merged[bestIdx]
       }
     }
     if (matched) {
+      if (local.has(matched)) continue
       const cHas = hasRange(c)
       const mHas = hasRange(matched)
       if (cHas !== mHas) {
@@ -864,6 +886,7 @@ export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center =
   // 他は入力順（Nominatim 先、名前検索後）を保持する
   const q = String(query || '').trim()
   const exactOf = (c) => {
+    if (local.has(c)) return -1
     if (!q) return 1
     const name = nameOf(c)
     const exact = c.kind === '駅'
@@ -871,19 +894,26 @@ export function mergeGeocodeCandidates(nominatimCands, nameSearchCands, center =
       : name === q
     return exact ? 0 : 1
   }
+  const lowerPriority = (c) => {
+    if (!q) return 0
+    if (c.kind === '道路') return exactOf(c) === 0 ? 0 : 1
+    if (!isTransportDetail(c) || /出口|入口|ホーム|乗り場|のりば|番線|[A-Z]\d+/i.test(q)) return 0
+    return stops.some((stop) => stationName(stop) === q.replace(/駅$/, '')
+      && distBetween(c, stop) <= 0.2) ? 1 : 0
+  }
+  const compareMatch = (a, b) => lowerPriority(a) - lowerPriority(b) || exactOf(a) - exactOf(b)
   if (center) {
     merged.sort((a, b) => {
-      const ea = exactOf(a)
-      const eb = exactOf(b)
-      if (ea !== eb) return ea - eb
+      const match = compareMatch(a, b)
+      if (match) return match
       // 自治体レベルの候補は地区などの候補より先に表示する（距離より優先）
       const ma = isMunicipalityCandidate(a) ? 0 : 1
       const mb = isMunicipalityCandidate(b) ? 0 : 1
       if (ma !== mb) return ma - mb
       return (distFrom(a) ?? Infinity) - (distFrom(b) ?? Infinity)
     })
-  } else if (q) {
-    merged.sort((a, b) => exactOf(a) - exactOf(b))
+  } else if (q || local.size) {
+    merged.sort(compareMatch)
   }
 
   return merged.slice(0, GEOCODE_CANDIDATE_LIMIT)
