@@ -49,6 +49,8 @@ vi.mock('../../utils/overpass', async (importOriginal) => {
 
 import { useSearch } from '../useSearch'
 import { parseBarrierFreeResponse } from '../../utils/barrierFreeResults'
+import { buildSimpleQuery } from '../../utils/overpass'
+import { aroundSearchArea } from '../../utils/geo'
 import { buildBarrierFreeQuery } from '../../utils/barrierFree'
 
 const SMALL_BBOX = { south: 34.7, west: 135.5, north: 34.72, east: 135.52 }
@@ -343,5 +345,119 @@ describe('useSearch: 検証エラーは接続エラー（network）として扱�
     expect(err.errorType).toBe('network')
     expect(err.errorSuggestion).toBe('時間をおいて再試行してください。')
     expect(dispatched('SET_STATUS').at(-1).payload).toBe('error')
+  })
+})
+
+// ---------- around 検索（自治体以外の場所指定）と 2段階検索 ----------
+describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
+  const AROUND_CENTER = { lat: 34.71, lon: 135.51 }
+  const AROUND_BBOX = aroundSearchArea(AROUND_CENTER)
+
+  /** 中心から約0.7km（半径1.0km円の内側） */
+  const nearCafe = {
+    type: 'node', id: 9001, lat: 34.715, lon: 135.515,
+    tags: { amenity: 'cafe', name: 'テストカフェ' }, osmId: 'node/9001'
+  }
+  /** 中心から約1.5km（半径1.0km円の外側・半径2.0km円の内側） */
+  const farCafe = {
+    type: 'node', id: 9002, lat: 34.719, lon: 135.525,
+    tags: { amenity: 'cafe', name: '遠いカフェ' }, osmId: 'node/9002'
+  }
+
+  function aroundCriteria(overrides = {}) {
+    return {
+      ok: true, bbox: AROUND_BBOX, searchSource: 'geocode', searchMode: 'simple',
+      keyword: '', queryKind: 'poi',
+      query: buildSimpleQuery(AROUND_BBOX, 'cafe', '').query,
+      rebuildQuery: (area) => buildSimpleQuery(area, 'cafe', '').query,
+      ...overrides
+    }
+  }
+
+  it('around クエリは around:1000,lat,lon 形式で生成され、bbox 形式の範囲指定は使わない', async () => {
+    h.app.state = makeState()
+    h.overpassResults = [nearCafe, farCafe]
+
+    await runSearch(aroundCriteria())
+
+    expect(h.overpassCalls[0].query).toContain('around:1000,34.710000,135.510000')
+    expect(h.overpassCalls[0].query).not.toContain('34.700000')
+  })
+
+  it('結果が1000件以下なら半径2.0kmで再検索し、その結果を最終結果とする（差分マージ不要）', async () => {
+    h.app.state = makeState()
+    // 両queryで同じリストが返る（モック）: 1回目=1.0km円フィルタで1件、2回目=2.0km円で2件
+    h.overpassResults = [nearCafe, farCafe]
+
+    await runSearch(aroundCriteria())
+
+    // 2段階検索: 2回目のqueryは around:2000
+    expect(h.overpassCalls).toHaveLength(2)
+    expect(h.overpassCalls[1].query).toContain('around:2000,34.710000,135.510000')
+    // 最終結果は2回目（半径2.0km）のクリップ結果
+    expect(resultsPayload()).toHaveLength(2)
+    // 地図の検索エリアは広げた半径2.0kmの円（64点+閉じ）
+    const area = dispatched('SET_RESULTS')[0].searchArea
+    expect(area.type).toBe('Polygon')
+    expect(area.coordinates[0]).toHaveLength(65)
+    // 確定範囲が広げた半径（2.0km）に更新される
+    const bboxPays = dispatched('SET_BBOX')
+    expect(bboxPays).toHaveLength(2)
+    expect(bboxPays[1].payload.around.radiusM).toBe(2000)
+    expect(dispatched('SET_STATUS').at(-1).payload).toBe('success')
+  })
+
+  it('結果が1000件を超えたら広げず、1.0kmの検索1回のみ', async () => {
+    h.app.state = makeState()
+    // 半径1.0km円内（中心）に1001件の要素
+    h.overpassResults = Array.from({ length: 1001 }, (_, i) => ({
+      type: 'node', id: 20000 + i, lat: AROUND_CENTER.lat, lon: AROUND_CENTER.lon,
+      tags: { amenity: 'cafe', name: `店${i}` }, osmId: `node/${20000 + i}`
+    }))
+
+    await runSearch(aroundCriteria())
+
+    expect(h.overpassCalls).toHaveLength(1)
+    expect(h.overpassCalls[0].query).toContain('around:1000')
+    expect(resultsPayload()).toHaveLength(1001)
+    expect(dispatched('SET_BBOX')).toHaveLength(1)
+  })
+
+  it('追加検索（2.0km）が失敗しても 1.0km の結果を保持し、成功扱い', async () => {
+    h.app.state = makeState()
+    h.overpassResults = [nearCafe, farCafe]
+
+    await runSearch(aroundCriteria({ rebuildQuery: () => { throw new Error('mock expand failure') } }))
+
+    // 2回目のOverpass問い合わせは発生しない（rebuildQuery が失敗）
+    expect(h.overpassCalls).toHaveLength(1)
+    // 1回目（半径1.0km円フィルタ）の結果がそのまま
+    expect(resultsPayload()).toHaveLength(1)
+    expect(resultsPayload()[0].osmId).toBe('node/9001')
+    // 確定範囲は更新されない（SET_BBOX は検索開始時の1回のみ）
+    expect(dispatched('SET_BBOX')).toHaveLength(1)
+    expect(dispatched('SET_STATUS').at(-1).payload).toBe('success')
+  })
+
+  it('bbox のみ（自治体・地図範囲指定）は around 形式にならず、従来どおり1回の検索', async () => {
+    h.app.state = makeState()
+    h.overpassResults = [
+      { type: 'node', id: 9100, lat: 34.705, lon: 135.505, tags: { amenity: 'cafe', name: 'カフェ' }, osmId: 'node/9100' }
+    ]
+
+    await runSearch({
+      ok: true, bbox: SMALL_BBOX, searchSource: 'municipality', searchMode: 'simple',
+      keyword: '', queryKind: 'poi', query: 'MOCK_BBOX_QUERY',
+      rebuildQuery: () => 'SHOULD_NOT_BE_CALLED'
+    })
+
+    // クエリはそのまま、範囲指定はbbox形式のまま（再検索なし）
+    expect(h.overpassCalls).toHaveLength(1)
+    expect(h.overpassCalls[0].query).toBe('MOCK_BBOX_QUERY')
+    expect(resultsPayload()).toHaveLength(1)
+    // bbox は更新されない（SET_BBOX は検索開始時の1回のみ）
+    expect(dispatched('SET_BBOX')).toHaveLength(1)
+    // 地図の検索エリアは矩形（5点）
+    expect(dispatched('SET_RESULTS')[0].searchArea.coordinates[0]).toHaveLength(5)
   })
 })

@@ -98,6 +98,25 @@ function buildCuisineAndFilters(category, cuisine) {
  */
 const POI_KEYS = ['amenity', 'shop', 'tourism', 'leisure', 'office', 'healthcare', 'craft']
 
+/**
+ * クエリの範囲指定文字列を生成する。
+ * - bbox.around がある（自治体以外の場所指定: 駅・寺社仏閣など）:
+ *   around 形式 `around:半径m,緯度,経度`（ユーザー依頼 2026-12-16）
+ * - それ以外: 従来の BBOX 形式 `south,west,north,east`（自治体・地図範囲指定）
+ * 种別クエリの各要素に同じ範囲指定を付けるため、クエリ生成の全てが
+ * この関数経由で範囲文字列を得る（barrierFree.js も同じ）。
+ * @param {object} bbox { south, west, north, east, around? }
+ * @returns {string}
+ */
+export function areaFilter(bbox) {
+  const a = bbox && bbox.around
+  if (a && Number.isFinite(a.radiusM) && Number.isFinite(a.lat) && Number.isFinite(a.lon)) {
+    return `around:${Math.round(a.radiusM)},${a.lat.toFixed(6)},${a.lon.toFixed(6)}`
+  }
+  const { south, west, north, east } = bbox
+  return [south, west, north, east].map(n => n.toFixed(6)).join(',')
+}
+
 function buildPoiBody(bboxStr) {
   return POI_KEYS
     .map((k) => `node[${k}](${bboxStr});\n  way[${k}](${bboxStr});`)
@@ -130,8 +149,7 @@ export function buildScopedPoiBody(bboxStr, category, cuisine, purpose, wheelcha
 }
 
 export function buildSimpleQuery(bbox, category, keyword, cuisine = '', purpose = '', wheelchairOnly = false) {
-  const { south, west, north, east } = bbox
-  const bboxStr = [south, west, north, east].map(n => n.toFixed(6)).join(',')
+  const bboxStr = areaFilter(bbox)
   const body = buildScopedPoiBody(bboxStr, category, cuisine, purpose, wheelchairOnly)
   const query = `[out:json][timeout:25];(\n${body}\n);\nout body bb center;\n`
   return { query, keyword }
@@ -152,8 +170,7 @@ export function buildPoiQuery(bbox, category, keyword, cuisine = '', purpose = '
  * - OR模式: 各条件をunionの別ブランチに分割
  */
 export function buildAdvancedQuery(bbox, tags, keyword, useAnd) {
-  const { south, west, north, east } = bbox
-  const bboxStr = [south, west, north, east].map(n => n.toFixed(6)).join(',')
+  const bboxStr = areaFilter(bbox)
 
   // 各tagをOverpass QLフィルタに変換
   const filters = tags

@@ -18,6 +18,7 @@
  * - toilets:wheelchair タグがある（実値は yes / limited / no）
  *   車いす属性の無い店舗・施設は取得しない（無制限に広げない）
  */
+import { areaFilter } from './overpass'
 
 // ===== クエリ生成 =====
 
@@ -37,8 +38,8 @@
  *   relation → out center（中心点だけを使うため）
  */
 export function buildBarrierFreeQuery(bbox) {
-  const { south, west, north, east } = bbox
-  const bboxStr = [south, west, north, east].map(n => n.toFixed(6)).join(',')
+  // 範囲指定は overpass.js の areaFilter 経由（bbox.around があれば around 形式）
+  const bboxStr = areaFilter(bbox)
 
   const body = [
     '(',

@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { useApp } from '../context/AppContext'
 import { setMapInstance } from '../hooks/useMapRef'
 import { isValidBbox } from '../utils/searchBbox'
-import { searchCenterOf, bboxFitZoom } from '../utils/geo'
+import { searchCenterOf, bboxFitZoom, searchAreaGeometry } from '../utils/geo'
 import { facilityName } from '../utils/facilityLabels'
 import { BASEMAP_STYLE } from '../utils/mapStyle'
 import { wheelchairBadge } from '../utils/accessibility'
@@ -264,8 +264,23 @@ export function centerMarkerGeoJSON(center) {
   }
 }
 
-// bbox({south, west, north, east}) → 閉じた矩形LineString（[経度, 緯度]順）
+// bbox({south, west, north, east}) → 閉じた矩形LineString（[経度, 緯度]順）。
+// bbox.around がある（自治体以外の場所指定: 駅・寺社仏閣など）ときは
+// 中心・半径の円（searchAreaGeometry のクローズドリング）を描画して
+// 検索半径に合わせて表示する
 export function bboxToOverlayGeoJSON(bbox) {
+  const a = bbox && bbox.around
+  if (a && Number.isFinite(a.radiusM) && Number.isFinite(a.lat) && Number.isFinite(a.lon)) {
+    const ring = searchAreaGeometry(bbox, { lat: a.lat, lon: a.lon, radius: a.radiusM }).coordinates[0]
+    return {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: ring },
+        properties: {}
+      }]
+    }
+  }
   const { south, west, north, east } = bbox
   return {
     type: 'FeatureCollection',

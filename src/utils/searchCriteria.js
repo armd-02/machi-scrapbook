@@ -134,7 +134,9 @@ export function buildSearchCriteria(state, { mapBounds = null, bboxOverride = nu
       keyword,
       useAnd,
       queryKind: 'poi',
-      query
+      query,
+      // (around 検索) 2段階検索用: 指定範囲でクエリを再生成する
+      rebuildQuery: (area) => buildAdvancedQuery(area, tags, keyword, useAnd).query,
     }
   }
 
@@ -152,7 +154,9 @@ export function buildSearchCriteria(state, { mapBounds = null, bboxOverride = nu
       keyword: ss.keyword || '',
       cuisine: ss.cuisine || '',
       queryKind: 'barrier_free',
-      query: buildBarrierFreeQuery(bbox)
+      query: buildBarrierFreeQuery(bbox),
+      // (around 検索) 2段階検索用: 指定範囲でクエリを再生成する
+      rebuildQuery: (area) => buildBarrierFreeQuery(area),
     }
   }
   const { query, keyword } = buildSimpleQuery(bbox, ss.category, ss.keyword, ss.cuisine, ss.purpose, wheelchairOnly)
@@ -166,6 +170,8 @@ export function buildSearchCriteria(state, { mapBounds = null, bboxOverride = nu
     keyword,
     cuisine: ss.cuisine,
     queryKind: 'poi',
-    query
+    query,
+    // (around 検索) 2段階検索用: 指定範囲でクエリを再生成する
+    rebuildQuery: (area) => buildSimpleQuery(area, ss.category, ss.keyword, ss.cuisine, ss.purpose, wheelchairOnly).query,
   }
 }

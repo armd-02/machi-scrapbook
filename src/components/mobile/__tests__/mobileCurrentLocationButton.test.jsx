@@ -11,8 +11,10 @@
  *   viewbox 付けと同一の Promise 共有・タイムアウト保証・再試行挙動）で
  *   現在位置を取得し、その位置を確定した場所として設定する（表示名
  *   「現在地付近」）。以前に確定した場所があれば上書きする。
- * - 検索範囲は当該点中心の1.5km角（searchAreaFromGeocode の既存ルール）。
- *   bbox は source: 'geocode' を持ち「確定した場所」として扱われる
+ * - 検索範囲は当該点中心の around 半径 1.0km（現在地は自治体以外の点状場所・
+ *   ユーザー依頼 2026-12-16）。bbox.around メタデータ付きで source: 'geocode'
+ *   を持ち「確定した場所」として扱われる。結果が上限以下なら半径 2.0km
+ *   まで広がる（2段階検索）
  *   （resolveSearchBbox の確定優先・MapView fitBounds・AreaCard 表示）
  * - 施設検索は実行しない（「指定した場所と種別で検索」押下時まで待たせる）
  * - 位置情報が取得できない・拒否された場合は入力欄の下にエラーを提示
@@ -28,7 +30,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within, cleanup, act } from '@testing-library/react'
 import App from '../../../App'
 import { clearCache } from '../../../utils/overpass'
-import { squareBboxAround } from '../../../utils/geo'
+import { squareBboxAround } from '../../../utils/geo' // 半径2.0kmへの展開bbox検証用
 
 const mockState = vi.hoisted(() => ({ api: null }))
 vi.mock('maplibre-gl', async () => {
@@ -193,7 +195,7 @@ describe('(#xx) 地名検索欄の「現在地付近」ボタン', () => {
     expect(geocodeBtn.parentElement).toBe(btn.parentElement)
   }, IT_TIMEOUT)
 
-  it('押下で現在位置が確定した場所になる（緑＋「現在地付近（座標）」＋当該点中心の1.5km角bbox）', async () => {
+  it('押下で現在位置が確定した場所になる（緑＋「現在地付近（座標）」＋当該点中心のaround半径1.0km）', async () => {
     renderApp()
     fireEvent.click(getCurrentLocationButton())
 
@@ -206,13 +208,19 @@ describe('(#xx) 地名検索欄の「現在地付近」ボタン', () => {
     // 施設検索はまだ実行されていない（「指定した場所と種別で検索」時まで待つ）
     expect(overpassCalls).toHaveLength(0)
 
-    // 「指定した場所と種別で検索」→ 現在位置中心の1.5km角の範囲で検索される
-    const bbox = squareBboxAround(CURRENT_POS, 1.5)
-    const bboxStr = [bbox.south, bbox.west, bbox.north, bbox.east].map((n) => n.toFixed(6)).join(',')
+    // 「指定した場所と種別で検索」→ 現在位置中心の around 半径1.0kmで検索される。
+    // モックは空結果（0件 ≤ 上限1000件）を返すため、半径2.0kmの追加検索も
+    // 実行される（2段階検索）
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
-    await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
-    expect(overpassCalls[0]).toContain(bboxStr)
+    await waitFor(() => expect(overpassCalls).toHaveLength(2), { timeout: 8000 })
+    expect(overpassCalls[0]).toContain('around:1000,34.700000,135.500000')
+    expect(overpassCalls[1]).toContain('around:2000,34.700000,135.500000')
+    // 2段階検索のbboxも当該点中心の正方形（半径×2の一辺）であること
+    const bbox = squareBboxAround(CURRENT_POS, 4)
+    expect(overpassCalls[0]).not.toContain(
+      [bbox.south, bbox.west, bbox.north, bbox.east].map((n) => n.toFixed(6)).join(',')
+    )
   }, IT_TIMEOUT)
 
   it('「現在地付近」は地名履歴（placeHistory）に記録されない', async () => {

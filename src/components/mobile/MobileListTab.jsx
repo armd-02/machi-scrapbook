@@ -51,7 +51,7 @@ import { DEFAULT_BOOK_NAME, MAX_BOOKS } from '../../utils/scrapbooks'
  * - (#75) CSV/GeoJSON 保存はヘッダーのハンバーガーメニュー（HeaderMenu）へ集約
  */
 
-const MAX_CARDS = 500
+const MAX_CARDS = 1000
 
 function scrollResultCard(list, cardId) {
   const card = list?.ownerDocument.getElementById(cardId)
@@ -476,6 +476,11 @@ function PoiMobileList() {
         <div ref={registrationPickerRef} className={`scrap-paper relative mx-3 mt-2 flex shrink-0 items-center gap-2 p-2 ${bookPicker.open ? "z-30" : ""}`}>
           <span className="shrink-0 text-sm font-medium">登録冊子</span>
           {registrationBookButton}
+          <button type="button" className="memo-tool w-11 shrink-0 rounded-lg border border-slate-200 bg-white"
+            aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加"
+            onClick={() => { bookPicker.close(); setCreatingBook(true) }}>
+            <MemoIcon name="bookAdd" />
+          </button>
           {registrationBookList}
         </div>
       )}

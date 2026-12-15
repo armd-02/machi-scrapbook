@@ -1734,6 +1734,24 @@ describe('MobileListTab: 登録冊子', () => {
     expect(screen.getByText('『呉まち歩き』に保存しました')).toBeTruthy()
   })
 
+  it('セレクト右の「冊子を追加」ボタンから新しい冊子を作り、登録冊子として選択される', () => {
+    render(<Harness preActions={preActions} />)
+    // セレクト内の「新しい冊子を作成」を経由せず、右側のボタンでダイアログが開く
+    fireEvent.click(screen.getByRole('button', { name: '冊子を追加' }))
+    expect(screen.getByRole('button', { name: /^登録冊子：/ }).getAttribute('aria-expanded')).toBe('false')
+    const dialog = within(screen.getByRole('dialog', { name: '新しい冊子を作成' }))
+    fireEvent.change(dialog.getByRole('textbox', { name: '新規冊子の名前' }), { target: { value: '呉まち歩き' } })
+    fireEvent.click(dialog.getByRole('button', { name: '作成' }))
+
+    // セレクト内メニュー経由と同じく、作成した冊子が登録冊子になる
+    const picker = screen.getByRole('button', { name: '登録冊子：呉まち歩き' })
+    expect(picker.getAttribute('aria-expanded')).toBe('false')
+    const card = document.getElementById('facility-card-node/1')
+    fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
+    expect(loadMemocho()).toEqual([expect.objectContaining({ id: 1, bookId: picker.value })])
+    expect(screen.getByText('『呉まち歩き』に保存しました')).toBeTruthy()
+  })
+
   it('ごみ箱にある施設を選択した冊子に復元し、元のメモを引き継ぐ', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([{
       ...cafeWithWeb,
@@ -1984,9 +2002,9 @@ describe('MobileListTab: 施設追加の初期中心', () => {
 })
 
 
-describe('MobileListTab: 500件超の結果では地図のピンも表示中のカードに揃える', () => {
-  it('501件の結果でも地図へ渡るのは最初の500件で、カードのないピンは出ない', async () => {
-    const many = Array.from({ length: 501 }, (_, i) => ({
+describe('MobileListTab: 1000件超の結果では地図のピンも表示中のカードに揃える', () => {
+  it('1001件の結果でも地図へ渡るのは最初の1000件で、カードのないピンは出ない', async () => {
+    const many = Array.from({ length: 1001 }, (_, i) => ({
       type: 'node',
       id: 1000 + i,
       lat: 34.7 + i * 0.0001,
@@ -1998,13 +2016,13 @@ describe('MobileListTab: 500件超の結果では地図のピンも表示中の�
       { type: 'SET_RESULTS', payload: many },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
-    // カードは500件まで＋件数注記
-    expect(screen.getByText(/最初の500件を表示しています（全501件）/)).toBeTruthy()
+    // カードは1000件まで＋件数注記
+    expect(screen.getByText(/最初の1,000件を表示しています（全1,001件）/)).toBeTruthy()
     // 地図を開き、results ソースへ渡った GeoJSON の件数がカードと一致する
     fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(() => expect(mockState.api._state.maps[0]?._sources.get('results')?._data).toBeTruthy())
     const features = mockState.api._state.maps[0]._sources.get('results')._data.features
-    expect(features).toHaveLength(500)
+    expect(features).toHaveLength(1000)
   })
 })
 

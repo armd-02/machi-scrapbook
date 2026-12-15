@@ -9,6 +9,7 @@
 
 import { parseBarrierFreeElements, parseKerbHeightM } from './barrierFree'
 import { isValidBbox } from './searchBbox'
+import { haversineKm } from './nearbyCandidates'
 
 // バリアフリーカテゴリのid（data/categories.js）
 export const BARRIER_FREE_CATEGORY = 'barrier_free'
@@ -140,29 +141,41 @@ export function parseBarrierFreeResponse(data) {
  *
  * @param {Array} results - parseBarrierFreeResponse の出力（共通結果形状の配列）
  * @param {{south:number, west:number, north:number, east:number}} bbox - クエリ生成に使ったBBOX
- * @returns {Array} bbox 内側の結果のみ
+ * @param {object|null} [around] - bbox.around（{ radiusM, lat, lon }）。指定時は点要素を
+ *   中心からの距離で判定する（Overpass の around はグリッド展開で範囲外の
+ *   余分な要素を返すことがあるため、bbox.around 指定時は半径でクリップする）。
+ * @returns {Array} 範囲内側の結果のみ
  */
-export function filterByBbox(results, bbox) {
+export function filterByBbox(results, bbox, around = null) {
   if (!Array.isArray(results) || results.length === 0) return Array.isArray(results) ? results : []
   if (!isValidBbox(bbox)) return results
 
+  const useCircle = !!(around && Number.isFinite(around.radiusM)
+    && Number.isFinite(around.lat) && Number.isFinite(around.lon))
+  // 点（node / relation 中心 / 通常way中心）の範囲内判定。around 指定時は
+  // 中心点からの距離（半径 + 5m の丸め許容）で判定する
+  const inPointArea = (lon, lat) => {
+    if (typeof lon !== 'number' || typeof lat !== 'number') return false
+    if (useCircle) {
+      return haversineKm(lat, lon, around.lat, around.lon) * 1000 <= around.radiusM + 5
+    }
+    return pointInBbox(lon, lat, bbox)
+  }
+
   return results.filter((r) => {
     if (r.type === 'node') {
-      return typeof r.lon === 'number' && typeof r.lat === 'number' &&
-        pointInBbox(r.lon, r.lat, bbox)
+      return inPointArea(r.lon, r.lat)
     }
     if (r.type === 'relation') {
       // (#70) 対応施設（relation）は中心点（center）で判定する
-      return typeof r.lon === 'number' && typeof r.lat === 'number' &&
-        pointInBbox(r.lon, r.lat, bbox)
+      return inPointArea(r.lon, r.lat)
     }
     if (r.bf) {
       return wayIntersectsBbox(r.bf.geometry, bbox)
     }
     // 通常POIの way/relation は中心点（lat/lon）で判定する
     // （Overpass の out center で得た代表点。形状そのものの交差は見ない）
-    return typeof r.lon === 'number' && typeof r.lat === 'number' &&
-      pointInBbox(r.lon, r.lat, bbox)
+    return inPointArea(r.lon, r.lat)
   })
 }
 

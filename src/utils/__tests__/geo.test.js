@@ -13,7 +13,7 @@
  *   旧都道府県名ベースのガード（isPrefectureCandidate）を置き換える
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates, splitPlaceTypeQuery, nameMatchesSplitQuery } from '../geo'
+import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates, splitPlaceTypeQuery, nameMatchesSplitQuery, aroundSearchArea, searchAreaAroundGeocode, searchAreaGeometry, AROUND_INITIAL_RADIUS_M, AROUND_EXPANDED_RADIUS_M } from '../geo'
 import { clearCache } from '../overpass'
 
 // ---------- モックヘルパー ----------
@@ -505,6 +505,48 @@ describe('geocodeCandidates — 同名候補の区別と重複除去', () => {
     mockNominatimFetch([nomiRow({ class: 'place', type: 'quarter' })])
     const cs = await geocodeCandidates('上本町')
     expect(geocodeCandidateLabel(cs[0])).toBe('上本町（鹿児島県鹿児島市）')
+  })
+})
+
+describe('geocodeCandidateLabel（駅候補の事業者名表示）', () => {
+  it('operator フィールドがある駅候補は「名称（事業者名）」を表示する', () => {
+    expect(geocodeCandidateLabel({
+      name: '大阪梅田', kind: '駅', operator: '阪急電鉄'
+    })).toBe('大阪梅田（阪急電鉄）')
+  })
+
+  it('事業者名が無い駅候補は従来どおり「名称（駅）」', () => {
+    expect(geocodeCandidateLabel({ name: '大阪駅', kind: '駅' })).toBe('大阪駅（駅）')
+    expect(geocodeCandidateLabel({ name: '大阪駅', kind: '駅', operator: '' })).toBe('大阪駅（駅）')
+    expect(geocodeCandidateLabel({ name: '大阪駅', kind: '駅', operator: '   ' })).toBe('大阪駅（駅）')
+  })
+
+  it('距離がある場合は「名称（事業者名・約N m）」と事業者名を先に置く', () => {
+    expect(geocodeCandidateLabel({
+      name: '大阪梅田', kind: '駅', operator: '阪神電気鉄道', distanceKm: 0.45
+    })).toBe('大阪梅田（阪神電気鉄道・約450m）')
+  })
+
+  it('Overpass 由来の候補は tags.operator も同様に表示する', () => {
+    expect(geocodeCandidateLabel({
+      name: '大阪梅田', kind: '駅', tags: { railway: 'station', operator: '阪急電鉄' }
+    })).toBe('大阪梅田（阪急電鉄）')
+    // operator フィールドが tags.operator より優先される
+    expect(geocodeCandidateLabel({
+      name: '大阪梅田', kind: '駅', operator: '阪神電気鉄道', tags: { operator: '阪急電鉄' }
+    })).toBe('大阪梅田（阪神電気鉄道）')
+  })
+
+  it('種別が「駅」でない候補は operator があっても従来どおり種別表示', () => {
+    expect(geocodeCandidateLabel({
+      name: '堺市役所前', kind: 'バス停', operator: '南海電気鉄道'
+    })).toBe('堺市役所前（バス停）')
+  })
+
+  it('都道府県市区町村と併用される場合も事業者名が種別位置を置き換える', () => {
+    expect(geocodeCandidateLabel({
+      name: '大阪梅田', kind: '駅', operator: '阪急電鉄', prefecture: '大阪府', city: '大阪市北区'
+    })).toBe('大阪梅田（阪急電鉄・大阪府大阪市北区）')
   })
 })
 
@@ -1070,5 +1112,83 @@ describe('mergeGeocodeCandidates（Nominatim＋名前検索の統合）', () => 
   it('空の入力は空配列を返す', () => {
     expect(mergeGeocodeCandidates([], [])).toEqual([])
     expect(mergeGeocodeCandidates(null, null)).toEqual([])
+  })
+})
+
+// ---------- around 検索（自治体以外の場所指定: 駅・寺社仏閣など） ----------
+
+describe('aroundSearchArea / searchAreaAroundGeocode（around 半径検索エリア）', () => {
+  it('bbox は中心点を中心に半径×2（直径）の一辺の正方形になる', () => {
+    const area = aroundSearchArea({ lat: 34.7, lon: 135.5 })
+    expect(area.south).toBeLessThan(34.7)
+    expect(area.north).toBeGreaterThan(34.7)
+    expect(area.west).toBeLessThan(135.5)
+    expect(area.east).toBeGreaterThan(135.5)
+    // 中心対称（半径1.0km → 一辺2.0km: 緯度方向のspanは約0.018度）
+    expect(area.north - 34.7).toBeCloseTo(34.7 - area.south, 10)
+    expect(135.5 - area.west).toBeCloseTo(area.east - 135.5, 10)
+    expect(area.north - area.south).toBeGreaterThan(0.017)
+    expect(area.north - area.south).toBeLessThan(0.019)
+  })
+
+  it('around メタデータ（半径1.0km・最大2.0km・中心座標）が付く', () => {
+    const area = aroundSearchArea({ lat: 34.7, lon: 135.5 })
+    expect(area.around).toEqual({
+      radiusM: AROUND_INITIAL_RADIUS_M,
+      maxRadiusM: AROUND_EXPANDED_RADIUS_M,
+      lat: 34.7,
+      lon: 135.5
+    })
+    expect(AROUND_INITIAL_RADIUS_M).toBe(1000)
+    expect(AROUND_EXPANDED_RADIUS_M).toBe(2000)
+  })
+
+  it('radiusM を指定するとその半径の正方形になる', () => {
+    const area = aroundSearchArea({ lat: 34.7, lon: 135.5 }, { radiusM: 2000 })
+    expect(area.around.radiusM).toBe(2000)
+    expect(area.north - area.south).toBeGreaterThan(0.035)
+    expect(area.north - area.south).toBeLessThan(0.037)
+  })
+
+  it('中心点が無効なら null', () => {
+    expect(aroundSearchArea(null)).toBeNull()
+    expect(aroundSearchArea({ lat: null, lon: 135.5 })).toBeNull()
+    expect(aroundSearchArea({ lat: 34.7, lon: NaN })).toBeNull()
+  })
+
+  it('searchAreaAroundGeocode: 座標を持つ候補から around エリアを作る', () => {
+    const area = searchAreaAroundGeocode({ lat: 34.7, lon: 135.5, boundingbox: { south: 34.69, north: 34.71, west: 135.49, east: 135.51 } })
+    // boundingbox（ポリゴンを持つ地物）でも bbox ではなく around になる
+    expect(area.around).toEqual({ radiusM: 1000, maxRadiusM: 2000, lat: 34.7, lon: 135.5 })
+  })
+
+  it('searchAreaAroundGeocode: 座標を持たない候補は null（呼び出し側でフォールバック）', () => {
+    expect(searchAreaAroundGeocode({ name: '不明' })).toBeNull()
+    expect(searchAreaAroundGeocode(null)).toBeNull()
+  })
+})
+
+describe('searchAreaGeometry（検索エリアの地図描画ジオメトリ）', () => {
+  it('around なしは bbox の閉じた矩形（5点）', () => {
+    const geom = searchAreaGeometry({ south: 34.7, west: 135.5, north: 34.72, east: 135.52 })
+    expect(geom.type).toBe('Polygon')
+    expect(geom.coordinates[0]).toEqual([
+      [135.5, 34.7], [135.52, 34.7], [135.52, 34.72], [135.5, 34.72], [135.5, 34.7]
+    ])
+  })
+
+  it('around ありは中心・半径の円（64点+閉じの計65点）で、各点は中心から半径距離', () => {
+    const geom = searchAreaGeometry(
+      { south: 34.7, west: 135.5, north: 34.72, east: 135.52 },
+      { lat: 34.7, lon: 135.5, radius: 2000 }
+    )
+    const ring = geom.coordinates[0]
+    expect(ring).toHaveLength(65)
+    expect(ring[0]).toEqual(ring[64])
+    for (const [lon, lat] of ring) {
+      const dx = (lon - 135.5) * 111.32 * Math.cos((34.7 * Math.PI) / 180)
+      const dy = (lat - 34.7) * 111.32
+      expect(Math.sqrt(dx * dx + dy * dy)).toBeCloseTo(2, 1)
+    }
   })
 })

@@ -4,8 +4,8 @@
  * - loadStationFile: stations.json の読み込み（BASE_URL 付き）・モジュール
  *   キャッシュ（二重取得防止・失敗時もキャッシュされる）・失敗・形式不正時の
  *   Error reject（呼び出し側が通信エラーとして表示）
- * - stationFileToCandidates: [名前, 緯度, 経度, 種別] → 候補変換（種別ラベル・
- *   不正行の除外）
+ * - stationFileToCandidates: [名前, 緯度, 経度, 種別, 事業者] → 候補変換
+ *   （種別ラベル・operator フィールド・不正行の除外）
  * - matchStationCandidates: 部分一致・「駅」なし入力で駅名に一致・
  *   路面電車・ケーブルカーの部分一致
  * - combineSuggestCandidates: 駅候補＋周辺候補の結合（位置があれば距離順・
@@ -108,6 +108,7 @@ describe('stationFileToCandidates', () => {
       lat: 34.70001,
       lon: 135.49501,
       kind: '駅',
+      operator: '',
       displayName: '大阪駅',
       prefecture: '',
       city: '',
@@ -128,6 +129,18 @@ describe('stationFileToCandidates', () => {
     ]
     const cands = stationFileToCandidates(rows)
     expect(cands.map((c) => c.name)).toEqual(['大阪駅', 'ア'])
+  })
+
+  it('5要素目の事業者名を operator フィールドに持つ（4要素行は空文字）', async () => {
+    const { stationFileToCandidates } = await import('../stationCandidates')
+    const cands = stationFileToCandidates([
+      ['大阪梅田', 34.7024, 135.4981, 0, '阪急電鉄'],
+      ['大阪梅田', 34.7003, 135.4955, 0, '阪神電気鉄道'],
+      ['大阪駅', 34.7025, 135.4959, 0], // operator 省略の旧4要素形式
+      ['御堂筋線', 34.7, 135.5, 0, 42], // 事業者が文字列でない場合も空文字
+    ])
+    expect(cands.map((c) => c.operator)).toEqual(['阪急電鉄', '阪神電気鉄道', '', ''])
+    expect(cands.map((c) => c.name)).toEqual(['大阪梅田', '大阪梅田', '大阪駅', '御堂筋線'])
   })
 
   it('null・空配列は空配列を返す', async () => {

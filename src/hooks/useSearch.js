@@ -16,7 +16,7 @@ import {
   isBarrierFreeCriteria,
   filterByBbox
 } from '../utils/barrierFreeResults'
-import { checkBboxSize, searchAreaGeometry } from '../utils/geo'
+import { checkBboxSize, searchAreaGeometry, squareBboxAround, AROUND_EXPAND_MAX_RESULTS } from '../utils/geo'
 import { isValidBbox } from '../utils/searchBbox'
 import { getCategoryById } from '../data/categories'
 import { sortResultsDefault } from '../utils/resultSort'
@@ -195,9 +195,54 @@ export function useSearch() {
       // ので、クエリ生成に使用した同一のbboxで切り取る。
       // 通常の施設検索も同じ理由で切り取る（当初はバリアフリー検索だけに
       // 適用されており、範囲外の結果がそのまま表示されていた）。
+      // (around 検索) bbox.around があるときは半径でクリップする（bbox の
+      // 正方形より範囲が狭く、グリッド展開の余分な要素も除く）
+      const aroundClip = bbox.around && Number.isFinite(bbox.around.radiusM) ? bbox.around : null
       const filtered = queryKind === 'barrier_free'
-        ? filterByBbox(results, bbox)
-        : filterByBbox(filterByKeyword(results, keyword), bbox)
+        ? filterByBbox(results, bbox, aroundClip)
+        : filterByBbox(filterByKeyword(results, keyword), bbox, aroundClip)
+
+      // (around 検索) 2段階検索: 結果が上限（AROUND_EXPAND_MAX_RESULTS）以下なら
+      // 半径を最大（maxRadiusM）に広げて再検索し、その結果を最終結果とする。
+      // 上限を超えたら最初の半径（1.0km）の結果をそのまま使う。追加検索中も
+      // 検索中表示（loading）を維持し、失敗したら最初の結果を保持する
+      let finalResults = filtered
+      let finalBbox = bbox
+      let finalMeta = meta
+      if (aroundClip && aroundClip.maxRadiusM && aroundClip.radiusM < aroundClip.maxRadiusM &&
+          filtered.length <= AROUND_EXPAND_MAX_RESULTS && typeof criteria?.rebuildQuery === 'function') {
+        const radius2 = aroundClip.maxRadiusM
+        const area2 = {
+          ...bbox,
+          ...squareBboxAround({ lat: aroundClip.lat, lon: aroundClip.lon }, (2 * radius2) / 1000),
+          around: { ...aroundClip, radiusM: radius2 }
+        }
+        try {
+          const { results: results2, meta: meta2 } = await executeOverpassQuery(
+            criteria.rebuildQuery(area2),
+            {
+              signal: controller.signal,
+              endpoint: DEFAULT_ENDPOINT,
+              ...(queryKind === 'barrier_free'
+                ? {
+                    parse: parseBarrierFreeResponse,
+                    perAttemptTimeout: 60000,
+                    timeout: 150000
+                  }
+                : {})
+            }
+          )
+          if (controller.signal.aborted) return
+          finalResults = queryKind === 'barrier_free'
+            ? filterByBbox(results2, area2, area2.around)
+            : filterByBbox(filterByKeyword(results2, keyword), area2, area2.around)
+          finalBbox = area2
+          finalMeta = meta2
+        } catch {
+          // 追加検索の失敗: 最初の（1.0km）検索結果を保持する
+        }
+      }
+      if (controller.signal.aborted) return
 
       // デフォルト並び: bbox中心から近い順（並び順プルダウンの
       // 「距離の近い順」）。格納時に並べておけばフィルタ後も順序が保たれる。
@@ -205,15 +250,28 @@ export function useSearch() {
       // 再並び替えられ、明示選択が優先される
       const target = criteria?.compound
       const withinRange = target?.radius
-        ? filtered.filter(item => haversineKm(target.lat, target.lon, item.lat, item.lon) * 1000 <= target.radius)
-        : filtered
+        ? finalResults.filter(item => haversineKm(target.lat, target.lon, item.lat, item.lon) * 1000 <= target.radius)
+        : finalResults
+      // (around 検索) 検索エリアは半径の円として描画する（searchAreaGeometry の
+      // around 引数）。広げた場合はその範囲が地図に見える
+      const areaGeom = finalBbox.around && Number.isFinite(finalBbox.around.radiusM)
+        ? { lat: finalBbox.around.lat, lon: finalBbox.around.lon, radius: finalBbox.around.radiusM }
+        : undefined
       dispatch({
-        type: 'SET_RESULTS', payload: sortResultsDefault(withinRange, bbox),
+        type: 'SET_RESULTS', payload: sortResultsDefault(withinRange, finalBbox),
         sample: criteria?.sample, compound: target, resultContext,
-        searchArea: criteria?.searchArea === undefined ? searchAreaGeometry(bbox) : criteria.searchArea
+        searchArea: criteria?.searchArea === undefined ? searchAreaGeometry(finalBbox, areaGeom) : criteria.searchArea
       })
       dispatch({ type: 'SET_RESULT_KIND', payload: queryKind })
-      dispatch({ type: 'SET_FETCH_META', payload: meta })
+      dispatch({ type: 'SET_FETCH_META', payload: finalMeta })
+      // (around 検索) 半径を広げたときは確定範囲も更新する（地図の
+      // 範囲表示・オーバーレイが広がった範囲を示すように）
+      if (finalBbox !== bbox) {
+        dispatch({
+          type: 'SET_BBOX',
+          payload: { ...finalBbox, source: bbox.source ?? stateRef.current.bboxSource ?? 'search' }
+        })
+      }
       dispatch({ type: 'SET_STATUS', payload: 'success' })
     } catch (error) {
       // キャンセルの場合はエラー表示しない

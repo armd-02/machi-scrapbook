@@ -129,6 +129,9 @@ const CITY_ROW = {
   name: 'テスト市',
   class: 'boundary',
   type: 'administrative',
+  // 自治体判定（isMunicipalityCandidate）は addresstype が市区町村レベルの
+  // 場合に bbox を使う。実際のNominatimの市の応答には city が入る
+  addresstype: 'city',
   boundingbox: [String(CITY_BBOX.south), String(CITY_BBOX.north), String(CITY_BBOX.west), String(CITY_BBOX.east)],
   address: { state: 'テスト県' },
 }

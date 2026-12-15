@@ -311,6 +311,10 @@ function formatDistance(km) {
  * - 都道府県・市区町村のどちらも無い場合は displayName の先頭部分だけ
  * - 名称は name を採用。name が無い場合は displayName の先頭部分を使う
  * - 距離を持つ候補（周辺候補・Overpass 由来）は距離も表示: 「○○（駅・約320m）」
+ * - 駅候補に事業者名があれば種別の「駅」の代わりに事業者名を表示:
+ *   「大阪梅田（阪急電鉄）」「大阪梅田（阪神電気鉄道・約450m）」。
+ *   事業者名は operator フィールド（stations.json 由来）または
+ *   tags.operator（全国名前検索 Overpass 由来）のどちらかを取る
  */
 export function geocodeCandidateLabel(candidate) {
   if (!candidate) return ''
@@ -320,8 +324,15 @@ export function geocodeCandidateLabel(candidate) {
   const prefecture = (candidate.prefecture || '').trim()
   const city = (candidate.city || '').trim()
   const kind = (candidate.kind || '').trim()
+  // 事業者名（stations.json の operator フィールド or Overpass の tags.operator）
+  const rawOperator = typeof candidate.operator === 'string'
+    ? candidate.operator
+    : (candidate.tags && typeof candidate.tags.operator === 'string' ? candidate.tags.operator : '')
+  const operator = rawOperator.trim()
+  // 駅候補で事業者名があれば「駅」の表示を事業者名に置き換える
+  const kindLabel = kind === '駅' && operator ? operator : kind
   const area = prefecture && city ? prefecture + city : (prefecture || city)
-  const parts = [kind, area].filter(Boolean)
+  const parts = [kindLabel, area].filter(Boolean)
   // 周辺候補（駅・地区・公園）は距離を表示する（仕様 §3）
   if (typeof candidate.distanceKm === 'number' && candidate.distanceKm > 0) {
     parts.push(formatDistance(candidate.distanceKm))
@@ -948,6 +959,57 @@ export function searchAreaFromGeocode(result, { sideKm = 1.5, thresholdKm2 = 1 }
     return bbox
   }
   return squareBboxAround({ lat: result.lat, lon: result.lon }, sideKm)
+}
+
+// ---------- around 検索（自治体以外の場所指定） ----------
+//
+// 場所指定が自治体（市区町村などの行政区域）でない場合（駅・寺社仏閣など
+// ポリゴンを持つ地物を含む）、bbox ではなく中心座標からの around
+// （半径）検索にする（ユーザー依頼 2026-12-16）。Overpass クエリの範囲指定を
+// (around:radiusM,lat,lon) 形式にする（overpass.js の areaFilter）。
+// 検索エリアの bbox は「半径×2（直径）の一辺の正方形」とし、地図表示
+// （オーバーレイ・fitBounds）が半径に合わせて見えるようにする。bbox.around
+// に半径情報のメタデータを載せ、クエリ生成側と2段階検索側が参照する。
+
+// 最初の検索半径（m）。結果が上限以下なら AROUND_EXPANDED_RADIUS_M まで広げる
+export const AROUND_INITIAL_RADIUS_M = 1000
+// 2段階検索で広げる場合の半径（m）
+export const AROUND_EXPANDED_RADIUS_M = 2000
+// この件数を超えたら広げない（1.0km の結果をそのまま使う）
+export const AROUND_EXPAND_MAX_RESULTS = 1000
+
+/**
+ * around 検索の検索エリア（bbox + around メタデータ）を生成する。
+ * bbox は中心点を中心に半径×2（直径）の一辺の正方形。
+ * @param {{lat: number, lon: number}|null} center 中心点
+ * @param {{ radiusM?: number }} [options]
+ * @returns {{south:number, west:number, north:number, east:number,
+ *   around: { radiusM: number, maxRadiusM: number, lat: number, lon: number }}|null}
+ *   中心点が無効なら null
+ */
+export function aroundSearchArea(center, { radiusM = AROUND_INITIAL_RADIUS_M } = {}) {
+  if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lon)) return null
+  return {
+    ...squareBboxAround(center, (2 * radiusM) / 1000),
+    around: {
+      radiusM,
+      maxRadiusM: AROUND_EXPANDED_RADIUS_M,
+      lat: center.lat,
+      lon: center.lon
+    }
+  }
+}
+
+/**
+ * ジオコード候補（自治体以外の地物）から around 検索エリアを決定する。
+ * 座標が無い候補は null（呼び出し側で searchAreaFromGeocode 等へフォールバック）。
+ * @param {object} result { lat, lon, ... }
+ * @param {{ radiusM?: number }} [options]
+ * @returns {object|null} aroundSearchArea と同じ形式（無効なら null）
+ */
+export function searchAreaAroundGeocode(result, { radiusM = AROUND_INITIAL_RADIUS_M } = {}) {
+  if (!result || !Number.isFinite(result.lat) || !Number.isFinite(result.lon)) return null
+  return aroundSearchArea({ lat: result.lat, lon: result.lon }, { radiusM })
 }
 
 /**

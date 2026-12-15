@@ -6,8 +6,10 @@
  * stations.json（scripts/fetch-stations.mjs で手動生成）から取る。
  * 遠方の駅（富田にいて「大阪」と入力しても大阪駅）も候補に出せるようにする。
  *
- * - stations.json の形式: [名前, 緯度, 経度, 種別] の配列の配列
- *   （種別: 0=駅・1=路面電車・2=ケーブルカー。緯度・経度は小数5桁）
+ * - stations.json の形式: [名前, 緯度, 経度, 種別, 事業者] の配列の配列
+ *   （種別: 0=駅・1=路面電車・2=ケーブルカー。緯度・経度は小数5桁。
+ *   事業者は operator タグ。operator の無い行は5要素目が省略される
+ *   後方互換の4要素形式でもよい）
  * - 読み込み: サイト（トップ）表示時に1回だけ fetch（import.meta.env.BASE_URL
  *   付きで本番の GitHub Pages base を踏む）。モジュールレベルのキャッシュ
  *   （Promise）で二重取得を防ぐ。再試行はページ再読み込みのみ
@@ -32,7 +34,8 @@ export const STATION_KIND_LABELS = {
 let cachePromise = null
 
 /**
- * stations.json をフェッチし、[名前, 緯度, 経度, 種別] の配列を返す。
+ * stations.json をフェッチし、[名前, 緯度, 経度, 種別, 事業者] の配列を返す。
+ * （事業者は5要素目。operator の無い行は省略された4要素形式でもよい）
  *
  * - URL 組み立ては municipalities.json と同じ方式
  *   （import.meta.env.BASE_URL + 'data/stations.json'）
@@ -40,7 +43,7 @@ let cachePromise = null
  *   キャッシュされるため再試行はページ再読み込みのみ）
  * - 取得失敗（HTTPエラー・fetch例外）・形式不正（配列でない）時は
  *   Error で reject する。呼び出し側が通信エラーとして表示する
- * @returns {Promise<Array>} 行（[名前, 緯度, 経度, 種別]）の配列
+ * @returns {Promise<Array>} 行（[名前, 緯度, 経度, 種別, 事業者]）の配列
  */
 export function loadStationFile() {
   if (!cachePromise) {
@@ -62,7 +65,7 @@ export function loadStationFile() {
  * stations.json の行を表示用候補（周辺候補・自治体候補と同じ形状）に変換する。
  * 形式不正な行（要素数不足・名前が空・座標が数値でない・未知の種別）は除外する
  * @param {Array} rows loadStationFile の戻り値
- * @returns {Array} 候補 { name, lat, lon, kind, displayName, prefecture, city }
+ * @returns {Array} 候補 { name, lat, lon, kind, operator, displayName, prefecture, city }
  */
 export function stationFileToCandidates(rows) {
   return (rows || [])
@@ -82,6 +85,9 @@ export function stationFileToCandidates(rows) {
       lat: r[1],
       lon: r[2],
       kind: STATION_KIND_LABELS[r[3]],
+      // 事業者名（阪急と阪神の「大阪梅田」の区別表示用）。
+      // operator タグの無い行（4要素形式）は空文字
+      operator: typeof r[4] === 'string' ? r[4].trim() : '',
       displayName: r[0].trim(),
       prefecture: '',
       city: ''

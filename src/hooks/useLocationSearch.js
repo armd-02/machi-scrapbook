@@ -4,7 +4,7 @@ import { splitCompoundSearch, compoundCriteria } from '../utils/compoundSearch'
 import { useSearch } from './useSearch'
 import { buildSearchCriteria } from '../utils/searchCriteria'
 import { boundsToBbox, isValidBbox } from '../utils/searchBbox'
-import { GEOCODE_CANDIDATE_LIMIT, checkBboxSize, geocodeCandidates, isBboxTooLarge, isMunicipalityCandidate, mergeGeocodeCandidates, searchAreaFromGeocode, sortCandidatesByDistance, viewboxAround, overpassNameSearch } from '../utils/geo'
+import { GEOCODE_CANDIDATE_LIMIT, checkBboxSize, geocodeCandidates, isBboxTooLarge, isMunicipalityCandidate, mergeGeocodeCandidates, searchAreaFromGeocode, searchAreaAroundGeocode, sortCandidatesByDistance, viewboxAround, overpassNameSearch } from '../utils/geo'
 import { matchNearbyCandidates } from '../utils/nearbyCandidates'
 import { loadStationFile, stationFileToCandidates, matchStationCandidates, matchStationCandidatesExact, combineSuggestCandidates, unifySuggestCandidates } from '../utils/stationCandidates'
 import { useNearbyPlaceCandidates } from './useNearbyPlaceCandidates'
@@ -234,7 +234,8 @@ export function useLocationSearch(idPrefix = 'search') {
   // 現在位置を取得し、その位置を確定した場所として設定する（表示名
   // 「現在地付近（緯度, 経度）」、座標は小数5桁）。以前に確定した場所が
   // あれば上書きする。
-  // 検索範囲は当該点中心の1.5km角（searchAreaFromGeocode の既存ルール）。
+  // 検索範囲は当該点中心の around 半径 1.0km（現在地は自治体以外の点状場所）。
+  // 2段階検索で上限以下なら 2.0km まで広がる（useSearch 側）。
   // 位置情報が取得できない・拒否された場合は入力欄の下にエラーを提示
   // （searchError の既存の流儀）。施設検索は実行しない（「指定した場所と
   // 種別で検索」押下時まで待たせる）
@@ -250,11 +251,12 @@ export function useLocationSearch(idPrefix = 'search') {
         )
         return
       }
-      // 1.5km角のbboxに source: 'geocode' を付ける: 「確定した場所」の扱いを
-      // する（resolveSearchBbox の確定優先・MapView の fitBounds・BBOXオーバーレイ・
+      // around 半径 1.0km の検索エリア（bbox.around メタデータ付き）に
+      // source: 'geocode' を付ける: 「確定した場所」の扱いをする
+      // （resolveSearchBbox の確定優先・MapView の fitBounds・BBOXオーバーレイ・
       // AreaCard の「確定した場所の範囲で検索されます」表示・フォーム側の
       // 「この範囲で検索」ラベルが bboxSource: geocode をキーにしている）
-      const bbox = { ...searchAreaFromGeocode({ lat: pos.lat, lon: pos.lon }), source: 'geocode' }
+      const bbox = { ...searchAreaAroundGeocode({ lat: pos.lat, lon: pos.lon }), source: 'geocode' }
       const displayName = `現在地付近（${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)}）`
       confirmPlace({ query: '現在地付近', displayName, bbox, remember: false })
     } finally {
@@ -387,7 +389,9 @@ export function useLocationSearch(idPrefix = 'search') {
     const candidate = await resolveTemplateLocation(template.location, { stations, municipalities })
     if (!candidate) return
     // (#xx) 自治体候補（代表点あり）のときは bbox に center を付ける（距離計算の基準点）
-    const areaBbox = attachMunicipalityCenter({ ...searchAreaFromGeocode(candidate), source: 'geocode' }, candidate)
+    // 検索範囲: 自治体候補は従来どおり bbox、それ以外（駅・地名地物など）は
+    // around 半径 1.0km（ユーザー依頼 2026-12-16）
+    const areaBbox = attachMunicipalityCenter({ ...areaForCandidate(candidate), source: 'geocode' }, candidate)
     setSelectedTile(null)
     setSelectedTemplate(template)
     confirmPlace({ query: template.place, displayName: template.place, bbox: areaBbox, remember: false })
@@ -453,6 +457,7 @@ export function useLocationSearch(idPrefix = 'search') {
       const exact = exactMatchMunicipalities(municipalities, q)
       if (exact.length === 1) {
         const result = municipalityToCandidate(exact[0])
+        // 自治体の完全一致（この分岐は自治体専用）は従来どおり bbox
         const areaBbox = searchAreaFromGeocode(result)
         // (#xx) 代表点（bbox.center）を付ける（距離計算の基準点）
         confirmPlace({ query: q, displayName: result.displayName, bbox: attachMunicipalityCenter({ ...areaBbox, source: 'municipality' }, result) })
@@ -520,7 +525,8 @@ export function useLocationSearch(idPrefix = 'search') {
         setSearchError(tooLargeSearchError(result.name))
         return
       }
-      const areaBbox = searchAreaFromGeocode(result)
+      // 自治体候補は従来どおり bbox、それ以外（駅・地物など）は around 半径 1.0km
+      const areaBbox = areaForCandidate(result)
       confirmPlace({ query: q, displayName: result.displayName, bbox: { ...areaBbox, source: 'geocode' } })
     } catch (error) {
       setSearchError(error.message || '地名検索に失敗しました')
@@ -636,9 +642,9 @@ export function useLocationSearch(idPrefix = 'search') {
   // 施設検索はまだ実行しない（「指定した場所と種別で検索」ボタンで実行）。
   // サジェストの候補（自治体・周辺 Overpass キャッシュ）と「候補が複数あります」
   // の候補（Nominatim）で共通。
-  // エリアの範囲: 駅・地区（点）は searchAreaFromGeocode が約1.5km正方形にする。
-  // 公園は取得した bounds（out bb）を使うが、小さい場合は拡大する
-  // （公園の bbox 面積が0.01km²未満なら約1.5km正方形に）。
+  // エリアの範囲: 自治体候補は従来どおり searchAreaFromGeocode（bbox）。
+  // それ以外（駅・地区・公園など自治体以外の地物）は around 半径 1.0km
+  // （ユーザー依頼 2026-12-16。bbox.around メタデータ付き）。
   const handleCandidateSelect = (candidate) => {
     if (candidate.term) return searchCompound(candidate)
     // 候補の元のBBOXが広すぎる（国・外国の州・都道府県など）: 検索エリアを設定
@@ -659,7 +665,7 @@ export function useLocationSearch(idPrefix = 'search') {
       setPendingCandidates(null)
       return
     }
-    const areaBbox = searchAreaFromGeocode(
+    const areaBbox = areaForCandidate(
       candidate,
       candidate.kind === '公園' ? { thresholdKm2: 0.01 } : {}
     )
@@ -798,6 +804,16 @@ export function useLocationSearch(idPrefix = 'search') {
     handleTileSelect, handleMuniSectionSearch, buildMapAreaCriteria, handleMapAreaSearch,
     handlePlaceQueryChange, handleCandidateSelect,
   }
+}
+
+// 候補から検索エリアを決定する（自治体の判定で分岐）。
+// - 自治体候補（isMunicipalityCandidate）: 従来どおり searchAreaFromGeocode（bbox）
+// - それ以外（駅・寺社仏閣など地物。ポリゴンを持つものも含む）: around 半径
+//   1.0km（bbox.around メタデータ付き・ユーザー依頼 2026-12-16）。座標が
+//   無い候補は searchAreaFromGeocode にフォールバックする
+function areaForCandidate(candidate, options = {}) {
+  if (isMunicipalityCandidate(candidate)) return searchAreaFromGeocode(candidate, options)
+  return searchAreaAroundGeocode(candidate, options) || searchAreaFromGeocode(candidate, options)
 }
 
 // 「広すぎる」ガード（BBOX面積ベース: geo.js の isBboxTooLarge）で統一する

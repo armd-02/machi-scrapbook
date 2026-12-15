@@ -32,7 +32,7 @@ import App from '../../../App'
 import { getMapInstance } from '../../../hooks/useMapRef'
 import { clearCache } from '../../../utils/overpass'
 import { loadMunicipalities } from '../../../utils/municipalities'
-import { squareBboxAround } from '../../../utils/geo'
+import { bboxFitZoom, aroundSearchArea, searchAreaGeometry } from '../../../utils/geo'
 import { CATEGORY_GROUPS, getCategoriesForPurpose } from '../../../data/categories'
 
 const mockState = vi.hoisted(() => ({ api: null }))
@@ -536,7 +536,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(options[1].textContent).toContain('梅田駅')
     expect(options[1].textContent).toContain('駅')
 
-    // 駅候補をタップ（点候補: BBOXなし → 約1.5km正方形に拡大される）
+    // 駅候補をタップ（点候補: 自治体以外 → around 半径1.0km＝約2km正方形）
     await selectAndAwaitArea(options[1])
 
     // 緑＋入力欄に候補の表示名（displayName）が入る（「設定しました」文言は出ない）
@@ -551,19 +551,15 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     // 座標の行は非表示
     expect(screen.queryByText(/km²/)).toBeNull()
 
-    // state.bbox（source: geocode）は MapView に渡り、地図上に矩形が描画される。
-    // 駅（点）候補は約1.5km正方形に拡大される
+    // state.bbox（source: geocode）は MapView に渡り、地図上に検索範囲が描画される。
+    // 駅（点）候補は around 半径1.0km → 検索半径に合わせて円形（クローズドリング）で描画
     const map = getMapInstance()
     expect(map.getSource('bbox-overlay')).toBeTruthy()
     expect(map._layers.some((l) => l.id === 'bbox-overlay-line')).toBe(true)
-    const sq = squareBboxAround({ lat: 34.7, lon: 135.5 })
-    expect(overlayCoords()).toEqual([
-      [sq.west, sq.south],
-      [sq.east, sq.south],
-      [sq.east, sq.north],
-      [sq.west, sq.north],
-      [sq.west, sq.south],
-    ])
+    const area = aroundSearchArea({ lat: 34.7, lon: 135.5 })
+    const ring = searchAreaGeometry(area, { lat: 34.7, lon: 135.5, radius: area.around.radiusM }).coordinates[0]
+    expect(ring).toHaveLength(65)
+    expect(overlayCoords()).toEqual(ring)
   })
 
   it('表示中のサジェストは後着データで差し替わらず、次の入力で反映される', async () => {
@@ -621,14 +617,17 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
 
       const pans = panCalls()
       expect(pans).toHaveLength(1)
-      // 確定範囲の中心点（34.69–34.71 / 135.49–135.51 の中心）
+      // 確定範囲の中心点（around 検索の中心＝梅田の座標）
       expect(pans[0].args[0]).toEqual([135.5, 34.7])
       expect(pans[0].args[1]).toEqual({ duration: 800 })
 
-      // ズームは従来のfitBoundsで確定範囲が収まる水準（300x300・padding40・maxZoom17）
+      // ズームは従来のfitBoundsで確定範囲（around半径1.0km＝約2km正方形）が
+      // 収まる水準（300x300・padding40・maxZoom17）
       const zooms = zoomCalls()
       expect(zooms).toHaveLength(1)
-      expect(zooms[0].args[0]).toBeCloseTo(13.688, 3)
+      expect(zooms[0].args[0]).toBeCloseTo(
+        bboxFitZoom(aroundSearchArea({ lat: 34.7, lon: 135.5 }), { width: 300, height: 300, padding: 40, maxZoom: 17 }), 6
+      )
       expect(zooms[0].args[1]).toEqual({ duration: 800 })
     } finally {
       spy.mockRestore()
@@ -699,13 +698,11 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
 
     // 入力欄には選ばれた候補の表示名（displayName＝display_name）が入る
     expect(getLocationInput().value).toBe('上本町, 大阪市北区, 大阪府, 日本')
-    expect(overlayCoords()).toEqual([
-      [135.49, 34.69],
-      [135.51, 34.69],
-      [135.51, 34.71],
-      [135.49, 34.71],
-      [135.49, 34.69],
-    ])
+    // 自治体以外の地物（地区）は around 半径1.0km → 当該点中心の円形（クローズドリング）で描画
+    const area = aroundSearchArea({ lat: 34.7, lon: 135.5 })
+    expect(overlayCoords()).toEqual(
+      searchAreaGeometry(area, { lat: 34.7, lon: 135.5, radius: area.around.radiusM }).coordinates[0]
+    )
   }, 15000)
 
   it('場所が見つからない場合はエラーが表示され、エリアは設定されない', async () => {
@@ -747,7 +744,8 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     renderApp()
     await openMapMode()
 
-    // 確定場所を設定（Enter→「地名検索」: 梅田 34.69–34.71 / 135.49–135.51）
+    // 確定場所を設定（Enter→「地名検索」: 梅田。自治体以外の地物 →
+    // around 半径1.0kmの検索エリア）
     await typeQuery('中野')
     await confirmAndAwaitArea()
 
@@ -756,17 +754,17 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     // トップ表示の既定タブ（地名・施設から探す）のボタンは確定bboxで検索する
     fireEvent.click(screen.getByRole('button', { name: '指定した場所と種別で検索' }))
 
-    // Overpass クエリに確定範囲（梅田）が含まれ、地図表示範囲は含まれない。
-    // overpassCalls には周辺候補取得クエリ（around:5000）と、地名検索の補完
-    // （Overpass 全国名前検索 nwr["name"~)も混入するため、施設検索クエリ
-    // （around 無し・名前検索なし）だけを見る
+    // Overpass クエリに確定範囲（梅田中心の around）が含まれ、地図表示範囲は
+    // 含まれない。overpassCalls には周辺候補取得クエリ（around:5000）と、
+    // 地名検索の補完（Overpass 全国名前検索 nwr["name"~）も混入するため、
+    // 施設検索クエリ（半径1.0km・名前検索なし）だけを見る
     const facilityCalls = overpassCalls.filter(
       (q) => !q.includes('around:5000') && !q.includes('nwr["name"~')
     )
     await waitFor(() => {
       expect(facilityCalls.length).toBeGreaterThanOrEqual(1)
     }, { timeout: 8000 })
-    expect(facilityCalls[0]).toContain('34.690000,135.490000,34.710000,135.510000')
+    expect(facilityCalls[0]).toContain('around:1000,34.700000,135.500000')
     expect(facilityCalls[0]).not.toContain('34.800000,135.400000,34.900000,135.600000')
 
     // 結果は確定範囲内の施設のみ（検索bboxでクライアントフィルタ）
@@ -1122,8 +1120,8 @@ describe('サジェストの距離順統一（自治体＋駅・周辺）', () =
 //   連鎖に乗せない）
 
 describe('Overpass 名前検索補完（地名検索フォールバック）', () => {
-  // 「岡山大学 津島キャンパス」（relation、bounds）。BBOX面積は約1.4km²
-  // （既定閾値1km²以上）のため、選択時にそのまま検索エリアに採用される
+  // 「岡山大学 津島キャンパス」（relation、bounds）。自治体以外の地物のため
+  // 選択時は around 半径1.0km（bounds中心の約2km正方形）の検索エリアになる
   const TSUSHIMA_ELEMENT = {
     type: 'relation', id: 6605128,
     bounds: { minlat: 34.683, minlon: 133.912, maxlat: 34.692, maxlon: 133.927 },
@@ -1161,16 +1159,15 @@ describe('Overpass 名前検索補完（地名検索フォールバック）', (
     // 名前検索クエリは範囲指定なしで全国規模に発行される
     expect(overpassCalls).toContain('[out:json][timeout:25];nwr["name"~"岡山大学"];out bb;')
 
-    // 津島キャンパス候補（1番目）をタップ → エリアが設定される（relation の bounds が bbox に）
+    // 津島キャンパス候補（1番目）をタップ → エリアが設定される。
+    // 自治体以外の地物 → around 半径1.0km（relation の座標中心の円形で描画）
     await selectAndAwaitArea(options[0])
     expect(getLocationInput().value).toBe('岡山大学 津島キャンパス')
-    expect(overlayCoords()).toEqual([
-      [133.912, 34.683],
-      [133.927, 34.683],
-      [133.927, 34.692],
-      [133.912, 34.692],
-      [133.912, 34.683],
-    ])
+    const center = { lat: (34.683 + 34.692) / 2, lon: (133.912 + 133.927) / 2 }
+    const area = aroundSearchArea(center)
+    expect(overlayCoords()).toEqual(
+      searchAreaGeometry(area, { lat: center.lat, lon: center.lon, radius: area.around.radiusM }).coordinates[0]
+    )
   }, 20000)
 
   it('Nominatim 候補が name に検索語を含んでも Overpass 名前検索は実行され、同名候補は統合されて自動確定する', async () => {

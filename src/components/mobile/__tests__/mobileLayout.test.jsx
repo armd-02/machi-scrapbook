@@ -8,7 +8,7 @@ import { clearCache } from '../../../utils/overpass'
 import { PLACE_HISTORY_KEY } from '../../../utils/placeHistory'
 import { loadStationFile } from '../../../utils/stationCandidates'
 import { loadMunicipalities, municipalityToCandidate } from '../../../utils/municipalities'
-import { searchAreaFromGeocode } from '../../../utils/geo'
+import { searchAreaFromGeocode, aroundSearchArea } from '../../../utils/geo'
 
 // (#59) モバイルレイアウト E2E テスト
 //
@@ -1406,11 +1406,14 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     mediaMatches = mobile
     const [tagKey, tagValue] = categoryTag.split('=')
     // (#xx) 検索範囲は確定した候補から導出する（テンプレート由来の範囲は使わない）。
-    // searchAreaFromGeocode は boundingbox（面積 1km² 以上）があればそれを、
-    // なければ点中心の ±0.75km 正方形にする（手動の地名検索と同一の経路）。
-    const area = searchAreaFromGeocode(candidate)
-    const bboxStr = [area.south, area.west, area.north, area.east].map(n => n.toFixed(6)).join(',')
-    // モックの要素を bbox の中心に置く（結果は bbox でクライアント側フィルタされる）
+    // 自治体候補（東山区）は boundingbox をそのまま使う従来動作。自治体以外の
+    // 候補（上野公園・高槻駅）は around 半径1.0km（ユーザー依頼 2026-12-16）
+    const isMuni = candidate.kind === '自治体'
+    const area = isMuni ? searchAreaFromGeocode(candidate) : aroundSearchArea({ lat: candidate.lat, lon: candidate.lon })
+    const bboxStr = isMuni
+      ? [area.south, area.west, area.north, area.east].map(n => n.toFixed(6)).join(',')
+      : `around:1000,${candidate.lat.toFixed(6)},${candidate.lon.toFixed(6)}`
+    // モックの要素を bbox の中心に置く（結果は検索範囲でクライアント側フィルタされる）
     overpassElements = [{
       type: 'node', id: 5001, lat: (area.south + area.north) / 2, lon: (area.west + area.east) / 2,
       tags: { name: 'テスト施設', [tagKey]: tagValue, wheelchair: 'yes' },
@@ -1427,8 +1430,13 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(overpassCalls).toHaveLength(0)
     fireEvent.click(within(templates).getByRole('button', { name: title }))
 
-    await waitFor(() => expect(overpassCalls).toHaveLength(1), { timeout: 8000 })
+    // around 検索は結果が上限以下（モックは1件）なら半径2.0kmの追加検索が
+    // 実行される（2段階検索）。自治体（bbox）は従来どおり1回
+    await waitFor(() => expect(overpassCalls).toHaveLength(isMuni ? 1 : 2), { timeout: 8000 })
     expect(overpassCalls[0]).toContain(bboxStr)
+    if (!isMuni) {
+      expect(overpassCalls[1]).toContain(`around:2000,${candidate.lat.toFixed(6)},${candidate.lon.toFixed(6)}`)
+    }
     expect(overpassCalls[0]).toContain(categoryTag)
     expect(overpassCalls[0].includes('[wheelchair=yes]')).toBe(wheelchairOnly)
     expect(overpassCalls[0]).not.toContain('amenity=restaurant')
@@ -1459,7 +1467,8 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(screen.queryByText(/適用中の条件/)).toBeNull()
     expect(screen.queryByText('選択を解除')).toBeNull()
     expect(screen.getByRole('textbox', { name: 'どこあたりの場所？' }).value).toBe(place)
-    expect(overpassCalls).toHaveLength(1)
+    // 自治体以外の候補は around 検索で結果が上限以下 → 半径2.0kmの追加検索あり
+    expect(overpassCalls).toHaveLength(isMuni ? 1 : 2)
   }, IT_TIMEOUT)
 
   it('目的タイル（食べる）を選択して「検索する」を押す: 初期ソースが自治体でも検索エリアで検索される（no_bboxにならない）', async () => {
@@ -1478,10 +1487,10 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
 
-    // Overpassクエリがジオコード結果の範囲（梅田）で送出される
-    //（地名検索中の全国名前検索は除外して集計）
-    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })
-    expect(facilityOverpassCalls()[0]).toContain('34.690000,135.490000,34.710000,135.510000')
+    // Overpassクエリがジオコード結果の範囲（梅田・自治体以外の地物 → around 半径1.0km）
+    // で送出される（地名検索中の全国名前検索は除外して集計）
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(2), { timeout: 8000 })
+    expect(facilityOverpassCalls()[0]).toContain('around:1000,34.700000,135.500000')
     // 「食べる」目的グループのunionがクエリに含まれる
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     expect(facilityOverpassCalls()[0]).toContain('amenity=restaurant')
@@ -1572,13 +1581,13 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
 
-    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(2), { timeout: 8000 })
     // 「食べる」目的グループ: 飲食系カテゴリのunionがクエリに反映される
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     expect(facilityOverpassCalls()[0]).toContain('amenity=restaurant')
     expect(facilityOverpassCalls()[0]).toContain('fast_food|bar')
-    // 検索範囲はジオコード結果の範囲（梅田）
-    expect(facilityOverpassCalls()[0]).toContain('34.690000,135.490000,34.710000,135.510000')
+    // 検索範囲はジオコード結果の中心（梅田・around 半径1.0km）
+    expect(facilityOverpassCalls()[0]).toContain('around:1000,34.700000,135.500000')
 
     // 成功で一覧タブへ自動切替され、目的で絞り込まれる（書店=「買う」グループ外は除外）
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
@@ -1650,7 +1659,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     fireEvent.click(screen.getByRole('button', { name: '公共・暮らし' }))
     fireEvent.click(getTopSearchButton())
 
-    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(2), { timeout: 8000 })
     // 目的タイル: グループ内カテゴリ（トイレ・公衆電話・水飲み場・AED・郵便ポスト・役所・公共機関）のunionで検索
     expect(facilityOverpassCalls()[0]).toContain('amenity=toilets')
     expect(facilityOverpassCalls()[0]).toContain('amenity=telephone')
@@ -1658,7 +1667,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(facilityOverpassCalls()[0]).toContain('emergency=defibrillator')
     expect(facilityOverpassCalls()[0]).toContain('amenity=post_box')
     expect(facilityOverpassCalls()[0]).toContain('amenity~"^(townhall|post_office|police|fire_station|recycling|shelter|courthouse|public_building)$"')
-    expect(facilityOverpassCalls()[0]).toContain('34.690000,135.490000,34.710000,135.510000')
+    expect(facilityOverpassCalls()[0]).toContain('around:1000,34.700000,135.500000')
   }, IT_TIMEOUT)
 
 })
@@ -1776,11 +1785,11 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
 
     // ガードを通過して検索が実行される
     //（地名検索中の全国名前検索は除外して集計）
-    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(1), { timeout: 8000 })
-    // 「食べる」目的グループのunion＋ジオコード結果の範囲（梅田）
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(2), { timeout: 8000 })
+    // 「食べる」目的グループのunion＋ジオコード結果の中心（梅田・around 半径1.0km）
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     expect(facilityOverpassCalls()[0]).toContain('amenity=restaurant')
-    expect(facilityOverpassCalls()[0]).toContain('34.690000,135.490000,34.710000,135.510000')
+    expect(facilityOverpassCalls()[0]).toContain('around:1000,34.700000,135.500000')
 
     // 検証メッセージは表示されず、成功で一覧タブへ自動切替
     expect(screen.queryByText(/場所がまだ設定されていません/)).toBeNull()
@@ -2258,7 +2267,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
 
     // エリア設定: 入力欄が緑＋候補の表示名（displayName）が入る
     // （「地名検索」で場所が見つかったときと同じ流れ。設定文言は廃止）。
-    // 駅（点）→ 駅を中心とする1.5km四方の範囲が検索エリアになる
+    // 駅（点）→ around 半径1.0km（当該点中心）の範囲が検索エリアになる
     await waitFor(() => {
       const input = getPlaceInput()
       expect(input.className).toContain('border-green-500')
@@ -2275,12 +2284,12 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
     const facilityCall = overpassCalls.find((q) => !q.includes('around:5000'))
-    // 梅田駅（34.7/135.5）中心の1.5km四方
-    expect(facilityCall).toContain('34.693255,135.491796,34.706745,135.508204')
+    // 梅田駅（34.7/135.5）中心の around 半径1.0km
+    expect(facilityCall).toContain('around:1000,34.700000,135.500000')
     expect(facilityCall).toContain('amenity=cafe')
     expect(facilityCall).toContain('amenity=restaurant')
 
-    // 1.5km四方では3要素とも四方内に入るため、bboxフィルタ後は全て残る
+    // around 半径1.0kmでは3要素とも円内に入るため、円フィルタ後は全て残る
     // （旧1km四方では珈琲店・書店はわずかに外側で1件のみだった）。
     // 表示一覧は「食べる」目的フィルタで書店（shop=books）が除外されるため2件
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
@@ -2388,7 +2397,8 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
     const facilityCall = facilityOverpassCalls()[0]
-    expect(facilityCall).toContain('31.580000,130.680000,31.600000,130.710000')
+    // 自治体以外の地物（地区）→ 候補座標（31.5916/130.6975）中心の around 半径1.0km
+    expect(facilityCall).toContain('around:1000,31.591600,130.697500')
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
   }, IT_TIMEOUT)
 

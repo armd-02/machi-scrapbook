@@ -33,12 +33,16 @@
  *   駅・停留所として採用するのは railway ∈ {station, tram_stop,
  *   rail_tram_stop} の要素のみ（その他は除外する）。
  *   out center;（node は自身の座標、way/relation は中心座標）
- * - 重複除去: 要素ID単位の重複を除いたうえで、同種別・同名で約110m以内
- *   （0.11km）の要素を同一駅としてまとめる（周辺候補 prepareNearbyCandidates
- *   と同じ考え方。タイル境界をまたぐ重複もここで吸収）
+ * - 重複除去: 要素ID単位の重複を除いたうえで、同種別・同名・同一事業者で
+ *   約110m以内（0.11km）の要素を同一駅としてまとめる（周辺候補
+ *   prepareNearbyCandidates と同じ考え方。タイル境界をまたぐ重複もここで
+ *   吸収）。事業者（operator タグ）が異なる要素はまとめていない
+ *   （例: 阪急と阪神の「大阪梅田」は別駅として区別する）
  * - 出力: public/data/stations.json。容量を抑えるため各要素を
- *   [名前, 緯度, 経度, 種別] の配列形式で書く（種別 0=駅・1=路面電車・
- *   2=ケーブルカー。緯度・経度は小数5桁に丸める）。
+ *   [名前, 緯度, 経度, 種別, 事業者] の配列形式で書く（種別 0=駅・
+ *   1=路面電車・2=ケーブルカー。緯度・経度は小数5桁に丸める。事業者は
+ *   operator タグ。operator が無い場合は5要素目を省略する。旧4要素行も
+ *   読み込み側 stationFileToCandidates で通る後方互換の形式）。
  *   生成日時はこのスクリプトのstdoutに残す
  *
  * ビルドには組み込まない（手動運用の生成スクリプト）。
@@ -177,10 +181,10 @@ async function main() {
   console.log(`タイル数: ${tiles.length}（${TILE_DEG}°×${TILE_DEG}°）`)
 
   const seenIds = new Set()
-  // 同種別・同名の要素をバケットにまとめ、バケット内で距離照合する
-  // （全ペア照合の O(n²) を避ける）
+  // 同種別・同名・同一事業者の要素をバケットにまとめ、バケット内で距離照合
+  // する（全ペア照合の O(n²) を避ける）
   const buckets = new Map()
-  const kept = [] // { name, lat, lon, kind }
+  const kept = [] // { name, lat, lon, kind, operator }
 
   let totalElements = 0
   for (let i = 0; i < tiles.length; i++) {
@@ -205,23 +209,31 @@ async function main() {
       const lat = el.type === 'node' ? el.lat : el.center && el.center.lat
       const lon = el.type === 'node' ? el.lon : el.center && el.center.lon
       if (typeof lat !== 'number' || typeof lon !== 'number') continue
-      // 同種別・同名・約110m以内 は同一駅としてまとめる（タイルまたぎ含む）
-      const key = `${kind}\u0000${name}`
+      // 同種別・同名・同一事業者・約110m以内 は同一駅としてまとめる
+      // （タイルまたぎ含む）。事業者が異なる要素（阪急と阪神の大阪梅田など）
+      // はまとめない
+      const operator = (tags.operator || '').trim()
+      const key = `${kind}\u0000${operator}\u0000${name}`
       const bucket = buckets.get(key)
       if (bucket && bucket.some((p) => haversineKm(p.lat, p.lon, lat, lon) <= DUP_THRESHOLD_KM)) {
         continue
       }
       if (bucket) bucket.push({ lat, lon })
       else buckets.set(key, [{ lat, lon }])
-      kept.push({ name, lat, lon, kind })
+      kept.push({ name, lat, lon, kind, operator })
     }
     // サーバーへの連続リクエストを避けたい場合はここで待たせる
     await sleep(500)
   }
   console.log('\n取得完了')
 
-  // 出力: [名前, 緯度, 経度, 種別] の配列（緯度・経度は小数5桁に丸める）
-  const rows = kept.map((k) => [k.name, round5(k.lat), round5(k.lon), k.kind])
+  // 出力: [名前, 緯度, 経度, 種別, 事業者] の配列（緯度・経度は小数5桁に
+  // 丸める。事業者は operator タグ。無い場合は5要素目を省略）
+  const rows = kept.map((k) => {
+    const row = [k.name, round5(k.lat), round5(k.lon), k.kind]
+    if (k.operator) row.push(k.operator)
+    return row
+  })
   fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true })
   fs.writeFileSync(OUT_FILE, JSON.stringify(rows) + '\n', 'utf8')
 

@@ -341,6 +341,36 @@ describe('cuisineフィルタ（#54: 施設の種類と料理の分離）', () =
   })
 })
 
+// ---------- areaFilter: 範囲指定（BBOX形式 vs around形式） ----------
+describe('クエリの範囲指定（areaFilter）: 自治体はBBOX、自治体以外はaround', () => {
+  it('bbox.around あり: around:半径m,緯度,経度 形式（小数6桁）になる', () => {
+    const { query } = buildSimpleQuery(
+      { ...TEST_BBOX, around: { radiusM: 1000, maxRadiusM: 2000, lat: 34.7023456, lon: 135.5012345 } },
+      'cafe', ''
+    )
+    // 種別クエリの各要素に同じ範囲指定が付く
+    expect(query).toContain('(around:1000,34.702346,135.501235)')
+    // BBOX形式の範囲指定は使われない
+    expect(query).not.toContain(TEST_BBOX.south.toFixed(6))
+  })
+
+  it('bbox.around なし: 従来の south,west,north,east 形式（自治体・地図範囲指定）', () => {
+    const { query } = buildSimpleQuery(TEST_BBOX, 'cafe', '')
+    const expected = [TEST_BBOX.south, TEST_BBOX.west, TEST_BBOX.north, TEST_BBOX.east]
+      .map(n => n.toFixed(6)).join(',')
+    expect(query).toContain(`(${expected})`)
+    expect(query).not.toContain('around:')
+  })
+
+  it('around の半径・座標が無効なら BBOX 形式にフォールバックする', () => {
+    const { query } = buildSimpleQuery(
+      { ...TEST_BBOX, around: { radiusM: NaN, lat: 34.7, lon: 135.5 } },
+      'cafe', ''
+    )
+    expect(query).not.toContain('around:')
+  })
+})
+
 // ---------- Issue #56: 時間予算・診断・リスナー管理 ----------
 describe('フォールバック時間配分と診断（#56）', () => {
   beforeEach(() => {
