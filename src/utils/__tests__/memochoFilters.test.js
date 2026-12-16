@@ -49,6 +49,7 @@ describe('DEFAULT_MEMO_FILTERS', () => {
       cuisine: '',
       genres: null,
       wifi: 'all',
+      wiki: 'all',
       power: 'all',
       wheelchair: 'all',
       rating: 'all',
@@ -343,5 +344,22 @@ describe('applyMemochoFilters（共通の applyResultFilters への委譲）', (
   it('空配列・items が無い場合でも安全に空配列を返す', () => {
     expect(applyMemochoFilters([], { nameFilter: 'x', wifi: 'yes' })).toEqual([])
     expect(applyMemochoFilters(null, { nameFilter: 'x' })).toEqual([])
+  })
+})
+
+describe('wiki条件（Wikipedia記事の有無）', () => {
+  const castle = item({ id: 90, name: '大阪城', tags: { name: '大阪城', wikipedia: 'ja:大阪城' } })
+  const onlyWikidata = item({ id: 91, name: 'Wikidata城', tags: { name: 'Wikidata城', wikidata: 'Q193758' } })
+  const plain = item({ id: 92, name: 'テスト店', tags: { name: 'テスト店' } })
+
+  it('yes のとき wikipedia タグのあるアイテムだけ残る（wikidataのみは対象外）', () => {
+    expect(applyMemochoFilters([castle, onlyWikidata, plain], { wiki: 'yes' })).toEqual([castle])
+    expect(applyMemochoFilters([castle, onlyWikidata, plain], {})).toHaveLength(3)
+  })
+
+  it('isMemoFilterActive: wiki=yes なら true、all/未設定は false', () => {
+    expect(isMemoFilterActive({ wiki: 'yes' })).toBe(true)
+    expect(isMemoFilterActive({ wiki: 'all' })).toBe(false)
+    expect(isMemoFilterActive({})).toBe(false)
   })
 })

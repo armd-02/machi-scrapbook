@@ -15,6 +15,8 @@
  *   - cuisine:       共通の料理ジャンル条件
  *   - genres:        複数の OSM タグキーを横断するジャンル選択
  *   - wifi:          WiFi（all | yes | no。未登録はどちらにも含めない）
+ *   - wiki:          Wikipedia記事の有無（all | yes。yes = tags.wikipedia が解釈できる。
+ *     wikidata タグのみのものは対象外）
  *   - power:         電源（all | yes。「あり」= 3状態判定の 'yes' のみ）
  *   - wheelchair:    車椅子対応（しきい値型の単一選択）。'all' | 'gte_partial' | 'gte_yes'。
  *     'gte_partial' = 一部対応以上、'gte_yes' = 対応可のみ。未登録は絞り込み時に除外。
@@ -29,12 +31,13 @@ import {
   hasActiveFilters,
   matchesKeyword,
   matchesWifi,
+  matchesWiki,
   matchesWheelchair,
   matchesRating
 } from './resultFilters'
 
 // 共通ロジックの再エクスポート（既存の import 先を維持するためのブリッジ）
-export { matchesKeyword, matchesWifi, matchesWheelchair, matchesRating }
+export { matchesKeyword, matchesWifi, matchesWiki, matchesWheelchair, matchesRating }
 
 /** メモ帳フィルタの既定値（全キー明示） */
 export const DEFAULT_MEMO_FILTERS = {
@@ -43,6 +46,7 @@ export const DEFAULT_MEMO_FILTERS = {
   cuisine: '',
   genres: null,
   wifi: 'all',
+  wiki: 'all',
   power: 'all',
   wheelchair: 'all',
   rating: 'all',

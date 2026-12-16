@@ -28,6 +28,8 @@ export default function WorkspaceFilters({
           onPowerChange={(power) => onChange({ power })}
           wheelchairValue={filters.wheelchair}
           onWheelchairChange={(wheelchair) => onChange({ wheelchair })}
+          wikiValue={filters.wiki}
+          onWikiChange={(wiki) => onChange({ wiki })}
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">

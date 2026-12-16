@@ -12,6 +12,7 @@ import { genreLabelOf } from '../../utils/resultFilters'
 import { createPortal } from 'react-dom'
 import MobileFacilityCard, { FacilityCardCheckbox } from './MobileFacilityCard'
 import OperationNotice, { copyPublicUrlNotice, useOperationNotice } from '../OperationNotice'
+import SyncConfirmDialog from './SyncConfirmDialog'
 import MemochoTrash from './MemochoTrash'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
@@ -186,6 +187,7 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
   const filterSummary = [
     memoFilters.nameFilter && `キーワード「${memoFilters.nameFilter}」`,
     memoFilters.wifi !== 'all' && 'Wi-Fi',
+    memoFilters.wiki !== 'all' && 'Wiki',
     memoFilters.power !== 'all' && '電源',
     memoFilters.wheelchair !== 'all' && '車椅子',
     /^(gte[1-4]|eq5)$/.test(memoFilters.rating) && `★${memoFilters.rating.slice(-1)}以上`,
@@ -1058,59 +1060,14 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
 
       {/* (U4) 反映前の確認パネル: 同期対象の公開冊子（名＋件数）を列挙し、送信内容と
           削除の予告を表示する。「反映する」で認証→同期を実行、「キャンセル」で何もしない。
-          結果パネル（CmmSyncResultPanel）と同時に表示されない（表示前に閉じる） */}
+          結果パネル（CmmSyncResultPanel）と同時に表示されない（表示前に閉じる）。
+          （registration-sync-flow-review）一覧タブと同じ SyncConfirmDialog に共通化 */}
       {showSyncConfirm && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="sync-confirm-title"
-            className="w-full max-w-md scrap-paper shadow-lg"
-          >
-            <div className="px-4 py-4">
-              <h2 id="sync-confirm-title" className="text-sm font-semibold text-slate-800">
-                公開地図への反映を確認
-              </h2>
-              <p className="mt-1 text-xs text-slate-500">
-                {syncTargetBooks.length > 1
-                  ? '公開設定済みの冊子すべてが対象です。'
-                  : '以下の公開冊子が対象です。'}
-              </p>
-              <ul className="mt-2 space-y-1.5">
-                {syncTargetBooks.map(({ book, count }) => (
-                  <li key={book.id} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="text-slate-700">{book.name}</span>
-                    <span className="shrink-0 text-slate-500">{count}件</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
-                <p className="text-[11px] leading-relaxed text-slate-500">
-                  各メモの施設名・メモ・評価・OSMタグが公開マップに送られます。
-                </p>
-                <p className="text-[11px] leading-relaxed text-slate-500">
-                  ローカルで削除したメモや、非公開に変更した冊子のメモは、公開マップから削除されます。
-                </p>
-              </div>
-              <div className="mt-4 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={handleSyncCancel}
-                  className="min-h-[44px] px-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg"
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSyncConfirm}
-                  className="min-h-[44px] px-3 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
-                >
-                  反映する
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <SyncConfirmDialog
+          targetBooks={syncTargetBooks}
+          onConfirm={handleSyncConfirm}
+          onCancel={handleSyncCancel}
+        />
       )}
 
       {/* (V5) 公開取り下げの確認パネル: 公開マップに残っている投稿がすべて削除され、
@@ -1584,7 +1541,11 @@ function ScrapbookBar({
   return (
     <div className="relative">
       <div className="scrap-paper p-2 flex flex-col gap-2">
-        <div className="flex items-center gap-2">
+        {/* (suggest-overlay) 冊子一覧は開くと入力欄（ボタン行）の下に絶対配置で
+            重ねる（下の要素を押し下げない。ユーザー指示 2026-12-16）。
+            検索結果タブの登録冊子セレクト（MobileListTab）と同じ BookPickerList の
+            floating モードを使う */}
+        <div className={`relative flex items-center gap-2 ${pickerOpen ? 'z-30' : ''}`}>
           <BookPickerButton picker={picker} value={bookFilter} book={selected}
             placeholder="すべての冊子" label="スクラップブック" />
           <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white"
@@ -1601,15 +1562,31 @@ function ScrapbookBar({
             }}>
             <MemoIcon name="share" />
           </button>
+          {/* (sync-button-scrapbook) 手動同期（公開地図へ反映）ボタン。共有・公開設定パネル内に
+              置いていたものを操作行へ移動した（ユーザー指示 2026-12-16）。同期は全公開冊子が
+              対象のため冊子ごとのパネルではなく全体側に一本化する。公開冊子が無い場合は
+              無効化、同期中は二重押しできないようにする（既存の同期中状態を共有） */}
+          <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
+            onClick={onSyncClick}
+            disabled={!hasPublicBook || syncing}
+            aria-label={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
+            title={syncing ? '公開地図へ反映中' : '公開地図へ反映'}>
+            {syncing ? (
+              <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+            ) : (
+              <MemoIcon name="sync" />
+            )}
+          </button>
+          {pickerOpen && (
+            <BookPickerList picker={picker} books={books} value={bookFilter} includeAll floating
+              onSelect={selectBook}
+              onEdit={(id) => {
+                selectBook(id)
+                setOpenPanel('manage')
+              }} />
+          )}
         </div>
-        {pickerOpen ? (
-          <BookPickerList picker={picker} books={books} value={bookFilter} includeAll
-            onSelect={selectBook}
-            onEdit={(id) => {
-              selectBook(id)
-              setOpenPanel('manage')
-            }} />
-        ) : openPanel && (
+        {!pickerOpen && openPanel && (
           <div className="memo-book-options space-y-3">
             {shareOpen && (
               <div className="space-y-2 border-t border-amber-100 pt-2">
@@ -1651,35 +1628,8 @@ function ScrapbookBar({
             )}
             {shareOpen && hasPublicBook && (!selected || selected.public) && (
               <div className="grid gap-1">
-
-                <button
-                  type="button"
-                  onClick={onSyncClick}
-                  disabled={syncing}
-                  aria-label={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
-                  title={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
-                  className="memo-tool px-2 rounded-lg bg-primary-600 text-white disabled:opacity-50"
-                >
-                  {syncing ? (
-                    <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
-                  ) : (
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <path d="M17 8l-5-5-5 5" />
-                      <path d="M12 3v12" />
-                    </svg>
-                  )}
-                  {syncing ? '反映中…' : '公開地図へ反映'}
-                </button>
+                {/* (sync-button-scrapbook) 同期ボタン（公開地図へ反映）は操作行へ移動済み。
+                    公開マップのURLコピー・公開マップを開くなど冊子固有のものはここに残す */}
                 <button
                   type="button"
                   onClick={handleCopyClick}

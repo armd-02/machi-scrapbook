@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   applyResultFilters, hasActiveFilters, cuisineFacetValues, genreFacetGroups,
-  matchesKeyword, matchesWifi, matchesPower, matchesWheelchair, matchesRating,
+  matchesKeyword, matchesWifi, matchesWiki, matchesPower, matchesWheelchair, matchesRating,
   normalizeWheelchair, initialCategoryFilterForPurpose, categoryTypeLabel,
 } from '../resultFilters'
 
@@ -780,4 +780,45 @@ it('宗派を日本語で集計し、選択した宗派の施設を絞り込め�
 
 it('別名だけで施設を絞り込める', () => {
   expect(matchesKeyword({ name: '呉市海事歴史科学館', tags: { alt_name: '大和ミュージアム' } }, '大和ミュージアム')).toBe(true)
+})
+
+describe('matchesWiki（Wikipedia記事の有無）', () => {
+  const withTag = (tags) => ({ type: 'node', id: 10, tags })
+  it('all は常にtrue', () => {
+    expect(matchesWiki(withTag({ wikipedia: 'ja:大阪城' }), 'all')).toBe(true)
+    expect(matchesWiki(withTag({}), 'all')).toBe(true)
+  })
+
+  it('wikipedia タグがあれば yes に一致する（言語コードあり・なし）', () => {
+    expect(matchesWiki(withTag({ wikipedia: 'ja:大阪城' }), 'yes')).toBe(true)
+    expect(matchesWiki(withTag({ wikipedia: 'en:Osaka_Castle' }), 'yes')).toBe(true)
+    expect(matchesWiki(withTag({ wikipedia: '大阪城' }), 'yes')).toBe(true)
+  })
+
+  it('wikidata タグのみは対象外（Wikipedia記事の有無が主旨）', () => {
+    expect(matchesWiki(withTag({ wikidata: 'Q193758' }), 'yes')).toBe(false)
+    expect(matchesWiki(withTag({ 'brand:wikidata': 'Q123' }), 'yes')).toBe(false)
+  })
+
+  it('wikipedia タグが無い・空は対象外', () => {
+    expect(matchesWiki(withTag({}), 'yes')).toBe(false)
+    expect(matchesWiki(withTag({ wikipedia: '' }), 'yes')).toBe(false)
+    expect(matchesWiki(withTag({ wikipedia: '   ' }), 'yes')).toBe(false)
+    expect(matchesWiki({ type: 'node', id: 11 }, 'yes')).toBe(false)
+  })
+
+  it('applyResultFilters: wiki=yes で wikipedia タグのあるものだけ残す', () => {
+    const castle = { type: 'way', id: 20, tags: { tourism: 'attraction', wikipedia: 'ja:大阪城' } }
+    const onlyWikidata = { type: 'way', id: 21, tags: { tourism: 'attraction', wikidata: 'Q193758' } }
+    const plain = { type: 'node', id: 22, tags: { amenity: 'cafe' } }
+    const filtered = applyResultFilters([castle, onlyWikidata, plain], { ...BASE, wiki: 'yes' })
+    expect(filtered).toEqual([castle])
+    expect(applyResultFilters([castle, onlyWikidata, plain], { ...BASE })).toHaveLength(3)
+  })
+
+  it('hasActiveFilters: wiki=yes ならtrue、all/未設定はfalse', () => {
+    expect(hasActiveFilters({ ...BASE, wiki: 'yes' })).toBe(true)
+    expect(hasActiveFilters({ ...BASE, wiki: 'all' })).toBe(false)
+    expect(hasActiveFilters(BASE)).toBe(false)
+  })
 })

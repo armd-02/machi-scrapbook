@@ -246,7 +246,8 @@ describe('公開マップのURLをコピー', () => {
     ])
     renderSection()
     selectBook('sb_park')
-    expect(screen.queryByRole('button', { name: '公開地図へ反映' })).toBeNull()
+    // 同期ボタンは操作行にあり全公開冊子が対象なので、非公開冊子選択中でも有効のまま
+    expect(syncButton().disabled).toBe(false)
     selectBook('all')
 
     expect(copyButton().disabled).toBe(false)
@@ -268,7 +269,8 @@ describe('公開マップのURLをコピー', () => {
     ])
     renderSection()
     selectBook('sb_park')
-    expect(screen.queryByRole('button', { name: '公開地図へ反映' })).toBeNull()
+    // 同期ボタンは操作行にあり選択中の冊子に依存しない（sync-button-scrapbook）
+    expect(syncButton().disabled).toBe(false)
     selectBook('all')
 
     const open = screen.getByRole('button', { name: '自分の公開マップを開く' })
@@ -417,7 +419,9 @@ describe('同期実行', () => {
     expect(btn).toBeTruthy()
     expect(btn.disabled).toBe(true)
     expect(btn.getAttribute('aria-label')).toBe('公開地図へ反映中')
-    expect(btn.textContent).toBe('反映中…')
+    // 操作行のアイコンボタンは同期中にスピナー表示になる（テキストは持たない）
+    expect(btn.textContent).toBe('')
+    expect(btn.querySelector('.animate-spin')).toBeTruthy()
 
     // 引数検証: 認証情報・メモ・ブックが渡る
     expect(syncMemos).toHaveBeenCalledWith(

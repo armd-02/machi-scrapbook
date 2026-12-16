@@ -343,6 +343,28 @@ export function geocodeCandidateLabel(candidate) {
 }
 
 /**
+ * 候補の表示名に事業者名を付けて返す: 「大阪梅田（阪急電鉄）」。
+ * 事業者名は stations.json 由来の operator フィールドまたは全国名前検索
+ * （Overpass）由来の tags.operator のどちらかを取る（geocodeCandidateLabel と
+ * 同じ出所）。事業者名が無い候補は displayName をそのまま返す。
+ * displayName に既に事業者名が含まれている場合もそのまま
+ * （二重付けを避ける）。サジェスト一覧では geocodeCandidateLabel が
+ * 「…（阪急電鉄）」形式で表示済みだが、履歴・テキストボックス用の
+ * 表示名（displayName）としては事業者名が含まれないため、ここでの
+ * 付与で区別できるようにする（ユーザー指摘 2026-12-16）。
+ */
+export function displayNameWithOperator(candidate) {
+  const dn = candidate && candidate.displayName
+  if (typeof dn !== 'string' || !dn) return dn
+  const rawOperator = typeof candidate.operator === 'string'
+    ? candidate.operator
+    : (candidate.tags && typeof candidate.tags.operator === 'string' ? candidate.tags.operator : '')
+  const operator = rawOperator.trim()
+  if (!operator || dn.includes(operator)) return dn
+  return `${dn}（${operator}）`
+}
+
+/**
  * BBOXの概算面積（km²）を計算
  * 日本国内の緯度帯（30°〜45°N）での概算
  */

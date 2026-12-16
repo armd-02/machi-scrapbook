@@ -7,7 +7,7 @@
  * - stationFileToCandidates: [名前, 緯度, 経度, 種別, 事業者] → 候補変換
  *   （種別ラベル・operator フィールド・不正行の除外）
  * - matchStationCandidates: 部分一致・「駅」なし入力で駅名に一致・
- *   路面電車・ケーブルカーの部分一致
+ *   路面電車・ケーブルカーの部分一致・1文字入力は完全一致のみ
  * - combineSuggestCandidates: 駅候補＋周辺候補の結合（位置があれば距離順・
  *   なければ駅→周辺の順・上限8件）
  */
@@ -210,10 +210,25 @@ describe('matchStationCandidates', () => {
     expect(matchStationCandidates(cands, '呉市')).toEqual([])
   })
 
-  it('2文字未満の入力は空配列を返す', async () => {
+  it('空入力は空配列を返す', async () => {
     const { matchStationCandidates } = await import('../stationCandidates')
-    expect(matchStationCandidates(await candidates(), '大')).toEqual([])
     expect(matchStationCandidates(await candidates(), '')).toEqual([])
+  })
+
+  // (one-char-suggest) 1文字入力は完全一致のみ（駅は「駅」を除いた名前との
+  // 完全一致を含む）。1文字の部分一致を全部出すと候補が多すぎるため
+  it('1文字の入力は完全一致のみ当たる（「呉」→ 呉・呉駅。呉町は出ない）', async () => {
+    const { stationFileToCandidates, matchStationCandidates } = await import('../stationCandidates')
+    const cands = stationFileToCandidates([
+      ['呉駅', 34.37, 132.45, 0],
+      ['呉', 34.37, 132.45, 0],
+      ['呉町', 34.37, 132.45, 0],
+      ['大阪駅', 34.7, 135.5, 0],
+    ])
+    expect(matchStationCandidates(cands, '呉').map((c) => c.name)).toEqual(['呉駅', '呉'])
+    // 部分一致なら当たる「大」は1文字では出ない（大阪駅は完全一致しない）
+    expect(matchStationCandidates(await candidates(), '大')).toEqual([])
+    expect(matchStationCandidates(await candidates(), '東')).toEqual([])
   })
 })
 

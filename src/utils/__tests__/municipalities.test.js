@@ -6,7 +6,7 @@
  *   ※ モジュールレベルキャッシュ（cachePromise）がテスト間に残るため、
  *     vi.resetModules() の後に動的importして全新したモジュールを使う
  * - matchMunicipalities: 完全一致が前方一致より先、最大3件、同名自治体を
- *   すべて返す、2文字未満は空
+ *   すべて返す、1文字は完全一致のみ（2文字未満は空）
  * - exactMatchMunicipalities: 完全一致のみ（同名はすべて）
  * - municipalityToCandidate: サジェスト候補形状への変換（bbox中心・kind・ラベル）
  */
@@ -58,6 +58,12 @@ const OSAKA_KITA = {
   name: '大阪市北区', prefecture: '大阪府', code: '27102',
   bbox: { south: 34.78051, west: 135.47011, north: 34.79045, east: 135.50012 },
   displayName: '大阪市北区'
+}
+// 1文字入力の完全一致テスト用（「呉」→ 呉市。実データにも呉市・津市がある）
+const KURE = {
+  name: '呉市', prefecture: '広島県', code: '34202',
+  bbox: { south: 34.18, west: 132.44, north: 34.42, east: 132.79 },
+  displayName: '呉市'
 }
 
 const MUNIS = [UJI, UJI_TAHARA, UJI_MACHI, UJI_OHASHI, IDATE_HOKKAIDO, IDATE_FUKUSHIMA, OSAKA, OSAKA_KITA]
@@ -149,10 +155,19 @@ describe('matchMunicipalities', () => {
     expect(result.map((m) => m.prefecture)).toEqual(['北海道', '福島県'])
   })
 
-  it('2文字未満のqueryは空配列を返す', () => {
-    expect(matchMunicipalities(MUNIS, '宇')).toEqual([])
+  it('空queryは空配列を返す', () => {
     expect(matchMunicipalities(MUNIS, '')).toEqual([])
     expect(matchMunicipalities(MUNIS, '   ')).toEqual([])
+  })
+
+  // (one-char-suggest) 1文字入力では完全一致のみ（部分一致の全出を避ける）
+  it('1文字のqueryは完全一致した自治体だけ返す（「呉」→ 呉市）', () => {
+    const list = [...MUNIS, KURE]
+    expect(matchMunicipalities(list, '呉').map((m) => m.name)).toEqual(['呉市'])
+    // 1文字の部分一致（前方一致）は出さない: 「宇」で宇治市などは出ない
+    expect(matchMunicipalities(MUNIS, '宇')).toEqual([])
+    // 完全一致的ちがない1文字も空
+    expect(matchMunicipalities(MUNIS, '京')).toEqual([])
   })
 
   it('queryの前後空白はtrimして照合する', () => {

@@ -44,7 +44,7 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
     // 「場所の指定」セクション
     topAreaTab, setTopAreaTab,
     placeQuery, handlePlaceQueryChange, handleGeocodePlace, handlePlaceFocus, handlePlaceBlur,
-    geocoding, searchError, stationError, placeAreaSet, showHistory, unifiedSuggest, candidatesHeading, onPlaceSelect,
+    geocoding, searchError, stationError, placeAreaSet, unifiedSuggest, candidatesHeading, onPlaceSelect,
     handleUseCurrentLocation, locating, locationFlash,
     selectedTemplate, muniCriteria, handleMuniSectionSearch,
     // POI説明
@@ -95,7 +95,6 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
               geocoding={geocoding}
               disabled={state.status === 'loading'}
               candidates={unifiedSuggest}
-              floatCandidates={showHistory}
               candidatesHeading={candidatesHeading}
               onCandidateSelect={onPlaceSelect}
               onUseCurrentLocation={handleUseCurrentLocation}

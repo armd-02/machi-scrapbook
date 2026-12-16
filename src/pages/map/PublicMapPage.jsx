@@ -550,6 +550,7 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
   const filterSummary = [
     memoFilters.nameFilter && `キーワード「${memoFilters.nameFilter}」`,
     memoFilters.wifi !== 'all' && 'Wi-Fi',
+    memoFilters.wiki !== 'all' && 'Wiki',
     memoFilters.power !== 'all' && '電源',
     memoFilters.wheelchair !== 'all' && '車椅子',
     /^(gte[1-4]|eq5)$/.test(memoFilters.rating) && `★${memoFilters.rating.slice(-1)}以上`,
@@ -891,6 +892,8 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
             onPowerChange={(v) => setMemoFilters((f) => ({ ...f, power: v }))}
             wheelchairValue={memoFilters.wheelchair}
             onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
+            wikiValue={memoFilters.wiki}
+            onWikiChange={(v) => setMemoFilters((f) => ({ ...f, wiki: v }))}
           />
           {/* 評価と種別詳細は1行にまとめる（幅が足りない画面では
               PairedFilterRow の flex-wrap で折り返す） */}

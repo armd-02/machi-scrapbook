@@ -169,7 +169,9 @@ describe('バーの表示', () => {
     seedMemos([makeItem()])
     renderSection()
     const share = screen.getByRole('button', { name: '共有' })
-    expect(Array.from(bookSelect().parentElement.children)).toEqual([bookSelect(), addBookButton(), share])
+    // (sync-button-scrapbook) 操作行の並びは 冊子セレクト・冊子を追加・共有・同期
+    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
+    expect(Array.from(bookSelect().parentElement.children)).toEqual([bookSelect(), addBookButton(), share, sync])
     expect(screen.queryByText('未同期')).toBeNull()
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
     expect(share.textContent).toBe('')
@@ -573,6 +575,37 @@ describe('冊子の管理（新規作成・名前を変更・削除）', () => {
     closeManage()
     expect(screen.queryByLabelText('冊子の名前')).toBeNull()
   })
+
+  // (suggest-overlay) 冊子選択ドロップダウンも DOM に挿入して下を押し下げず
+  // その上に重ねて表示する（ユーザー指示 2026-12-16）
+  it('冊子一覧は開くと絶対配置で重ねる（フローティング・ボタン行の下にオーバーレイ表示）', () => {
+    seedMemos([makeItem()])
+    renderSection()
+
+    // 閉じているときは一覧はない（フローティング枠も存在しない）
+    expect(screen.queryByRole('group', { name: '冊子一覧' })).toBeNull()
+
+    fireEvent.click(bookSelect())
+    const list = screen.getByRole('group', { name: '冊子一覧' })
+    // BookPickerList の floating モード: 絶対配置で入力欄（ボタン行）の下に重ねる
+    const panel = list.closest('.memo-book-options')
+    expect(panel.className).toContain('absolute')
+    expect(panel.className).toContain('top-full')
+    // アンカー（ボタン行）は相対配置＋開いている間は手前面（z-30）
+    const anchor = panel.parentElement
+    expect(anchor.className).toContain('relative')
+    expect(anchor.className).toContain('z-30')
+    // 候補が多い場合は一覧内でスクロールできる（最大高さ）
+    expect(list.className).toContain('max-h-')
+    expect(list.className).toContain('overflow-y-auto')
+    // 不透明な背景（候補が読み取れる）
+    expect(panel.className).toContain('bg-white')
+
+    // 閉導入（ボタン再押下で閉じ、z-30 が外れる。既存の操作を壊さない）
+    fireEvent.click(bookSelect())
+    expect(screen.queryByRole('group', { name: '冊子一覧' })).toBeNull()
+    expect(bookSelect().closest('.relative').className).not.toContain('z-30')
+  })
 })
 
 describe('公開設定（CMM への公開）', () => {
@@ -935,7 +968,9 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
 })
 
 describe('冊子バーの操作行と注記行', () => {
-  it('反映・コピー・公開マップを開くを共有メニューにまとめ、公開状態は注記行に表示する', () => {
+  // (sync-button-scrapbook) 同期ボタン（公開地図へ反映）は操作行（冊子セレクトの並び）へ
+  // 移動。URLコピー・公開マップを開くなど冊子固有のものは共有メニューに残る
+  it('公開地図へ反映は操作行にあり、URLコピー・公開マップを開くは共有メニューにまとまる', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: true }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
@@ -944,10 +979,16 @@ describe('冊子バーの操作行と注記行', () => {
 
     const select = bookSelect()
     const sync = screen.getByRole('button', { name: '公開地図へ反映' })
+    // 同期ボタンは操作行（冊子セレクトと同じ行）の既存ボタンと同じ見た目（w-11 の memo-tool）
+    expect(select.parentElement.contains(sync)).toBe(true)
+    expect(sync.classList.contains('memo-tool')).toBe(true)
+    expect(sync.classList.contains('w-11')).toBe(true)
+    expect(sync.querySelector('svg')).toBeTruthy()
     const copy = screen.getByRole('button', { name: '公開マップのURLをコピー' })
     const open = screen.getByRole('button', { name: '自分の公開マップを開く' })
-    expect(select.parentElement.contains(sync)).toBe(false)
-    for (const button of [sync, copy, open]) {
+    expect(select.parentElement.contains(copy)).toBe(false)
+    expect(select.parentElement.contains(open)).toBe(false)
+    for (const button of [copy, open]) {
       expect(button.textContent).toBe(button.getAttribute('aria-label'))
       expect(button.querySelector('svg')).toBeTruthy()
       expect(button.classList.contains('memo-tool')).toBe(true)
@@ -959,7 +1000,7 @@ describe('冊子バーの操作行と注記行', () => {
 })
 
 describe('同期・公開系ボタンの有効条件（新仕様）', () => {
-  it('他に公開冊子があっても非公開冊子では共有操作を隠す', () => {
+  it('他に公開冊子があっても非公開冊子では共有操作を隠す（同期ボタンは全公開冊子対象で常に有効）', () => {
     seedBooks([
       { id: 'sb_cafe', name: 'カフェ', public: true },
       { id: 'sb_park', name: '公園', public: false },
@@ -970,7 +1011,8 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
 
     selectBook('sb_park')
 
-    expect(screen.queryByRole('button', { name: '公開地図へ反映' })).toBeNull()
+    // 同期は全公開冊子が対象なので、非公開冊子を選択中でも操作行のボタンは有効のまま
+    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(false)
     expect(screen.queryByRole('button', { name: '公開マップのURLをコピー' })).toBeNull()
     expect(screen.queryByRole('button', { name: '自分の公開マップを開く' })).toBeNull()
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
@@ -993,16 +1035,17 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
   })
 
-  it('公開冊子がゼロのとき「公開地図へ反映」を隠し、「公開冊子がありません」の注記が出る', () => {
+  it('公開冊子がゼロのとき「公開地図へ反映」は無効化され、「公開冊子がありません」の注記が出る', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: '共有' }))
 
-    expect(screen.queryByRole('button', { name: '公開地図へ反映' })).toBeNull()
+    // 操作行の同期ボタンは常に存在し、公開冊子が無ければ無効（sync-button-scrapbook）
+    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(true)
     selectBook('sb_cafe')
     expect(screen.getByText('公開冊子がありません')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '公開地図へ反映' })).toBeNull()
+    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(true)
   })
 
   it('共有から公開設定を開き、冊子を公開設定にすると反映できる', () => {
@@ -1037,7 +1080,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
 
     selectBook('sb_cafe')
 
-    expect(screen.queryByRole('button', { name: '公開地図へ反映' })).toBeNull()
+    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(true)
     expect(screen.getByText(/最終: \d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/)).toBeTruthy()
   })
 })

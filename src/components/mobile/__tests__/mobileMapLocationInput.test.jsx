@@ -48,7 +48,7 @@ const MUNI_DATA = {
     { code: '271000', prefCode: '27', prefecture: '大阪府', name: '東大阪市', adminLevel: 8, bbox: { south: 34.56, west: 135.34, north: 34.72, east: 135.52 } },
     // 距離順統一テスト用: 現在位置 mock（34.7, 135.5）から約88km離れた自治体。
     // 「桑名」入力では自治体「桑名市」と駅「桑名駅」が同時に候補になる
-    // （クエリは2文字以上必要のため「桑名」を使う）
+    // （前方一致は2文字以上のため「桑名」を使う）
     { code: '29208', prefCode: '29', prefecture: '三重県', name: '桑名市', adminLevel: 8, bbox: { south: 34.5, west: 136.3, north: 34.7, east: 136.6 } },
   ]
 }

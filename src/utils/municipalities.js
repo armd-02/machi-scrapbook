@@ -32,8 +32,12 @@ export function loadMunicipalities() {
 /**
  * query と自治体名を照合する（純粋関数）。
  *
- * - q = query.trim()。q が2文字未満なら []
- * - 完全一致（name === q）を先頭に、前方一致（name が q で始まる）をその後に並べる
+ * - q = query.trim()。q が空なら []
+ * - 1文字の入力は完全一致のみ（行政区域の接尾辞「市・町・村」を除いた名前との
+ *   完全一致を含む。例: 「呉」→ 呉市。1文字の部分一致を全部出すと候補が
+ *   多すぎるため。ユーザー指示 2026-12-16）
+ * - 2文字以上は完全一致（name === q）を先頭に、前方一致（name が q で始まる）
+ *   をその後に並べる
  * - 返すのは最大3件
  *
  * @param {Array} municipalities municipalities.json の municipalities 配列
@@ -42,8 +46,14 @@ export function loadMunicipalities() {
  */
 export function matchMunicipalities(municipalities, query) {
   const q = String(query || '').trim()
-  if (q.length < 2) return []
+  if (!q) return []
   const list = Array.isArray(municipalities) ? municipalities : []
+  if (q.length === 1) {
+    // 接尾辞「市・町・村」を除いた名前との完全一致も含める（「呉」→ 呉市）
+    return list
+      .filter((m) => m && (m.name === q || m.name.replace(/[市町村]$/, '') === q))
+      .slice(0, 3)
+  }
   const exact = list.filter((m) => m && m.name === q)
   const prefix = list.filter((m) => m && m.name !== q && m.name.startsWith(q))
   return [...exact, ...prefix].slice(0, 3)

@@ -102,10 +102,12 @@ export function QuickTopIntro() {
  * @param {boolean} areaSet 検索エリアが設定済み（成功）か。true の場合、
  *   場所入力欄を緑系（緑の枠線・薄い緑の背景）に表示する
  * @param {boolean} disabled 検索中などでの無効化
- * @param {Array | null} [candidates] 入力欄の下に表示する地名候補
+ * @param {Array | null} [candidates] 入力欄に重ねて表示する地名候補
  *   （geocodeCandidates() の戻り値）。サジェスト（入力中の候補）と
  *   「候補が複数あります」の提示で共通。null・空配列のときは非表示。
- *   GeocodeCandidateList（共通コンポーネント）で描画される。
+ *   GeocodeCandidateList（共通コンポーネント）で描画され、入力欄の下に
+ *   絶対配置で重ねる（下の要素を押し下げない。ユーザー指示 2026-12-16）。
+ *   履歴表示も同じ枠を使うため同様に重ねる。
  * @param {string | null} [candidatesHeading] 候補リスト上部の案内文。
  *   複数候補の提示時（「候補が複数あります。選んでください。」等）、
  *   サジェスト時は null。
@@ -131,7 +133,6 @@ export function QuickTopPlaceInput({
   geocoding = false,
   disabled = false,
   candidates = null,
-  floatCandidates = false,
   candidatesHeading = null,
   onCandidateSelect = null,
   onUseCurrentLocation = null,
@@ -182,7 +183,7 @@ export function QuickTopPlaceInput({
           highlight={highlight}
           errorId={locationError ? `${id}-error` : undefined}
         />
-        {floatCandidates && candidateList && (
+        {candidateList && (
           <div className="absolute inset-x-0 top-full z-40 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
             {candidateList}
           </div>
@@ -193,7 +194,6 @@ export function QuickTopPlaceInput({
           <span className="text-sm font-medium text-red-600 whitespace-pre-line">⚠️ {locationError}</span>
         </div>
       )}
-      {!floatCandidates && candidateList}
       {searchError && (
         <p role="alert" className="text-sm text-red-600">{searchError}</p>
       )}

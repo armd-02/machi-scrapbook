@@ -213,6 +213,8 @@ export async function fetchNearbyCandidates(lat, lon) {
  * 入力中のネットワーク問い合わせは行わない。
  * - 名前の部分一致で絞り込む（大小文字無視・候補名が入力を含む方向のみ。
  *   入力が候補名を含む逆方向は一致させない。駅候補と同じルール）
+ * - 1文字の入力は完全一致のみ（駅は「駅」を除いた名前との完全一致を含む。
+ *   ユーザー指示 2026-12-16）
  * - 駅は入力に「駅」が無くても当たる（「大阪」で「大阪駅」）
  * - 一致した候補は距離順のまま、表示上限（MAX_NEARBY_SUGGEST 件）に絞る。
  *   上限は「表示する候補」の上限であり、キャッシュ全体の上限ではない
@@ -223,7 +225,7 @@ export async function fetchNearbyCandidates(lat, lon) {
  */
 export function matchNearbyCandidates(candidates, query) {
   const q = (query || '').trim()
-  if (q.length < 2) return []
+  if (!q) return []
   const qLower = q.toLowerCase()
   // 駅名の「駅」を外した入力（「大阪駅」→「大阪」）でも駅に当たるようにする
   const qNoStation = qLower.replace(/駅$/, '')
@@ -231,6 +233,12 @@ export function matchNearbyCandidates(candidates, query) {
   return (candidates || [])
     .filter((c) => {
       const name = (c.name || '').toLowerCase()
+      // 1文字の入力: 完全一致のみ（駅は「駅」を除いた名前との完全一致も含む）
+      if (q.length === 1) {
+        if (name === qLower) return true
+        if (c.kind === '駅' && name.replace(/駅$/, '') === qLower) return true
+        return false
+      }
       if (name.includes(qLower)) return true
       if (c.kind === '駅' && qNoStation.length >= 2 && name.includes(qNoStation)) return true
       return false

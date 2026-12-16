@@ -40,6 +40,20 @@ describe('場所と施設の複合検索', () => {
     expect(compoundCriteria(split('高槻市 図書館')[0]).searchArea).toBeNull()
   })
 
+  it('駅のbboxに around メタデータを付与する（オーバーレイが円で描画される）', () => {
+    // 検索タブのオーバーレイ（bboxToOverlayGeoJSON）が矩形ではなく半径の円を
+    // 描くための情報。maxRadiusM は付けない（useSearchの2段階拡張を発火させない）
+    const target = split('高槻市駅 カフェ')[0]
+    const { bbox } = compoundCriteria(target)
+    expect(bbox.around).toEqual({ radiusM: 500, lat: target.lat, lon: target.lon })
+    // 半径変更（1kmに広げる）でも radiusM が追従する
+    const widened = compoundCriteria({ ...target, radius: 1000 })
+    expect(widened.bbox.around).toEqual({ radiusM: 1000, lat: target.lat, lon: target.lon })
+    // 自治体は around なし（従来どおり矩形）
+    const muni = compoundCriteria(split('高槻市 図書館')[0])
+    expect(muni.bbox.around).toBeUndefined()
+  })
+
   it('同名駅の候補に検索語を保持し、単語だけなら通常検索に戻す', () => {
     expect(split('日本橋 スタバ').map(item => item.term)).toEqual(['スタバ', 'スタバ'])
     expect(split('高槻駅')).toBeNull()

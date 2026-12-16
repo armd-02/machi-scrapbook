@@ -13,7 +13,7 @@
  *   旧都道府県名ベースのガード（isPrefectureCandidate）を置き換える
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates, splitPlaceTypeQuery, nameMatchesSplitQuery, aroundSearchArea, searchAreaAroundGeocode, searchAreaGeometry, AROUND_INITIAL_RADIUS_M, AROUND_EXPANDED_RADIUS_M } from '../geo'
+import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates, splitPlaceTypeQuery, nameMatchesSplitQuery, aroundSearchArea, searchAreaAroundGeocode, searchAreaGeometry, AROUND_INITIAL_RADIUS_M, AROUND_EXPANDED_RADIUS_M, displayNameWithOperator } from '../geo'
 import { clearCache } from '../overpass'
 
 // ---------- モックヘルパー ----------
@@ -1190,5 +1190,32 @@ describe('searchAreaGeometry（検索エリアの地図描画ジオメトリ）'
       const dy = (lat - 34.7) * 111.32
       expect(Math.sqrt(dx * dx + dy * dy)).toBeCloseTo(2, 1)
     }
+  })
+})
+
+describe('displayNameWithOperator（履歴・テキストボックス用の表示名に事業者名を付ける）', () => {
+  it('operator フィールド（stations.json 由来）を表示名に付ける', () => {
+    expect(displayNameWithOperator({ displayName: '大阪梅田', operator: '阪急電鉄' })).toBe('大阪梅田（阪急電鉄）')
+    expect(displayNameWithOperator({ displayName: '大阪梅田', operator: '阪神電気鉄道' })).toBe('大阪梅田（阪神電気鉄道）')
+  })
+
+  it('tags.operator（全国名前検索 Overpass 由来）にも対応する', () => {
+    expect(displayNameWithOperator({ displayName: '梅田', tags: { railway: 'station', operator: '阪急電鉄' } })).toBe('梅田（阪急電鉄）')
+  })
+
+  it('operator が無ければ displayName をそのまま返す（後方互換）', () => {
+    expect(displayNameWithOperator({ displayName: '梅田', operator: '' })).toBe('梅田')
+    expect(displayNameWithOperator({ displayName: '梅田' })).toBe('梅田')
+    expect(displayNameWithOperator({ displayName: '梅田', tags: {} })).toBe('梅田')
+  })
+
+  it('displayName に既に事業者名が含まれていれば二重付けしない', () => {
+    expect(displayNameWithOperator({ displayName: '大阪梅田（阪急電鉄）', operator: '阪急電鉄' })).toBe('大阪梅田（阪急電鉄）')
+  })
+
+  it('displayName が無い候補は表示名を返さない（null 安全）', () => {
+    expect(displayNameWithOperator(null)).toBeFalsy()
+    expect(displayNameWithOperator({ operator: '阪急電鉄' })).toBeFalsy()
+    expect(displayNameWithOperator({ displayName: '', operator: '阪急電鉄' })).toBe('')
   })
 })

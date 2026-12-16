@@ -2,7 +2,9 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, fireEvent, act, cleanup } from '@testing-library/react'
-import MapView from '../MapView'
+import MapView, { bboxToOverlayGeoJSON } from '../MapView'
+import { aroundSearchArea, squareBboxAround } from '../../utils/geo'
+import { haversineKm } from '../../utils/nearbyCandidates'
 import { AppContext } from '../../context/AppContext'
 import { BASEMAP_STYLE } from '../../utils/mapStyle'
 
@@ -598,5 +600,55 @@ describe('モバイル: マーカークリックでボトムシート（ポッ�
     const clicked = onMarkerClick.mock.calls[0][0]
     expect(clicked.id).toBe(9001)
     expect(mockState.api._state.popups.length).toBe(popupsBefore)
+  })
+})
+
+describe('検索範囲オーバーレイ: around 検索は矩形ではなく円のリング（around-overlay-circle）', () => {
+  // 複合検索（compoundCriteria・駅＋検索語）のbboxは around メタデータを
+  // 持つ。オーバーレイは半径の円（searchAreaGeometry のクローズドリング・65点）
+  // を描き、自治体bbox（aroundなし）は従来どおり矩形（5点）のまま。
+  it('bboxToOverlayGeoJSON: bbox.around ありは65点の円リング、なしは矩形', () => {
+    const area = aroundSearchArea({ lat: 34.7, lon: 135.5 })
+    const circle = bboxToOverlayGeoJSON(area)
+    expect(circle.features).toHaveLength(1)
+    expect(circle.features[0].geometry.type).toBe('LineString')
+    const ring = circle.features[0].geometry.coordinates
+    expect(ring).toHaveLength(65)
+    expect(ring[0]).toEqual(ring.at(-1))
+    // リング上の点は中心から半径1.0km
+    for (const [lon, lat] of ring) {
+      expect(haversineKm(34.7, 135.5, lat, lon) * 1000).toBeCloseTo(area.around.radiusM, 3)
+    }
+
+    // aroundなし（自治体bbox・地図範囲）は従来どおり矩形（5点）
+    const rect = bboxToOverlayGeoJSON(BBOX_OSAKA)
+    expect(rect.features[0].geometry.coordinates).toEqual([
+      [135.47, 34.66], [135.5, 34.66], [135.5, 34.69], [135.47, 34.69], [135.47, 34.66],
+    ])
+  })
+
+  it('複合検索のbbox（around付き）ではオーバーレイが円のリングになる', () => {
+    // compoundCriteria（高槻市駅 カフェ相当: 半径500m）と同じ形のbbox
+    const target = { lat: 34.84986, lon: 135.62325, radius: 500 }
+    const bbox = { ...squareBboxAround(target, (2 * 500) / 1000), around: { radiusM: 500, lat: target.lat, lon: target.lon }, source: 'geocode' }
+    renderMap({ bbox, bboxSource: 'geocode', results: [] })
+    fireLoad()
+    const map = getMap()
+    const src = map.getSource('bbox-overlay')
+    expect(src).toBeTruthy()
+    const ring = src._data.features[0].geometry.coordinates
+    expect(ring).toHaveLength(65)
+    expect(ring[0]).toEqual(ring.at(-1))
+    for (const [lon, lat] of ring) {
+      expect(haversineKm(target.lat, target.lon, lat, lon) * 1000).toBeCloseTo(500, 3)
+    }
+  })
+
+  it('自治体bbox（source: municipality）では従来どおり矩形を描画する', () => {
+    renderMap({ bbox: { ...BBOX_OSAKA, center: { lat: 34.675, lon: 135.485 } }, bboxSource: 'municipality', results: [] })
+    fireLoad()
+    const map = getMap()
+    const coords = map.getSource('bbox-overlay')._data.features[0].geometry.coordinates
+    expect(coords).toHaveLength(5)
   })
 })

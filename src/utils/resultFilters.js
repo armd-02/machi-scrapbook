@@ -18,6 +18,8 @@
  *     選択肢は cuisineFacetValues（フィルタ適用前の結果から集計）が提供する。
  *   - wifi:         WiFi有無（all | yes | no）。wifiStatus（3状態）と一致するものだけ。
  *     未登録（unknown）は「あり」にも「なし」にも含めない。
+ *   - wiki:         Wikipedia記事の有無（all | yes）。yes = tags.wikipedia タグが
+ *     解釈できる（parseWikipediaTag 非 null）。wikidata タグのみのものは対象外。
  *   - power:        電源有無（all | yes）。powerStatus（3状態）で 'yes' のものだけ。
  *   - wheelchair:   車椅子対応（しきい値型の単一選択）。'all' | 'gte_partial' | 'gte_yes'。
  *     'gte_partial' = 一部対応以上（yes/designated + limited）、'gte_yes' = 対応可のみ
@@ -52,6 +54,7 @@ import { getCategoriesForPurpose, getCategoryById } from '../data/categories'
 import { kerbHeightClass, barrierFreeGroup, hasBarrierFreeFeature, tactilePavingState } from './barrierFreeResults'
 import { wheelchairState } from './accessibility'
 import { powerStatus, wifiStatus } from './powerWifi'
+import { parseWikipediaTag } from './wikipedia'
 
 
 // ===== 料理ジャンルファセット（cuisine） =====
@@ -264,6 +267,18 @@ export function matchesKeyword(item, keyword) {
 export function matchesWifi(item, mode) {
   if (mode === 'all') return true
   return wifiStatus((item && item.tags) || {}) === mode
+}
+
+/**
+ * Wikipedia 記事の有無で絞る（'all' | 'yes'）。
+ * 'yes' = tags.wikipedia タグが解釈できるものがある（parseWikipediaTag が
+ * 非 null、例: 'ja:大阪城'）。wikidata タグのみのものは対象外
+ * （Wikipedia記事の有無が主旨のため）。判定ロジックはリンク表示と同じ
+ * wikipedia.js の parseWikipediaTag を共有する。
+ */
+export function matchesWiki(item, mode) {
+  if (mode === 'all') return true
+  return parseWikipediaTag(((item && item.tags) || {}).wikipedia) != null
 }
 
 /**
@@ -480,6 +495,7 @@ export function hasActiveFilters(filters) {
     Array.isArray(f.genres) ||
     (Array.isArray(f.cuisine) || (f.cuisine || '').trim() !== '') ||
     (f.wifi && f.wifi !== 'all') ||
+    (f.wiki && f.wiki !== 'all') ||
     (f.power && f.power !== 'all') ||
     wheelchairActive(f) ||
     (f.rating && f.rating !== 'all') ||
@@ -550,6 +566,7 @@ export function applyResultFilters(results, filters) {
 
   // 一覧・まちメモ帳共通: WiFi / 電源 / 車椅子 / ★評価
   if (f.wifi && f.wifi !== 'all') out = out.filter((r) => matchesWifi(r, f.wifi))
+  if (f.wiki && f.wiki !== 'all') out = out.filter((r) => matchesWiki(r, f.wiki))
   if (f.power && f.power !== 'all') out = out.filter((r) => matchesPower(r, f.power))
   if (wheelchairActive(f)) out = out.filter((r) => matchesWheelchair(r, f.wheelchair))
   if (f.rating && f.rating !== 'all') out = out.filter((r) => matchesRating(r, f.rating))

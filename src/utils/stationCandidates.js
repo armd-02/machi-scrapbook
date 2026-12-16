@@ -62,6 +62,14 @@ export function loadStationFile() {
 }
 
 /**
+ * モジュールレベルのキャッシュをクリアする（テスト用）。
+ * テストごとに stations.json のフェッチモックを差し替えられるようにする
+ */
+export function clearStationCache() {
+  cachePromise = null
+}
+
+/**
  * stations.json の行を表示用候補（周辺候補・自治体候補と同じ形状）に変換する。
  * 形式不正な行（要素数不足・名前が空・座標が数値でない・未知の種別）は除外する
  * @param {Array} rows loadStationFile の戻り値
@@ -100,6 +108,9 @@ export function stationFileToCandidates(rows) {
  * - 名前の部分一致で絞り込む（大小文字無視・候補名が入力を含む方向のみ。
  *   入力が候補名を含む逆方向は一致させない: 「島本町」と入力して「本町」が
  *   出るのはおかしいため。ユーザー指摘 2026-12-07）
+ * - 1文字の入力は完全一致のみ（駅は「駅」を除いた名前との完全一致を含む。
+ *   1文字の部分一致を全部出すと候補が多すぎるため。例: 「呉」→ 呉駅。
+ *   ユーザー指示 2026-12-16）
  * - 駅は入力に「駅」が無くても当たる（「大阪」で「大阪駅」）
  * - 路面電車・ケーブルカーは名前に「駅」が付かないことがあるため、
  *   通常の部分一致だけで扱う
@@ -109,10 +120,20 @@ export function stationFileToCandidates(rows) {
  */
 export function matchStationCandidates(candidates, query) {
   const q = (query || '').trim()
-  if (q.length < 2) return []
+  if (!q) return []
   const qLower = q.toLowerCase()
   // 駅名の「駅」を外した入力（「大阪駅」→「大阪」）でも駅に当たるようにする
   const qNoStation = qLower.replace(/駅$/, '')
+
+  // 1文字の入力: 完全一致のみ（駅は「駅」を除いた名前との完全一致も含む）
+  if (q.length === 1) {
+    return (candidates || []).filter((c) => {
+      const name = (c.name || '').toLowerCase()
+      if (name === qLower) return true
+      if (c.kind === '駅' && name.replace(/駅$/, '') === qLower) return true
+      return false
+    })
+  }
 
   return (candidates || []).filter((c) => {
     const name = (c.name || '').toLowerCase()

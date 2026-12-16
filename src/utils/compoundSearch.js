@@ -49,8 +49,16 @@ export function splitCompoundSearch(input, stations, municipalities) {
 
 export function compoundCriteria(target) {
   const { lat, lon, radius, term, areaId } = target
+  // (around 検索) 駅の半径指定は around メタデータを付与する。
+  // 検索タブのオーバーレイ（MapView の bboxToOverlayGeoJSON）が矩形ではなく
+  // 半径の円を描くための情報。maxRadiusM を付けないことで useSearch の
+  // 2段階拡張は発火しない（複合検索は半径内の単一クエリのため）。
   const bbox = radius
-    ? { ...squareBboxAround(target, 2 * radius / 1000), source: 'geocode' }
+    ? {
+        ...squareBboxAround(target, 2 * radius / 1000),
+        around: { radiusM: radius, lat, lon },
+        source: 'geocode'
+      }
     : { ...target.boundingbox, center: { lat, lon }, source: 'municipality' }
   const bounds = [bbox.south, bbox.west, bbox.north, bbox.east].join(',')
   const scope = radius ? `around:${radius},${lat},${lon}`

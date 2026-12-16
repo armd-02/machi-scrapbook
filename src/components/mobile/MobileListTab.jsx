@@ -38,7 +38,12 @@ import { isLastSaveOk, useMemocho } from '../../hooks/useMemocho'
 import { memochoKeyOf } from '../../utils/memocho'
 import { useSearch } from '../../hooks/useSearch'
 import { buildSearchCriteria } from '../../utils/searchCriteria'
-import { DEFAULT_BOOK_NAME, MAX_BOOKS } from '../../utils/scrapbooks'
+import { DEFAULT_BOOK_NAME, MAX_BOOKS, normalizeBookId } from '../../utils/scrapbooks'
+// (registration-sync-flow-review) 手動同期（公開地図へ反映）: スクラップブック画面と同じフロー
+import { useCmmSync } from '../../hooks/useCmmSync'
+import { getCmmOsmSession, startCmmOsmLogin } from '../../utils/cmmOsmSession'
+import { isSyncableMemo } from '../../utils/cmmSync'
+import SyncConfirmDialog from './SyncConfirmDialog'
 
 /**
  * (#59) モバイル「一覧」タブ
@@ -151,8 +156,14 @@ function PoiMobileList() {
   // (#73 U2) 保存フィードバックのトースト（約3秒で自動消滅）。
   // 取得バナーのトースト（StatusBanner）と同じ fixed＋自動消滅のパターンを倣う。
   const [memoToast, setMemoToast] = useOperationNotice()
+  // (registration-sync-flow-review) 保存のおともに同期の案内を添える: 公開冊子なら
+  // 「公開地図へ反映」で反映できることを、非公開冊子なら公開マップには反映されないことを
+  // 示す（非公開冊子への登録は同期不要であることが誤解なく伝わる）。
+  const syncHint = (book) => (book?.public === true
+    ? '。「公開地図へ反映」で公開マップに反映できます'
+    : '。非公開の冊子なので公開マップには反映されません')
   const handleMemoAdded = (bookName) =>
-    setMemoToast({ kind: 'success', transient: true, message: bookName ? `『${bookName}』に保存しました` : '保存しました' })
+    setMemoToast({ kind: 'success', transient: true, message: bookName ? `『${bookName}』に保存しました${syncHint(targetBook)}` : '保存しました' })
   const handleMemoFailed = () =>
     setMemoToast({ kind: 'error', message: '保存できませんでした。容量不足の可能性があります' })
 
@@ -177,6 +188,7 @@ function PoiMobileList() {
   const poiFilterSummary = [
     (poiFilters.nameFilter || '').trim() && `キーワード「${poiFilters.nameFilter.trim()}」`,
     poiFilters.wifi !== 'all' && 'Wi-Fi',
+    poiFilters.wiki !== 'all' && 'Wiki',
     poiFilters.power !== 'all' && '電源',
     poiFilters.wheelchair !== 'all' && '車椅子',
     Array.isArray(poiFilters.genres) && (poiFilters.genres.length
@@ -229,6 +241,50 @@ function PoiMobileList() {
   }
 
   const memocho = useMemocho()
+  // (registration-sync-flow-review) 手動同期（公開地図へ反映）。スクラップブック画面
+  // （MemochoSection）と同じ入口・同じフロー: 確認パネルのあと、登録冊子ではなく
+  // 公開設定済みの全冊子が対象になる。未ログインなら OSM 認証へ進み、復帰後の同期は
+  // 常駐している MemochoSection の復帰エフェクトが実行する。ここでは結果をトーストで表示。
+  // 公開冊子が無いときは無効化、同期中は二重押しできないようにする（syncing）。
+  const cmmSync = useCmmSync()
+  const [syncConfirmOpen, setSyncConfirmOpen] = useState(false)
+  const hasPublicBook = books.some((b) => b != null && b.public === true)
+  const syncTargetBooks = useMemo(
+    () => books.filter((b) => b != null && b.public === true)
+      .map((b) => ({
+        book: b,
+        count: memocho.active.filter((it) => normalizeBookId(it.bookId) === b.id && isSyncableMemo(it)).length,
+      })),
+    [books, memocho.active]
+  )
+
+  // 「公開地図へ反映」の入口: 同期を即実行せず、確認パネルを出す（MemochoSection と同じ）
+  function handleSyncClick() {
+    if (syncConfirmOpen) return
+    setSyncConfirmOpen(true)
+  }
+
+  // 確認パネルの「反映する」: パネルを閉じて認証→同期を実行（MemochoSection の runSyncFlow と同じ分岐）
+  async function runListSyncFlow() {
+    const session = getCmmOsmSession()
+    if (!session) {
+      // 未ログイン: OSM 認証へ進む（復帰後の同期は MemochoSection が担う）
+      try {
+        await startCmmOsmLogin()
+      } catch (error) {
+        setMemoToast({ kind: 'error', message: error.message })
+      }
+      return
+    }
+    const result = await cmmSync.runSync(session)
+    if (result == null) return // 同期実行中の重複は無視（runSync 側の guard）
+    if ((result.errors || []).length === 0) {
+      setMemoToast({ kind: 'success', transient: true, message: '公開地図へ反映しました' })
+    } else {
+      setMemoToast({ kind: 'error', message: result.errors[0]?.message ?? '公開地図へ反映できませんでした' })
+    }
+  }
+
   const selecting = activeTool === 'select'
   const [checkedKeys, setCheckedKeys] = useState(() => new Set())
   const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false)
@@ -258,7 +314,7 @@ function PoiMobileList() {
       return
     }
     setCheckedKeys(new Set())
-    setMemoToast({ kind: 'success', transient: true, message: `${added}件を『${targetBookName}』に追加しました` })
+    setMemoToast({ kind: 'success', transient: true, message: `${added}件を『${targetBookName}』に追加しました${syncHint(targetBook)}` })
   }
 
   const handleBulkRemove = () => {
@@ -451,7 +507,7 @@ function PoiMobileList() {
                     type="button"
                     onClick={handleBulkAdd}
                     disabled={!targetBookId || selectedItems.length === registeredCount}
-                    className="min-h-11 shrink-0 rounded-lg border border-primary-600 bg-primary-600 px-2.5 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-lg border border-primary-600 bg-primary-600 px-4 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     追加
                   </button>
@@ -462,7 +518,7 @@ function PoiMobileList() {
                       setBulkDeleteConfirm(true)
                     }}
                     disabled={registeredCount === 0}
-                    className="min-h-11 rounded-lg border border-rose-300 bg-white px-2.5 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="min-h-11 rounded-lg border border-rose-300 bg-white px-4 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     削除
                   </button>
@@ -480,6 +536,20 @@ function PoiMobileList() {
             aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加"
             onClick={() => { bookPicker.close(); setCreatingBook(true) }}>
             <MemoIcon name="bookAdd" />
+          </button>
+          {/* (registration-sync-flow-review) 手動同期（公開地図へ反映）ボタン。スクラップブック
+              画面の操作行と同じ見た目・同じ表記。同期は全公開冊子が対象。公開冊子が無い
+              ときは無効化し、title で理由を出す */}
+          <button type="button" className="memo-tool w-11 shrink-0 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
+            onClick={handleSyncClick}
+            disabled={!hasPublicBook || cmmSync.syncing}
+            aria-label={cmmSync.syncing ? '公開地図へ反映中' : '公開地図へ反映'}
+            title={cmmSync.syncing ? '公開地図へ反映中' : (hasPublicBook ? '公開地図へ反映' : '公開冊子がありません')}>
+            {cmmSync.syncing ? (
+              <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+            ) : (
+              <MemoIcon name="sync" />
+            )}
           </button>
           {registrationBookList}
         </div>
@@ -575,6 +645,14 @@ function PoiMobileList() {
             {memoToast.message}
           </OperationNotice>
         </div>
+      )}
+      {/* (registration-sync-flow-review) 「公開地図へ反映」の確認パネル（スクラップブック画面と同じ部品） */}
+      {syncConfirmOpen && (
+        <SyncConfirmDialog
+          targetBooks={syncTargetBooks}
+          onConfirm={() => { setSyncConfirmOpen(false); runListSyncFlow() }}
+          onCancel={() => setSyncConfirmOpen(false)}
+        />
       )}
       {/* (#77 第1段階-2) ローカル施設追加パネル（入口ボタンで開く） */}
       {addLocalOpen && (

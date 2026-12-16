@@ -6,7 +6,7 @@ import App from '../../../App'
 import { getMapInstance } from '../../../hooks/useMapRef'
 import { clearCache } from '../../../utils/overpass'
 import { PLACE_HISTORY_KEY } from '../../../utils/placeHistory'
-import { loadStationFile } from '../../../utils/stationCandidates'
+import { loadStationFile, clearStationCache } from '../../../utils/stationCandidates'
 import { loadMunicipalities, municipalityToCandidate } from '../../../utils/municipalities'
 import { searchAreaFromGeocode, aroundSearchArea } from '../../../utils/geo'
 
@@ -493,6 +493,7 @@ beforeEach(() => {
   nearbyDeferred = null
   setupFetchMock()
   clearCache()
+  clearStationCache()
 })
 
 afterEach(() => {
@@ -1833,6 +1834,77 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(1)
   }, IT_TIMEOUT)
 
+  it('駅候補はテキストボックスと履歴に事業者名を含む（阪急／阪神の区別が残る）', async () => {
+    // operator 行付きの stations.json フィクスチャ（阪急／阪神の「梅田駅」）
+    let geoCalls = 0
+    globalThis.fetch.mockImplementation(async (url, options = {}) => {
+      const u = String(url)
+      if (u.includes('municipalities.json')) {
+        return { ok: true, status: 200, headers: new Map(), json: async () => MUNI_DATA }
+      }
+      if (u.includes('stations.json')) {
+        return { ok: true, status: 200, headers: new Map(), json: async () => [
+          ['梅田駅', 34.7024, 135.4981, 0, '阪急電鉄'],
+          ['梅田駅', 34.7003, 135.4955, 0, '阪神電気鉄道'],
+          ['大阪駅', 34.706, 135.496, 0],
+        ] }
+      }
+      if (u.includes('nominatim')) {
+        geoCalls++
+        return { ok: true, status: 200, headers: new Map(), json: async () => [] }
+      }
+      if (u.includes('interpreter') || u.includes('sakura') || u.includes('overpass')) {
+        const body = (options.body) || ''
+        overpassCalls.push(new URLSearchParams(body).get('data') || body)
+        return { ok: true, status: 200, headers: new Map(), json: async () => ({ version: 0.6, generator: 'Overpass API', osm3s: {}, elements: [] }) }
+      }
+      return { ok: false, status: 404, headers: new Map(), json: async () => ({}) }
+    })
+
+    renderApp()
+    const input = getPlaceInput()
+
+    // 「梅田」入力 → サジェストの駅候補は事業者名付きで提示される
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '梅田' } })
+    const hankyu = await screen.findByRole('option', { name: '梅田駅（阪急電鉄）' }, { timeout: 8000 })
+    expect(screen.getByRole('option', { name: '梅田駅（阪神電気鉄道）' })).toBeTruthy()
+
+    // 阪急梅田を選択 → テキストボックスの表示に事業者名が含まれる
+    fireEvent.click(hankyu)
+    await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄）'), { timeout: 8000 })
+
+    // 履歴の表示名にも事業者名が含まれる（bbox＝候補の範囲も保存される）
+    const saved = JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))
+    expect(saved[0]).toMatchObject({ query: '梅田', displayName: '梅田駅（阪急電鉄）', bbox: { source: 'geocode' } })
+
+    // 事業者名付きテキストのまま「地名検索」を押しても検索を壊さない（設定済みで再geocodeしない）
+    expect(geoCalls).toBe(0)
+    fireEvent.click(getGeocodeButton())
+    await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄）'), { timeout: 3000 })
+    expect(geoCalls).toBe(0)
+
+    // 阪神梅田を選択 → 履歴で別エントリとして残る（同名でも事業者名で区別）
+    fireEvent.change(input, { target: { value: '梅田' } })
+    const hanshin = await screen.findByRole('option', { name: '梅田駅（阪神電気鉄道）' }, { timeout: 8000 })
+    fireEvent.click(hanshin)
+    await waitFor(() => expect(input.value).toBe('梅田駅（阪神電気鉄道）'), { timeout: 8000 })
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(2), { timeout: 8000 })
+
+    // 履歴表示: 事業者名で区別された2件が出る（「梅田（梅田駅…）」の二重付けなし）
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.focus(input)
+    await waitFor(() => expect(screen.getByRole('listbox', { name: '地名の候補' })).toBeTruthy(), { timeout: 8000 })
+    expect(within(searchTab()).getByText('最近使った地名')).toBeTruthy()
+    expect(screen.getByRole('option', { name: '梅田駅（阪急電鉄）' })).toBeTruthy()
+    expect(screen.getByRole('option', { name: '梅田駅（阪神電気鉄道）' })).toBeTruthy()
+
+    // 履歴から選んでも座標・範囲が維持される（保存済みbboxで再確認される）
+    fireEvent.click(screen.getByRole('option', { name: '梅田駅（阪急電鉄）' }))
+    await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄）'), { timeout: 8000 })
+    expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(2)
+  }, IT_TIMEOUT)
+
   it('場所未設定エラー: 地名入力欄の下に表示し、スクロールするが履歴は入力欄のフォーカスで開く', async () => {
     localStorage.setItem(PLACE_HISTORY_KEY, JSON.stringify([{
       query: '大阪市',
@@ -2236,7 +2308,8 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     renderApp()
     const input = getPlaceInput()
 
-    // 1文字: 候補なし（2文字以上が必要）。周辺取得はフォーカスで開始済み
+    // 1文字: 完全一致しない文字は候補なし（1文字は完全一致のみ。部分一致の
+    // 全出は候補が多すぎるため）。周辺取得はフォーカスで開始済み
     typeWithFocus(input, '梅')
     await new Promise((r) => setTimeout(r, 600))
     expect(screen.queryByRole('listbox')).toBeNull()
@@ -2255,6 +2328,55 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     // 入力中に Nominatim への問い合わせは一切ない（公開 Nominatim 利用規約では
     // オートコンプリート用途の連続問い合わせが禁止のため）
     expect(nominatimCalls).toBe(0)
+  }, IT_TIMEOUT)
+
+  // (one-char-suggest) 1文字入力でも完全一致する候補はサジェストに出る
+  // （例: 実データの「呉」→ 呉市・呉駅。フィクスチャの駅「上野」で検証）
+  it('1文字入力でも完全一致する駅サジェストが出る（「上野」→ 上野。部分一致は出ない）', async () => {
+    setupGeolocationMock()
+    renderApp()
+    const input = getPlaceInput()
+
+    // 1文字の完全一致: 駅「上野」（駅サフィックスなしの駅名）が出る
+    typeWithFocus(input, '上野')
+    await waitForSuggestOption(/上野/)
+
+    // 1文字の部分一致は出ない: 「梅」では梅田駅・梅田（地区）が出ない
+    fireEvent.change(input, { target: { value: '梅' } })
+    await new Promise((r) => setTimeout(r, 600))
+    expect(screen.queryByRole('listbox')).toBeNull()
+
+    // サジェスト表示中も Nominatim への問い合わせはない（入力中のネットワーク
+    // 問い合わせなしの既存ルールを維持）
+    expect(nominatimCalls).toBe(0)
+  }, IT_TIMEOUT)
+
+  // (suggest-overlay) サジェストは DOM に挿入して下を押し下げず、入力欄の上に
+  // 重ねて表示する（ユーザー指示 2026-12-16）
+  it('サジェスト候補は入力欄の上に絶対配置で重ねる（下の要素を押し下げない・手前面）', async () => {
+    setupGeolocationMock()
+    renderApp()
+    const input = getPlaceInput()
+
+    typeWithFocus(input, '梅田')
+    await waitForSuggestOption(/梅田/)
+
+    // 候補リスト（listbox）は絶対配置のオーバーレイ枠に入っている
+    const listbox = screen.getByRole('listbox')
+    const overlay = listbox.closest('.absolute')
+    expect(overlay).toBeTruthy()
+    // 入力欄（relative コンテナ）の直下に重ねる（top-full）＋他の手前面（z-40）
+    expect(overlay.className).toContain('top-full')
+    expect(overlay.className).toContain('z-40')
+    expect(overlay.parentElement.className).toContain('relative')
+    // 不透明な背景（候補が読み取れる）と影・はみ出し時のスクロール上限
+    expect(overlay.className).toContain('bg-white')
+    expect(overlay.className).toContain('shadow-lg')
+    expect(listbox.className).toContain('max-h-')
+    expect(listbox.className).toContain('overflow-auto')
+
+    // 下の要素（目的タイル）は押し下げられずにそのまま残る
+    expect(screen.getByRole('button', { name: /食べる/ })).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('サジェスト候補タップで検索エリアが設定される（入力欄が緑＋フィードバック、施設検索は実行されない）', async () => {

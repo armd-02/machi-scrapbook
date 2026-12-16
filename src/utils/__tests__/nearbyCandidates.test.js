@@ -231,11 +231,29 @@ describe('matchNearbyCandidates', () => {
       .toEqual(['富田1丁目', '富田2丁目', '富田3丁目', '富田4丁目', '富田5丁目', '富田6丁目', '富田7丁目', '富田8丁目'])
   })
 
-  it('入力が2文字未満なら空配列を返す（ネットワーク問い合わせなし）', () => {
+  it('空入力は空配列を返す（ネットワーク問い合わせなし）', () => {
     const cands = nineCandidateFixture()
-    expect(matchNearbyCandidates(cands, '富')).toEqual([])
     expect(matchNearbyCandidates(cands, '')).toEqual([])
     expect(matchNearbyCandidates(cands, '  ')).toEqual([])
+  })
+
+  // (one-char-suggest) 1文字入力は完全一致のみ（駅は「駅」を除いた名前の
+  // 完全一致も含む）。部分一致の全出は候補が多すぎるため行わない
+  it('1文字の入力は完全一致のみ当たる（「富」は部分一致出ない・1文字完全一致は出る）', () => {
+    const cands = nineCandidateFixture()
+    // 「摂津富田駅」を含むが部分一致は無効
+    expect(matchNearbyCandidates(cands, '富')).toEqual([])
+    // 「東町」等複数の地区名を含むが、完全一致（name === '町'）は無い → 空
+    expect(matchNearbyCandidates(cands, '町')).toEqual([])
+  })
+
+  it('1文字の完全一致した候補は出る（地区名・駅名の両方）', () => {
+    const cands = prepareNearbyCandidates([
+      area('呉', 34.37, 132.45),
+      station('呉駅', 34.37, 132.45),
+      area('呉町', 34.37, 132.45),
+    ], CENTER)
+    expect(matchNearbyCandidates(cands, '呉').map((c) => c.name)).toEqual(['呉', '呉駅'])
   })
 
   it('一致がなければ空配列を返す', () => {

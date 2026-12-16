@@ -4,7 +4,7 @@ import { splitCompoundSearch, compoundCriteria } from '../utils/compoundSearch'
 import { useSearch } from './useSearch'
 import { buildSearchCriteria } from '../utils/searchCriteria'
 import { boundsToBbox, isValidBbox } from '../utils/searchBbox'
-import { GEOCODE_CANDIDATE_LIMIT, checkBboxSize, geocodeCandidates, isBboxTooLarge, isMunicipalityCandidate, mergeGeocodeCandidates, searchAreaFromGeocode, searchAreaAroundGeocode, sortCandidatesByDistance, viewboxAround, overpassNameSearch } from '../utils/geo'
+import { GEOCODE_CANDIDATE_LIMIT, checkBboxSize, geocodeCandidates, isBboxTooLarge, isMunicipalityCandidate, mergeGeocodeCandidates, searchAreaFromGeocode, searchAreaAroundGeocode, sortCandidatesByDistance, viewboxAround, overpassNameSearch, displayNameWithOperator } from '../utils/geo'
 import { matchNearbyCandidates } from '../utils/nearbyCandidates'
 import { loadStationFile, stationFileToCandidates, matchStationCandidates, matchStationCandidatesExact, combineSuggestCandidates, unifySuggestCandidates } from '../utils/stationCandidates'
 import { useNearbyPlaceCandidates } from './useNearbyPlaceCandidates'
@@ -156,7 +156,7 @@ export function useLocationSearch(idPrefix = 'search') {
     // handlePlaceQueryChange が最新のデータで再計算する）
     if (suggestCountsRef.current.muni > 0 || suggestCountsRef.current.sugg > 0) return
     const q = placeQuery.trim()
-    setMuniSuggest(q.length >= 2
+    setMuniSuggest(q.length >= 1
       ? matchMunicipalities(municipalities, q).map(municipalityToCandidate)
       : [])
   }, [municipalities, placeAreaSet])
@@ -166,7 +166,7 @@ export function useLocationSearch(idPrefix = 'search') {
   // いたケースに対応）
   useEffect(() => {
     const q = placeQuery.trim()
-    if (q.length < 2) return
+    if (!q) return
     // 検索エリアが設定済みなら再導出しない（候補選択の瞬間に通信中だった
     // 周辺候補の結果が後から届いても、候補リストを再表示させない）。入力が
     // 編集されると placeAreaSet がクリアされるので、その後はリストが再表示
@@ -527,7 +527,8 @@ export function useLocationSearch(idPrefix = 'search') {
       }
       // 自治体候補は従来どおり bbox、それ以外（駅・地物など）は around 半径 1.0km
       const areaBbox = areaForCandidate(result)
-      confirmPlace({ query: q, displayName: result.displayName, bbox: { ...areaBbox, source: 'geocode' } })
+      // 表示名に事業者名を含める（候補タップ経路と同じ: 履歴・テキストボックスで区別できる）
+      confirmPlace({ query: q, displayName: displayNameWithOperator(result), bbox: { ...areaBbox, source: 'geocode' } })
     } catch (error) {
       setSearchError(error.message || '地名検索に失敗しました')
     } finally {
@@ -619,12 +620,12 @@ export function useLocationSearch(idPrefix = 'search') {
 
     const q = value.trim()
     // 自治体候補: 静的データでローカル計算するため即座に表示する
-    setMuniSuggest(q.length >= 2
+    setMuniSuggest(q.length >= 1
       ? matchMunicipalities(municipalities, q).map(municipalityToCandidate)
       : [])
     // 駅候補（全国駅ファイル）＋周辺候補（地区・公園）: 端末内で照合して
     // 結合する（位置が分かっていれば距離順・分からなければ駅→周辺の順）
-    setSuggestCandidates(q.length >= 2
+    setSuggestCandidates(q.length >= 1
       ? combineSuggestCandidates(
           matchStationCandidates(stations, q),
           matchNearbyCandidates(nearby.candidates, q),
@@ -673,7 +674,9 @@ export function useLocationSearch(idPrefix = 'search') {
     // 'municipality'、それ以外（Nominatim・周辺Overpassキャッシュ由来）→ 'geocode'
     confirmPlace({
       query: placeQuery.trim() || candidate.displayName,
-      displayName: candidate.displayName,
+      // 駅候補の事業者名を表示名に含める（履歴・テキストボックスで
+      // 阪急／阪神のどちらの駅か区別できるように。無ければそのまま）
+      displayName: displayNameWithOperator(candidate),
       placeLabel: candidate.name || candidate.displayName,
       // (#xx) 自治体候補（代表点あり）のときは bbox に center を付ける（距離計算の基準点）
       bbox: attachMunicipalityCenter({
@@ -771,10 +774,16 @@ export function useLocationSearch(idPrefix = 'search') {
   // pendingCandidates を表示
   const showHistory = placeFocused && !placeQuery.trim() && placeHistory.length > 0
   const unifiedSuggest = showHistory
-    ? placeHistory.map((entry) => ({
-        ...entry,
-        label: entry.query === entry.displayName ? entry.query : `${entry.query}（${entry.displayName}）`,
-      }))
+    ? placeHistory.map((entry) => {
+        // 表示ラベル: 検索語が表示名の先頭なら表示名だけを使う
+        // （駅候補は表示名に事業者名が付く: 「大阪梅田」→「大阪梅田（阪急電鉄）
+        // 」を「大阪梅田（大阪梅田（阪急電鉄））」と二重付けしない）。
+        // 既存の履歴データ（事業者名なし）も従来どおり表示できる
+        const label = entry.query && entry.displayName && entry.displayName.startsWith(entry.query)
+          ? entry.displayName
+          : entry.query === entry.displayName ? entry.query : `${entry.query}（${entry.displayName}）`
+        return { ...entry, label }
+      })
     : pendingCandidates ?? (placeFocused ? unifySuggestCandidates(muniSuggest, suggestCandidates, suggestCenter, placeQuery) : [])
   const candidatesHeading = showHistory
     ? '最近使った地名'
