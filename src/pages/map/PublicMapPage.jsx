@@ -355,8 +355,6 @@ export default function PublicMapPage() {
   }
 
   const handleBackToList = () => window.history.back()
-  const mapBookKey = showDirectDetail ? (bookKey || bookMeta?.book_key) : selectedBook?.key
-  const mapBookOwner = showDirectDetail ? userid : selectedBook?.userid ?? userid
 
   return (
     <AppContext.Provider value={{ state, dispatch }}>
@@ -405,16 +403,6 @@ export default function PublicMapPage() {
             <h2 className="scrapbook-title min-w-0 break-words text-lg font-bold">
               {title}
             </h2>
-          )}
-          {mapBookKey && mapBookOwner && (
-            <a
-              className="inline-flex min-h-11 w-fit shrink-0 items-center gap-2 rounded-lg border border-[var(--book-line)] bg-[var(--book-paper)] px-3 text-sm font-semibold text-[var(--book-ink)] hover:border-[var(--book-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--book-accent)]"
-              href={`/map/?${new URLSearchParams({ userid: mapBookOwner, book_key: mapBookKey })}`}
-              aria-label="この冊子を地図で見る"
-            >
-              <span aria-hidden="true">🗺️</span>
-              地図で見る
-            </a>
           )}
         </div>
         {showDirectDetail ? (
