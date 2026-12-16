@@ -148,6 +148,18 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
     created_at TEXT NOT NULL
 )
 SQL);
+        // システム管理画面（server/api/admin.php）の管理者テーブル。
+        // 環境変数 SCRAPBOOK_ADMIN_OSM_IDS の OSM ID は常に管理者扱い
+        // （このテーブルが空でも初期管理者で締め出さない）で、
+        // このテーブルはテーブル由来の管理者を保持する。
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS admins (
+    osm_id          INTEGER PRIMARY KEY,
+    display_name    TEXT NOT NULL DEFAULT '',
+    added_by_osm_id INTEGER NULL,
+    created_at      TEXT NOT NULL
+)
+SQL);
         // MCP OAuth 認可サーバー用（server/api/oauth.php）。oauth_pending は
         // OSM 認可待ち、oauth_codes はクライアントへ渡す認可コード。
         $this->pdo->exec(<<<'SQL'
@@ -563,6 +575,51 @@ SQL);
         $stmt->execute([hash('sha256', $token), $now]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* admins（システム管理画面）                                          */
+    /* ------------------------------------------------------------------ */
+
+    /** 管理者（テーブル由来）を登録日時の順に返す */
+    public function listAdmins(): array
+    {
+        $rows = $this->pdo->query(
+            'SELECT osm_id, display_name, added_by_osm_id, created_at FROM admins ORDER BY created_at, osm_id'
+        )->fetchAll();
+        return $rows;
+    }
+
+    /** OSM ID の管理者行を返す（なければ null） */
+    public function findAdmin(int $osmId): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT osm_id, display_name, added_by_osm_id, created_at FROM admins WHERE osm_id = ?'
+        );
+        $stmt->execute([$osmId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * 管理者を追加する。既存なら display_name だけを更新して成功扱い
+     * （冪等。created_at / added_by_osm_id は最初の登録のまま残す）。
+     */
+    public function addAdmin(int $osmId, string $displayName, ?int $addedByOsmId = null): void
+    {
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO admins (osm_id, display_name, added_by_osm_id, created_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT(osm_id) DO UPDATE SET display_name = excluded.display_name'
+        );
+        $stmt->execute([$osmId, $displayName, $addedByOsmId, self::now()]);
+    }
+
+    /** 管理者を削除する。削除したら true、行がなければ false */
+    public function removeAdmin(int $osmId): bool
+    {
+        $stmt = $this->pdo->prepare('DELETE FROM admins WHERE osm_id = ?');
+        $stmt->execute([$osmId]);
+        return $stmt->rowCount() > 0;
     }
 
     /* ------------------------------------------------------------------ */

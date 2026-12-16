@@ -2,7 +2,15 @@
 // @vitest-environment-options {"url":"https://machi-scrapbook.openacrossbase.net/"}
 import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getCmmOsmSession, resumeCmmOsmSync, startCmmOsmLogin, takeCmmOsmReturn } from '../cmmOsmSession.js'
+import {
+  getCmmOsmSession,
+  resumeCmmOsmSync,
+  startCmmOsmLogin,
+  takeAdminLoginHandoff,
+  takeCmmOsmReturn,
+} from '../cmmOsmSession.js'
+
+const adminHandoffKey = 'machi-admin-handoff-v1'
 
 const origin = 'https://machi-scrapbook.openacrossbase.net'
 const callbackPath = '/oauth/callback/'
@@ -205,5 +213,79 @@ describe('目的パラメータ（#75 公開冊子復元）', () => {
     )
     expect(result.error.kind).toBe('auth')
     expect(result.purpose).toBe('restore')
+  })
+})
+
+describe('管理画面ログインの purpose "admin"', () => {
+  it('startCmmOsmLogin({ purpose: "admin" }) は "admin" が保存される', async () => {
+    const realWindow = window
+    const assign = vi.fn()
+    vi.stubGlobal('window', { ...realWindow, location: { origin, search: '/admin/', assign } })
+    await startCmmOsmLogin({ purpose: 'admin' })
+    expect(JSON.parse(sessionStorage.getItem(storageKey)).purpose).toBe('admin')
+  })
+
+  it('成功時、トークンを sessionStorage に受け渡して /admin/ へ戻る', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(profile)))
+    sessionStorage.setItem(
+      storageKey,
+      JSON.stringify({ verifier, state, startedAt: Date.now(), search: '', purpose: 'admin' }),
+    )
+    const realWindow = window
+    const replace = vi.fn()
+    vi.stubGlobal('window', {
+      ...realWindow,
+      location: { pathname: callbackPath, search: `?code=valid-code&state=${state}`, origin, replace },
+    })
+
+    resumeCmmOsmSync()
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/admin/'))
+
+    const handoff = takeAdminLoginHandoff()
+    expect(handoff).toMatchObject({ token, userid: profile.userid, osm_id: profile.osm_id })
+    // 読み取り同時消去（1回目で消費され、2回目は null）
+    expect(takeAdminLoginHandoff()).toBeNull()
+    expect(sessionStorage.getItem(storageKey)).toBeNull()
+  })
+
+  it('認証失敗時はエラーメッセージを受け渡して /admin/ へ戻る', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    sessionStorage.setItem(
+      storageKey,
+      JSON.stringify({ verifier, state, startedAt: Date.now(), search: '', purpose: 'admin' }),
+    )
+    const realWindow = window
+    const replace = vi.fn()
+    vi.stubGlobal('window', {
+      ...realWindow,
+      location: { pathname: callbackPath, search: '?code=valid-code&state=wrong', origin, replace },
+    })
+
+    resumeCmmOsmSync()
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/admin/'))
+
+    const handoff = takeAdminLoginHandoff()
+    expect(typeof handoff.error).toBe('string')
+    expect(handoff.token).toBeUndefined()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('takeAdminLoginHandoff は期限切れ・不正なレコードを null にする', () => {
+    const valid = { token, userid: 'u', osm_id: 1, expiresAt: Date.now() + 1000 }
+    const invalid = [
+      { ...valid, token: 'short' },
+      { ...valid, userid: '' },
+      { ...valid, osm_id: 0 },
+      { ...valid, expiresAt: Date.now() - 1 },
+      { broken: true },
+    ]
+    for (const entry of invalid) {
+      sessionStorage.setItem(adminHandoffKey, JSON.stringify(entry))
+      expect(takeAdminLoginHandoff()).toBeNull()
+    }
+    sessionStorage.setItem(adminHandoffKey, 'not json')
+    expect(takeAdminLoginHandoff()).toBeNull()
+    sessionStorage.setItem(adminHandoffKey, JSON.stringify({ error: ' Boom ' }))
+    expect(takeAdminLoginHandoff()).toEqual({ error: ' Boom ' })
   })
 })

@@ -47,12 +47,13 @@ export default defineConfig(({ mode }) => ({
     // 単一チャンクにすると主バンドルが肥大し chunkSize 警告が出る。
     // vendor として分割し、主バンドルを軽く・maplibre をキャッシュ可能にする。
     rollupOptions: {
-      // メインアプリ、公開マップ、OSM 認証の戻り先をそれぞれ静的配信する。
+      // メインアプリ、公開マップ、OSM 認証の戻り先、システム管理画面をそれぞれ静的配信する。
       input: {
         main: 'index.html',
         map: 'map/index.html',
         scrapbooks: 'scrapbooks/index.html',
-        oauthCallback: 'oauth/callback/index.html'
+        oauthCallback: 'oauth/callback/index.html',
+        admin: 'admin/index.html'
       },
       output: {
         manualChunks: {

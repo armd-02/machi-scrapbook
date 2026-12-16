@@ -80,3 +80,10 @@ export function getEndpointLabel(endpointId) {
   const endpoint = OVERPASS_ENDPOINTS[endpointId] || OVERPASS_ENDPOINTS[DEFAULT_ENDPOINT]
   return endpoint.label
 }
+
+/**
+ * GA4 測定ID（管理画面の GA4 セクション用）。未設定なら空文字。
+ * 設定例: 'GXXXXXXXXXX'。空のときは管理画面に「未設定」と表示する。
+ * 測定タグの埋め込み・データ接続自体は別途の作業（このIDの表示のみ）。
+ */
+export const GA4_MEASUREMENT_ID = ''

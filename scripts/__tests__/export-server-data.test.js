@@ -16,7 +16,7 @@ import { describe, it, expect } from 'vitest'
 
 import { CATEGORIES, CATEGORY_GROUPS } from '../../src/data/categories.js'
 import { PRESET_LABELS } from '../../src/data/presetLabels.js'
-import { buildTaxonomy, buildLabels, serialize } from '../../scripts/export-server-data.mjs'
+import { buildTaxonomy, buildLabels, buildPrefBboxes, serialize } from '../../scripts/export-server-data.mjs'
 
 const SERVER_DATA_DIR = join(process.cwd(), 'server', 'data')
 
@@ -72,5 +72,31 @@ describe('export-server-data: server/data/ の JSON は定義と一致してい�
     // PRESET_LABELS と同じ並び（先頭・末尾の label が一致する）
     expect(labels[0].label).toBe(PRESET_LABELS[0].label)
     expect(labels[labels.length - 1].label).toBe(PRESET_LABELS[PRESET_LABELS.length - 1].label)
+  })
+
+  it('prefbboxes.json が public/data/municipalities.json の再生成内容と一致する', () => {
+    const municipalities = JSON.parse(
+      readFileSync(join(process.cwd(), 'public', 'data', 'municipalities.json'), 'utf8')
+    )
+    const expected = serialize(buildPrefBboxes(municipalities.municipalities))
+    expect(readServerFile('prefbboxes.json')).toBe(expected)
+  })
+
+  it('prefbboxes.json の契約: 各要素が { name, prefecture, bbox: [south, west, north, east] }', () => {
+    const data = JSON.parse(readServerFile('prefbboxes.json'))
+    expect(typeof data.source).toBe('string')
+    expect(Array.isArray(data.municipalities)).toBe(true)
+    expect(data.municipalities.length).toBeGreaterThan(0)
+    for (const m of data.municipalities) {
+      expect(typeof m.name).toBe('string')
+      expect(typeof m.prefecture).toBe('string')
+      expect(m.prefecture).not.toBe('')
+      expect(Array.isArray(m.bbox)).toBe(true)
+      expect(m.bbox.length).toBe(4)
+      const [south, west, north, east] = m.bbox
+      for (const v of m.bbox) expect(typeof v).toBe('number')
+      expect(south).toBeLessThanOrEqual(north)
+      expect(west).toBeLessThanOrEqual(east)
+    }
   })
 })

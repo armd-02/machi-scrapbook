@@ -10,6 +10,21 @@
 
 復旧時はアプリからの DB アクセスとバックアップの実行を止めます。使用するスナップショットを `private/scrapbook.sqlite3`（または設定済みの DB パス）にコピーして差し替え、元の DB の `-wal` と `-shm` ファイルが残っていれば削除してからアプリを再開してください。
 
+## システム管理画面の管理者設定
+
+管理 API（`server/api/admin.php`）は Bearer 認証済みかつ管理者のユーザーだけを許可します。管理者は次の2つの由来で判定します。
+
+1. **環境変数 `SCRAPBOOK_ADMIN_OSM_IDS`**（カンマ区切りの OSM ID）。常に管理者扱いで、`admins` テーブルが空でも初期管理者で締め出しません。この由来の管理者は削除できません。
+2. **`admins` テーブル**（管理者追加 API `POST ?action=admins` で登録）。削除できますが、実効的な管理者が0人になる操作はできません。
+
+デプロイ時の設定方法:
+
+1. 初期管理者は K_Sakanoshita です。OSM ID は本番 DB の `users` テーブルで確認します（例: `sqlite3 private/scrapbook.sqlite3 'SELECT osm_id, display_name FROM users;'`）。
+2. 確認した OSM ID をcron／Webサーバーの実行環境変数 `SCRAPBOOK_ADMIN_OSM_IDS` に設定します（複数の場合はカンマ区切り）。例: `SCRAPBOOK_ADMIN_OSM_IDS=123456`
+3. 既存DBには初回アクセス時に `admins` テーブルが自動で作られます（既存の冪等スキーマ準備と同じ方式）。
+
+`SCRAPBOOK_DB_PATH` と同様に、Web（php-cgi）とcronの両方の実行環境で参照されます。環境側の変更が必要ないよう、既定値はありません（未設定でもテーブル由来の管理者は使えます）。
+
 ## MCP OAuth のメタデータ
 
 デプロイ時は、さくらのドキュメントルート `www` 直下の `.well-known` に、次の公開パスで各スクリプトの JSON 応答が返るように配置します。

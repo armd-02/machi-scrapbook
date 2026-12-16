@@ -4,6 +4,11 @@ const APP_ORIGIN = 'https://machi-scrapbook.openacrossbase.net'
 const CALLBACK_PATH = '/oauth/callback/'
 const REDIRECT_URI = APP_ORIGIN + CALLBACK_PATH
 const PENDING_KEY = 'machi-cmm-oauth-v1'
+// 管理画面（/admin/）へのログイン受け渡しキー。OAuth 復帰はメインアプリの
+// /oauth/callback/ で行われるため、取得したトークンは sessionStorage 経由で
+// /admin/ ページへ渡す（メモリ内のセッションはページを跨がないため）。
+const ADMIN_HANDOFF_KEY = 'machi-admin-handoff-v1'
+const ADMIN_RETURN_PATH = '/admin/'
 const FLOW_TIMEOUT_MS = 10 * 60 * 1000
 const SERVER_URL = 'https://armd-01.sakura.ne.jp/machi-scrapbook-server'
 const OSM_AUTHORIZE_URL = 'https://www.openstreetmap.org/oauth2/authorize'
@@ -42,8 +47,8 @@ function authError(message = AUTH_EXPIRED) {
   return new CmmError({ kind: 'auth', message })
 }
 
-/** 認証フローの目的（'sync' = 通常同期 / 'restore' = 公開冊子の復元のみ） */
-const VALID_PURPOSES = ['sync', 'restore']
+/** 認証フローの目的（'sync' = 通常同期 / 'restore' = 公開冊子の復元 / 'admin' = 管理画面ログイン） */
+const VALID_PURPOSES = ['sync', 'restore', 'admin']
 
 function normalizePurpose(purpose) {
   return VALID_PURPOSES.includes(purpose) ? purpose : 'sync'
@@ -51,8 +56,9 @@ function normalizePurpose(purpose) {
 
 /**
  * OSM ログインを開始する。
- * @param {{ purpose?: 'sync' | 'restore' }} [options]
- *   purpose: 認証後の処理の種別（'sync' = 通常同期、'restore' = 公開冊子の復元のみ）。
+ * @param {{ purpose?: 'sync' | 'restore' | 'admin' }} [options]
+ *   purpose: 認証後の処理の種別（'sync' = 通常同期、'restore' = 公開冊子の復元のみ、
+ *   'admin' = 管理画面ログイン。成功でトークンを sessionStorage に受け渡し /admin/ へ戻す）。
  *   保留レコード（sessionStorage）に保存し、OAuth 復帰時に消費する。
  */
 export async function startCmmOsmLogin({ purpose = 'sync' } = {}) {
@@ -225,9 +231,38 @@ export function resumeCmmOsmSync() {
     // An unreadable or already consumed flow is handled like an invalid callback.
   }
   const search = new URLSearchParams(typeof pending?.search === 'string' ? pending.search : '')
+  const purpose = normalizePurpose(pending?.purpose)
+  if (purpose === 'admin') {
+    // 管理画面ログイン: 通常フロー（/?view=memo への復帰＋takeCmmOsmReturn）ではなく、
+    // 取得したトークンを sessionStorage に受け渡して /admin/ へ戻る。
+    const back = () => window.location.replace(adminReturnPath())
+    finishLogin(callback, pending).then(
+      (session) => {
+        try {
+          saveAdminLoginHandoff({
+            token: getActiveBearerToken(),
+            userid: session.userid,
+            osm_id: session.osm_id,
+            expiresAt: activeSession?.expiresAt ?? Date.now(),
+          })
+        } catch {
+          // ストレージが使えない場合は /admin/ 側で未ログインとして扱う
+        }
+        back()
+      },
+      (error) => {
+        try {
+          saveAdminLoginHandoff({ error: error?.message ?? AUTH_EXPIRED })
+        } catch {
+          // 同上
+        }
+        back()
+      },
+    )
+    return
+  }
   search.set('view', 'memo')
   window.history.replaceState(null, '', `/?${search}`)
-  const purpose = normalizePurpose(pending?.purpose)
   returnedSession = finishLogin(callback, pending).then(
     (session) => ({ session, purpose }),
     (error) => ({ error, purpose }),
@@ -238,4 +273,45 @@ export function takeCmmOsmReturn() {
   const result = returnedSession
   returnedSession = null
   return result
+}
+
+/**
+ * 管理画面ログインの受け渡しを取り出す（読み取り同時に sessionStorage から削除）。
+ * 成功時の { token, userid, osm_id }、認証エラー時の { error } を返す。
+ * 何もしなかった（または壊れた/期限切れの）レコードは null。
+ * /admin/ ページの初回マウントで1回だけ消費する。
+ */
+export function takeAdminLoginHandoff() {
+  let raw
+  try {
+    raw = sessionStorage.getItem(ADMIN_HANDOFF_KEY)
+    sessionStorage.removeItem(ADMIN_HANDOFF_KEY)
+  } catch {
+    return null
+  }
+  if (!raw) return null
+  let data
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!data || typeof data !== 'object') return null
+  if (typeof data.error === 'string' && data.error !== '') return { error: data.error }
+  if (typeof data.token === 'string' && /^[a-f0-9]{64}$/.test(data.token)
+    && typeof data.userid === 'string' && data.userid.trim() !== ''
+    && Number.isSafeInteger(data.osm_id) && data.osm_id > 0
+    && Number.isSafeInteger(data.expiresAt) && Date.now() < data.expiresAt) {
+    return { token: data.token, userid: data.userid, osm_id: data.osm_id }
+  }
+  return null
+}
+
+/** 管理画面ログインの受け渡しを sessionStorage に書いて /admin/ へ戻す（テスト容易化のため閉じない）。 */
+export function saveAdminLoginHandoff(entry) {
+  sessionStorage.setItem(ADMIN_HANDOFF_KEY, JSON.stringify(entry))
+}
+
+export function adminReturnPath() {
+  return ADMIN_RETURN_PATH
 }

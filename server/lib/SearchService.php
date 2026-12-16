@@ -506,6 +506,56 @@ final class SearchService
         return null;
     }
 
+    /**
+     * タグ集合が一致するカテゴリ ID を taxonomy 内で判定する。
+     *
+     * derivedLabel のカテゴリ照合と同じ規則セマンティクスに、除外条件
+     * （exclude）を加えたもの（src/utils/categoryMatch.js とも同じ意味）。
+     * システム管理画面の統計（server/api/admin.php）がメモのタグを
+     * 施設種別別に数えるために使う。判定不能なら null。
+     *
+     * @param array $tags メモのタグ（連想配列）
+     * @param array $taxonomy taxonomy.json の中身（['categories' => [...]]）
+     */
+    public static function categoryIdForTags(array $tags, array $taxonomy): ?string
+    {
+        $categories = array_column($taxonomy['categories'] ?? [], null, 'id');
+        foreach (self::CATEGORY_ORDER as $id) {
+            if (!isset($categories[$id])) {
+                continue;
+            }
+            $category = $categories[$id];
+            $matches = array_filter($category['tags'], static function (array $rule) use ($tags): bool {
+                if ($rule['values'] === []) {
+                    if (!isset($tags[$rule['key']])) {
+                        return false;
+                    }
+                } elseif (!in_array($tags[$rule['key']] ?? null, $rule['values'], true)) {
+                    return false;
+                }
+                // 要求条件（require）: キーの存在を要求する（entrance-gate-category）
+                if (isset($rule['require']['key']) && !isset($tags[$rule['require']['key']])) {
+                    return false;
+                }
+                // 除外条件（exclude）: 除外キーが付いていて除外値なら不整合
+                // （キー未設定の要素は残す。categoryMatch.js と同じ意味）
+                if (isset($rule['exclude']) && is_array($rule['exclude'])
+                    && !empty($rule['exclude']['values'])) {
+                    $excludeKey = (string) $rule['exclude']['key'];
+                    if (isset($tags[$excludeKey])
+                        && in_array($tags[$excludeKey], $rule['exclude']['values'], true)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+            if ($matches && ($category['logic'] !== 'and' || count($matches) === count($category['tags']))) {
+                return $id;
+            }
+        }
+        return null;
+    }
+
     private static function rawLabel(array $tags): string
     {
         foreach (array_slice(self::TAG_PRIORITY, 0, -1) as $key) {
