@@ -363,27 +363,36 @@ export default function PublicMapPage() {
             （アプリ本体へのリンク）＋ハンバーガーメニュー（PublicMapMenu） */}
         <ScrapbookHeaderLayout
           title={
+            showDirectDetail ? (
+              // 直接詳細: 冊子名＋所有者をヘッダーに出す。冊子名はリンクにしない
+              // （押すとアプリ本体へ飛ぶと誤解するため）。本体へのリンクはアイコンのみ
+              <span className="flex min-w-0 items-center gap-2.5">
+                <a
+                  href={import.meta.env.BASE_URL}
+                  aria-label="まちのスクラップブック本体を開く"
+                  className="shrink-0"
+                >
+                  <AppIcon className="w-9 h-9" />
+                </a>
+                <span className="min-w-0">
+                  <span className="scrapbook-title block truncate text-xl font-bold">
+                    {displayBookName ?? `${userid}さんの公開スクラップブック`}
+                  </span>
+                  {displayBookName && (
+                    <span className="block truncate text-xs text-slate-500">{userid}さんの公開スクラップブック</span>
+                  )}
+                </span>
+              </span>
+            ) : (
               <a
                 href={import.meta.env.BASE_URL}
                 aria-label="まちのスクラップブック本体を開く"
                 className="flex items-center gap-2.5"
               >
                 <AppIcon className="w-9 h-9 shrink-0" />
-                {/* 直接詳細では冊子名＋所有者をヘッダーに出す（下の見出し行は廃止）。
-                    それ以外は公開マップ向けタイトル。リンク先はアプリ本体のまま */}
-                {showDirectDetail ? (
-                  <span className="min-w-0">
-                    <span className="scrapbook-title block truncate text-xl font-bold">
-                      {displayBookName ?? `${userid}さんの公開スクラップブック`}
-                    </span>
-                    {displayBookName && (
-                      <span className="block truncate text-xs text-slate-500">{userid}さんの公開スクラップブック</span>
-                    )}
-                  </span>
-                ) : (
-                  <span className="scrapbook-title text-xl font-bold">まちの公開スクラップブック</span>
-                )}
+                <span className="scrapbook-title text-xl font-bold">まちの公開スクラップブック</span>
               </a>
+            )
           }
           navigation={<PublicDiscoveryNav current="books" inHeader />}
           actions={
@@ -796,9 +805,9 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
       <div id="pm-facilities" ref={listPanelRef} {...listDrag} className={`${hasMap ? 'public-map-list-panel ' : ''}flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none] min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]`}>
         {/* 冊子の説明文（空なら非表示） */}
         {bookDescription && (
-          <div className="notebook-paper scrapbook-tape p-3 mt-2">
+          <div className="notebook-paper scrapbook-tape px-3 py-2 mt-1">
             <p className="text-[11px] font-semibold tracking-wider text-amber-700/70">説明文</p>
-            <MarkdownText text={bookDescription} className="mt-1 text-sm text-slate-700" />
+            <MarkdownText text={bookDescription} className="text-sm text-slate-700" />
           </div>
         )}
         {/* (Issue #74) 一覧画面からの戻り導線。施設があるときは絞り込み行の
