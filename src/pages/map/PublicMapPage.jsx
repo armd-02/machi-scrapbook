@@ -803,8 +803,9 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
             <MarkdownText text={bookDescription} className="mt-1 text-sm text-slate-700" />
           </div>
         )}
-        {/* (Issue #74) 一覧画面からの戻り導線 */}
-        {showBack && (
+        {/* (Issue #74) 一覧画面からの戻り導線。施設があるときは絞り込み行の
+            右端に置き、単独の行で高さを取らない */}
+        {showBack && listItems.length === 0 && (
           <button
             type="button"
             onClick={onBack}
@@ -848,16 +849,27 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
         {/* (ピースG2) フィルタバー（スクラップブック画面と同じ構成・部品を再利用）。
             見出しボタンで開閉でき、初期状態は閉じている（スクラップブックと同じ） */}
         {listItems.length > 0 && <div className="scrap-paper px-2 py-1 space-y-2">
+          <div className="flex items-center gap-2">
           <button
             type="button"
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
-            className="flex items-center gap-2 min-h-10 w-full text-left text-sm font-medium text-slate-700"
+            className="flex items-center gap-2 min-h-10 flex-1 min-w-0 text-left text-sm font-medium text-slate-700"
           >
             <svg aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" /></svg>
             <span className="shrink-0">絞り込み <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span></span>
-            {filterSummary && <span className="min-w-0 text-xs font-normal text-slate-500">{filterSummary}</span>}
+            {filterSummary && <span className="min-w-0 truncate text-xs font-normal text-slate-500">{filterSummary}</span>}
           </button>
+          {showBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="shrink-0 min-h-10 px-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg"
+            >
+              ← 一覧に戻る
+            </button>
+          )}
+          </div>
           {filtersOpen && <>
           {/* 各ブロックを flex-wrap で横に詰める（設備の右の空白に評価・
               種別などが入る）。モバイル幅では折り返して従来どおり縦積みのまま */}
