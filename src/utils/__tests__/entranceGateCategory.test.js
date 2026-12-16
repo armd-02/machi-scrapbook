@@ -116,7 +116,9 @@ describe('entrance_gate: サーバー側 taxonomy.json', () => {
 
   it('「移動・交通」グループの ids に transport の隣として含まれる', () => {
     const group = taxonomy.groups.find((g) => g.label === '移動・交通')
-    expect(group.ids).toEqual(['transport', 'entrance_gate'])
+    // (parking-split) 駐車場2種別（parking_general / parking_monthly）が
+    // transport の後、entrance_gate の前に追加されている
+    expect(group.ids).toEqual(['transport', 'parking_general', 'parking_monthly', 'entrance_gate'])
   })
 })
 describe('entrance_gate: 施設カードの種別名（facilityLabels.js）', () => {

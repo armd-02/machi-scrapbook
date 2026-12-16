@@ -501,7 +501,6 @@
           "key": "amenity",
           "values": [
             "fuel",
-            "parking",
             "bicycle_rental",
             "bicycle_parking",
             "taxi",
@@ -520,7 +519,116 @@
         }
       ],
       "logic": "or",
-      "description": "駅・バス停・ガソリンスタンド・駐車場・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車・マリーナ"
+      "description": "駅・バス停・ガソリンスタンド・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車・マリーナ"
+    },
+    {
+      "id": "parking_general",
+      "label": "駐車場（一般）",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "parking"
+          ],
+          "and": [
+            {
+              "key": "access",
+              "values": [
+                "yes",
+                "permissive",
+                "customers"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "parking"
+          ],
+          "and": [
+            {
+              "key": "fee",
+              "values": [
+                "yes"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "parking"
+          ],
+          "exclude": {
+            "key": "access",
+            "values": [
+              "private",
+              "no"
+            ]
+          },
+          "require": {
+            "key": "name"
+          }
+        }
+      ],
+      "logic": "or",
+      "description": "一般公開されている駐車場（access=yes/permissive/customers・fee=yes・または名前あり）"
+    },
+    {
+      "id": "parking_monthly",
+      "label": "駐車場（月極・専用）",
+      "tags": [
+        {
+          "key": "amenity",
+          "values": [
+            "parking"
+          ],
+          "and": [
+            {
+              "key": "access",
+              "values": [
+                "private",
+                "no"
+              ]
+            }
+          ],
+          "exclude": {
+            "key": "fee",
+            "values": [
+              "yes"
+            ]
+          }
+        },
+        {
+          "key": "amenity",
+          "values": [
+            "parking"
+          ],
+          "exclude": [
+            {
+              "key": "fee",
+              "values": [
+                "yes"
+              ]
+            },
+            {
+              "key": "access",
+              "values": [
+                "yes",
+                "permissive",
+                "customers"
+              ]
+            }
+          ],
+          "require": {
+            "key": "name",
+            "absent": true
+          }
+        }
+      ],
+      "logic": "or",
+      "description": "月極・専用などの駐車場（access が private/no、または名前・access・fee ともに無し）"
     },
     {
       "id": "entrance_gate",
@@ -1288,6 +1396,8 @@
       "icon": "🚉",
       "ids": [
         "transport",
+        "parking_general",
+        "parking_monthly",
         "entrance_gate"
       ]
     },

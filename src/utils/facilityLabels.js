@@ -325,6 +325,9 @@ const CATEGORY_MATCH_ORDER = [
   'retail', 'pharmacy', 'hospital', 'school', 'bank', 'toilets', 'telephone',
   'public_facility', 'park', 'sports', 'museum', 'worship', 'religious_grounds', 'sightseeing', 'historic_site', 'visitor_leisure',
   'accommodation', 'transport', 'food_drink',
+  // (parking-split) 駐車場2種別: amenity=parking は transport ではなく
+  // parking_general / parking_monthly で照合する（ユーザー決定 2026-12-17）
+  'parking_general', 'parking_monthly',
   'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental',
   'venue', 'entertainment', 'evacuation', 'aed', 'water_supply', 'emergency_phone',
   'fire_hydrant', 'fire_extinguisher', 'disaster_response', 'craft',
@@ -364,6 +367,14 @@ const WORSHIP_BUILDING_LABELS = new Map([
  */
 function derivedTypeLabel(result) {
   const tags = (result && result.tags) || {}
+
+  // 0. (parking-split) 駐車場: access/fee/name で「一般」と「月極・専用」の
+  // 2種別に分ける（ユーザー決定 2026-12-17）。iDプリセット辞書の
+  // 「駐車場」（amenity=parking）など粒の粗いラベルより新しい2名を優先する。
+  if (tags.amenity === 'parking') {
+    if (categoryMatchesElement('parking_general', result)) return '駐車場（一般）'
+    if (categoryMatchesElement('parking_monthly', result)) return '駐車場（月極・専用）'
+  }
 
   // 1. iDプリセット由来の辞書で日本語化（最も具体的なプリセット）
   const presetLabel = resolvePresetLabel(tags)

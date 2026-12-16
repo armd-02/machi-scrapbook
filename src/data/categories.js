@@ -8,8 +8,14 @@
  *   - 各タグは { key, values } 
  *   - values は同一キーの複数値を OR。空配列はキーの存在のみを条件とする
  *   - require は任意（entrance-gate-category）: { key } で「そのキーが
- *     存在すること」を同じ要素条件として要求する（例: 入口・門は name 必須）
- *   - exclude は任意: 除外値（同じキーまたは別のキー）を否定条件として連結する
+ *     存在すること」を同じ要素条件として要求する（例: 入口・門は name 必須）。
+ *     absent: true を付けると反転して「キーが存在しないこと」を要求する
+ *     （parking-split: 駐車場（月極・専用）は name 無し）
+ *   - exclude は任意: 除外値（同じキーまたは別のキー）を否定条件として連結する。
+ *     { key, values } の配列も可（parking-split: 月極・専用は fee と access を両方除外）
+ *   - and は任意（parking-split）: { key, values } の配列で、同じ角括弧内に
+ *     AND 結合する追加の正条件（例: amenity=parking かつ access=yes）。
+ *     values の空配列は「キーの存在」を意味する
  * - logic: 複数tags間をどう組み合わせるか
  *   - 'or'  : いずれかのtagsが一致すればOK（デフォルト）
  *   - 'and' : 全てのtagsが一致する場合のみ
@@ -220,11 +226,46 @@ export const CATEGORIES = [
     tags: [
       { key: 'railway', values: ['station', 'subway_entry', 'tram_stop'] },
       { key: 'highway', values: ['bus_stop', 'platform'] },
-      { key: 'amenity', values: ['fuel', 'parking', 'bicycle_rental', 'bicycle_parking', 'taxi', 'bus_station', 'ferry_terminal', 'car_rental', 'charging_station', 'car_wash'] },
+      // (parking-split) amenity=parking は parking_general / parking_monthly の2種別に
+      // 分離したためここからは外している（ユーザー決定 2026-12-17）
+      { key: 'amenity', values: ['fuel', 'bicycle_rental', 'bicycle_parking', 'taxi', 'bus_station', 'ferry_terminal', 'car_rental', 'charging_station', 'car_wash'] },
       { key: 'leisure', values: ['marina'] }
     ],
     logic: 'or',
-    description: '駅・バス停・ガソリンスタンド・駐車場・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車・マリーナ'
+    description: '駅・バス停・ガソリンスタンド・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車・マリーナ'
+  },
+  {
+    // (parking-split) 駐車場（一般）: amenity=parking を access/fee/name で
+    // 「一般」と「月極・専用」に2種別分けする（ユーザー決定 2026-12-17）。
+    // 一般 = access が yes/permissive/customers、または fee=yes、
+    // または name あり（access private/no は除く）。3ブランチは互いに重複せず、
+    // parking_monthly と合わせて全駐車場を漏れなく分割する
+    // （判定の一致は __tests__/parkingSplit.test.js で検証）。
+    id: 'parking_general',
+    label: '駐車場（一般）',
+    tags: [
+      { key: 'amenity', values: ['parking'], and: [{ key: 'access', values: ['yes', 'permissive', 'customers'] }] },
+      { key: 'amenity', values: ['parking'], and: [{ key: 'fee', values: ['yes'] }] },
+      { key: 'amenity', values: ['parking'], require: { key: 'name' }, exclude: { key: 'access', values: ['private', 'no'] } }
+    ],
+    logic: 'or',
+    description: '一般公開されている駐車場（access=yes/permissive/customers・fee=yes・または名前あり）'
+  },
+  {
+    // (parking-split) 駐車場（月極・専用）: 上記以外の amenity=parking。
+    // access が private/no、または名前・access・fee ともに無し。OSMデータには
+    // 「月極」を直接示すタグがほぼ無いため access/fee/name で判定する
+    // （実測: 梅田半径1kmの駐車場322件を access/fee/name で振り分け）。
+    // 初期検索には含めず（resultFilters.js の「移動・交通」初期除外）、
+    // 種別詳細の絞り込みで選べる（vending_machine と同じ仕組み）。
+    id: 'parking_monthly',
+    label: '駐車場（月極・専用）',
+    tags: [
+      { key: 'amenity', values: ['parking'], and: [{ key: 'access', values: ['private', 'no'] }], exclude: { key: 'fee', values: ['yes'] } },
+      { key: 'amenity', values: ['parking'], require: { key: 'name', absent: true }, exclude: [{ key: 'fee', values: ['yes'] }, { key: 'access', values: ['yes', 'permissive', 'customers'] }] }
+    ],
+    logic: 'or',
+    description: '月極・専用などの駐車場（access が private/no、または名前・access・fee ともに無し）'
   },
   {
     // (entrance-gate-category) 入口・門: 名前の付いた門と entrances。
@@ -614,7 +655,7 @@ export const CATEGORY_GROUPS = [
   { name: '寺社・教会', icon: '⛩️', ids: ['worship', 'religious_grounds'] },
   { name: '公園・遊び', icon: '🎠', ids: ['park', 'sports', 'venue', 'entertainment'] },
   { name: '泊まる', icon: '🛏️', ids: ['accommodation'] },
-  { name: '移動・交通', icon: '🚉', ids: ['transport', 'entrance_gate'] },
+  { name: '移動・交通', icon: '🚉', ids: ['transport', 'parking_general', 'parking_monthly', 'entrance_gate'] },
   { name: '医療・福祉', icon: '🏥', ids: ['hospital', 'pharmacy', 'veterinary', 'welfare'] },
   { name: '教育・仕事', icon: '📚', ids: ['kindergarten', 'primary_school', 'university', 'prep_school', 'school', 'library', 'coworking', 'community_centre', 'lessons', 'company_office'] },
   { name: '公共・暮らし', icon: '🏛️', ids: ['toilets', 'telephone', 'drinking_water', 'aed', 'post_box', 'public_facility', 'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental', 'craft', 'bank'] },
@@ -773,19 +814,43 @@ export function categoryToQueryFilter(category) {
     } else {
       filter = safeKey
     }
+    // AND追加条件（and）: 同じ角括弧内に正条件を連結する
+    // （parking-split: amenity=parking かつ access=yes 等。values の空配列は
+    // 「キーの存在」。categoryMatchesElement の and と同じ意味）
+    if (Array.isArray(tag.and)) {
+      for (const a of tag.and) {
+        if (a.values && a.values.length > 1) {
+          const aEscaped = a.values.map((v) => escapeRegex(v))
+          filter += `][${escapeStr(a.key)}~"^(${aEscaped.join('|')})$"`
+        } else if (a.values && a.values.length === 1) {
+          filter += `][${escapeStr(a.key)}=${quoteValue(a.values[0])}`
+        } else {
+          filter += `][${escapeStr(a.key)}`
+        }
+      }
+    }
     // 除外条件（exclude）: 同じ角括弧内に否定正規表現を連結する
     // （[key=value][excludeKey!~"^(...)$"] の形になる。呼び出し側が [f] で
-    // 角括弧を付けるため、二重角括弧にはならない）
-    if (tag.exclude && Array.isArray(tag.exclude.values) && tag.exclude.values.length > 0) {
-      const eKey = escapeStr(tag.exclude.key)
-      const eEscaped = tag.exclude.values.map((v) => escapeRegex(v))
-      filter += `][${eKey}!~"^(${eEscaped.join('|')})$"`
+    // 角括弧を付けるため、二重角括弧にはならない。
+    // { key, values } の配列も可（parking-split: 月極・専用は fee と access を
+    // 両方除外する）。Overpass の否定正規表現はキー未設定の要素にも一致する
+    if (tag.exclude) {
+      const excludes = Array.isArray(tag.exclude) ? tag.exclude : [tag.exclude]
+      for (const ex of excludes) {
+        if (Array.isArray(ex.values) && ex.values.length > 0) {
+          const eKey = escapeStr(ex.key)
+          const eEscaped = ex.values.map((v) => escapeRegex(v))
+          filter += `][${eKey}!~"^(${eEscaped.join('|')})$"`
+        }
+      }
     }
     // 要求条件（require）: 同じ角括弧内に「キーの存在」を連結する。
     // 呼び出し側が [f] で角括弧を付けるため [barrier=gate][name] の形になる
-    // （entrance-gate-category: 入口・門は name があること）
+    // （entrance-gate-category: 入口・門は name があること）。
+    // absent: true のときは反転して「キーが存在しないこと」[!key] を要求する
+    // （parking-split: 駐車場（月極・専用）は name が無しかつ access 等の条件付き）
     if (tag.require && tag.require.key) {
-      filter += `][${escapeStr(tag.require.key)}`
+      filter += tag.require.absent ? `][!${escapeStr(tag.require.key)}` : `][${escapeStr(tag.require.key)}`
     }
     return filter
   })
@@ -814,11 +879,23 @@ export function categoryToReadableTags(category) {
     } else {
       text = `${tag.key} (存在)`
     }
-    if (tag.exclude && Array.isArray(tag.exclude.values) && tag.exclude.values.length > 0) {
-      text += `（${tag.exclude.key}が ${tag.exclude.values.join(' / ')} 以外）`
+    if (Array.isArray(tag.and)) {
+      for (const a of tag.and) {
+        text += (a.values && a.values.length > 0)
+          ? ` かつ ${a.key} ∈ {${a.values.join(', ')}}`
+          : ` かつ ${a.key} (存在)`
+      }
+    }
+    if (tag.exclude) {
+      const excludes = Array.isArray(tag.exclude) ? tag.exclude : [tag.exclude]
+      for (const ex of excludes) {
+        if (Array.isArray(ex.values) && ex.values.length > 0) {
+          text += `（${ex.key}が ${ex.values.join(' / ')} 以外）`
+        }
+      }
     }
     if (tag.require && tag.require.key) {
-      text += `（${tag.require.key}あり）`
+      text += tag.require.absent ? `（${tag.require.key}なし）` : `（${tag.require.key}あり）`
     }
     return text
   }).join(joiner)

@@ -72,6 +72,9 @@ const PROFILES = {
   accommodation:  { icon: '🏨', attrs: ['address', 'phone', 'wheelchair', 'website'] },
   // 交通・その他
   transport:      { icon: '🚉', attrs: ['address', 'phone', 'website'] },
+  // (parking-split) 駐車場2種別（アイコンは既存の 🅿️ に揃える）
+  parking_general: { icon: '🅿️', attrs: ['address', 'phone', 'website'] },
+  parking_monthly: { icon: '🅿️', attrs: ['address', 'phone', 'website'] },
   toilets:        { icon: '🚻', attrs: ['address', 'wheelchair'] },
   // フォールバック
   DEFAULT:        { icon: '📍', attrs: ['address', 'phone', 'opening_hours', 'website'] }

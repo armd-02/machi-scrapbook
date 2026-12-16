@@ -57,7 +57,7 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
       '暮らし': ['funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental', 'craft'],
       '銀行・金融': ['bank'],
       '会社・事務所': ['company_office'],
-      '移動・交通': ['transport', 'entrance_gate'],
+      '移動・交通': ['transport', 'parking_general', 'parking_monthly', 'entrance_gate'],
       'バリアフリー': ['barrier_free']
     }
     for (const [name, ids] of Object.entries(expected)) {
@@ -217,7 +217,8 @@ describe('既存カテゴリの変更（ラベル・transportタグ）', () => {
     expect(f.unionFilters).toEqual([
       'railway~"^(station|subway_entry|tram_stop)$"',
       'highway~"^(bus_stop|platform)$"',
-      'amenity~"^(fuel|parking|bicycle_rental|bicycle_parking|taxi|bus_station|ferry_terminal|car_rental|charging_station|car_wash)$"',
+      // (parking-split) amenity=parking は parking_general / parking_monthly の2種別に分離済み
+      'amenity~"^(fuel|bicycle_rental|bicycle_parking|taxi|bus_station|ferry_terminal|car_rental|charging_station|car_wash)$"',
       'leisure=marina'
     ])
     expect(getCategoryById('transport').label).toBe('交通・駅')

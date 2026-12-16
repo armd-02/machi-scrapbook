@@ -18,7 +18,11 @@ final class SearchService
         'cafe', 'restaurant', 'fast_food', 'bar_izakaya', 'convenience',
         'retail', 'pharmacy', 'hospital', 'school', 'bank', 'toilets', 'telephone',
         'public_facility', 'park', 'sports', 'museum', 'worship',
-        'accommodation', 'transport', 'food_drink', 'entrance_gate',
+        'accommodation', 'transport',
+        // (parking-split) 駐車場2種別。一般を月極・専用より先に照合する
+        // （ユーザー決定 2026-12-17。amenity=parking を access/fee/name で振り分け）
+        'parking_general', 'parking_monthly',
+        'food_drink', 'entrance_gate',
         'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental',
         'venue', 'entertainment', 'evacuation', 'aed', 'water_supply', 'emergency_phone',
         'fire_hydrant', 'fire_extinguisher', 'disaster_response', 'craft',
@@ -273,24 +277,38 @@ final class SearchService
                 $alternatives = array_map(static fn ($value) => addcslashes($value, '\\.^$|()[]*+?{}'), $values);
                 $filter .= '~' . self::quote('^(' . implode('|', $alternatives) . ')$');
             }
+            // AND追加条件（and）: 同じ角括弧内に正条件を連結する。
+            // src/data/categories.js の categoryToQueryFilter の and と同じ意味
+            // （parking-split: amenity=parking かつ access=yes 等。
+            // values の空配列は「キーの存在」）。
+            foreach ($tag['and'] ?? [] as $additional) {
+                $filter .= '][' . self::valueFilter($additional);
+            }
             // 除外条件（exclude）: 同じ角括弧内に否定正規表現を連結する。
             // src/data/categories.js の categoryToQueryFilter と同じ意味
             // （避難場所の amenity=shelter からピクニックシェルター等を除く）。
-            if (isset($tag['exclude']) && is_array($tag['exclude'])
-                && !empty($tag['exclude']['values'])) {
-                $excludeKey = self::quote((string) $tag['exclude']['key']);
-                $excludeAlts = array_map(
-                    static fn ($value) => addcslashes($value, '\\.^$|()[]*+?{}'),
-                    $tag['exclude']['values']
-                );
-                $filter .= '][' . $excludeKey . '!~' . self::quote('^(' . implode('|', $excludeAlts) . ')$');
+            // { key, values } の配列も可（parking-split: 月極・専用は fee と
+            // access を両方除外する）。
+            foreach (self::normalizeExcludes($tag['exclude'] ?? null) as $exclude) {
+                if (!empty($exclude['values'])) {
+                    $excludeKey = self::quote((string) $exclude['key']);
+                    $excludeAlts = array_map(
+                        static fn ($value) => addcslashes($value, '\\.^$|()[]*+?{}'),
+                        $exclude['values']
+                    );
+                    $filter .= '][' . $excludeKey . '!~' . self::quote('^(' . implode('|', $excludeAlts) . ')$');
+                }
             }
             // 要求条件（require）: 同じ角括弧内に「キーの存在」を連結する。
             // src/data/categories.js の categoryToQueryFilter の require と同じ意味
             // （entrance-gate-category: 入口・門は name 必須）。
+            // absent: true のときは反転して「キーが存在しないこと」[!key]
+            // （parking-split: 駐車場（月極・専用）は name 無し）。
             if (isset($tag['require']) && is_array($tag['require'])
                 && !empty($tag['require']['key'])) {
-                $filter .= '][' . self::quote((string) $tag['require']['key']);
+                $filter .= !empty($tag['require']['absent'])
+                    ? '][!' . self::quote((string) $tag['require']['key'])
+                    : '][' . self::quote((string) $tag['require']['key']);
             }
             $conditions[] = '[' . $filter . ']';
         }
@@ -484,21 +502,9 @@ final class SearchService
                 continue;
             }
             $category = $categories[$id];
-            $matches = array_filter($category['tags'], static function (array $rule) use ($tags): bool {
-                if ($rule['values'] === []) {
-                    if (!isset($tags[$rule['key']])) {
-                        return false;
-                    }
-                } elseif (!in_array($tags[$rule['key']] ?? null, $rule['values'], true)) {
-                    return false;
-                }
-                // 要求条件（require）: buildQuery と同じ意味で「キーの存在」を要求する
-                // （entrance-gate-category: 名前のない門を入口・門としない）
-                if (isset($rule['require']['key']) && !isset($tags[$rule['require']['key']])) {
-                    return false;
-                }
-                return true;
-            });
+            // 規則セマンティクスは categoryIdForTags / categoryMatch.js と共有
+            // （and・require.absent・配列 exclude にも対応。parking-split）。
+            $matches = array_filter($category['tags'], static fn (array $rule): bool => self::ruleMatches($rule, $tags));
             if ($matches && ($category['logic'] !== 'and' || count($matches) === count($category['tags']))) {
                 return $category['label'];
             }
@@ -507,10 +513,109 @@ final class SearchService
     }
 
     /**
+     * タグ規則（{ key, values, and?, exclude?, require? }）がタグ集合に
+     * 一致するかを判定する（buildQuery / categoryMatch.js と同じ意味）。
+     *
+     * derivedLabel と categoryIdForTags で共有する。
+     *
+     * @param array $rule taxonomy の1タグ条件
+     * @param array $tags 施設のタグ（連想配列）
+     */
+    private static function ruleMatches(array $rule, array $tags): bool
+    {
+        // 正条件（key=values のいずれか。values 空配列はキーの存在）
+        if (!self::valueMatches($tags, (string) $rule['key'], $rule['values'] ?? [])) {
+            return false;
+        }
+        // AND追加条件（and）: amenity=parking かつ access=yes 等
+        // （parking-split。values 空配列は「キーの存在」）
+        foreach ($rule['and'] ?? [] as $additional) {
+            if (!self::valueMatches($tags, (string) $additional['key'], $additional['values'] ?? [])) {
+                return false;
+            }
+        }
+        // 要求条件（require）: 「キーの存在」を要求する
+        // （entrance-gate-category: 名前のない門を入口・門としない）。
+        // absent: true のときは逆転して「キーが存在しないこと」
+        // （parking-split: 月極・専用の駐車場は name 無し）
+        if (!empty($rule['require']['key'])) {
+            $present = isset($tags[(string) $rule['require']['key']]);
+            if (!empty($rule['require']['absent'])) {
+                if ($present) {
+                    return false;
+                }
+            } elseif (!$present) {
+                return false;
+            }
+        }
+        // 除外条件（exclude）: 除外キーが付いていて除外値なら不整合
+        // （キー未設定の要素は残す。categoryMatch.js と同じ意味）。
+        // { key, values } の配列も可（parking-split: fee と access を両方除外）
+        foreach (self::normalizeExcludes($rule['exclude'] ?? null) as $exclude) {
+            if (!empty($exclude['values'])) {
+                $excludeKey = (string) $exclude['key'];
+                if (isset($tags[$excludeKey])
+                    && in_array($tags[$excludeKey], $exclude['values'], true)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 正条件（{ key, values }）がタグ集合に一致するか。
+     * values の空配列は「キーの存在」を意味する。
+     */
+    private static function valueMatches(array $tags, string $key, array $values): bool
+    {
+        if ($values === []) {
+            return isset($tags[$key]);
+        }
+        return in_array($tags[$key] ?? null, $values, true);
+    }
+
+    /**
+     * 単一値フィルタ（key=v / key~"^(v1|v2)$" / key の存在）を
+     * 角括弧なしの文字列にする（buildQuery の and 条件用）。
+     */
+    private static function valueFilter(array $condition): string
+    {
+        $filter = self::quote((string) $condition['key']);
+        $values = $condition['values'] ?? [];
+        if (count($values) === 1) {
+            $filter .= '=' . self::quote($values[0]);
+        } elseif (count($values) > 1) {
+            $alternatives = array_map(
+                static fn ($value) => addcslashes($value, '\\.^$|()[]*+?{}'),
+                $values
+            );
+            $filter .= '~' . self::quote('^(' . implode('|', $alternatives) . ')$');
+        }
+        return $filter;
+    }
+
+    /**
+     * exclude を { key, values } の配列に正規化する
+     * （単一オブジェクトと配列の両形式に対応。parking-split）。
+     */
+    private static function normalizeExcludes(mixed $exclude): array
+    {
+        if (!is_array($exclude)) {
+            return [];
+        }
+        if (isset($exclude['key']) || isset($exclude['values'])) {
+            return [$exclude];
+        }
+        return array_values($exclude);
+    }
+
+    /**
      * タグ集合が一致するカテゴリ ID を taxonomy 内で判定する。
      *
-     * derivedLabel のカテゴリ照合と同じ規則セマンティクスに、除外条件
-     * （exclude）を加えたもの（src/utils/categoryMatch.js とも同じ意味）。
+     * derivedLabel と同じ規則セマンティクスを共有する
+     * （ruleMatches: and・require.absent・配列 exclude にも対応。
+     * src/utils/categoryMatch.js とも同じ意味）。
      * システム管理画面の統計（server/api/admin.php）がメモのタグを
      * 施設種別別に数えるために使う。判定不能なら null。
      *
@@ -525,30 +630,7 @@ final class SearchService
                 continue;
             }
             $category = $categories[$id];
-            $matches = array_filter($category['tags'], static function (array $rule) use ($tags): bool {
-                if ($rule['values'] === []) {
-                    if (!isset($tags[$rule['key']])) {
-                        return false;
-                    }
-                } elseif (!in_array($tags[$rule['key']] ?? null, $rule['values'], true)) {
-                    return false;
-                }
-                // 要求条件（require）: キーの存在を要求する（entrance-gate-category）
-                if (isset($rule['require']['key']) && !isset($tags[$rule['require']['key']])) {
-                    return false;
-                }
-                // 除外条件（exclude）: 除外キーが付いていて除外値なら不整合
-                // （キー未設定の要素は残す。categoryMatch.js と同じ意味）
-                if (isset($rule['exclude']) && is_array($rule['exclude'])
-                    && !empty($rule['exclude']['values'])) {
-                    $excludeKey = (string) $rule['exclude']['key'];
-                    if (isset($tags[$excludeKey])
-                        && in_array($tags[$excludeKey], $rule['exclude']['values'], true)) {
-                        return false;
-                    }
-                }
-                return true;
-            });
+            $matches = array_filter($category['tags'], static fn (array $rule): bool => self::ruleMatches($rule, $tags));
             if ($matches && ($category['logic'] !== 'and' || count($matches) === count($category['tags']))) {
                 return $id;
             }

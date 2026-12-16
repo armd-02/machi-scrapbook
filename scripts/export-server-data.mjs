@@ -52,12 +52,29 @@ export function buildTaxonomy(categories = CATEGORIES, groups = CATEGORY_GROUPS)
         label: c.label,
         tags: c.tags.map((t) => {
           const entry = { key: t.key, values: [...t.values] }
+          // AND追加条件（and）があればそのまま出力する（parking-split の
+          // amenity=parking かつ access=yes 等。SearchService::buildQuery の
+          // and 処理が読む）
+          if (Array.isArray(t.and)) {
+            entry.and = t.and.map((a) => ({ key: a.key, values: [...a.values] }))
+          }
           // 除外条件（exclude）があればそのまま出力する（避難場所の shelter_type 除外等。
+          // { key, values } の配列（parking-split）もそのまま出力する。
           // SearchService::buildQuery の exclude 処理が読む）
-          if (t.exclude) entry.exclude = { key: t.exclude.key, values: [...t.exclude.values] }
+          if (t.exclude) {
+            entry.exclude = Array.isArray(t.exclude)
+              ? t.exclude.map((e) => ({ key: e.key, values: [...e.values] }))
+              : { key: t.exclude.key, values: [...t.exclude.values] }
+          }
           // 要求条件（require）があればそのまま出力する（entrance-gate-category の
-          // 入口・門は name 必須。SearchService::buildQuery の require 処理が読む）
-          if (t.require) entry.require = { key: t.require.key }
+          // 入口・門は name 必須、parking-split の月極・専用は absent: true で
+          // 「name が存在しないこと」を要求。SearchService::buildQuery の
+          // require 処理が読む）
+          if (t.require) {
+            entry.require = t.require.absent
+              ? { key: t.require.key, absent: true }
+              : { key: t.require.key }
+          }
           return entry
         }),
         logic: c.logic,

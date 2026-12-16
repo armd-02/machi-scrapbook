@@ -398,15 +398,23 @@ export function normalizeCategoryFilter(value) {
 export function categoryTypeLabel(categoryId) {
   const cat = getCategoryById(categoryId)
   if (!cat || !Array.isArray(cat.tags) || cat.tags.length === 0) return null
+  // (parking-split) 駐車場2種別: 合成タグ {amenity:'parking'} には名前/access/fee が
+  // 無く月極・専用側に倒れるため、2種別はカテゴリのラベルをそのまま返す
+  if (categoryId === 'parking_general' || categoryId === 'parking_monthly') return cat.label
   const tag = cat.tags[0]
   if (!tag?.key || !tag.values?.length) return null
   return facilityTypeLabel({ tags: { [tag.key]: tag.values[0] } })
 }
 
 // (#xx) 目的ごとの初期種別フィルタの除外対象（種別詳細ID）。検索結果画面で「買う」だけ
-// 自販機を初期除外する（件数が多く初期表示では他の店に埋もれるため）。他目的は除外なし。
+// 自販機を初期除外する（件数が多く初期表示では他の店に埋もれるため）。
+// (parking-split) 「移動・交通」は駐車場（月極・専用）を初期除外する
+// （ユーザー決定 2026-12-17）。初期検索の Overpass クエリはグループ全カテゴリの
+// union なので、parking_monthly はこのラベル除外で隠す（vending_machine と同じ
+// 仕組み）。種別詳細の絞り込みでは選べる。
 const INITIAL_CATEGORY_EXCLUSIONS = {
-  '買う': ['vending_machine']
+  '買う': ['vending_machine'],
+  '移動・交通': ['parking_monthly']
 }
 
 /**
