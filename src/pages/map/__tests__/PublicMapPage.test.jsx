@@ -308,7 +308,7 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     setUrl(`/map/?userid=u1&book=${encodeURIComponent(book)}`)
     render(<PublicMapPage />)
 
-    expect(await screen.findByRole('heading', { name: book })).toBeTruthy()
+    expect(await screen.findByText(book)).toBeTruthy()
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     expect(screen.queryByText('テスト公園')).toBeNull()
 
@@ -419,8 +419,9 @@ describe('タイトル', () => {
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
     await screen.findByText('テスト珈琲店')
-    // 見出しは冊子名のみ（短い）。アプリ共通ヘッダーの見出し（h1）は別なので h2
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(BOOK)
+    // 冊子名と所有者はヘッダー（h1）に出る。ヘッダー下の見出し行は無い
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(BOOK)
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
     // 「{userid}さんの公開スクラップブック」は小さく添える。「○○さんの冊子一覧」
     // リンクは廃止済み（ハンバーガーメニューの「公開スクラップブック一覧」が担う）
     expect(screen.getByText('u1さんの公開スクラップブック')).toBeTruthy()
@@ -490,14 +491,15 @@ describe('タイトル', () => {
 })
 
 describe('共通ヘッダーとハンバーガーメニュー', () => {
-  it('ヘッダーはアプリ共通の形: h1「まちの公開スクラップブック」がアプリ本体へのリンク、☰メニューつき', async () => {
+  it('ヘッダーはアプリ共通の形: h1（直接詳細では冊子名）がアプリ本体へのリンク、☰メニューつき', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
     const appLink = screen.getByRole('link', { name: 'まちのスクラップブック本体を開く' })
     expect(appLink.getAttribute('href')).toBe('/')
-    // タイトル表示は公開マップ向け。「まちのスクラップブック」ではない
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('まちの公開スクラップブック')
+    // 直接詳細ではヘッダーに冊子名と所有者を出す。「まちの公開スクラップブック」は出ない
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(BOOK))
+    expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('まちの公開スクラップブック')
     const menuButton = screen.getByRole('button', { name: 'メニュー' })
     expect(menuButton.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(menuButton)

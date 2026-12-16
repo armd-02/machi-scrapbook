@@ -368,10 +368,21 @@ export default function PublicMapPage() {
                 aria-label="まちのスクラップブック本体を開く"
                 className="flex items-center gap-2.5"
               >
-                <AppIcon className="w-9 h-9" />
-                {/* タイトル表示は公開マップ向け（アプリ本体のヘッダーは「まちのスクラップブック」のまま）。
-                    リンク先はアプリ本体のまま */}
-                <span className="scrapbook-title text-xl font-bold">まちの公開スクラップブック</span>
+                <AppIcon className="w-9 h-9 shrink-0" />
+                {/* 直接詳細では冊子名＋所有者をヘッダーに出す（下の見出し行は廃止）。
+                    それ以外は公開マップ向けタイトル。リンク先はアプリ本体のまま */}
+                {showDirectDetail ? (
+                  <span className="min-w-0">
+                    <span className="scrapbook-title block truncate text-xl font-bold">
+                      {displayBookName ?? `${userid}さんの公開スクラップブック`}
+                    </span>
+                    {displayBookName && (
+                      <span className="block truncate text-xs text-slate-500">{userid}さんの公開スクラップブック</span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="scrapbook-title text-xl font-bold">まちの公開スクラップブック</span>
+                )}
               </a>
           }
           navigation={<PublicDiscoveryNav current="books" inHeader />}
@@ -383,28 +394,15 @@ export default function PublicMapPage() {
               />
           }
         />
-        {/* 冊子名・ページタイトルはヘッダーの下へ（短く1行） */}
-        <div className="flex min-w-0 shrink-0 flex-col gap-2 px-3 py-2 md:flex-row md:items-center md:justify-between md:gap-4">
-          {showDirectDetail ? (
-            // 直接詳細: 冊子名のみ。所有者のスクラップブック名は小さく添える。
-            // 冊子一覧へのリンクは廃止済み（ハンバーガーメニューの
-            // 「{userid}さんの公開スクラップブック一覧」が担う）
-            <div className="min-w-0">
-              <h2 className="scrapbook-title text-lg font-bold break-words">
-                {displayBookName ?? `${userid}さんの公開スクラップブック`}
-              </h2>
-              {displayBookName && (
-                <p className="mt-0.5 text-xs text-slate-500">
-                  <span className="block truncate">{userid}さんの公開スクラップブック</span>
-                </p>
-              )}
-            </div>
-          ) : (
+        {/* ページタイトルはヘッダーの下へ（短く1行）。直接詳細では冊子名を
+            ヘッダーに出すため、この行自体を出さない */}
+        {!showDirectDetail && (
+          <div className="flex min-w-0 shrink-0 flex-col gap-2 px-3 py-2 md:flex-row md:items-center md:justify-between md:gap-4">
             <h2 className="scrapbook-title min-w-0 break-words text-lg font-bold">
               {title}
             </h2>
-          )}
-        </div>
+          </div>
+        )}
         {showDirectDetail ? (
           error ? (
             <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
