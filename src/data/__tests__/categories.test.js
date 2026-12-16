@@ -57,7 +57,7 @@ describe('カテゴリの目的ベースグループ化（#44 生活者目線UI�
       '暮らし': ['funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental', 'craft'],
       '銀行・金融': ['bank'],
       '会社・事務所': ['company_office'],
-      '移動・交通': ['transport'],
+      '移動・交通': ['transport', 'entrance_gate'],
       'バリアフリー': ['barrier_free']
     }
     for (const [name, ids] of Object.entries(expected)) {

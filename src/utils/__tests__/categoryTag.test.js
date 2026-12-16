@@ -9,9 +9,11 @@ const FACILITY_KEYS = [
 ]
 
 describe('primaryTagForCategory', () => {
-  it.each(CATEGORIES)('$id の代表タグを返す（バリアフリーと複合条件は対象外）', ({ id, logic }) => {
+  it.each(CATEGORIES)('$id の代表タグを返す（バリアフリー・入口・門と複合条件は対象外）', ({ id, logic }) => {
     const tag = primaryTagForCategory(id)
-    if (id === 'barrier_free' || logic === 'and') {
+    // barrier_free は検索専用、entrance_gate は分類の受け皿（entrance-gate-category）で
+    // 代表タグなし。両方とも LocalFacilityAddPanel の種別セレクトにも出ない。
+    if (id === 'barrier_free' || id === 'entrance_gate' || logic === 'and') {
       expect(tag).toBeNull()
       return
     }
@@ -76,7 +78,7 @@ describe('categoryIdForPrimaryTag', () => {
     expect(categoryIdForPrimaryTag(bfTag)).toBe(null)
   })
 
-  it.each(CATEGORIES.filter((c) => c.id !== 'barrier_free' && c.logic !== 'and'))('%s の代表タグから、代表タグを持つ種別の ID が逆引きできる', (category) => {
+  it.each(CATEGORIES.filter((c) => c.id !== 'barrier_free' && c.id !== 'entrance_gate' && c.logic !== 'and'))('%s の代表タグから、代表タグを持つ種別の ID が逆引きできる', (category) => {
     const tag = primaryTagForCategory(category.id)
     expect(tag).not.toBeNull()
     const found = categoryIdForPrimaryTag({ [tag.key]: tag.value })

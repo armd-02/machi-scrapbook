@@ -11,10 +11,19 @@ const PRIMARY_TAG_OVERRIDES = new Map([
   ['primary_school', { key: 'amenity', value: 'primary_school' }]
 ])
 
+/**
+ * 代表タグを持たない種別（primaryTagForCategory は null を返す）。
+ * - barrier_free: 検索専用の概念
+ * - entrance_gate（entrance-gate-category）: 検索結果の名前のある入口・門の
+ *   分類の受け皿。代表になる barrier=gate は施設キーではなく、
+ *   地域施設の登録（LocalFacilityAddPanel）の対象外という前提。
+ */
+const NO_PRIMARY_TAG_CATEGORIES = new Set(['barrier_free', 'entrance_gate'])
+
 /** 種別詳細から、施設を表す OSM タグを1組返す。対象外・未知の種別は null。 */
 export function primaryTagForCategory(categoryId) {
   const category = getCategoryById(categoryId)
-  if (!category || categoryId === 'barrier_free' || category.logic === 'and') return null
+  if (!category || NO_PRIMARY_TAG_CATEGORIES.has(categoryId) || category.logic === 'and') return null
 
   const override = PRIMARY_TAG_OVERRIDES.get(categoryId)
   if (override) return { ...override }

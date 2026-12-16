@@ -7,6 +7,9 @@
  * - tags: タグ条件の配列
  *   - 各タグは { key, values } 
  *   - values は同一キーの複数値を OR。空配列はキーの存在のみを条件とする
+ *   - require は任意（entrance-gate-category）: { key } で「そのキーが
+ *     存在すること」を同じ要素条件として要求する（例: 入口・門は name 必須）
+ *   - exclude は任意: 除外値（同じキーまたは別のキー）を否定条件として連結する
  * - logic: 複数tags間をどう組み合わせるか
  *   - 'or'  : いずれかのtagsが一致すればOK（デフォルト）
  *   - 'and' : 全てのtagsが一致する場合のみ
@@ -222,6 +225,20 @@ export const CATEGORIES = [
     ],
     logic: 'or',
     description: '駅・バス停・ガソリンスタンド・駐車場・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車・マリーナ'
+  },
+  {
+    // (entrance-gate-category) 入口・門: 名前の付いた門と entrances。
+    // 駐車場ゲート等の無名ゲートは POI として意味がないため require name で
+    // 名前ありに絞る（実測: 梅田半径2kmで名前ありは16件）。
+    // entrance=no（「入口なし」を意味する値）は exclude で除外する。
+    id: 'entrance_gate',
+    label: '入口・門',
+    tags: [
+      { key: 'barrier', values: ['gate'], require: { key: 'name' } },
+      { key: 'entrance', values: [], exclude: { key: 'entrance', values: ['no'] }, require: { key: 'name' } }
+    ],
+    logic: 'or',
+    description: '名前のある入口・門（門・正門など）'
   },
   {
     id: 'accommodation',
@@ -597,7 +614,7 @@ export const CATEGORY_GROUPS = [
   { name: '寺社・教会', icon: '⛩️', ids: ['worship', 'religious_grounds'] },
   { name: '公園・遊び', icon: '🎠', ids: ['park', 'sports', 'venue', 'entertainment'] },
   { name: '泊まる', icon: '🛏️', ids: ['accommodation'] },
-  { name: '移動・交通', icon: '🚉', ids: ['transport'] },
+  { name: '移動・交通', icon: '🚉', ids: ['transport', 'entrance_gate'] },
   { name: '医療・福祉', icon: '🏥', ids: ['hospital', 'pharmacy', 'veterinary', 'welfare'] },
   { name: '教育・仕事', icon: '📚', ids: ['kindergarten', 'primary_school', 'university', 'prep_school', 'school', 'library', 'coworking', 'community_centre', 'lessons', 'company_office'] },
   { name: '公共・暮らし', icon: '🏛️', ids: ['toilets', 'telephone', 'drinking_water', 'aed', 'post_box', 'public_facility', 'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental', 'craft', 'bank'] },
@@ -764,6 +781,12 @@ export function categoryToQueryFilter(category) {
       const eEscaped = tag.exclude.values.map((v) => escapeRegex(v))
       filter += `][${eKey}!~"^(${eEscaped.join('|')})$"`
     }
+    // 要求条件（require）: 同じ角括弧内に「キーの存在」を連結する。
+    // 呼び出し側が [f] で角括弧を付けるため [barrier=gate][name] の形になる
+    // （entrance-gate-category: 入口・門は name があること）
+    if (tag.require && tag.require.key) {
+      filter += `][${escapeStr(tag.require.key)}`
+    }
     return filter
   })
 
@@ -793,6 +816,9 @@ export function categoryToReadableTags(category) {
     }
     if (tag.exclude && Array.isArray(tag.exclude.values) && tag.exclude.values.length > 0) {
       text += `（${tag.exclude.key}が ${tag.exclude.values.join(' / ')} 以外）`
+    }
+    if (tag.require && tag.require.key) {
+      text += `（${tag.require.key}あり）`
     }
     return text
   }).join(joiner)

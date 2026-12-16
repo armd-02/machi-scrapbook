@@ -10,7 +10,7 @@
  *   - src/data/presetLabels.js の PRESET_LABELS（自動生成ファイル。読み取りのみ）
  * 出力:
  *   - server/data/taxonomy.json
- *     { categories: [ { id, label, tags: [ { key, values, exclude? } ], logic, description? } ],
+ *     { categories: [ { id, label, tags: [ { key, values, exclude?, require? } ], logic, description? } ],
  *       groups: [ { label, icon, ids } ] }
  *     ※ groups は JS 側が id をもたないため id は出さず、表示名の name を
  *        サーバー契約の label として書き出す。description は無いカテゴリでは省略。
@@ -45,13 +45,16 @@ export function buildTaxonomy(categories = CATEGORIES, groups = CATEGORY_GROUPS)
       const entry = {
         id: c.id,
         label: c.label,
-        tags: c.tags.map((t) => (
+        tags: c.tags.map((t) => {
+          const entry = { key: t.key, values: [...t.values] }
           // 除外条件（exclude）があればそのまま出力する（避難場所の shelter_type 除外等。
           // SearchService::buildQuery の exclude 処理が読む）
-          t.exclude
-            ? { key: t.key, values: [...t.values], exclude: { key: t.exclude.key, values: [...t.exclude.values] } }
-            : { key: t.key, values: [...t.values] }
-        )),
+          if (t.exclude) entry.exclude = { key: t.exclude.key, values: [...t.exclude.values] }
+          // 要求条件（require）があればそのまま出力する（entrance-gate-category の
+          // 入口・門は name 必須。SearchService::buildQuery の require 処理が読む）
+          if (t.require) entry.require = { key: t.require.key }
+          return entry
+        }),
         logic: c.logic,
       }
       // description は任意項目。無いカテゴリでは出さない

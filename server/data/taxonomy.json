@@ -523,6 +523,36 @@
       "description": "駅・バス停・ガソリンスタンド・駐車場・レンタサイクル・駐輪場・タクシー・バスターミナル・フェリー乗り場・レンタカー・EV充電・洗車・マリーナ"
     },
     {
+      "id": "entrance_gate",
+      "label": "入口・門",
+      "tags": [
+        {
+          "key": "barrier",
+          "values": [
+            "gate"
+          ],
+          "require": {
+            "key": "name"
+          }
+        },
+        {
+          "key": "entrance",
+          "values": [],
+          "exclude": {
+            "key": "entrance",
+            "values": [
+              "no"
+            ]
+          },
+          "require": {
+            "key": "name"
+          }
+        }
+      ],
+      "logic": "or",
+      "description": "名前のある入口・門（門・正門など）"
+    },
+    {
       "id": "accommodation",
       "label": "宿泊施設",
       "tags": [
@@ -1257,7 +1287,8 @@
       "label": "移動・交通",
       "icon": "🚉",
       "ids": [
-        "transport"
+        "transport",
+        "entrance_gate"
       ]
     },
     {

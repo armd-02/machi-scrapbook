@@ -18,7 +18,7 @@ final class SearchService
         'cafe', 'restaurant', 'fast_food', 'bar_izakaya', 'convenience',
         'retail', 'pharmacy', 'hospital', 'school', 'bank', 'toilets', 'telephone',
         'public_facility', 'park', 'sports', 'museum', 'worship',
-        'accommodation', 'transport', 'food_drink',
+        'accommodation', 'transport', 'food_drink', 'entrance_gate',
         'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental',
         'venue', 'entertainment', 'evacuation', 'aed', 'water_supply', 'emergency_phone',
         'fire_hydrant', 'fire_extinguisher', 'disaster_response', 'craft',
@@ -285,6 +285,13 @@ final class SearchService
                 );
                 $filter .= '][' . $excludeKey . '!~' . self::quote('^(' . implode('|', $excludeAlts) . ')$');
             }
+            // 要求条件（require）: 同じ角括弧内に「キーの存在」を連結する。
+            // src/data/categories.js の categoryToQueryFilter の require と同じ意味
+            // （entrance-gate-category: 入口・門は name 必須）。
+            if (isset($tag['require']) && is_array($tag['require'])
+                && !empty($tag['require']['key'])) {
+                $filter .= '][' . self::quote((string) $tag['require']['key']);
+            }
             $conditions[] = '[' . $filter . ']';
         }
 
@@ -479,9 +486,18 @@ final class SearchService
             $category = $categories[$id];
             $matches = array_filter($category['tags'], static function (array $rule) use ($tags): bool {
                 if ($rule['values'] === []) {
-                    return isset($tags[$rule['key']]);
+                    if (!isset($tags[$rule['key']])) {
+                        return false;
+                    }
+                } elseif (!in_array($tags[$rule['key']] ?? null, $rule['values'], true)) {
+                    return false;
                 }
-                return in_array($tags[$rule['key']] ?? null, $rule['values'], true);
+                // 要求条件（require）: buildQuery と同じ意味で「キーの存在」を要求する
+                // （entrance-gate-category: 名前のない門を入口・門としない）
+                if (isset($rule['require']['key']) && !isset($tags[$rule['require']['key']])) {
+                    return false;
+                }
+                return true;
             });
             if ($matches && ($category['logic'] !== 'and' || count($matches) === count($category['tags']))) {
                 return $category['label'];

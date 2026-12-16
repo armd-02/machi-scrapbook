@@ -17,9 +17,13 @@ export function categoryMatchesElement(categoryId, element) {
     return !!(element && element.bf)
   }
   const tags = (element && element.tags) || {}
-  const matches = ({ key, values, exclude }) => {
+  const matches = ({ key, values, exclude, require }) => {
     const ok = values.length === 0 ? Object.hasOwn(tags, key) : values.includes(tags[key])
     if (!ok) return false
+    // 要求条件（categoryToQueryFilter の require と同じ意味）:
+    // 指定キーが存在することを要求する（entrance-gate-category の
+    // 入口・門は name 必須）。既存カテゴリは require を持たないため影響なし。
+    if (require && require.key && !Object.hasOwn(tags, require.key)) return false
     // 除外条件（categoryToQueryFilter の exclude と同じ意味）:
     // 除外値のキーが実際に付いていて、その値が除外リストにある場合は不整合。
     // キーが未設定の要素は残す（shelter_type 無しは避難場所として残す）。

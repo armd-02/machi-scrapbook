@@ -47,7 +47,7 @@ describe('export-server-data: server/data/ の JSON は定義と一致してい�
       for (const t of c.tags) {
         expect(typeof t.key).toBe('string')
         expect(Array.isArray(t.values)).toBe(true)
-        if (t.values.length === 0) expect(['craft:craft', 'historic_site:heritage']).toContain(`${c.id}:${t.key}`)
+        if (t.values.length === 0) expect(['craft:craft', 'historic_site:heritage', 'entrance_gate:entrance']).toContain(`${c.id}:${t.key}`)
       }
     }
     // グループは表示名（label）と所属 ID をもつ

@@ -327,7 +327,10 @@ const CATEGORY_MATCH_ORDER = [
   'accommodation', 'transport', 'food_drink',
   'funeral', 'bath', 'hair_beauty', 'cleaning', 'car_repair', 'tattoo', 'storage_rental',
   'venue', 'entertainment', 'evacuation', 'aed', 'water_supply', 'emergency_phone',
-  'fire_hydrant', 'fire_extinguisher', 'disaster_response', 'craft'
+  'fire_hydrant', 'fire_extinguisher', 'disaster_response', 'craft',
+  // 入口・門（entrance-gate-category）: 単一タイプの種別を先に照合し、
+  // 最後に当てる（barrier=gate 等は既存カテゴリに掛からなかったものだけ）
+  'entrance_gate'
 ]
 
 /**
