@@ -13,6 +13,7 @@ import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
 import { CMM_LAST_SYNC_KEY } from '../../../hooks/useCmmSync'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
+import { resetUnsyncedState } from '../../../utils/unsyncedFlag'
 import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 
@@ -96,6 +97,8 @@ beforeEach(() => {
   localStorage.clear()
   resetMemochoStore()
   resetScrapbooksStore()
+  // (unsynced-indicator) 未同期フラグの持ち越しを防ぐ（ボタン名の検証に影響するため）
+  resetUnsyncedState()
   if (mockState.api) mockState.api.resetState()
   globalThis.ResizeObserver = class {
     observe() {}
@@ -109,6 +112,7 @@ afterEach(() => {
   localStorage.clear()
   resetMemochoStore()
   resetScrapbooksStore()
+  resetUnsyncedState()
   vi.restoreAllMocks()
 })
 
@@ -1055,7 +1059,9 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
     selectBook('sb_cafe')
     fireEvent.click(screen.getByRole('button', { name: '共有' }))
     fireEvent.click(screen.getByRole('radio', { name: '公開' }))
-    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(false)
+    // (unsynced-indicator) 公開切替は「未同期の変更」にあたるため、同期ボタンに
+    // 未同期である旨の aria-label が付き、表示は従来どおり有効のまま
+    expect(screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' }).disabled).toBe(false)
   })
 
   it('公開冊子を選択中は両ボタンとも有効で、注記は出ない', () => {

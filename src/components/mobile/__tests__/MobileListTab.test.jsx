@@ -18,6 +18,7 @@ import { resetRegistrationBookStore, REGISTRATION_BOOK_STORAGE_KEY } from '../..
 import { MEMOCHO_STORAGE_KEY, loadMemocho } from '../../../utils/memocho'
 import * as memocho from '../../../utils/memocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
+import { resetUnsyncedState } from '../../../utils/unsyncedFlag'
 
 // 実際のOverpass正規化と同様に tags.name → 顶层name にコピーする
 // MapLibre GLはWebGLが必要でjsdomでは初期化できないためモジュール全体をモックする。
@@ -51,6 +52,8 @@ function Harness({ preActions = [], log = [], onOpenDetail = null, children }) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // (unsynced-indicator) 未同期フラグの持ち越しを防ぐ（同期ボタン名の検証に影響するため）
+  resetUnsyncedState()
   if (mockState.api) mockState.api.resetState()
 })
 afterEach(() => cleanup())
@@ -2217,6 +2220,7 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     resetRegistrationBookStore()
     resetMemochoStore()
     resetScrapbooksStore()
+    resetUnsyncedState()
   })
 
   afterEach(() => {
@@ -2224,6 +2228,7 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     resetRegistrationBookStore()
     resetMemochoStore()
     resetScrapbooksStore()
+    resetUnsyncedState()
   })
 
   it('登録冊子行に同期ボタン（公開地図へ反映）があり、公開冊子があれば有効', () => {

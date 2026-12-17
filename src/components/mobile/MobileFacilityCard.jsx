@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useState } from 'react'
 import {
   facilityAliases,
   facilityName,
@@ -21,8 +21,8 @@ import { useMemocho, isLastSaveOk } from '../../hooks/useMemocho'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
-import { getCachedThumb, queueThumb } from '../../utils/resultThumbs'
-import { photoSources } from '../../utils/facilityPhotos'
+import FacilityPhotoCredit from '../FacilityPhotoCredit'
+import { useFacilityThumbnail } from '../../hooks/useFacilityThumbnail'
 import { buildOsmElementUrl } from '../../utils/editLinks'
 
 // テスト・他コンポーネントの互換のために再エクスポート
@@ -170,71 +170,15 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
 
   // (地図サムネイル) 検索結果カード用: カード右側に地図サムネイルを表示する
   // 240×240 の画像を固定サイズの枠に表示する。
-  // - 生成は遅延（IntersectionObserver で画面に入ったら）＋逐次キュー（同時1件）
-  // - メモリキャッシュのみ（localStorage には保存しない）。再表示しても再生成しない
+  // 読み込みロジック（遅延生成＋逐次キュー＋写真優先→地図サムネイル）は
+  // 公開マップの施設行（PublicMapRow）と同じ useFacilityThumbnail で共有する。
+  // - サムネイルはメモリキャッシュのみ（localStorage には保存しない）
   // - 生成失敗はセッション内でリトライせず、画像なしの通常表示に落とす
-  const [thumb, setThumb] = useState(undefined) // undefined=未生成・null=失敗・string=dataURL
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const commons = tags.wikimedia_commons || tags.wikimedic_commons
-  const sources = useMemo(() => showMapThumb
-    ? photoSources(tags.image, commons, tags.wikidata, tags.wikipedia)
-    : [], [showMapThumb, tags.image, commons, tags.wikidata, tags.wikipedia])
-  const [photo, setPhoto] = useState(null)
-  const activePhoto = photo?.sources === sources ? photo : null
-  const thumbnail = activePhoto?.url ?? (mapImage === undefined ? thumb : mapImage)
-  const hasThumbnail = showMapThumb && typeof thumbnail === 'string' && Boolean(thumbnail)
-  const rootRef = useRef(null)
-  const thumbKey = memochoKeyOf(result)
-  const thumbLat = typeof result.lat === 'number' && Number.isFinite(result.lat) ? result.lat : null
-  const thumbLon = typeof result.lon === 'number' && Number.isFinite(result.lon) ? result.lon : null
-  const hasThumbCoords = showMapThumb && mapImage === undefined && thumbLat !== null && thumbLon !== null
-
-  useEffect(() => {
-    setPhoto(null)
-    const cached = hasThumbCoords ? getCachedThumb(thumbKey) : undefined
-    if (hasThumbCoords) setThumb(cached)
-    const needsMap = hasThumbCoords && cached === undefined
-    if (!sources.length && !needsMap) return
-    let cancelled = false
-    const attempted = new Set()
-    const remaining = sources.values()
-    const nextPhoto = async () => {
-      if (cancelled) return
-      setPhoto(null)
-      for (const load of remaining) {
-        const image = await load()
-        if (cancelled) return
-        if (!image || attempted.has(image.url)) continue
-        attempted.add(image.url)
-        setPhoto({ ...image, sources, nextPhoto })
-        return
-      }
-    }
-    const start = () => {
-      if (sources.length) nextPhoto()
-      if (needsMap) {
-        queueThumb(thumbKey, thumbLat, thumbLon).then(url => {
-          if (!cancelled) setThumb(url)
-        })
-      }
-    }
-    // IntersectionObserver 未対応環境（テスト・旧ブラウザ）はマウント時に即生成
-    if (typeof IntersectionObserver !== 'function') {
-      start()
-      return () => { cancelled = true }
-    }
-    const el = rootRef.current
-    if (!el) return
-    const io = new IntersectionObserver((entries) => {
-      if (cancelled) return
-      if (entries.some((e) => e.isIntersecting)) {
-        io.disconnect()
-        start()
-      }
-    }, { threshold: 0.1 })
-    io.observe(el)
-    return () => { cancelled = true; io.disconnect() }
-  }, [sources, hasThumbCoords, thumbKey, thumbLat, thumbLon])
+  const { rootRef, activePhoto, thumbnail, hasThumbnail } = useFacilityThumbnail(result, {
+    enabled: showMapThumb,
+    mapImage,
+  })
 
   const activateFacility = () => {
     // (#73 U2) 別の操作（施設選択）で確認帯は消える（開いているときだけ更新）
@@ -411,21 +355,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
       <span>-</span>
     </p>
   )
-  const photoCredit = activePhoto && (
-    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-600">
-      <span>写真</span>
-      <a href={activePhoto.source} target="_blank" rel="noopener noreferrer" onClick={stopOpen}
-        className="break-all text-primary-700 underline">
-        {activePhoto.author || 'Wikimedia Commons'}
-      </a>
-      {activePhoto.license && (
-        <a href={activePhoto.licenseUrl} target="_blank" rel="noopener noreferrer" onClick={stopOpen}
-          className="text-primary-700 underline">
-          {activePhoto.license}
-        </a>
-      )}
-    </p>
-  )
+  const photoCredit = <FacilityPhotoCredit photo={activePhoto} onLinkClick={stopOpen} />
   const osmIdRow = /^(node|way|relation)\/[1-9]\d*$/.test(osmId) ? (
     <p className="text-xs text-slate-600">
       <span className="text-slate-400">OpenStreetMap ID</span>
@@ -508,16 +438,21 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
 
     </>
   )
+  // (card-badge-right) 種別バッジ（ユーザー依頼 2026-12-17）: 名前の下の行をやめ、
+  // カード右側に絶対配置で重ねる（カード高さを1行分削減）。
+  // 右上はメモ追加/削除・詳細・チェックボックスのボタン群（パディング+32pxボタン）が
+  // 使うため top-12（48px）より下に置き、操作を妨げない。写真/サムネイルと重なっても
+  // 不透明な背景で読める（ユーザー指示: 写真と被っても構わない）。
+  const typeBadge = compact && name !== typeLabel ? (
+    <span className="absolute right-2 top-12 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm">
+      {typeLabel}
+    </span>
+  ) : null
   const content = compact ? (
     <>
       {titleRow}
       {extraBadges}
       {memoConfirmBand}
-      {name !== typeLabel && (
-        <div>
-          <span className="inline-block bg-amber-100 text-amber-800 rounded-full text-[11px] px-2 py-0.5">{typeLabel}</span>
-        </div>
-      )}
       {contactLinks.length > 0 && contactRow}
       {phone && <div>{phoneRow}</div>}
       <button
@@ -579,6 +514,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
           {content}
           {footer}
         </div>
+        {typeBadge}
         {selectionOnly && !hasThumbnail && <div className="shrink-0 p-1">{cornerAction}</div>}
         {hasThumbnail && (
           <div className={`relative w-[118px] shrink-0 self-stretch min-h-[112px]${bare ? ' memo-thumbnail' : ''}`}>
@@ -599,14 +535,15 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
   return (
     <div
       id={cardId || undefined}
-      className={bare
+      className={`relative ${bare
         ? "w-full text-left p-3 space-y-1.5"
         : `w-full text-left bg-white border rounded-xl p-3 shadow-sm space-y-1.5 ${
             selected
               ? 'border-primary-400 ring-2 ring-primary-500'
-              : 'border-slate-200'}`}
+              : 'border-slate-200'}`}`}
     >
       {content}
+      {typeBadge}
     </div>
   )
 }

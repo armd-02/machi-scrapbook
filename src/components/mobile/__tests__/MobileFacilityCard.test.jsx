@@ -1027,6 +1027,62 @@ describe('MobileFacilityCard: ローカル施設（#77 P1-3）', () => {
   })
 })
 
+// ===== (card-badge-right) 種別バッジの右側配置（ユーザー依頼 2026-12-17） =====
+describe('MobileFacilityCard: 種別バッジの右側配置（card-badge-right）', () => {
+  // アンバー色の種別バッジ（旧: 名前の下の独立行）
+  const typeBadgeEl = (container) => container.querySelector('span.bg-amber-100')
+
+  beforeEach(() => {
+    resetThumbState()
+    vi.clearAllMocks()
+  })
+
+  it('サムネイル付きカードでは種別バッジがカード右側の絶対配置で、名前の下の行は無い', async () => {
+    mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
+    const { container } = render(
+      <MobileFacilityCard result={COFFEE} showMapThumb onSelect={vi.fn()} />
+    )
+    await waitFor(() => expect(container.querySelector('img[src^="data:image/jpeg"]')).toBeTruthy())
+    const badge = typeBadgeEl(container)
+    expect(badge).toBeTruthy()
+    expect(badge.textContent).toBe('喫茶店')
+    // 絶対配置（通常フローでない → 行分の高さを占めない）でカード右側
+    expect(badge.className).toContain('absolute')
+    expect(badge.className).toContain('right-2')
+    // バッジはカードのルート要素の直接の子（コンテンツ列・サムネイル列の外）
+    const root = container.querySelector('.facility-card')
+    expect(badge.parentElement).toBe(root)
+  })
+
+  it('写真・サムネイルの無いカードでも種別バッジは右側の絶対配置（右上のボタン群と重ならない）', () => {
+    mapCapture.captureMapImage.mockResolvedValue(null)
+    const { container } = render(
+      <MobileFacilityCard result={{ ...COFFEE, lat: undefined, lon: undefined }} showMapThumb onSelect={vi.fn()} />
+    )
+    const badge = typeBadgeEl(container)
+    expect(badge).toBeTruthy()
+    expect(badge.className).toContain('absolute')
+    // 右上のボタン群（パディング+32pxボタン）より下の top-12 に置かれ、
+    // メモ追加ボタン（タイトル行右側）と別のノードで重ならない
+    expect(badge.className).toContain('top-12')
+    const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
+    expect(addBtn.parentElement).not.toBe(badge.parentElement)
+  })
+
+  it('名前が種別名そのものの施設（無名施設）はバッジを出さない', () => {
+    const { container } = render(
+      <MobileFacilityCard result={{ type: 'node', id: 77, tags: { amenity: 'cafe' } }} showMapThumb onSelect={vi.fn()} />
+    )
+    expect(typeBadgeEl(container)).toBeNull()
+  })
+
+  it('非 compact カードでは琥珀バッジを出さず、種別情報行は従来どおり残る', () => {
+    const { container } = render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    expect(typeBadgeEl(container)).toBeNull()
+    expect(screen.getByText('種別')).toBeTruthy()
+  })
+})
+
 describe("距離表示（distanceKm）", () => {
   it("distanceKm を渡すと小数第1位までの km 表示が出る", () => {
     render(<MobileFacilityCard result={COFFEE} distanceKm={0.54} />)

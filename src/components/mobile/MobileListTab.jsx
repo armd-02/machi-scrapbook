@@ -41,6 +41,7 @@ import { buildSearchCriteria } from '../../utils/searchCriteria'
 import { DEFAULT_BOOK_NAME, MAX_BOOKS, normalizeBookId } from '../../utils/scrapbooks'
 // (registration-sync-flow-review) 手動同期（公開地図へ反映）: スクラップブック画面と同じフロー
 import { useCmmSync } from '../../hooks/useCmmSync'
+import { useUnsyncedFlag } from '../../hooks/useUnsyncedFlag'
 import { getCmmOsmSession, startCmmOsmLogin } from '../../utils/cmmOsmSession'
 import { isSyncableMemo } from '../../utils/cmmSync'
 import SyncConfirmDialog from './SyncConfirmDialog'
@@ -247,6 +248,9 @@ function PoiMobileList() {
   // 常駐している MemochoSection の復帰エフェクトが実行する。ここでは結果をトーストで表示。
   // 公開冊子が無いときは無効化、同期中は二重押しできないようにする（syncing）。
   const cmmSync = useCmmSync()
+  // (unsynced-indicator) 未同期の変更があるかを同期ボタンに表す。公開冊子が
+  // 無いときは表示しない（ユーザー依頼 2026-12-17）。無効化条件は不変
+  const unsynced = useUnsyncedFlag()
   const [syncConfirmOpen, setSyncConfirmOpen] = useState(false)
   const hasPublicBook = books.some((b) => b != null && b.public === true)
   const syncTargetBooks = useMemo(
@@ -540,15 +544,22 @@ function PoiMobileList() {
           {/* (registration-sync-flow-review) 手動同期（公開地図へ反映）ボタン。スクラップブック
               画面の操作行と同じ見た目・同じ表記。同期は全公開冊子が対象。公開冊子が無い
               ときは無効化し、title で理由を出す */}
-          <button type="button" className="memo-tool w-11 shrink-0 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
+          <button type="button" className="memo-tool relative w-11 shrink-0 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
             onClick={handleSyncClick}
             disabled={!hasPublicBook || cmmSync.syncing}
-            aria-label={cmmSync.syncing ? '公開地図へ反映中' : '公開地図へ反映'}
-            title={cmmSync.syncing ? '公開地図へ反映中' : (hasPublicBook ? '公開地図へ反映' : '公開冊子がありません')}>
+            aria-label={cmmSync.syncing ? '公開地図へ反映中'
+              : (hasPublicBook && unsynced ? '未同期の変更があります。公開地図へ反映' : '公開地図へ反映')}
+            title={cmmSync.syncing ? '公開地図へ反映中'
+              : (hasPublicBook ? (unsynced ? '未同期の変更があります。公開地図へ反映' : '公開地図へ反映') : '公開冊子がありません')}>
             {cmmSync.syncing ? (
               <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
             ) : (
               <MemoIcon name="sync" />
+            )}
+            {/* (unsynced-indicator) 未同期の変更があることを表す小さな Dot。
+                絶対配置なのでボタンサイズ・配置は変わらない */}
+            {hasPublicBook && unsynced && (
+              <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-primary-600" />
             )}
           </button>
           {registrationBookList}

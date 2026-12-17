@@ -20,11 +20,9 @@ import { memochoKeyOf, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { memoViewUrl } from '../../utils/memoViewUrl'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import { cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
-import { facilityTypeLabel, formatAddress, safeWebsite } from '../../utils/facilityLabels'
-import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
-import { keyInfoFor } from '../../utils/categoryProfiles'
-import { formatOpeningHoursJa } from '../../utils/openingHours'
 import AppIcon from '../../components/mobile/AppIcon'
+// (写真サムネイル) 施設行は PublicMapRow へ切り出し（写真/地図サムネイル表示追加）
+import { PublicMapRow } from './PublicMapRow'
 import { booksToGroups, filterBookGroups, sortBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
 import useListDragScroll from './useListDragScroll'
 import FacilityListHandle from './FacilityListHandle'
@@ -1188,147 +1186,6 @@ function formatUpdatedAt(value) {
   const m = String(date.getMonth() + 1).padStart(2, '0')
   const d = String(date.getDate()).padStart(2, '0')
   return `${y}/${m}/${d}`
-}
-
-/**
- * 公開マップのリスト行1件（ピースB）: コンパクト行＋選択時のみ詳細展開。
- *
- * - コンパクト部分（常時表示）: 施設アイコン・施設名・種別・評価・メモ要約（1行省略）。
- *   タップでその行を選択/解除する（選択は地図のピンと連動する）。
- * - 詳細部分: 選択された行だけが表示される（高さアニメーションは
- *   publicMapLayout.css の .pm-row-details が grid-template-rows で平滑化）。
- *   メモ全文・ブック・住所/電話/Web/営業時間・「施設情報」折りたたみ。
- *   非選択行でも詳細は DOM に残るが CSS で隠れる（アニメーションのため）。
- * - 「スクラップブックに追加」「スクラップブックから削除」ボタンはどちらも
- *   置かない（追加・削除とも公開マップには置かない。実機指示 2026-12-12）。
- * - 編集操作（メモ編集・評価変更）は無い。
- * - カードDOMの id は map-card-<key>（ピンタップ時のスクロール先）。
- */
-function PublicMapRow({ item, onSelect, selected = false }) {
-  const key = memochoKeyOf(item)
-  const tags = item.tags || {}
-  const rating = Number.isInteger(item.rating) ? item.rating : 0
-  const memo = item.memo || ''
-  const typeLabel = facilityTypeLabel(item)
-  const iconUrl = facilityIconUrl(getFacilityIcon(tags))
-  const address = formatAddress(tags)
-  const phone = tags.phone || tags['contact:phone'] || ''
-  const websiteUrl = safeWebsite(tags)
-  const openingHours = formatOpeningHoursJa(tags.opening_hours)
-  const infoItems = keyInfoFor(item).items
-
-  const [detailsOpen, setDetailsOpen] = useState(false)
-
-  return (
-    <div
-      id={`map-card-${key}`}
-      className={`scrap-card pm-row relative bg-[#fffdf7] border rounded-md shadow-[2px_3px_0_rgba(160,130,80,0.16)] overflow-hidden transition-transform ${
-        selected ? 'facility-card--selected pm-row--selected' : 'border-[#eadfc6]'
-      }`}
-    >
-      {/* コンパクト見出し（常時表示）: タップでこの行を選択/解除 */}
-      <div
-        role="button"
-        tabIndex={0}
-        aria-pressed={selected}
-        onClick={() => onSelect(item)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            onSelect(item)
-          }
-        }}
-        className="pm-row-head flex cursor-pointer items-center gap-1.5 px-3 py-2"
-      >
-        <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className="h-6 w-6 shrink-0" />
-        <span className="min-w-0 truncate text-sm font-bold text-slate-800">{item.name}</span>
-        {rating > 0 && (
-          <span className="shrink-0 text-xs leading-none text-amber-500" aria-label={`評価 ${rating} / 5`}>
-            {'★'.repeat(rating)}
-            {'☆'.repeat(5 - rating)}
-          </span>
-        )}
-        {typeLabel && typeLabel !== item.name && (
-          <span className="ml-auto max-w-[45%] shrink-0 truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800" title={typeLabel}>
-            {typeLabel}
-          </span>
-        )}
-      </div>
-      {/* メモ要約（1行省略）: 非選択時のみ。選択時は詳細に全文が出るため出さない */}
-      {memo !== '' && !selected && (
-        <p className="truncate px-3 pb-2 text-xs text-slate-500">{memo}</p>
-      )}
-      {/* 詳細部分: 選択された行だけ開く（表示切替と同じ描画で一覧の位置を補正） */}
-      <div
-        className={`pm-row-details${selected ? ' pm-row-details--open' : ''}`}
-        aria-hidden={!selected}
-      >
-        <div className="min-h-0 overflow-hidden">
-          <div className="space-y-1 border-t border-[#eadfc6] px-3 py-2">
-            {memo !== '' && (
-              <p className="whitespace-pre-line break-words text-xs text-slate-600">
-                <span className="text-slate-400">メモ</span>
-                <span className="ml-1">{memo}</span>
-              </p>
-            )}
-            {item.book && (
-              <p className="break-words text-xs text-slate-600">
-                <span className="text-slate-400">ブック</span>
-                <span className="ml-1">{item.book}</span>
-              </p>
-            )}
-            {address && (
-              <p className="break-words text-xs text-slate-600">
-                <span className="text-slate-400">住所</span>
-                <span className="ml-1">📍 {address}</span>
-              </p>
-            )}
-            {phone && (
-              <p className="text-xs text-slate-600">
-                <a href={`tel:${phone}`} className="text-primary-600">
-                  <span className="text-slate-400">電話</span>
-                  <span> 📞 {phone}</span>
-                </a>
-              </p>
-            )}
-            {websiteUrl && (
-              <p className="text-xs text-slate-600">
-                <a href={websiteUrl} target="_blank" rel="noreferrer" className="break-all text-primary-600">
-                  <span className="text-slate-400">Web</span>
-                  <span> 🌐 {websiteUrl}</span>
-                </a>
-              </p>
-            )}
-            {openingHours && (
-              <p className="whitespace-pre-line break-words text-xs text-slate-600">
-                <span className="text-slate-400">営業時間</span>
-                <span className="ml-1">{openingHours}</span>
-              </p>
-            )}
-            <button
-              type="button"
-              aria-expanded={detailsOpen}
-              onClick={() => setDetailsOpen((open) => !open)}
-              className="flex min-h-7 items-center gap-1 text-xs font-medium text-slate-600"
-            >
-              <span aria-hidden="true">{detailsOpen ? '▼' : '▶'}</span>
-              施設情報
-            </button>
-            {detailsOpen && infoItems.length > 0 && (
-              <ul className="space-y-1">
-                {infoItems.map((it) => (
-                  <li key={it.key} className="break-words text-xs text-slate-600">
-                    {it.text}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {/* 追加・削除ボタンは置かない（実機指示 2026-12-12） */}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
 }
 
 /**

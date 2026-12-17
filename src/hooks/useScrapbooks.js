@@ -2,6 +2,7 @@ import { bookTheme } from '../utils/bookThemes'
 import { useEffect, useState } from 'react'
 import { getMemochoStoreItems } from './useMemocho'
 import { deriveAchievements } from '../utils/achievements'
+import { markUnsynced } from '../utils/unsyncedFlag'
 import {
   createBook,
   deleteBook,
@@ -51,6 +52,9 @@ function setStore(books, { requireSave = false } = {}) {
   if (requireSave && !ok) return false
   storeBooks = books
   listeners.forEach((listener) => listener(books))
+  // (unsynced-indicator) 「未同期の変更」フラグは保存の中心経路で立てる
+  // （ユーザー依頼 2026-12-17）。同期成功時に clearUnsynced で下ろす（useCmmSync）。
+  markUnsynced()
   // 実績の遡及判定: 冊子の変更（作成・公開設定など）のたびに最新データ全体から
   // 一度チェックする（共通経路 here）。メモ側の実績（市町村・件数など）は
   // useMemocho 側の共通経路で判定済みだが、念のため全体を再判定して

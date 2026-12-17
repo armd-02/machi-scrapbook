@@ -26,6 +26,7 @@ import { RatingStarsRow } from '../ResultFilterBar'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { normalizeBookId, DEFAULT_BOOK_ID, MAX_BOOKS } from '../../utils/scrapbooks'
 import { useCmmSync } from '../../hooks/useCmmSync'
+import { useUnsyncedFlag } from '../../hooks/useUnsyncedFlag'
 import { useCmmRestore } from '../../hooks/useCmmRestore'
 import { cmmToMs, isSyncableMemo } from '../../utils/cmmSync'
 import { getCmmOsmSession, startCmmOsmLogin, takeCmmOsmReturn } from '../../utils/cmmOsmSession'
@@ -1440,6 +1441,12 @@ function ScrapbookBar({
   const bookList = Array.isArray(books) ? books : []
   // 公開設定済みの冊子が1つでもあるか（同期ボタン・取り下げ導線で共用）
   const hasPublicBook = bookList.some((b) => b != null && b.public === true)
+  // (unsynced-indicator) 未同期の変更があるかを同期ボタンに表す。公開冊子が
+  // 無いときは表示しない（ユーザー依頼 2026-12-17）
+  const unsynced = useUnsyncedFlag()
+  const showUnsynced = hasPublicBook && unsynced
+  const syncLabel = syncing ? '公開地図へ反映中'
+    : (showUnsynced ? '未同期の変更があります。公開地図へ反映' : '公開地図へ反映')
   const linkBook = selected != null && selected.public ? selected : null
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）に達しているか
   const atBookLimit = bookList.length >= MAX_BOOKS
@@ -1566,15 +1573,20 @@ function ScrapbookBar({
               置いていたものを操作行へ移動した（ユーザー指示 2026-12-16）。同期は全公開冊子が
               対象のため冊子ごとのパネルではなく全体側に一本化する。公開冊子が無い場合は
               無効化、同期中は二重押しできないようにする（既存の同期中状態を共有） */}
-          <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
+          <button type="button" className="memo-tool relative w-11 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
             onClick={onSyncClick}
             disabled={!hasPublicBook || syncing}
-            aria-label={syncing ? '公開地図へ反映中' : '公開地図へ反映'}
-            title={syncing ? '公開地図へ反映中' : '公開地図へ反映'}>
+            aria-label={syncLabel}
+            title={syncLabel}>
             {syncing ? (
               <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
             ) : (
               <MemoIcon name="sync" />
+            )}
+            {/* (unsynced-indicator) 未同期の変更があることを表す小さな Dot。
+                絶対配置なのでボタンサイズ・配置は変わらない */}
+            {showUnsynced && (
+              <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-primary-600" />
             )}
           </button>
           {pickerOpen && (

@@ -28,6 +28,7 @@ import {
 import { addCmmTombstones, cmmIdsOf, isValidCmmId } from '../utils/cmmTombstones'
 import { normalizeBookId } from '../utils/scrapbooks'
 import { deriveAchievements, recordAchievement } from '../utils/achievements'
+import { markUnsynced } from '../utils/unsyncedFlag'
 
 /**
  * まちメモ帳の状態管理フック（第2ピース）
@@ -68,6 +69,9 @@ function setStore(items) {
   }
   lastSaveOk = ok
   listeners.forEach((listener) => listener(items))
+  // (unsynced-indicator) 「未同期の変更」フラグは保存の中心経路で立てる
+  // （ユーザー依頼 2026-12-17）。同期成功時に clearUnsynced で下ろす（useCmmSync）。
+  markUnsynced()
   // 実績の遡及判定: メモ帳の変更のたびに最新データから一度チェックする
   // （共通経路 here に置く。books は省くため冊子系の実績は useScrapbooks 側と
   // 起動時チェックで判定される）。失敗してもメモ帳の操作には影響させない

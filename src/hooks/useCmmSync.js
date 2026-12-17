@@ -6,6 +6,7 @@ import { loadCmmTombstones, saveCmmTombstones, isValidCmmId } from '../utils/cmm
 import { loadMemocho, memochoKeyOf } from '../utils/memocho'
 import { recordMigrationNotice } from '../utils/migrationNotices'
 import { loadDeletedBookKeys, clearConfirmedBookKeys } from '../utils/deletedBookKeys'
+import { clearUnsynced } from '../utils/unsyncedFlag'
 import { DEFAULT_BOOK_ID, generateBookKey, loadScrapbooks } from '../utils/scrapbooks'
 
 /** 最終同期時刻（RFC3339 文字列）の保存キー */
@@ -155,6 +156,11 @@ export function useCmmSync() {
     if (syncResult.lastSyncAt != null) {
       saveLastSyncAt(syncResult.lastSyncAt)
       setLastSyncAt(syncResult.lastSyncAt)
+      // (unsynced-indicator) 同期成功（lastSyncAt が確定）したら「未同期の変更」
+      // フラグを下ろす。手動・バックグラウンド（silent）どちらも同じ。
+      // 失敗時（lastSyncAt が null）は立てたままにする。
+      // 上の applySyncResult の書き戻し（フラグを立てる保存経路）より後に呼ぶ
+      clearUnsynced()
     }
     // (バックグラウンド同期) silent のとき結果を反映しない: 成功しても結果パネルを
     // 出さず、失敗してもエラーを表示しない（次回の手動同期で分かる）。最終同期

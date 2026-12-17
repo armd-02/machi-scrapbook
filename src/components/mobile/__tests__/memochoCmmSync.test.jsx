@@ -7,6 +7,7 @@ import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 import { MEMOCHO_STORAGE_KEY, loadMemocho } from '../../../utils/memocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
+import { resetUnsyncedState } from '../../../utils/unsyncedFlag'
 import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 import { getCmmOsmSession, startCmmOsmLogin, takeCmmOsmReturn } from '../../../utils/cmmOsmSession'
@@ -113,6 +114,8 @@ beforeEach(() => {
   localStorage.clear()
   resetMemochoStore()
   resetScrapbooksStore()
+  // (unsynced-indicator) 未同期フラグの持ち越しを防ぐ（同期ボタン名の検証に影響するため）
+  resetUnsyncedState()
   if (mockState.api) mockState.api.resetState()
   globalThis.ResizeObserver = class {
     observe() {}

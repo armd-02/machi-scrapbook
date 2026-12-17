@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+/**
+ * (公開マップ・写真サムネイル) 施設行 PublicMapRow の写真／地図サムネイル表示テスト
+ *
+ * アプリ側カード（MobileFacilityCard）と同じ優先順位
+ * （image / wikimedia_commons / wikidata P18 / wikipedia → 地図サムネイル）で、
+ * 選択（展開）された行だけ写真または地図サムネイルを表示することを確認する。
+ * fetch（Wikidata/Commons API）と mapCapture（地図合成）はモックして
+ * ネットワークにはアクセスしない。
+ */
+import React from 'react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/react'
+import { PublicMapRow } from '../PublicMapRow'
+import { resetThumbState } from '../../../utils/resultThumbs'
+import * as mapCapture from '../../../utils/mapCapture'
+
+vi.mock('../../../utils/mapCapture', () => ({
+  captureMapImage: vi.fn(async () => 'data:image/jpeg;base64,QUJD'),
+}))
+
+// 写真・地図サムネイルを伴わない最小の行（テスト本体で tags を上書きする）
+const ITEM = {
+  type: 'node',
+  id: 3001,
+  name: 'テスト寺院',
+  lat: 34.5,
+  lon: 135.5,
+  memo: 'メモ本文',
+  book: '本集',
+  tags: { amenity: 'place_of_worship' },
+}
+
+const renderRow = (overrides = {}, selected = true) =>
+  render(<PublicMapRow item={{ ...ITEM, ...overrides }} onSelect={vi.fn()} selected={selected} />)
+
+// 写真 img（dataURL の地図サムネイルと区別できる）
+const photoImg = (container) => container.querySelector('img[src^="https://"]')
+
+describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設行）', () => {
+  beforeEach(() => {
+    resetThumbState()
+    vi.clearAllMocks()
+  })
+
+  afterEach(cleanup)
+
+  it('wikidata タグ付きの施設は選択すると写真取得（P18 → Commons）が試みられ、出典も表示する', async () => {
+    const tags = { ...ITEM.tags, wikidata: 'Q11602154' }
+    const request = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        claims: { P18: [{ mainsnak: { datavalue: { value: 'Photo.jpg' } } }] }
+      }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        query: { pages: [{ imageinfo: [{
+          thumburl: 'https://thumb.wikimedia.org/photo.jpg',
+          descriptionurl: 'https://commons.wikimedia.org/wiki/File:Photo.jpg',
+          extmetadata: {
+            Artist: { value: '<a>作者</a>' }, LicenseShortName: { value: 'CC BY-SA 4.0' },
+            LicenseUrl: { value: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+          },
+        }] }] }
+      }) })
+    try {
+      const { container } = renderRow({ tags })
+      const photo = await screen.findByAltText('テスト寺院の写真')
+      expect(photo.src).toBe('https://thumb.wikimedia.org/photo.jpg')
+      // 出典・ライセンス（アプリ側カードと同じ表示）
+      const author = screen.getByRole('link', { name: '作者' })
+      expect(author.href).toBe('https://commons.wikimedia.org/wiki/File:Photo.jpg')
+      expect(screen.getByRole('link', { name: 'CC BY-SA 4.0' }).href)
+        .toBe('https://creativecommons.org/licenses/by-sa/4.0/')
+      // Wikidata（P18）の取得が試みられたこと
+      expect(String(request.mock.calls[0][0])).toContain('wikidata.org')
+    } finally {
+      request.mockRestore()
+    }
+  })
+
+  it('写真の取得に失敗した施設は地図サムネイルに落ちる', async () => {
+    const tags = { ...ITEM.tags, wikidata: 'Q999999999' }
+    const request = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValue({ ok: true, json: async () => ({ claims: {} }) })
+    try {
+      const { container } = renderRow({ tags })
+      const thumb = await waitFor(() => {
+        const img = container.querySelector('img[src^="data:image/jpeg"]')
+        if (!img) throw new Error('地図サムネイルがまだ表示されていない')
+        return img
+      })
+      expect(thumb.src).toBe('data:image/jpeg;base64,QUJD')
+      expect(mapCapture.captureMapImage).toHaveBeenCalled()
+      expect(photoImg(container)).toBeNull()
+      // 出典表示のない地図サムネイル（alt 無し）
+      expect(screen.queryByText('写真')).toBeNull()
+    } finally {
+      request.mockRestore()
+    }
+  })
+
+  it('写真も地図サムネイルも出られない場合（座標なし・写真なし）は画像を出さない', async () => {
+    const { container } = renderRow({ lat: null, lon: null })
+    await waitFor(() => expect(mapCapture.captureMapImage).not.toHaveBeenCalled())
+    expect(photoImg(container)).toBeNull()
+    expect(container.querySelector('img[src^="data:image/jpeg"]')).toBeNull()
+  })
+
+  it('非選択行は取得を開始しない（遅延: 展開されるまでフェッチも生成もしない）', async () => {
+    const request = vi.spyOn(globalThis, 'fetch')
+    const { container } = renderRow({ tags: { ...ITEM.tags, wikidata: 'Q11602154' } }, false)
+    // 非選択でも座標があれば地図サムネイルは遅延生成されるが、選択前は生成しない
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(request).not.toHaveBeenCalled()
+    expect(mapCapture.captureMapImage).not.toHaveBeenCalled()
+    expect(photoImg(container)).toBeNull()
+    request.mockRestore()
+  })
+
+  it('写真の読み込みエラー時は次の出典へ進む（image → wikipedia）', async () => {
+    const tags = {
+      ...ITEM.tags,
+      image: 'https://example.org/broken.jpg',
+      wikipedia: 'ja:Test',
+    }
+    const request = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        query: { pages: [{ pageimage: 'Test.jpg' }] }
+      }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        query: { pages: [{ imageinfo: [{
+          thumburl: 'https://upload.wikimedia.org/test.jpg',
+          descriptionurl: 'https://commons.wikimedia.org/wiki/File:Test.jpg',
+          extmetadata: {
+            LicenseShortName: { value: 'CC BY 4.0' },
+            AttributionRequired: { value: 'false' },
+          },
+        }] }] }
+      }) })
+    try {
+      const { container } = renderRow({ tags })
+      const photo = await screen.findByAltText('テスト寺院の写真')
+      expect(photo.src).toBe('https://example.org/broken.jpg')
+      fireEvent.error(photo)
+      await waitFor(() =>
+        expect(screen.getByAltText('テスト寺院の写真').src).toBe('https://upload.wikimedia.org/test.jpg'))
+      // Wikipedia の pageimages を確認したのち、画像情報は ja.wikipedia 側で imageinfo 取得している
+      // （wikipediaPhoto は当該 wikipedia ホストで imageinfo を引く。 Commons へはフォールバックしない）
+      expect(String(request.mock.calls[0][0])).toContain('ja.wikipedia.org')
+      expect(String(request.mock.calls[0][0])).toContain('pageimages')
+      expect(String(request.mock.calls[1][0])).toContain('imageinfo')
+    } finally {
+      request.mockRestore()
+    }
+  })
+})
