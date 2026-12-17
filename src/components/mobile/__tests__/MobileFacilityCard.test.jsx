@@ -1037,7 +1037,7 @@ describe('MobileFacilityCard: 種別バッジの右側配置（card-badge-right�
     vi.clearAllMocks()
   })
 
-  it('サムネイル付きカードでは種別バッジがカード右側の絶対配置で、名前の下の行は無い', async () => {
+  it('サムネイル付きカードでは種別バッジがカード右上（写真の上）の絶対配置で、名前の下の行は無い', async () => {
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
     const { container } = render(
       <MobileFacilityCard result={COFFEE} showMapThumb onSelect={vi.fn()} />
@@ -1046,15 +1046,20 @@ describe('MobileFacilityCard: 種別バッジの右側配置（card-badge-right�
     const badge = typeBadgeEl(container)
     expect(badge).toBeTruthy()
     expect(badge.textContent).toBe('喫茶店')
-    // 絶対配置（通常フローでない → 行分の高さを占めない）でカード右側
+    // 絶対配置（通常フローでない → 行分の高さを占めない）でカード右上
     expect(badge.className).toContain('absolute')
     expect(badge.className).toContain('right-2')
+    expect(badge.className).toContain('top-2')
     // バッジはカードのルート要素の直接の子（コンテンツ列・サムネイル列の外）
     const root = container.querySelector('.facility-card')
     expect(badge.parentElement).toBe(root)
+    // 操作ボタン（メモ追加）は右上ではなく写真帯の上下中央
+    const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
+    expect(addBtn.className).toContain('top-1/2')
+    expect(addBtn.className).toContain('-translate-y-1/2')
   })
 
-  it('写真・サムネイルの無いカードでも種別バッジは右側の絶対配置（右上のボタン群と重ならない）', () => {
+  it('写真・サムネイルの無いカードでもバッジは右上、操作ボタンは右端の上下中央（重ならない）', () => {
     mapCapture.captureMapImage.mockResolvedValue(null)
     const { container } = render(
       <MobileFacilityCard result={{ ...COFFEE, lat: undefined, lon: undefined }} showMapThumb onSelect={vi.fn()} />
@@ -1062,10 +1067,17 @@ describe('MobileFacilityCard: 種別バッジの右側配置（card-badge-right�
     const badge = typeBadgeEl(container)
     expect(badge).toBeTruthy()
     expect(badge.className).toContain('absolute')
-    // 右上のボタン群（パディング+32pxボタン）より下の top-12 に置かれ、
-    // メモ追加ボタン（タイトル行右側）と別のノードで重ならない
-    expect(badge.className).toContain('top-12')
+    expect(badge.className).toContain('right-2')
+    // バッジは右上（top-2）に置かれる
+    expect(badge.className).toContain('top-2')
+    // メモ追加ボタンはタイトル行ではなく、カード右端の上下中央の
+    // 絶対配置クラスタに入る（バッジと重ならない）
     const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
+    const cluster = addBtn.parentElement
+    expect(cluster.className).toContain('absolute')
+    expect(cluster.className).toContain('top-1/2')
+    expect(cluster.className).toContain('-translate-y-1/2')
+    expect(cluster.className).toContain('flex-col')
     expect(addBtn.parentElement).not.toBe(badge.parentElement)
   })
 

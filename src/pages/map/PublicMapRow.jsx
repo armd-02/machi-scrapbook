@@ -15,7 +15,7 @@ import { formatOpeningHoursJa } from '../../utils/openingHours'
  * 揃える（ユーザー指摘 2026-12-17）:
  *   - カード枠は facility-card（scrap-card）＋選択時 facility-card--selected
  *   - タイトルはアイコン＋text-base の太字（改行可）。余白は p-3
- *   - 種別バッジはカード右側（top-12、写真上）に絶対配置（アプリ側と同じ）
+ *   - 種別バッジはカード右上（写真の上）に絶対配置（アプリ側と同じ）
  *   - 写真／地図サムネイルはカード右側の固定幅（118px・全高）の帯
  *     （アプリ側の showMapThumb レイアウトと同じ位置・サイズ感）
  * 写真の取得経路もアプリ側と同じ useFacilityThumbnail
@@ -147,11 +147,12 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           </div>
         </div>
       </div>
-      {/* 種別バッジ（アプリ側 MobileFacilityCard と同じ配置）: カード右側に
-          絶対配置で重ねる（写真/サムネイルと重なっても不透明な背景で読める） */}
+      {/* 種別バッジ（アプリ側 MobileFacilityCard と同じ配置）: カード右上
+          （写真の上）に絶対配置で重ねる。追加/削除ボタンは置かないため
+          右上は空いており、写真/サムネイルと重なっても不透明な背景で読める */}
       {typeLabel && typeLabel !== item.name && (
         <span
-          className="absolute right-2 top-12 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm"
+          className="absolute right-2 top-2 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm"
           title={typeLabel}
         >
           {typeLabel}

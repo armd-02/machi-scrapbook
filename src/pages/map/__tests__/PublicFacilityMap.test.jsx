@@ -1,19 +1,32 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import PublicFacilityMap from '../PublicFacilityMap'
+import PublicFacilityMap, { bookletDetailUrl, bookletMapUrl } from '../PublicFacilityMap'
 import { fetchPublicBooks, fetchPublicBookMemos } from '../../../utils/scrapbookApi'
 
 vi.mock('../../../utils/scrapbookApi', () => ({
   fetchPublicBooks: vi.fn(),
   fetchPublicBookMemos: vi.fn(),
+  fetchPublicOwnerMemos: vi.fn(),
+  postBookRating: vi.fn(),
 }))
 
 vi.mock('../../../components/mobile/MobileResultsMap', () => ({
-  default: ({ results, onMarkerClick, showNavigation }) => (
+  default: ({ results, onMarkerClick, showNavigation, polygons, onPolygonClick }) => (
     <div data-testid="results-map" data-navigation={showNavigation}>
       {results.map((item) => (
       <button key={item.id} onClick={() => onMarkerClick(item)}>{item.name}</button>
+      ))}
+      {/* 冊子モードの凸包ポリゴン（本物の MobileResultsMap は fill/line/circle
+          レイヤで描くが、テストではタップ可能なボタンとして露出させる） */}
+      {polygons?.features.map((feature, i) => (
+        <button
+          key={`${feature.properties.key}-${i}`}
+          type="button"
+          data-polygon-key={feature.properties.key}
+          data-polygon-color={feature.properties.color}
+          onClick={() => onPolygonClick?.(feature.properties)}
+        />
       ))}
     </div>
   ),
@@ -31,8 +44,10 @@ it('公開マップでは標準の地図コントロールを有効にする', a
   expect((await screen.findByTestId('results-map')).getAttribute('data-navigation')).toBe('true')
 })
 
-it('複数の公開冊子にある同じ施設は一つのピンで表示し、掲載冊子へリンクする', async () => {
-  window.history.replaceState(null, '', '/map/')
+it('userid 付きの公開マップでは施設単位のピンを従来どおり表示し、掲載冊子へリンクする', async () => {
+  // 引数あり（userid）は従来どおりの施設モード。引数なしは冊子モードになった
+  // （別のテスト「引数なしの公開マップでは…」参照）
+  window.history.replaceState(null, '', '/map/?userid=作者A')
   fetchPublicBooks.mockResolvedValue([
     { book_key: 'one', owner_display_name: '作者A', name: '喫茶店' },
     { book_key: 'two', owner_display_name: '作者B', name: 'お気に入り' },
@@ -59,4 +74,120 @@ it('複数の公開冊子にある同じ施設は一つのピンで表示し、�
   fireEvent.click(screen.getByRole('button', { name: '施設を検索' }))
   expect(screen.queryByRole('region', { name: '施設情報' })).toBeNull()
   expect(screen.getByText('該当する施設がありません')).toBeTruthy()
+})
+
+it('引数なしの公開マップでは施設ではなく冊子をピンとカードで表示する', async () => {
+  window.history.replaceState(null, '', '/map/')
+  fetchPublicBooks.mockResolvedValue([
+    { book_key: 'one', owner_display_name: '作者A', name: '喫茶店', memo_count: 1, updated_at: '2026-12-01T00:00:00Z' },
+    { book_key: 'two', owner_display_name: '作者B', name: 'お気に入り', memo_count: 1, rating_avg: 4, rating_count: 2 },
+  ])
+  fetchPublicBookMemos.mockImplementation(async (userid, bookKey) =>
+    bookKey === 'one'
+      ? [{ osmid: 'node/1', name: 'テストカフェ', latitude: 34.7, longitude: 135.5 }]
+      : [{ osmid: 'node/2', name: '図書館', latitude: 35.1, longitude: 136.9 }])
+  // jsdom には Element.prototype.scrollIntoView が無いのでスタブする
+  const scrollSpy = vi.fn()
+  Element.prototype.scrollIntoView = scrollSpy
+  render(<PublicFacilityMap />)
+
+  // 地図のピンは冊子単位（代表座標あり）。施設名のピンは出ない
+  const map = await screen.findByTestId('results-map')
+  expect(within(map).getByRole('button', { name: '喫茶店' })).toBeTruthy()
+  expect(within(map).getByRole('button', { name: 'お気に入り' })).toBeTruthy()
+  expect(within(map).queryByRole('button', { name: 'テストカフェ' })).toBeNull()
+  expect(within(map).queryByRole('button', { name: '図書館' })).toBeNull()
+
+  // 一覧は冊子カード（/scrapbooks/ 探索一覧と同じ ExploreBookCard）。
+  // 従来どおりの「該当施設 N件」ではなく冊子の件数表示になる
+  const list = screen.getByRole('region', { name: '公開冊子一覧' })
+  expect(within(list).getByRole('button', { name: /喫茶店/ })).toBeTruthy()
+  expect(within(list).getByText('作者A')).toBeTruthy()
+  // 両冊子とも 1 件なので件数バッジは2つある
+  expect(within(list).getAllByText('1件')).toHaveLength(2)
+  expect(within(list).getByText('未評価')).toBeTruthy()
+  expect(within(list).getByText('☆4（2件）')).toBeTruthy()
+  expect(screen.getByRole('status').textContent).toContain('公開中の全2冊子')
+  expect(screen.getByRole('status').textContent).toContain('合計2件')
+
+  // ピンタップで一覧の該当カードが選択状態になり、カードへスクロールする
+  fireEvent.click(within(map).getByRole('button', { name: '喫茶店' }))
+  const selectedCard = list.querySelector('[data-booklet-key="one"]')
+  expect(selectedCard?.className).toContain('ring-2')
+  expect(scrollSpy).toHaveBeenCalled()
+
+  // 検索パネルには冊子の絞り込み（キーワード・並び順・評価済みのみ）が出る
+  fireEvent.click(screen.getByRole('button', { name: '検索' }))
+  expect(screen.getByRole('combobox', { name: '並び順' })).toBeTruthy()
+  fireEvent.change(screen.getByRole('textbox', { name: '冊子名・キーワード' }), {
+    target: { value: '喫茶' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: '冊子を検索' }))
+  expect(within(list).getByRole('button', { name: /喫茶店/ })).toBeTruthy()
+  expect(within(list).queryByRole('button', { name: /お気に入り/ })).toBeNull()
+})
+
+it('冊子の詳細リンクは既存の /scrapbooks/ 直接詳細モードと同じ形式になる', () => {
+  expect(bookletDetailUrl({ userid: '作者A', key: 'one' })).toBe('/scrapbooks/?userid=%E4%BD%9C%E8%80%85A&book_key=one')
+  expect(bookletDetailUrl({ userid: null, key: 'one' })).toBeNull()
+  expect(bookletDetailUrl({ userid: '作者A', key: '' })).toBeNull()
+  expect(bookletDetailUrl(null)).toBeNull()
+})
+
+it('冊子ポリゴンの遷移先 URL はその冊子だけの公開マップ（施設単位表示）になる', () => {
+  expect(bookletMapUrl({ userid: '作者A', key: 'one' })).toBe('/map/?userid=%E4%BD%9C%E8%80%85A&book_key=one')
+  expect(bookletMapUrl({ userid: null, key: 'one' })).toBeNull()
+  expect(bookletMapUrl(null)).toBeNull()
+})
+
+it('冊子モード: 各冊子の全施設座標の凸包ポリゴンをテーマ色で描く', async () => {
+  window.history.replaceState(null, '', '/map/')
+  fetchPublicBooks.mockResolvedValue([
+    { book_key: 'one', owner_display_name: '作者A', name: 'カフェ巡り', theme: 'sakura' },
+    { book_key: 'two', owner_display_name: '作者B', name: '寺院巡り' }, // テーマ未指定 → natural
+  ])
+  // 2件は線（LineString）、3件は多角形（Polygon）の凸包になる（bookletPolygons.js）
+  fetchPublicBookMemos.mockImplementation(async (userid, bookKey) =>
+    bookKey === 'one'
+      ? [
+        { osmid: 'node/1', name: 'カフェい', latitude: 34.7, longitude: 135.5 },
+        { osmid: 'node/2', name: 'カフェろ', latitude: 34.72, longitude: 135.53 },
+      ]
+      : [
+        { osmid: 'node/3', name: '寺さん', latitude: 34.69, longitude: 135.49 },
+        { osmid: 'node/4', name: '寺にもん', latitude: 34.71, longitude: 135.51 },
+        { osmid: 'node/5', name: '寺やさん', latitude: 34.7, longitude: 135.54 },
+      ])
+  render(<PublicFacilityMap />)
+
+  const map = await screen.findByTestId('results-map')
+  // 冊子ごとに1つずつポリゴンが出て、色は冊子カードのテーマアクセント色と同じ
+  const polygons = [...map.querySelectorAll('[data-polygon-key]')]
+  expect(polygons).toHaveLength(2)
+  expect(map.querySelector('[data-polygon-key="one"]').dataset.polygonColor).toBe('#be5372') // sakura
+  expect(map.querySelector('[data-polygon-key="two"]').dataset.polygonColor).toBe('#a76821') // natural
+})
+
+it('冊子ポリゴンをタップすると、その冊子だけの公開マップ（施設単位表示）へ遷移する', async () => {
+  window.history.replaceState(null, '', '/map/')
+  fetchPublicBooks.mockResolvedValue([
+    { book_key: 'one', owner_display_name: '作者A', name: 'カフェ巡り' },
+  ])
+  fetchPublicBookMemos.mockResolvedValue([
+    { osmid: 'node/1', name: 'カフェい', latitude: 34.7, longitude: 135.5 },
+    { osmid: 'node/2', name: 'カフェろ', latitude: 34.72, longitude: 135.53 },
+  ])
+  render(<PublicFacilityMap />)
+  const map = await screen.findByTestId('results-map')
+
+  const original = window.location
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'location')
+  try {
+    Object.defineProperty(window, 'location', { configurable: true, value: { href: '' } })
+    fireEvent.click(map.querySelector('[data-polygon-key="one"]'))
+    expect(window.location.href).toBe('/map/?userid=%E4%BD%9C%E8%80%85A&book_key=one')
+  } finally {
+    if (descriptor) Object.defineProperty(window, 'location', descriptor)
+    else Object.defineProperty(window, 'location', { configurable: true, value: original })
+  }
 })

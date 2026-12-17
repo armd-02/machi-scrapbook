@@ -164,7 +164,10 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
       'result-search-area-outline',
       'poi-background', 'poi-icon', 'poi-fallback', 'poi-label', 'poi-selected-background', 'poi-selected-icon', 'poi-selected-label',
       // (検索の中心マーカー) 距離計算の基準点の専用レイヤ（施設ピンのレイヤより手前）
-      'search-center-ring', 'search-center-dot',
+      'search-center-ring',
+      // (冊子ポリゴン) 公開マップの冊子モード用レイヤ（非冊子モードでは空ソースのまま）
+      'booklet-polygon-fill', 'booklet-polygon-line', 'booklet-polygon-point',
+      'search-center-dot',
     ])
     expect(background).toMatchObject({
       type: 'circle',
@@ -360,7 +363,7 @@ describe('MobileResultsMap: バリアフリー結果（kind="barrier_free"）', 
     const map = getMap()
     // ソース・レイヤ: 'barrier-free' + bf-line-casing/bf-line/bf-node（＋当たり判定レイヤ）
     expect(map._sources.get('barrier-free')).toBeTruthy()
-    expect(map._layers.map((l) => l.id)).toEqual(['result-search-area-outline', 'bf-line-casing', 'bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node', 'search-center-ring', 'search-center-dot'])
+    expect(map._layers.map((l) => l.id)).toEqual(['result-search-area-outline', 'bf-line-casing', 'bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node', 'search-center-ring', 'booklet-polygon-fill', 'booklet-polygon-line', 'booklet-polygon-point', 'search-center-dot'])
 
     const fc = map._lastGeoJSON.data
     expect(fc.features).toHaveLength(2)
@@ -1102,5 +1105,99 @@ describe('MobileResultsMap: 中心マーカー（距離計算の基準点）', (
     // クリックイベントは登録されていない（タップしても選択しない）
     expect(map._handlers['click:search-center-ring']).toBeUndefined()
     expect(map._handlers['click:search-center-dot']).toBeUndefined()
+  })
+})
+
+describe('MobileResultsMap: 冊子ポリゴン（公開マップ・冊子モード）', () => {
+  // モックのソースは生成時の def.data をそのまま持ち、setData 後は _data に
+  // 入るため、どちらでも読める HELPER を使う
+  const bookletSourceData = (map) => {
+    const src = map.getSource('booklet-polygons')
+    return src?._data ?? src?.data
+  }
+  const polygonFeature = {
+    type: 'Feature',
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[[135.5, 34.7], [135.6, 34.7], [135.6, 34.8], [135.5, 34.8], [135.5, 34.7]]],
+    },
+    properties: { key: 'one', userid: '作者A', color: '#be5372', booklet: true },
+  }
+  const lineFeature = {
+    type: 'Feature',
+    geometry: { type: 'LineString', coordinates: [[135.5, 34.7], [135.6, 34.75]] },
+    properties: { key: 'two', userid: '作者B', color: '#a76821', booklet: true },
+  }
+  const makePolygons = (features) => ({ type: 'FeatureCollection', features })
+
+  it('塗り・輪郭・点の3レイヤを冊子用ソースから描き、データはそのまま反映される', async () => {
+    const polygons = makePolygons([polygonFeature, lineFeature])
+    render(
+      <Harness>
+        <MobileResultsMap results={[]} polygons={polygons} onPolygonClick={vi.fn()} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    const layerIds = map._layers.map((l) => l.id)
+    expect(layerIds).toContain('booklet-polygon-fill')
+    expect(layerIds).toContain('booklet-polygon-line')
+    expect(layerIds).toContain('booklet-polygon-point')
+    // 色は各 feature の properties.color（冊子のテーマ色）から取る
+    const fill = map._layers.find((l) => l.id === 'booklet-polygon-fill')
+    const line = map._layers.find((l) => l.id === 'booklet-polygon-line')
+    const point = map._layers.find((l) => l.id === 'booklet-polygon-point')
+    expect(fill.paint['fill-color']).toEqual(['get', 'color'])
+    expect(fill.paint['fill-opacity']).toBe(0.15) // 塗りは半透明
+    expect(line.paint['line-color']).toEqual(['get', 'color'])
+    expect(point.paint['circle-color']).toEqual(['get', 'color'])
+    // ソースには渡された FeatureCollection が入る
+    expect(bookletSourceData(map)).toEqual(polygons)
+  })
+
+  it('ポリゴンをタップすると onPolygonClick が feature の properties で呼ばれる', async () => {
+    const onPolygonClick = vi.fn()
+    render(
+      <Harness>
+        <MobileResultsMap results={[]} polygons={makePolygons([polygonFeature, lineFeature])} onPolygonClick={onPolygonClick} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    act(() => {
+      map.fire('click', 'booklet-polygon-fill', { features: [polygonFeature] })
+      map.fire('click', 'booklet-polygon-line', { features: [lineFeature] })
+    })
+    expect(onPolygonClick.mock.calls).toEqual([[polygonFeature.properties], [lineFeature.properties]])
+  })
+
+  it('polygons が変わるとソースが更新される', async () => {
+    const first = makePolygons([polygonFeature])
+    const { rerender } = render(
+      <Harness>
+        <MobileResultsMap results={[]} polygons={first} onPolygonClick={vi.fn()} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    expect(bookletSourceData(map)).toEqual(first)
+    const second = makePolygons([lineFeature])
+    await act(async () => { rerender(
+      <Harness>
+        <MobileResultsMap results={[]} polygons={second} onPolygonClick={vi.fn()} />
+      </Harness>
+    ) })
+    expect(bookletSourceData(map)).toEqual(second)
+  })
+
+  it('polygons 未指定なら空データのまま（他モードの地図に影響しない）', async () => {
+    render(
+      <Harness>
+        <MobileResultsMap results={[]} />
+      </Harness>
+    )
+    await flushLoad()
+    const map = getMap()
+    expect(bookletSourceData(map)).toEqual({ type: 'FeatureCollection', features: [] })
   })
 })

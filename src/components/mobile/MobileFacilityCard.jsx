@@ -208,7 +208,9 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
     'aria-label': `${name}の詳細を表示`,
     onClick: activateFacility,
   }
-  const cornerPosition = 'absolute right-1 top-1 z-20'
+  // (card-badge-top-right) 操作ボタンの配置先（ユーザー依頼 2026-12-17）:
+  // 右上は種別バッジが使うため、ボタンは右端の上下中央に置く（typeBadge 参照）。
+  const cornerPosition = 'absolute right-1 top-1/2 z-20 -translate-y-1/2'
   const memoToggle = !hideMemoToggle && (
     <button
       type="button"
@@ -291,11 +293,19 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
             🔎 詳細
           </button>
         )}
-        {!hasThumbnail && !selectionOnly && cornerAction}
-        {compact && !hasThumbnail && memoToggle}
       </div>
     </div>
   )
+  // (card-badge-top-right) 写真・サムネイルが無いときは、カード右端の上下中央に
+  // 絶対配置のクラスタとして操作ボタンを重ねる（写真がある場合は下の
+  // サムネイル帯内で同じ cornerPosition の上下中央に配置される）。
+  // 右上は種別バッジが使うためここでは出さない。タップサイズは従来どおり 32px。
+  const centeredActions = !hasThumbnail && (cornerAction || (compact && memoToggle)) ? (
+    <div className="absolute right-1 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1">
+      {!selectionOnly && cornerAction}
+      {compact && memoToggle}
+    </div>
+  ) : null
   const locationRows = (
     <>
       {!compact && (
@@ -438,13 +448,13 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
 
     </>
   )
-  // (card-badge-right) 種別バッジ（ユーザー依頼 2026-12-17）: 名前の下の行をやめ、
-  // カード右側に絶対配置で重ねる（カード高さを1行分削減）。
-  // 右上はメモ追加/削除・詳細・チェックボックスのボタン群（パディング+32pxボタン）が
-  // 使うため top-12（48px）より下に置き、操作を妨げない。写真/サムネイルと重なっても
-  // 不透明な背景で読める（ユーザー指示: 写真と被っても構わない）。
+  // (card-badge-top-right) 種別バッジ（ユーザー依頼 2026-12-17）: カード右上
+  // （写真の上）に絶対配置で重ねる。操作ボタン（追加/削除・チェックボックス等）は
+  // 右端の上下中央（centeredActions / cornerPosition）に移ったため右上は空き、
+  // バッジと重ならない。写真/サムネイルと重なっても不透明な背景で読める
+  // （ユーザー指示: 写真と被っても構わない）。
   const typeBadge = compact && name !== typeLabel ? (
-    <span className="absolute right-2 top-12 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm">
+    <span className="absolute right-2 top-2 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm">
       {typeLabel}
     </span>
   ) : null
@@ -515,7 +525,8 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
           {footer}
         </div>
         {typeBadge}
-        {selectionOnly && !hasThumbnail && <div className="shrink-0 p-1">{cornerAction}</div>}
+        {centeredActions}
+        {selectionOnly && !hasThumbnail && <div className="flex shrink-0 items-center p-1">{cornerAction}</div>}
         {hasThumbnail && (
           <div className={`relative w-[118px] shrink-0 self-stretch min-h-[112px]${bare ? ' memo-thumbnail' : ''}`}>
             <Thumbnail {...thumbAction} className={`absolute inset-0 w-full ${onOpen || onSelect ? 'cursor-pointer' : ''}`}>
@@ -544,6 +555,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
     >
       {content}
       {typeBadge}
+      {centeredActions}
     </div>
   )
 }

@@ -111,13 +111,9 @@ export default function PublicMapPage() {
   const [exploreSort, setExploreSort] = useState('none')
   // 「評価済みのみ」絞り込み（評価0件の冊子を隠す）
   const [exploreRatedOnly, setExploreRatedOnly] = useState(false)
-  // 評価の登録直後の上書き（book_key ごとにサーバー返答の平均・件数・自分の評価を反映）。
-  // 一覧の再取得を待たずに平均☆と件数を即座に更新するため
-  const [ratingOverrides, setRatingOverrides] = useState({})
-  // 評価の登録エラー（null = なし）。一覧の上部に role="alert" で表示
-  const [ratingError, setRatingError] = useState(null)
-  // 評価送信中の冊子キー（送信中はそのカードの星を無効化して二重投稿を防ぐ）
-  const [ratingInFlightKey, setRatingInFlightKey] = useState(null)
+  // 冊子評価の登録・上書きは共有フック useBookRatings へ切り出し
+  // （/map/ 引数なしの冊子ピン表示でも同じロジックを使う）
+  const { rateBook, applyOverrides, ratingOverrides, ratingError, ratingInFlightKey } = useBookRatings()
   const listScroll = useRef(window.history.state?.publicBookNavigation?.scrollTop ?? 0)
   // 再取得用のリフレッシュキー
   const [refreshKey, setRefreshKey] = useState(0)
@@ -259,8 +255,8 @@ export default function PublicMapPage() {
   // 絞り込む。冊子単位のメタデータで絞るため、施設単位の種別絞り込みは
   // 一覧画面では行わない（詳細表示内のフィルタは従来どおり）
   const ratedBookGroups = useMemo(
-    () => bookGroups.map((g) => (ratingOverrides[g.key] ? { ...g, ...ratingOverrides[g.key] } : g)),
-    [bookGroups, ratingOverrides]
+    () => applyOverrides(bookGroups),
+    [bookGroups, applyOverrides]
   )
   const filteredBookGroups = useMemo(
     () => sortBookGroups(
@@ -275,34 +271,6 @@ export default function PublicMapPage() {
 
   // ☆を1つ押したとき: サーバー（ratings.php）に登録/更新して、返答の平均と
   // 件数・自分の評価を一覧に即座に反映する。未ログインでも anonymous トークンでok
-  const handleRateBook = useCallback(async (group, stars) => {
-    if (!group?.userid || !group?.key) return
-    if (ratingInFlightKey != null) return
-    setRatingError(null)
-    setRatingInFlightKey(group.key)
-    try {
-      const rating = await postBookRating({
-        userid: group.userid,
-        bookKey: group.key,
-        stars,
-        raterToken: loadRaterToken(),
-        bearer: getActiveBearerToken(),
-      })
-      setRatingOverrides((prev) => ({
-        ...prev,
-        [group.key]: {
-          ratingAvg: typeof rating.avg === 'number' ? rating.avg : null,
-          ratingCount: Number.isInteger(rating.count) ? rating.count : 0,
-          myRating: Number.isInteger(rating.my_rating) ? rating.my_rating : stars,
-        },
-      }))
-    } catch (err) {
-      setRatingError(err?.message ?? '評価を登録できませんでした')
-    } finally {
-      setRatingInFlightKey(null)
-    }
-  }, [ratingInFlightKey])
-
   // (共通ヘッダー) メニュー「自分のスクラップブックへコピーする」のコンテキスト:
   // 対象冊子の所有者 userid と、コピー項目を出せるか。
   // 所有者は userid モード（一覧・直接詳細）では userid、探索モードでは選択中冊子の所有者。
@@ -516,7 +484,7 @@ export default function PublicMapPage() {
             onRatedOnlyChange={setExploreRatedOnly}
             ratingError={ratingError}
             ratingInFlightKey={ratingInFlightKey}
-            onRateBook={handleRateBook}
+            onRateBook={rateBook}
             onSelectBook={handleSelectBook}
             initialScrollTop={listScroll.current}
           />
@@ -1079,13 +1047,73 @@ function ExploreBookList({
 }
 
 /**
+ * 冊子評価の登録・上書き状態を管理する共有フック。
+ * /scrapbooks/ の探索一覧（PublicMapPage）と /map/ 引数なしの
+ * 冊子ピン表示（PublicFacilityMap の冊子モード）の両方で使う。
+ *
+ * - rateBook(group, stars): ratings.php へ登録し、返答の平均・件数・
+ *   自分の評価を applyOverrides 経由で一覧へ即反映する。
+ * - applyOverrides(groups): ratingOverrides をグループへマージした
+ *   新配列を返す（評価0件・不正値の正規化は booksToGroups と同じ流儀）。
+ * - ratingError: 登録エラー（null = なし）。一覧の上部に role="alert" で表示。
+ * - ratingInFlightKey: 送信中の冊子キー（送信中はそのカードの星を無効化）。
+ */
+export function useBookRatings() {
+  // 評価の登録直後の上書き（book_key ごとにサーバー返答の平均・件数・自分の評価を反映）。
+  // 一覧の再取得を待たずに平均☆と件数を即座に更新するため
+  const [ratingOverrides, setRatingOverrides] = useState({})
+  // 評価の登録エラー（null = なし）
+  const [ratingError, setRatingError] = useState(null)
+  // 評価送信中の冊子キー
+  const [ratingInFlightKey, setRatingInFlightKey] = useState(null)
+
+  const rateBook = useCallback(async (group, stars) => {
+    if (!group?.userid || !group?.key) return
+    if (ratingInFlightKey != null) return
+    setRatingError(null)
+    setRatingInFlightKey(group.key)
+    try {
+      const rating = await postBookRating({
+        userid: group.userid,
+        bookKey: group.key,
+        stars,
+        raterToken: loadRaterToken(),
+        bearer: getActiveBearerToken(),
+      })
+      setRatingOverrides((prev) => ({
+        ...prev,
+        [group.key]: {
+          ratingAvg: typeof rating.avg === 'number' ? rating.avg : null,
+          ratingCount: Number.isInteger(rating.count) ? rating.count : 0,
+          myRating: Number.isInteger(rating.my_rating) ? rating.my_rating : stars,
+        },
+      }))
+    } catch (err) {
+      setRatingError(err?.message ?? '評価を登録できませんでした')
+    } finally {
+      setRatingInFlightKey(null)
+    }
+  }, [ratingInFlightKey])
+
+  const applyOverrides = useCallback(
+    (groups) => (groups ?? []).map((g) => (ratingOverrides[g.key] ? { ...g, ...ratingOverrides[g.key] } : g)),
+    [ratingOverrides]
+  )
+
+  return { rateBook, applyOverrides, ratingOverrides, ratingError, ratingInFlightKey }
+}
+
+/**
  * (Issue #74) 探索画面の1冊子のカード。
  * 表紙部分（ボタン）をタップするとその冊子の施設を詳細表示する。
  * 表紙の下に評価行（平均☆と件数＋☆1〜5 の登録ボタン）を置く。
  * 星ボタンは表紙ボタン外の別のボタンなので、ボタンが入れ子にならず、
  * 星のタップで詳細表示に遷移しない。
+ *
+ * /map/ 引数なしの冊子ピン表示（PublicFacilityMap）でも同じカードを
+ * 使うため export している（onSelect の遷移先だけ呼び出し側で変える）。
  */
-function ExploreBookCard({ group, onRate, onSelect, ratingSubmitting = false }) {
+export function ExploreBookCard({ group, onRate, onSelect, ratingSubmitting = false }) {
   return (
     <div
       data-book-theme={bookTheme(group.theme)}

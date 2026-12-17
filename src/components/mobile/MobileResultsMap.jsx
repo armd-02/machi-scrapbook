@@ -225,6 +225,39 @@ function selectedKeyFilter(selection) {
   return ['==', ['get', 'key'], selection?.key ?? '']
 }
 
+// (冊子ポリゴン) 公開マップの冊子モード: 各冊子の凸包（Polygon）・収載施設2件の
+// 線（LineString）・1件の点（Point）をテーマ色（properties.color）で描く。
+// 涂りは半透明、輪郭はテーマ色（bookletPolygons.js 参照）。
+const BOOKLET_SOURCE_ID = 'booklet-polygons'
+const BOOKLET_FILL_LAYER_DEF = {
+  id: 'booklet-polygon-fill',
+  type: 'fill',
+  source: BOOKLET_SOURCE_ID,
+  paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 },
+}
+const BOOKLET_LINE_LAYER_DEF = {
+  id: 'booklet-polygon-line',
+  type: 'line',
+  source: BOOKLET_SOURCE_ID,
+  layout: { 'line-cap': 'round', 'line-join': 'round' },
+  paint: { 'line-color': ['get', 'color'], 'line-width': 2 },
+}
+const BOOKLET_POINT_LAYER_DEF = {
+  id: 'booklet-polygon-point',
+  type: 'circle',
+  source: BOOKLET_SOURCE_ID,
+  paint: {
+    'circle-radius': 5,
+    'circle-color': ['get', 'color'],
+    'circle-opacity': 0.6,
+    'circle-stroke-color': ['get', 'color'],
+    'circle-stroke-width': 2,
+  },
+}
+const BOOKLET_CLICKABLE_LAYERS = [
+  BOOKLET_FILL_LAYER_DEF.id, BOOKLET_LINE_LAYER_DEF.id, BOOKLET_POINT_LAYER_DEF.id,
+]
+
 // 座標が現在の地図範囲（LngLatBounds形式）内か。実MapLibreとテストモック
 // 両方の {_southWest: {lat, lng}, _northEast: {lat, lng}} 形式を読む。
 function isLngLatInBounds(bounds, lon, lat) {
@@ -411,7 +444,7 @@ const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 
 const SEARCH_AREA_SOURCE_ID = 'result-search-area'
 
-function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, searchArea = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false, showNavigation = false }) {
+function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, searchArea = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false, showNavigation = false, polygons = null, onPolygonClick = null }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -463,6 +496,13 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
   const onMarkerClickRef = useRef(onMarkerClick)
   useEffect(() => { onMarkerClickRef.current = onMarkerClick }, [onMarkerClick])
 
+  // (冊子ポリゴン) 公開マップの冊子モードが渡す凸包等の FeatureCollection と
+  // タップハンドラ。イベントハンドラは地図生成時に一度だけ登録されるため
+  // クリックハンドラは ref 経由で読む（onMarkerClick と同様）
+  const polygonsRef = useRef(polygons)
+  const onPolygonClickRef = useRef(onPolygonClick)
+  useEffect(() => { onPolygonClickRef.current = onPolygonClick }, [onPolygonClick])
+
   const selectionRef = useRef(selection)
   // (修正) この地図のピンタップでタップした key を記録する。選択変更の effect で、
   // その key の選択が来たときだけフォーカスを 1回スキップする（ピンタップでは
@@ -495,6 +535,19 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
   // 最新の結果をソースに反映し、結果範囲にカメラを合わせる
   // (修正) fitBounds はコンテナに実際の表示サイズがあるときだけ行う。
   // 隠れている（幅・高さ0）間はソースへ setData だけ行いフィットを保留する。
+  // (冊子ポリゴン) polygons プロパティの変化をソースへ反映する。
+  // 生成時（load 前）は上の addSource の初期データで反映済みなのでここでは
+  // 何もしない。未指定（null）のままの地図では setData せず、他の使い手の
+  // モック _lastGeoJSON を乱さない。
+  useEffect(() => {
+    const prev = polygonsRef.current
+    polygonsRef.current = polygons
+    const map = mapRef.current
+    if (map && loadedRef.current && (polygons != null || prev != null)) {
+      map.getSource(BOOKLET_SOURCE_ID)?.setData(polygons ?? EMPTY_FC)
+    }
+  }, [polygons])
+
   const applyData = useCallback(async () => {
     const map = mapRef.current
     if (!map || !loadedRef.current) return
@@ -638,9 +691,17 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
       // （clickableLayers）にもクラスタリングにも含めない（施設とは別ソース）。
       map.addSource(CENTER_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
       map.addLayer(CENTER_MARKER_RING_DEF)
+      // (冊子ポリゴン) 冊子モードの凸包/線/点を専用ソースから描く。
+      // fill/line/circle はそれぞれ自分の geometry の型しか描画しないため
+      // フィルタは不要（Point/LineString/Polygon が混在しても安全）。
+      map.addSource(BOOKLET_SOURCE_ID, { type: 'geojson', data: polygonsRef.current ?? EMPTY_FC })
+      map.addLayer(BOOKLET_FILL_LAYER_DEF)
+      map.addLayer(BOOKLET_LINE_LAYER_DEF)
+      map.addLayer(BOOKLET_POINT_LAYER_DEF)
+      clickableLayers = clickableLayers.concat(BOOKLET_CLICKABLE_LAYERS)
       map.addLayer(CENTER_MARKER_DOT_DEF)
       map.on('mouseenter', clickableLayers, () => {
-        if (clusterPoi || onMarkerClickRef.current) map.getCanvas().style.cursor = 'pointer'
+        if (clusterPoi || onMarkerClickRef.current || onPolygonClickRef.current) map.getCanvas().style.cursor = 'pointer'
       })
       map.on('mouseleave', clickableLayers, () => {
         map.getCanvas().style.cursor = ''
@@ -659,6 +720,12 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
         }
         const key = feature?.properties?.key
         if (!key) return
+        // (冊子ポリゴン) 冊子の凸包/線/点をタップしたらピンとは別に
+        // onPolygonClick を呼ぶ（公開マップではその冊子だけの地図へ遷移する）
+        if (feature.properties.booklet) {
+          onPolygonClickRef.current?.(feature.properties)
+          return
+        }
         // (修正) ピンタップした key を記録する。選択変更の effect でこの key の選択が
         // 来たらフォーカスを1回スキップする（ピンタップではカメラを動かさない）
         tappedKeyRef.current = key
