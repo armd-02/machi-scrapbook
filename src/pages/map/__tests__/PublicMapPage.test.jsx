@@ -1173,10 +1173,14 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     // 「施設情報」ボタンは選択行だけ（非選択行は aria-hidden で支援技術にも出ない）
     expect(screen.getAllByRole('button', { name: /施設情報/ })).toHaveLength(1)
 
-    // コンパクト部分: 非選択行の見出しに種別ラベルと評価が出る
+    // コンパクト部分: 非選択行の見出しに評価が出る
     const head2 = row2.querySelector('.pm-row-head')
-    expect(within(head2).getByText('図書館')).toBeTruthy()
     expect(within(head2).getByText('★★★★☆')).toBeTruthy()
+    // 種別バッジはアプリ側カードと同じくカード右側（写真上）の絶対配置
+    const typeBadge = within(row2).getByText('図書館')
+    expect(typeBadge.className).toContain('absolute')
+    expect(typeBadge.className).toContain('right-2')
+    expect(typeBadge.closest('.pm-row-head')).toBeNull()
 
     // メモ要約は非選択行のみ（選択行は詳細に全文が出るため要約は出ない）。
     // 詳細部分にも同じメモ文があるため、要約 p（見出しの直後）に絞って取る。

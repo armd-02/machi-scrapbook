@@ -358,9 +358,9 @@ describe('MobileResultsMap: バリアフリー結果（kind="barrier_free"）', 
     await flushLoad()
 
     const map = getMap()
-    // ソース・レイヤ: 'barrier-free' + bf-line/bf-node（＋当たり判定レイヤ）
+    // ソース・レイヤ: 'barrier-free' + bf-line-casing/bf-line/bf-node（＋当たり判定レイヤ）
     expect(map._sources.get('barrier-free')).toBeTruthy()
-    expect(map._layers.map((l) => l.id)).toEqual(['result-search-area-outline', 'bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node', 'search-center-ring', 'search-center-dot'])
+    expect(map._layers.map((l) => l.id)).toEqual(['result-search-area-outline', 'bf-line-casing', 'bf-line', 'bf-line-hit', 'bf-node', 'bf-node-hit', 'bf-selected-line', 'bf-selected-node', 'search-center-ring', 'search-center-dot'])
 
     const fc = map._lastGeoJSON.data
     expect(fc.features).toHaveLength(2)

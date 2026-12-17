@@ -5,7 +5,8 @@
  * 凡例は地図上のオーバーレイではなく、地図本体の「下」の通常フローで描画する。
  * - 表示条件: resultKind === 'barrier_free' かつ結果が1件以上。コンポーネント内で
  *   AppContext から判定し、条件を満たさない場合は null（非表示）。
- * - 線（歩道）3種・点（ノード役割）3種のラベルと色を列挙する。
+ * - (2026-12-17) 市のマップ（誘導ブロックの線誘導／街角整備・エレベーター・
+ *   音響信号）に対応するラベル。点字ブロック付き歩道は太い線のスウォッチで示す。
  * - 色は bf-line / bf-node レイヤと同一の共有定数（barrierFreeGeoJSON.js）を使う。
  * - 配置は absolute 位置指定を持たない（地図上のオーバーレイにならない）。
  *
@@ -63,20 +64,38 @@ describe('内容（ラベルと色）', () => {
     return heading.parentElement
   }
 
-  it('通りやすさグループの4つのスウォッチ色が PASSABILITY_COLORS と一致する', () => {
+  it('経路グループの先頭は点字ブロック付き歩道（太い線のスウォッチ）である', () => {
     const { view } = renderBf()
-    const group = groupByHeading(view, '通りやすさ（車椅子）')
-    const items = [...group.querySelectorAll('li')].slice(0, 4)
+    const group = groupByHeading(view, '経路（通りやすさ・車椅子）')
+    const items = [...group.querySelectorAll('li')]
+    const route = items[0]
+    expect(route.textContent).toContain('点字ブロック付き歩道（線誘導）')
+    expect(route.textContent).toContain('太い線')
+    const swatch = route.querySelector('span[aria-hidden="true"]')
+    // 太い線（h-[6px]）。他の線スウォッチ（h-[3px]）より太い
+    expect(swatch.className).toContain('h-[6px]')
+    expect(swatch.style.backgroundColor).toBe(hexToRgb(PASSABILITY_COLORS.good))
+  })
+
+  it('経路グループの4つの通りやすさスウォッチ色が PASSABILITY_COLORS と一致する', () => {
+    const { view } = renderBf()
+    const group = groupByHeading(view, '経路（通りやすさ・車椅子）')
+    // 先頭は点字ブロック（経路）の項目なので 1〜4 番目を通りやすさとして見る
+    const items = [...group.querySelectorAll('li')].slice(1, 5)
     const expected = [PASSABILITY_COLORS.good, PASSABILITY_COLORS.caution, PASSABILITY_COLORS.hard, PASSABILITY_COLORS.unknown]
     items.forEach((li, i) => {
       const swatch = li.querySelector('span[aria-hidden="true"]')
       expect(swatch.style.backgroundColor).toBe(hexToRgb(expected[i]))
     })
+    // ラベル（市のマップの名称・例の併記）
+    expect(items.map((li) => li.textContent)).toEqual([
+      '通りやすい', '注意', '通りにくい（階段など）', '情報なし（横断歩道など）'
+    ])
   })
 
-  it('通りやすさグループにスロープのグラデーション例（薄い→濃い）がある', () => {
+  it('経路グループにスロープのグラデーション例（薄い→濃い）がある', () => {
     const { view } = renderBf()
-    const group = groupByHeading(view, '通りやすさ（車椅子）')
+    const group = groupByHeading(view, '経路（通りやすさ・車椅子）')
     const li = [...group.querySelectorAll('li')].find((l) => l.textContent.includes('スロープ'))
     expect(li).toBeTruthy()
     expect(li.textContent).toContain('濃い方が高い位置')
@@ -84,11 +103,17 @@ describe('内容（ラベルと色）', () => {
     expect(swatch.style.background).toContain('linear-gradient')
   })
 
-  it('施設・案内グループのスウォッチ色が BF_NEW_ELEMENT_COLORS / NODE_ROLE_COLORS と一致する', () => {
+  it('施設・案内グループは市のマップの名称（音響信号・街角整備）で表示し、色が定数と一致する', () => {
     const { view } = renderBf()
     const group = groupByHeading(view, '施設・案内')
     const items = [...group.querySelectorAll('li')]
-    const expected = [BF_NEW_ELEMENT_COLORS.elevator, BF_NEW_ELEMENT_COLORS.toilets, BF_NEW_ELEMENT_COLORS.parking, NODE_ROLE_COLORS.signal]
+    const expected = [
+      BF_NEW_ELEMENT_COLORS.elevator, NODE_ROLE_COLORS.signal, PASSABILITY_COLORS.good,
+      BF_NEW_ELEMENT_COLORS.toilets, BF_NEW_ELEMENT_COLORS.parking
+    ]
+    expect(items.map((li) => li.textContent)).toEqual([
+      'エレベーター', '音響信号（音・振動案内）', '街角整備（低い縁石）', 'トイレ', '車椅子用駐車場'
+    ])
     items.forEach((li, i) => {
       const swatch = li.querySelector('span[aria-hidden="true"]')
       expect(swatch.style.backgroundColor).toBe(hexToRgb(expected[i]))

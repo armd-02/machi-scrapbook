@@ -15,6 +15,8 @@
  * 第5ピース（GeoJSONダウンロード）でも bf.geometry をそのまま使える。
  */
 
+import { tactilePavingState } from './barrierFreeResults'
+
 // 線（way）の色: 点字ブロックの登録状態による。
 // 明るいベクタベースマップ（OSMFJ）上で目立つよう高彩度の色を使う。
 // あり（緑）／なし（赤）／未記録（濃いグレー）。
@@ -207,6 +209,8 @@ export function rampGradientDirection(tags) {
  * - kind: 'way' | 'node'（relation も 'node' として扱われる）
  * - name: name タグの値（無ければ null）
  * - way のみ: tactile（'yes' | 'no' | null）
+ *   plus route: 点字ブロック付き歩道（tactile_paving = yes / separate）なら true。
+ *   地図では太い線（経路）として強調描画に使う（bf-line-casing / bf-line）。
  * - node のみ: role（'signal' | 'kerb' | 'kerb+signal' | 'other'）
  * - T1追加対象（#70）: newType（'elevator' | 'steps' | 'toilets' | 'parking' | 'ramp'）。
  *   追加対象でなければ付与されない（既存の歩道等には存在しない）。
@@ -246,6 +250,9 @@ export function barrierFreeToMapGeoJSON(results) {
           ...(r.tags?.footway === 'crossing' ? { crossing: true } : {}),
           // (#70) T1追加対象の種別（既存の歩道等には付与しない）
           ...(newType ? { newType } : {}),
+          // 点字ブロック付き歩道（yes / separate）は経路として太い線で描画する。
+          // 判定は tactilePavingState（検索の点字ブロック定義と同一）を使う。
+          ...(tactilePavingState(r) === 'yes' ? { route: true } : {}),
           tactile,
           pass,
           ...(gradient ? { gradient } : {})

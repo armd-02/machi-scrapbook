@@ -38,6 +38,43 @@ const renderRow = (overrides = {}, selected = true) =>
 const photoImg = (container) => container.querySelector('img[src^="https://"]')
 
 describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設行）', () => {
+  it('アプリ側カード（MobileFacilityCard）と同じ枠・配置: facility-card 枠＋右側の固定幅サムネイル帯', async () => {
+    // 後続テストの qid キャッシュ（facilityPhotos のモジュールキャッシュ）と
+    // 混ざらないよう別の QID を使う
+    const tags = { ...ITEM.tags, wikidata: 'Q99999999' }
+    const request = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        claims: { P18: [{ mainsnak: { datavalue: { value: 'Photo.jpg' } } }] }
+      }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({
+        query: { pages: [{ imageinfo: [{
+          thumburl: 'https://thumb.wikimedia.org/photo.jpg',
+          descriptionurl: 'https://commons.wikimedia.org/wiki/File:Photo.jpg',
+          extmetadata: {
+            Artist: { value: '<a>作者</a>' },
+            LicenseShortName: { value: 'CC BY-SA 4.0' },
+          },
+        }] }] }
+      }) })
+    const { container } = renderRow({ tags })
+    // カード枠はアプリ側と同じ facility-card（＋選択時の facility-card--selected）
+    const row = container.querySelector('.pm-row')
+    expect(row.className).toContain('facility-card')
+    expect(row.className).toContain('facility-card--selected')
+    // サムネイルはアプリ側の showMapThumb と同じ右側の固定幅（118px・全高）の帯
+    const photo = await screen.findByAltText('テスト寺院の写真')
+    const strip = photo.parentElement
+    expect(strip.className).toContain('w-[118px]')
+    expect(strip.className).toContain('self-stretch')
+    expect(strip.parentElement).toBe(row)
+    expect(photo.className).toContain('object-cover')
+    // タイトルはアプリ側と同じ text-base の太字（h3）
+    const title = screen.getByText('テスト寺院', { selector: 'h3' })
+    expect(title.className).toContain('text-base')
+    expect(title.className).toContain('font-bold')
+    request.mockRestore()
+  })
+
   beforeEach(() => {
     resetThumbState()
     vi.clearAllMocks()

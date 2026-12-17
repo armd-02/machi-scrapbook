@@ -778,6 +778,52 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(screen.getByRole('button', { name: 'マップ' })).toBeTruthy()
   })
 
+  it('POI: 最大化中のピンタップで最大化が解除され、カードが選択・スクロールされる', async () => {
+    const { container } = render(
+      <Harness preActions={[
+        { type: 'SET_RESULTS', payload: poiWithCoords },
+        { type: 'SET_STATUS', payload: 'success' }
+      ]} />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
+    await waitFor(() => {
+      const map = mockState.api._state.maps.at(-1)
+      expect(map._lastGeoJSON?.data?.features?.length).toBe(2)
+    })
+
+    // 最大化 → ポータル表示（fixed）になる
+    fireEvent.click(screen.getByRole('button', { name: '地図を最大化' }))
+    const panel = () => document.querySelector('.results-map-panel')
+    expect(panel().className).toContain('fixed')
+    // 最大化で地図が張り替えられるため、新しい地図の描画を待つ
+    await waitFor(() => expect(mockState.api._state.maps.at(-1)._lastGeoJSON?.data?.features?.length).toBe(2))
+
+    const map = mockState.api._state.maps.at(-1)
+    const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/30')
+    const card = document.getElementById('facility-card-node/30')
+    const list = card.closest('.overflow-y-auto')
+    list.scrollTo = vi.fn()
+    Object.defineProperty(list, 'clientHeight', { value: 300 })
+    list.getBoundingClientRect = () => ({ top: 280 })
+    card.getBoundingClientRect = () => ({ top: 800, height: 100 })
+    act(() => {
+      map.fire('click', 'poi-icon', {
+        features: [feature],
+        lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
+      })
+    })
+
+    // 最大化が解除され（fixed が外れて usual 配置に戻る）
+    expect(panel().className).not.toContain('fixed')
+    expect(document.body.contains(panel())).toBe(true)
+    expect(container.contains(panel())).toBe(true)
+    // カードが選択され、スクロールも呼ばれる
+    expect(card.className).toContain('facility-card--selected')
+    // scrollTop(0) + 800 - 280 - (300 - 100) / 2 = 420
+    expect(list.scrollTo).toHaveBeenCalledWith({ top: 420, behavior: 'smooth' })
+  })
+
   it('一覧のWi-Fi・電源・車椅子・料理ジャンルの絞り込みを地図のピンにも反映する', async () => {
     const [cafe, park] = poiWithCoords
     render(<Harness preActions={[

@@ -97,7 +97,10 @@ export const CLUSTER_COUNT_LAYER_DEF = {
 // pass（通りやすさ）で色分け、対応施設（elevator/toilets/parking）は種別色、
 // 案内信号は紫。
 // - bf-line: way を線描画。色は pass（通りやすさ）で分ける。
-//   way の近似中心点（頂点平均）はマーカーとしては描画しない。
+//   点字ブロック付き歩道（route: true）は太い線で「通れる経路」として強調する。
+//   way の近似中心点（頂点平均の中心点）はマーカーとしては描画しない。
+// - bf-line-casing: bf-line の下に引く白い縁取り（ケーシング）。線に輪郭を出し、
+//   点（bf-node の白い縁取り）と続けて見えるようにして経路として読ませる。
 // - bf-node: node を点描画。色は pass（通りやすさ）と案内信号（紫）で分ける。
 export const BF_LINE_LAYER_DEF = {
   id: BF_LINE_LAYER,
@@ -122,8 +125,24 @@ export const BF_LINE_LAYER_DEF = {
         'caution', PASSABILITY_COLORS.caution,
         'hard', PASSABILITY_COLORS.hard,
         PASSABILITY_COLORS.unknown]],
-    'line-width': 4,
+    // 点字ブロック付き歩道（route）は太く、その他の歩道は従来どおり。
+    'line-width': ['case', ['==', ['get', 'route'], true], 7, 4],
     'line-opacity': 0.9
+  }
+}
+
+// (#xx) 線経路の白い縁取り（bf-line の下に描く）。市のバリアフリーマップの
+// 「誘導ブロック（線誘導）」のような太い経路線を読みやすくするため、
+// 点字ブロック付き歩道は broad（10px）、その他は細い（6px）縁取りを引く。
+export const BF_LINE_CASING_LAYER_DEF = {
+  id: 'bf-line-casing',
+  type: 'line',
+  source: BF_SOURCE,
+  filter: ['==', ['get', 'kind'], 'way'],
+  paint: {
+    'line-color': '#ffffff',
+    'line-width': ['case', ['==', ['get', 'route'], true], 10, 6],
+    'line-opacity': 0.85
   }
 }
 
@@ -678,6 +697,7 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
       // (#xx) スロープのグラデーション（line-gradient）に必要
       lineMetrics: true
     })
+    map.addLayer(BF_LINE_CASING_LAYER_DEF)
     map.addLayer(BF_LINE_LAYER_DEF)
     map.addLayer(BF_NODE_LAYER_DEF)
     // (#xx) スロープの「上がり/下り」グラデーションレイヤー
@@ -702,6 +722,7 @@ function MapView({ onMarkerClick = null, onMarkerTap = null, initialCamera = nul
   // (#62) バリアフリーレイヤの削除（POI検索へ切り返したとき）
   const removeBfLayers = (map) => {
     if (!map.getSource(BF_SOURCE)) return
+    map.removeLayer('bf-line-casing')
     map.removeLayer(BF_LINE_LAYER)
     map.removeLayer(BF_NODE_LAYER)
     for (const def of BF_LINE_GRADIENT_LAYER_DEFS) {

@@ -17,6 +17,11 @@ import {
  * 「通りやすさ」軸（good/caution/hard/unknown）で色分けし、対応施設は種別色、
  * 案内信号は紫にする。凡例も 2 グループ（通りやすさ / 施設・案内）に再編成。
  *
+ * (2026-12-17) 大阪市バリアフリーマップの凡例（誘導ブロックの線誘導／街角整備・
+ * エレベーター・音響信号）に対応する名称に見直した。点字ブロック付き歩道は
+ * 太い線で「通れる経路」として描画されるため、凡例でも太い線のスウォッチで
+ * 示す。街角整備（低い縁石）は点表示の通りやすい（緑）に対応する。
+ *
  * - 表示条件はコンポーネント内で context（AppContext）から判定する。
  *   resultKind === 'barrier_free' かつ結果が1件以上ある場合のみ表示、
  *   それ以外は null（非表示）。
@@ -27,20 +32,31 @@ import {
  *   を使うため、凡例と地図表示がずれることはない。
  */
 
+// (2026-12-17) 点字ブロック付き歩道（経路・太い線）の項目。
+// 市のマップの「誘導ブロック（線誘導）」に対応。色は通りやすさ軸に従うため、
+// スウォッチは typical な「通りやすい」の緑を太く描画する。
+const ROUTE_ITEM = {
+  color: PASSABILITY_COLORS.good,
+  label: '点字ブロック付き歩道（線誘導）',
+  note: '太い線。色は通りやすさによる'
+}
+
 // (#xx) 通りやすさ（車椅子）軸の項目（線スウォッチ）。
 const PASSABILITY_ITEMS = [
   { color: PASSABILITY_COLORS.good, label: '通りやすい' },
   { color: PASSABILITY_COLORS.caution, label: '注意' },
-  { color: PASSABILITY_COLORS.hard, label: '通りにくい' },
-  { color: PASSABILITY_COLORS.unknown, label: '情報なし' }
+  { color: PASSABILITY_COLORS.hard, label: '通りにくい（階段など）' },
+  { color: PASSABILITY_COLORS.unknown, label: '情報なし（横断歩道など）' }
 ]
 
-// (#xx) 施設・案内の項目（点スウォッチ）。
+// (2026-12-17) 施設・案内の項目（点スウォッチ）。市のマップの凡例
+// （エレベーター・街角整備・音響信号）に対応する名称にする。
 const FACILITY_ITEMS = [
   { color: BF_NEW_ELEMENT_COLORS.elevator, label: 'エレベーター' },
+  { color: NODE_ROLE_COLORS.signal, label: '音響信号（音・振動案内）' },
+  { color: PASSABILITY_COLORS.good, label: '街角整備（低い縁石）' },
   { color: BF_NEW_ELEMENT_COLORS.toilets, label: 'トイレ' },
-  { color: BF_NEW_ELEMENT_COLORS.parking, label: '車椅子用駐車場' },
-  { color: NODE_ROLE_COLORS.signal, label: '音声・振動案内信号' }
+  { color: BF_NEW_ELEMENT_COLORS.parking, label: '車椅子用駐車場' }
 ]
 
 export default function BarrierFreeLegend({ twoColumns = false }) {
@@ -62,10 +78,22 @@ export default function BarrierFreeLegend({ twoColumns = false }) {
       </button>
       {open && (
       <div className={`space-y-2 ${twoColumns ? 'grid grid-flow-col grid-cols-2 gap-x-3' : ''}`}>
-        {/* (#xx) グループ1: 通りやすさ（車椅子） */}
+        {/* (2026-12-17) グループ1: 経路（点字ブロック）＋通りやすさ（車椅子） */}
         <div>
-          <div className="mb-0.5 text-[11px] font-medium text-slate-500">通りやすさ（車椅子）</div>
+          <div className="mb-0.5 text-[11px] font-medium text-slate-500">経路（通りやすさ・車椅子）</div>
           <ul className="space-y-1">
+            {/* 点字ブロック付き歩道: 太い線のスウォッチ（地図の bf-line route を太く見せる） */}
+            <li className="flex items-start gap-1.5 text-[11px] text-slate-600">
+              <span
+                aria-hidden="true"
+                className="mt-[2px] inline-block h-[6px] w-5 shrink-0 rounded-full"
+                style={{ backgroundColor: ROUTE_ITEM.color }}
+              />
+              <div>
+                {ROUTE_ITEM.label}
+                <div className="text-slate-400">{ROUTE_ITEM.note}</div>
+              </div>
+            </li>
             {PASSABILITY_ITEMS.map((item) => (
               <li key={item.label} className="flex items-center gap-1.5 text-[11px] text-slate-600">
                 <span

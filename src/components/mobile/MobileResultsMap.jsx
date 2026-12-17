@@ -6,6 +6,7 @@ import { useApp } from '../../context/AppContext'
 import { BASEMAP_STYLE } from '../../utils/mapStyle'
 import {
   BF_LINE_LAYER_DEF,
+  BF_LINE_CASING_LAYER_DEF,
   BF_NODE_LAYER_DEF,
   BF_LINE_HIT_LAYER_DEF,
   BF_NODE_HIT_LAYER_DEF,
@@ -586,6 +587,9 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
         // (修正) 当たり判定レイヤ（透明）は、線（bf-line-hit）を点（bf-node-hit）
         // より下に来るように配置する。重なった場所では点が選ばれ、
         // 指でのタップを外しにくい（半径18px・幅20px）。
+        // 白い縁取り（ケーシング）を線の下に引く（点字ブロック付き歩道を
+        // 太い経路として読ませる。MapView の bf-line-casing と同一）
+        map.addLayer(BF_LINE_CASING_LAYER_DEF)
         map.addLayer(BF_LINE_LAYER_DEF)
         map.addLayer(BF_LINE_HIT_LAYER_DEF)
         map.addLayer(BF_NODE_LAYER_DEF)

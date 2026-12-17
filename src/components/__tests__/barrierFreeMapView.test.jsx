@@ -125,7 +125,7 @@ describe('バリアフリー結果の線・点描画', () => {
 
     // レイヤは既存3件+bf2件+スロープ gradient 6件
     expect(layerIds(map)).toEqual([
-      'point-circle', 'clusters', 'cluster-count', 'bf-line', 'bf-node',
+      'point-circle', 'clusters', 'cluster-count', 'bf-line-casing', 'bf-line', 'bf-node',
       'bf-line-gradient-good-up', 'bf-line-gradient-good-down',
       'bf-line-gradient-caution-up', 'bf-line-gradient-caution-down',
       'bf-line-gradient-hard-up', 'bf-line-gradient-hard-down'
@@ -144,12 +144,33 @@ describe('バリアフリー結果の線・点描画', () => {
 
     // way は bf.geometry の正確な形状（頂点平均の中心点ではない）
     expect(lines[0].geometry.coordinates).toEqual([[135.48, 34.67], [135.481, 34.6705], [135.482, 34.671]])
-    expect(lines[0].properties).toEqual({ key: 'way/1', kind: 'way', name: null, tactile: 'yes', pass: 'good' })
+    expect(lines[0].properties).toEqual({ key: 'way/1', kind: 'way', name: null, tactile: 'yes', pass: 'good', route: true })
     expect(lines[1].properties.tactile).toBe('no')
+    expect('route' in lines[1].properties).toBe(false)
 
     // node は Point + 役割（role）
     expect(nodes.map((f) => f.properties.key)).toEqual(['node/3', 'node/4', 'node/5'])
     expect(nodes.map((f) => f.properties.role)).toEqual(['signal', 'kerb', 'kerb+signal'])
+  })
+
+  it('点字ブロック付き歩道は太い線で強調し、白いケーシング（bf-line-casing）を線の下に引く', () => {
+    renderMap({ results: BF_RESULTS, resultKind: 'barrier_free' })
+    fireLoad()
+    const map = getMap()
+
+    // bf-line: route（tactile_paving = yes/separate）なら太い（7px）、それ以外は 4px
+    const line = map._layers.find((l) => l.id === 'bf-line')
+    expect(line.paint['line-width']).toEqual(['case', ['==', ['get', 'route'], true], 7, 4])
+
+    // ケーシング: 白い縁取り。route なら broad（10px）、それ以外は 6px
+    const casing = map._layers.find((l) => l.id === 'bf-line-casing')
+    expect(casing).toBeTruthy()
+    expect(casing.type).toBe('line')
+    expect(casing.paint['line-color']).toBe('#ffffff')
+    expect(casing.paint['line-width']).toEqual(['case', ['==', ['get', 'route'], true], 10, 6])
+
+    // ケーシングは bf-line より下に描画される（先に追加される）
+    expect(layerIds(map).indexOf('bf-line-casing')).toBeLessThan(layerIds(map).indexOf('bf-line'))
   })
 
   it('検索結果が更新されると bf ソースのデータも再 setData される', () => {

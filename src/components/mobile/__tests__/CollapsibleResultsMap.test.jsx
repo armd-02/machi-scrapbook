@@ -128,6 +128,58 @@ describe('CollapsibleResultsMap: 中心の通知', () => {
   })
 })
 
+describe('CollapsibleResultsMap: ピンタップでの最大化解除・見出し削除', () => {
+  beforeEach(() => mockState.api?.resetState())
+  afterEach(() => cleanup())
+
+  // 地図上のピンをタップしたとき-mobileResultsMap-が地図イベントから発火する形を再現する
+  const tapPin = (key) => {
+    const map = mockState.api._state.maps.at(-1)
+    act(() => {
+      map.fire('click', 'poi-icon', {
+        features: [{ type: 'Feature', properties: { key }, geometry: { type: 'Point', coordinates: [135.4, 34.8] } }]
+      })
+    })
+  }
+
+  it('非最大化中はピンタップで onMarkerClick が結果を受け取る（最大化状態は変わらない）', async () => {
+    const onMarkerClick = vi.fn()
+    render(<Provider><CollapsibleResultsMap results={[poiA]} initiallyOpen showWindowControls onMarkerClick={onMarkerClick} /></Provider>)
+    await waitFor(() => expect(mockState.api._state.maps.at(-1)?._sources.get('results')).toBeTruthy())
+    tapPin('node/1')
+    expect(onMarkerClick).toHaveBeenCalledTimes(1)
+    expect(onMarkerClick.mock.calls[0][0]).toBe(poiA)
+    expect(document.querySelector('.results-map-panel').className).not.toContain('fixed')
+  })
+
+  it('最大化中にピンをタップすると最大化が解除され、onMarkerClick が結果を受け取る', async () => {
+    const onMarkerClick = vi.fn()
+    render(<Provider><CollapsibleResultsMap results={[poiA]} initiallyOpen showWindowControls onMarkerClick={onMarkerClick} /></Provider>)
+    await waitFor(() => expect(mockState.api._state.maps.at(-1)?._sources.get('results')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: '地図を最大化' }))
+    const panel = () => document.querySelector('.results-map-panel')
+    expect(panel().className).toContain('fixed')
+    // 最大化でパネルがポータルへ移り地図が張り替えられるため、
+    // 新しい地図の load（クリックハンドラ登録）を待つ
+    await waitFor(() => expect(mockState.api._state.maps.at(-1)._sources.get('results')).toBeTruthy())
+    tapPin('node/1')
+    expect(onMarkerClick).toHaveBeenCalledTimes(1)
+    expect(onMarkerClick.mock.calls[0][0]).toBe(poiA)
+    // 最大化が解除され（fixed が外れ）、ボタンが「最大化」に戻る
+    expect(panel().className).not.toContain('fixed')
+    expect(screen.getByRole('button', { name: '地図を最大化' })).toBeTruthy()
+  })
+
+  it('表示中のパネルに「🗺️」見出しが出ない（非最大化・最大化とも。ボタンは残る）', () => {
+    render(<Provider><CollapsibleResultsMap results={[poiA]} initiallyOpen showWindowControls /></Provider>)
+    expect(screen.queryByText('🗺️ 検索結果マップ')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '地図を最大化' }))
+    expect(screen.queryByText('🗺️ 検索結果マップ')).toBeNull()
+    expect(screen.getByRole('button', { name: '地図を元の大きさに戻す' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '地図を閉じる' })).toBeTruthy()
+  })
+})
+
 describe('CollapsibleResultsMap: 中心マーカー（center prop の通過とメモ帳側）', () => {
   beforeEach(() => mockState.api?.resetState())
   afterEach(() => cleanup())

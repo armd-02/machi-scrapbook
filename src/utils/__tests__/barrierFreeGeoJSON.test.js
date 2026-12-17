@@ -63,7 +63,27 @@ describe('barrierFreeToMapGeoJSON', () => {
     expect(fc.features).toHaveLength(1)
     const f = fc.features[0]
     expect(f.geometry).toEqual({ type: 'LineString', coordinates: geom })
-    expect(f.properties).toEqual({ key: 'way/1', kind: 'way', name: null, tactile: 'yes', pass: 'good' })
+    expect(f.properties).toEqual({ key: 'way/1', kind: 'way', name: null, tactile: 'yes', pass: 'good', route: true })
+  })
+
+  it('tactile_paving = separate の way は route: true になる（経路として強調）', () => {
+    const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'footway', tactile_paving: 'separate' }, null, [[135.48, 34.67], [135.481, 34.67]])])
+    expect(fc.features[0].properties.route).toBe(true)
+  })
+
+  it('tactile_paving タグが無い way は route プロパティを持たない', () => {
+    const fc = barrierFreeToMapGeoJSON([wayResult(2, { highway: 'footway' }, null, [[135.48, 34.67], [135.481, 34.67]])])
+    expect('route' in fc.features[0].properties).toBe(false)
+  })
+
+  it('tactile_paving = no の way は route プロパティを持たない', () => {
+    const fc = barrierFreeToMapGeoJSON([wayResult(3, { highway: 'footway', tactile_paving: 'no' }, 'no', [[135.48, 34.67], [135.481, 34.67]])])
+    expect('route' in fc.features[0].properties).toBe(false)
+  })
+
+  it('node には route プロパティが付かない', () => {
+    const fc = barrierFreeToMapGeoJSON([nodeResult(1, { 'traffic_signals:sound': 'yes', tactile_paving: 'yes' }, { hasSound: true, geometry: [135.5, 34.7] })])
+    expect('route' in fc.features[0].properties).toBe(false)
   })
 
   it('way の tactile が未記録（null）でも properties.tactile は null になる', () => {

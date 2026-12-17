@@ -20,9 +20,12 @@ import { boundsToBbox } from '../../utils/searchBbox'
  * MobileResultsMap 内で従来どおり維持される）。
  *
  * - 地図上のピンや線を選ぶと onMarkerClick(result) を呼び出し、対応するカードへ移動する。
+ *   最大化中はまず最大化を解除してから呼ぶ（ピンタップで最大化が解除され、
+ *   カードが選択・表示される。検索結果・メモ帳マップの共通挙動・2026-12-17）。
  *
- * - title: 見出しテキスト（検索結果画面は「検索結果マップ」、メモ帳一覧は
- *   「メモマップ」）。既定は「検索結果マップ」。
+ * - title: 見出しテキスト（折りたたみトグルボタンに使用）。表示中のパネルの
+ *   見出し（🗺️ タイトル）はユーザー依頼（2026-12-17）により削除済み。
+ *   showWindowControls のパネルにも見出しは出ない。
  * - results / bbox: 検索結果の絞り込み後のデータやメモ帳のデータを渡せる。
  * - onResearchArea: 任意のコールバック（bbox を引数で受け取る）。渡されている場合
  *   だけ、地図が開いている間に地図エリアの上部中央に「このエリアで再検索」ボタンを
@@ -97,6 +100,17 @@ export default function CollapsibleResultsMap({
     viewportCleanupRef.current = () => map.off('moveend', notifyCenter)
     notifyCenter()
   }, [])
+  // (ピンタップで最大化解除) 最大化中はピンタップしても背面のカードが
+  // ポータル（fixed inset-0）に覆れて見えないため、まず最大化を解除してから
+  // 親のコールバック（カードの選択・スクロール）を呼ぶ。検索結果・メモ帳マップ
+  // など showWindowControls の画面すべてに共通の部品で提供する（画面ごとに
+  // 別実装にしない）。最大化していないときは setMaximized(false) は no-op。
+  const markerClickRef = useRef(onMarkerClick)
+  markerClickRef.current = onMarkerClick
+  const handleMarkerClick = useCallback((result) => {
+    setMaximized(false)
+    markerClickRef.current?.(result)
+  }, [])
   const handleResearchArea = () => {
     const map = mapRef.current
     if (!map || !onResearchArea) return
@@ -128,11 +142,11 @@ export default function CollapsibleResultsMap({
       : `results-map-panel ${panelClassName} overflow-hidden${fillHeight ? ' h-full flex flex-col' : ''}`}>
       <div className="flex items-center justify-end shrink-0">
         {(!collapsible || showWindowControls) && visible ? (
-          (!onRequestClose || maximized) && (
-            <div className="flex-1 min-h-[44px] px-3 py-2 flex items-center gap-2 text-sm font-medium text-slate-700">
-              <span>🗺️ {title}</span>
-            </div>
-          )
+          // (見出し削除) 最大化中などの「🗺️ タイトル」見出しは不要なため
+          // 削除した（ユーザー依頼 2026-12-17）。右端のボタン配置を維持する
+          // ための空スペーサーだけを残す。公開マップの見出し行は従来どおり
+          // CSS（publicMapLayout.css）で非表示。
+          <div className="flex-1 min-h-[44px]" aria-hidden="true" />
         ) : (
           <button
             type="button"
@@ -182,7 +196,7 @@ export default function CollapsibleResultsMap({
         <div className={`results-map-body relative ${maximized || fillHeight ? 'flex-1 min-h-0' : undefined}`}>
           <MobileResultsMap
             kind={kind}
-            onMarkerClick={onMarkerClick}
+            onMarkerClick={handleMarkerClick}
             selection={selection}
             results={results}
             fitPoiDensity={fitPoiDensity}

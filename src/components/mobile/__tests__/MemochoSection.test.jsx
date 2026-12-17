@@ -1258,6 +1258,40 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     delete Element.prototype.scrollIntoView
   })
 
+  it('最大化中のピンタップで最大化が解除され、カードが選択される', async () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
+    renderSection()
+    await openMemoMap()
+    const map = getMemoMap()
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(1))
+
+    // 最大化 → ポータル表示（fixed）になる。地図が張り替えられるため
+    // 新しい地図の描画を待ってからピンをタップする
+    fireEvent.click(screen.getByRole('button', { name: '地図を最大化' }))
+    const panel = () => document.querySelector('.results-map-panel')
+    expect(panel().className).toContain('fixed')
+    await waitFor(() => expect(getMemoMap()._lastGeoJSON?.data?.features).toHaveLength(1))
+    const map2 = getMemoMap()
+    const scrollSpy = vi.fn()
+    Element.prototype.scrollIntoView = scrollSpy
+    const feature = map2._lastGeoJSON.data.features[0]
+    act(() => {
+      map2.fire('click', 'poi-icon', {
+        features: [feature],
+        lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
+      })
+    })
+
+    // 最大化が解除され（fixed が外れる）
+    expect(panel().className).not.toContain('fixed')
+    // カードが選択され、スクロールも呼ばれる
+    const card = document.getElementById('memocho-card-default/node/1001')
+    expect(card).toBeTruthy()
+    await waitFor(() => expect(card.className).toContain('facility-card--selected'))
+    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+    delete Element.prototype.scrollIntoView
+  })
+
   it('非表示（フィルタで除外された）カードのピンをタップしても何も起きない', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       makeItem(),
