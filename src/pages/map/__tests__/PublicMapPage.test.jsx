@@ -1919,3 +1919,106 @@ describe('探索モード: 評価（public-map-index-ui）', () => {
     expect(window.location.search).toBe(`?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
   })
 })
+
+describe('公開マップ: 最大化中のピンタップでシートを戻してカードを表示する', () => {
+  function renderTwo() {
+    mockFetch({
+      books: [makeBook()],
+      memos: [
+        makeMemo(),
+        makeMemo({ id: 2, osmid: 'node/2002', name: 'テスト図書館', tags: { amenity: 'library', name: 'テスト図書館' }, latitude: 34.86, longitude: 135.51 }),
+      ],
+    })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+  }
+
+  async function clickPin(key = 'node/2002') {
+    const map = await getMap()
+    act(() => map.fire('click', 'poi-icon', { features: [{ properties: { key } }] }))
+  }
+
+  it('リスト折りたたみ（最大化）中にピンをタップすると解除され、該当カードが選択される', async () => {
+    renderTwo()
+    await screen.findByText('テスト珈琲店')
+    const win = document.querySelector('.pm-window')
+    fireEvent.click(screen.getByRole('button', { name: '施設リストを折りたたむ' }))
+    expect(win.dataset.collapsed).toBe('true')
+
+    await clickPin()
+
+    expect(win.dataset.collapsed).toBe('false')
+    expect(document.getElementById('map-card-node/2002').className).toContain('facility-card--selected')
+  })
+
+  it('シートを下ドラッグで縮小（最大化）中にピンをタップすると既定の高さに戻り、該当カードが選択される', async () => {
+    renderTwo()
+    await screen.findByText('テスト珈琲店')
+    const win = document.querySelector('.pm-window')
+    const grip = screen.getByRole('group', { name: /施設リストの移動/ })
+    grip.setPointerCapture = vi.fn()
+    Object.defineProperty(win, 'offsetHeight', { configurable: true, value: 300 }) // ドラッグ開始時のシート高さ
+    vi.stubGlobal('matchMedia', () => ({ matches: false })) // モバイル
+    try {
+      const pointer = (type, clientY) => fireEvent(grip, Object.assign(
+        new MouseEvent(type, { bubbles: true, clientY }), { pointerId: 1, isPrimary: true }
+      ))
+      // 300px のシートを 250px 下ドラッグ → --sheet-height: 50px（既定 45%＝315px より小さい）
+      pointer('pointerdown', 150)
+      pointer('pointermove', 400)
+      pointer('pointerup', 400)
+      expect(win.style.getPropertyValue('--sheet-height')).toBe('50px')
+      // 既定高さの計算に使うコンテナ高さ（モバイル実機相当）
+      Object.defineProperty(win.parentElement, 'clientHeight', { configurable: true, value: 700 })
+
+      await clickPin()
+
+      // 縮小が解除されシートは既定サイズ（インライン指定なし）に戻る
+      expect(win.style.getPropertyValue('--sheet-height')).toBe('')
+      expect(win.dataset.collapsed).toBe('false')
+      expect(document.getElementById('map-card-node/2002').className).toContain('facility-card--selected')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('シートを拡大（既定より大きい）にしてあるときはピンタップでも高さを戻さない', async () => {
+    renderTwo()
+    await screen.findByText('テスト珈琲店')
+    const win = document.querySelector('.pm-window')
+    const grip = screen.getByRole('group', { name: /施設リストの移動/ })
+    grip.setPointerCapture = vi.fn()
+    Object.defineProperty(win, 'offsetHeight', { configurable: true, value: 300 })
+    Object.defineProperty(win.parentElement, 'clientHeight', { configurable: true, value: 700 }) // 既定 45%＝315px
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    try {
+      const pointer = (type, clientY) => fireEvent(grip, Object.assign(
+        new MouseEvent(type, { bubbles: true, clientY }), { pointerId: 1, isPrimary: true }
+      ))
+      // 上ドラッグで拡大 → --sheet-height: 550px（既定より大きい）
+      pointer('pointerdown', 400)
+      pointer('pointermove', 150)
+      pointer('pointerup', 150)
+      expect(win.style.getPropertyValue('--sheet-height')).toBe('550px')
+
+      await clickPin()
+
+      expect(win.style.getPropertyValue('--sheet-height')).toBe('550px')
+      expect(document.getElementById('map-card-node/2002').className).toContain('facility-card--selected')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('通常の表示（サイズ変更なし）ではピンタップでシートを変更しない', async () => {
+    renderTwo()
+    await screen.findByText('テスト珈琲店')
+    const win = document.querySelector('.pm-window')
+
+    await clickPin()
+
+    expect(win.dataset.collapsed).toBe('false')
+    expect(win.style.getPropertyValue('--sheet-height')).toBe('')
+    expect(document.getElementById('map-card-node/2002').className).toContain('facility-card--selected')
+  })
+})

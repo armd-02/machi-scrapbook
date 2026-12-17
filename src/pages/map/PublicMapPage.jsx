@@ -653,6 +653,18 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
   const ignoredScrollTop = useRef(null)
 
   const handlePinSelect = useCallback((item) => {
+    // (最大化解除) リストが折りたたまれている／シートを下ドラッグで縮小して
+    // 地図が最大化している状態では、まずシートを既定サイズへ戻してから
+    // 選択する（タップしたカードが見えるようにする）。拡大してあるシートは
+    // そのまま（ピンタップで位置・サイズを勝手に変えない）。
+    const sheet = listPanelRef.current?.parentElement
+    if (sheet) {
+      const dragged = parseFloat(sheet.style.getPropertyValue('--sheet-height'))
+      // CSS の既定は var(--sheet-height, 45%)（publicMapLayout.css）。
+      // ドラッグ後のインライン値が既定より小さければ縮小中とみなして解除する。
+      const defaultHeight = (sheet.parentElement?.clientHeight ?? 0) * 0.45
+      if (Number.isFinite(dragged) && dragged < defaultHeight) sheet.style.removeProperty('--sheet-height')
+    }
     setCollapsed(false)
     const key = selectPin(item)
     const panel = listPanelRef.current
