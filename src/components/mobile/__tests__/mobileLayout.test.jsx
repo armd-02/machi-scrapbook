@@ -1015,7 +1015,7 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
     expect(screen.queryByRole('heading', { name: /ラーメン屋テスト/ })).toBeNull()
   }, IT_TIMEOUT)
 
-  it('検索0件時は専用のガイダンス（EditPanel）が表示される', async () => {
+  it('検索0件時は「見つかりませんでした」の一文が表示される', async () => {
     renderApp()
 
     // 結果0件を返すようにする
@@ -1045,13 +1045,16 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
     selectPurposeTile('食べる')
     fireEvent.click(getMapAreaSearchButton())
 
-    // 0件ガイダンスが表示され、一覧タブに自動切替される
+    // 簡素な0件ガイダンスが表示され、一覧タブに自動切替される
     await waitFor(() => {
       expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
     await waitFor(() => {
-      expect(screen.getByText(/検索結果が見つかりません/)).toBeTruthy()
+      expect(screen.getByText('見つかりませんでした。')).toBeTruthy()
     }, { timeout: 3000 })
+    // Note報告などの余計な導線は出さない
+    expect(screen.queryByText(/Noteで報告/)).toBeNull()
+    expect(screen.queryByText(/この地域ではまだ登録がありません/)).toBeNull()
   }, IT_TIMEOUT)
 })
 

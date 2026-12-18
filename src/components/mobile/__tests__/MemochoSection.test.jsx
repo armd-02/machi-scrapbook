@@ -1822,7 +1822,10 @@ describe('MemochoSection: 追加方法メニュー（右下＋の2択）', () =>
     expect(getMemoMap()._options.center).toEqual([135.5, 34.825])
   })
 
-  it('座標のない施設しかないとき「手動で追加」は既存フォールバック（大阪中心）で開く', async () => {
+  it('座標のない施設しかないとき「手動で追加」は日本全体（[138, 36] zoom 4）で開く', async () => {
+    // ユーザー指示 2026-12-18: 大阪固定フォールバックは廃止。現在地は
+    // 許可済みの場合のみ試みるが、テスト環境（permissions API 無し）では
+    // 日本全体フォールバックになる
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       makeItem({ id: 2002, name: '座標なし店', lat: null, lon: null }),
     ]))
@@ -1833,8 +1836,27 @@ describe('MemochoSection: 追加方法メニュー（右下＋の2択）', () =>
 
     expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
     await waitFor(() => expect(getMemoMap()).toBeTruthy())
-    // LocalLocationPicker の DEFAULT_CENTER（大阪中心）にフォールバックする
-    expect(getMemoMap()._options.center).toEqual([135.5023, 34.6937])
+    // LocalLocationPicker のフォールバック（日本全体）になる
+    expect(getMemoMap()._options.center).toEqual([138, 36])
+    expect(getMemoMap()._options.zoom).toBe(4)
+  })
+
+  it('「手動で追加」の位置選択マップはメモマップのズームを引き継ぐ', async () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
+    renderSection()
+
+    // メモマップをズーム 9 まで動かした状態を模す
+    await openMemoMap()
+    const map = getMemoMap()
+    map._options.zoom = 9
+    act(() => { map.fire('moveend') })
+
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /手動で追加/ }))
+
+    await waitFor(() => expect(getMemoMap()).toBeTruthy())
+    // 追加パネルの位置選択マップがメモマップのズーム 9 を引き継ぐ
+    expect(getMemoMap()._options.zoom).toBe(9)
   })
 
   it('「検索して追加」はシェルへ検索場所（表示中カードの重心）を渡す', () => {

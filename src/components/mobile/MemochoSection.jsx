@@ -16,6 +16,7 @@ import SyncConfirmDialog from './SyncConfirmDialog'
 import MemochoTrash from './MemochoTrash'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
+import AddFacilityFab from './AddFacilityFab'
 import { useMemocho } from '../../hooks/useMemocho'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { memochoKeyOf, activeItems, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
@@ -205,6 +206,8 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
   // onViewportChange（初期表示時・moveend 時）で更新する。一度もマップを
   // 開いていない場合は null（表示中カードの重心にフォールバックする）
   const mapCenterRef = useRef(null)
+  // (追加2択) メモマップの現在ズーム（位置選択マップに引き継ぐ。未確認なら null）
+  const mapZoomRef = useRef(null)
   // (#77 第1段階-2) 「追加しました」通知（約3秒で自動消滅。一覧タブのトーストと同パターン）
   const [addToast, setAddToast] = useOperationNotice()
 
@@ -844,9 +847,12 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               selection={selection}
               heightStorageKey="mapHeight.memocho"
               showWindowControls
-              // (追加2択) 現在中心を保持する（初期表示時・moveend 時に通知）。
-              // 「検索して追加」の検索場所と「手動で追加」の initialCenter に使う
-              onViewportChange={(center) => { mapCenterRef.current = center }}
+              // (追加2択) 現在中心とズームを保持する（初期表示時・moveend 時に通知）。
+              // 「検索して追加」の検索場所と「手動で追加」の initialCenter/initialZoom に使う
+              onViewportChange={(center, zoom) => {
+                mapCenterRef.current = center
+                mapZoomRef.current = typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : null
+              }}
               // (Issue #76) 選択用キーは bookId を含む複合キーで管理（カードとの 1:1 対応）
               keyOf={memochoItemKey}
             />
@@ -968,7 +974,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               role="menu"
               aria-label="施設を追加する方法"
               data-testid="add-method-menu"
-              className="absolute right-4 bottom-20 z-30 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+              className="absolute right-4 bottom-24 z-30 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
             >
               <button
                 type="button"
@@ -988,17 +994,12 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               </button>
             </div>
           )}
-          <button
-            type="button"
+          <AddFacilityFab
             onClick={() => setAddMenuOpen((open) => !open)}
-            aria-label="施設を追加"
             aria-haspopup="menu"
             aria-expanded={addMenuOpen}
-            title="施設を追加"
-            className="absolute right-4 bottom-4 z-30 grid size-12 place-items-center rounded-full border border-slate-300 bg-slate-200 text-2xl text-slate-600 shadow-sm hover:bg-slate-300 focus-visible:outline-primary-500"
-          >
-            <span aria-hidden="true">＋</span>
-          </button>
+            className="z-30"
+          />
         </>
       )}
 
@@ -1201,11 +1202,12 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
         </div>
       )}
       {/* (#77 第1段階-2) ローカル施設追加パネル（追加方法メニュー「手動で追加」で開く）。
-          (追加2択) initialCenter にスクラップブック地図の現在中心を渡す
+          (追加2択) initialCenter にスクラップブック地図の現在中心とズームを渡す
           （無ければ LocalLocationPicker 側のフォールバックに任せる） */}
       {addLocalOpen && (
         <LocalFacilityAddPanel
           initialCenter={scrapbookCenter()}
+          initialZoom={mapCenterRef.current ? mapZoomRef.current : null}
           defaultBookId={effectiveBookFilter === 'all' ? '' : effectiveBookFilter}
           onClose={() => setAddLocalOpen(false)}
           onSaved={(name, bookId) => {

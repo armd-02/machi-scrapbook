@@ -118,9 +118,11 @@ describe('CollapsibleResultsMap: 中心の通知', () => {
     const map = mockState.api._state.maps[0]
     const center = map.getCenter()
     expect(onViewportChange.mock.calls[0][0]).toEqual([center.lng, center.lat])
+    // 第2引数に現在のズームも渡す（追加パネルの位置選択マップへの引き継ぎ用）
+    expect(onViewportChange.mock.calls[0][1]).toBe(map.getZoom())
     map._options.center = [139.75, 35.68]
     act(() => map.fire('moveend'))
-    expect(onViewportChange).toHaveBeenLastCalledWith([139.75, 35.68])
+    expect(onViewportChange).toHaveBeenLastCalledWith([139.75, 35.68], map.getZoom())
     fireEvent.click(screen.getByRole('button', { name: /地図を隠す/ }))
     onViewportChange.mockClear()
     act(() => map.fire('moveend'))

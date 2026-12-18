@@ -105,6 +105,83 @@ describe('LocalFacilityAddPanel: 位置選択ステップ', () => {
     await waitFor(() => expect(btn.disabled).toBe(false))
   })
 
+  it('initialZoom を地図のズームとして引き継ぐ（未指定なら既定 15）', async () => {
+    renderPanel({ initialZoom: 11 })
+    expect(mockState.api._state.maps[0]._options.zoom).toBe(11)
+    cleanup()
+    renderPanel({ initialZoom: '不正な値' })
+    expect(mockState.api._state.maps.at(-1)._options.zoom).toBe(15)
+  })
+
+  it('initialCenter が無ければ日本全体（[138, 36] zoom 4）で開く（大阪フォールバック廃止）', async () => {
+    // テスト環境（jsdom）には navigator.permissions が無く、現在地は試みない
+    renderPanel({ initialCenter: null })
+    const map = mockState.api._state.maps[0]
+    expect(map._options.center).toEqual([138, 36])
+    expect(map._options.zoom).toBe(4)
+  })
+
+  it('initialCenter が無く現在地許可が既に与え済みなら現在地へ寄せる（許可ダイアログを強制しない）', async () => {
+    const permsDesc = Object.getOwnPropertyDescriptor(navigator, 'permissions')
+    const geoDesc = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
+    const permsQuery = vi.fn(async () => ({ state: 'granted' }))
+    const getCurrentPosition = vi.fn((success) => success({ coords: { latitude: 35.681, longitude: 139.767 } }))
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: permsQuery } })
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } })
+    try {
+      renderPanel({ initialCenter: null })
+      const map = mockState.api._state.maps[0]
+      // 許可状態を確認してから現在地を取得する（permissions は非同期）
+      await waitFor(() => {
+        expect(permsQuery).toHaveBeenCalledWith({ name: 'geolocation' })
+        expect(getCurrentPosition).toHaveBeenCalledTimes(1)
+      })
+      await waitFor(() => expect(map._calls.some((c) => c.name === 'jumpTo')).toBe(true))
+      const jump = map._calls.find((c) => c.name === 'jumpTo')
+      expect(jump.args[0]).toEqual({ center: [139.767, 35.681] })
+      // マーカーも現在地へ追従する
+      expect(mockState.api._state.markers.at(-1)._lngLat).toEqual([139.767, 35.681])
+    } finally {
+      if (permsDesc) Object.defineProperty(navigator, permsDesc)
+      else delete navigator.permissions
+      if (geoDesc) Object.defineProperty(navigator, geoDesc)
+      else delete navigator.geolocation
+    }
+  })
+
+  it('現在地許可が無ければ現在地を取得せず日本全体のまま', async () => {
+    const permsDesc = Object.getOwnPropertyDescriptor(navigator, 'permissions')
+    const geoDesc = Object.getOwnPropertyDescriptor(navigator, 'geolocation')
+    const getCurrentPosition = vi.fn()
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: vi.fn(async () => ({ state: 'denied' })) } })
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } })
+    try {
+      renderPanel({ initialCenter: null })
+      await waitFor(() => expect(mockState.api._state.maps[0]).toBeTruthy())
+      const map = mockState.api._state.maps[0]
+      // 非同期の許可判定が経過するのを待っても取得・移動しない
+      await new Promise((r) => setTimeout(r, 0))
+      expect(getCurrentPosition).not.toHaveBeenCalled()
+      expect(map._calls.some((c) => c.name === 'jumpTo')).toBe(false)
+      expect(map._options.center).toEqual([138, 36])
+    } finally {
+      if (permsDesc) Object.defineProperty(navigator, permsDesc)
+      else delete navigator.permissions
+      if (geoDesc) Object.defineProperty(navigator, geoDesc)
+      else delete navigator.geolocation
+    }
+  })
+
+  it('PC（sm以上）ではパネル幅が広く、マップ高さもモバイルより大きい', () => {
+    renderPanel()
+    const dialog = screen.getByRole('dialog', { name: '施設を追加' })
+    // 従来 sm:max-w-md → PCで幅を広げた
+    expect(dialog.className).toContain('sm:max-w-2xl')
+    const map = screen.getByRole('img', { name: '位置選択マップ' })
+    expect(map.className).toContain('h-[360px]')
+    expect(map.className).toContain('sm:h-[480px]')
+  })
+
   it('move イベントで中心が更新され、マーカーが追従する', async () => {
     renderPanel()
     const map = mockState.api._state.maps[0]
@@ -320,7 +397,10 @@ describe('入口ボタン', () => {
     expect(btn.textContent).toBe('＋')
     expect(btn.className).toContain('rounded-full')
     expect(btn.className).toContain('absolute')
-    expect(btn.className).toContain('bg-slate-200')
+    // (目立たせる 2026-12-18) 暖色primaryの背景＋縁取り＋影（共通FAB）
+    expect(btn.className).toContain('bg-primary-600')
+    expect(btn.className).toContain('border-2')
+    expect(btn.className).toContain('shadow-lg')
     expect(screen.queryByText('＋ 施設を追加')).toBeNull()
     fireEvent.click(btn)
     expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
@@ -338,7 +418,10 @@ describe('入口ボタン', () => {
     expect(btn.textContent).toBe('＋')
     expect(btn.className).toContain('rounded-full')
     expect(btn.className).toContain('absolute')
-    expect(btn.className).toContain('bg-slate-200')
+    // (目立たせる 2026-12-18) 暖色primaryの背景＋縁取り＋影（共通FAB）
+    expect(btn.className).toContain('bg-primary-600')
+    expect(btn.className).toContain('border-2')
+    expect(btn.className).toContain('shadow-lg')
     expect(screen.queryByText('＋ 施設を追加')).toBeNull()
     fireEvent.click(btn)
     expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
@@ -355,7 +438,10 @@ describe('入口ボタン', () => {
     expect(btn.textContent).toBe('＋')
     expect(btn.className).toContain('rounded-full')
     expect(btn.className).toContain('absolute')
-    expect(btn.className).toContain('bg-slate-200')
+    // (目立たせる 2026-12-18) 暖色primaryの背景＋縁取り＋影（共通FAB）
+    expect(btn.className).toContain('bg-primary-600')
+    expect(btn.className).toContain('border-2')
+    expect(btn.className).toContain('shadow-lg')
     expect(screen.queryByText('＋ 施設を追加')).toBeNull()
     // (追加2択 2026-12-18) ＋は一度「検索して追加」/「手動で追加」のメニューを開く
     fireEvent.click(btn)

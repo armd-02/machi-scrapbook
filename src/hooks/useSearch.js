@@ -260,7 +260,9 @@ export function useSearch() {
       dispatch({
         type: 'SET_RESULTS', payload: sortResultsDefault(withinRange, finalBbox),
         sample: criteria?.sample, compound: target, resultContext,
-        searchArea: criteria?.searchArea === undefined ? searchAreaGeometry(finalBbox, areaGeom) : criteria.searchArea
+        searchArea: areaGeom || criteria?.searchArea === undefined
+          ? searchAreaGeometry(finalBbox, areaGeom)
+          : criteria.searchArea
       })
       dispatch({ type: 'SET_RESULT_KIND', payload: queryKind })
       dispatch({ type: 'SET_FETCH_META', payload: finalMeta })

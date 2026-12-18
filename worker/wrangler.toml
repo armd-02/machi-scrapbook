@@ -1,0 +1,12 @@
+# (#82) 公開マップOGP差し替え Worker
+# デプロイ手順は README.md を参照。Cloudflare 側の設定（DNSプロキシ有効化など）は
+# ユーザーが行う前提。
+name = "machi-scrapbook-ogp"
+main = "src/index.js"
+compatibility_date = "2026-12-18"
+
+# 公開マップのURLのみ Worker 経由。それ以外は従来どおり GitHub Pages へ直行する。
+routes = [
+  { pattern = "machi-scrapbook.openacrossbase.net/map/*", zone_name = "openacrossbase.net" },
+  { pattern = "machi-scrapbook.openacrossbase.net/scrapbooks/*", zone_name = "openacrossbase.net" },
+]

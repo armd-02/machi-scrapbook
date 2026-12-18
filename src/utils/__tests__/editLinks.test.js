@@ -1,13 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { buildNoteUrl, buildOsmElementUrl, buildOsmViewportUrl } from '../editLinks'
+import { buildOsmElementUrl, buildOsmViewportUrl } from '../editLinks'
 
-describe('buildNoteUrl / buildOsmElementUrl', () => {
-  it('buildNoteUrl は座標付き notes/new URL', () => {
-    expect(buildNoteUrl(34.85, 135.5)).toBe(
-      'https://www.openstreetmap.org/notes/new?lat=34.850000&lon=135.500000'
-    )
-  })
-
+describe('buildOsmElementUrl', () => {
   it('buildOsmElementUrl は要素ページURL', () => {
     expect(buildOsmElementUrl({ type: 'node', id: 1001 })).toBe(
       'https://www.openstreetmap.org/node/1001'

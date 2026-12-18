@@ -4,14 +4,33 @@ import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { BASEMAP_STYLE } from '../../utils/mapStyle'
 
-// 既定中心: 大阪（MapLibreは[経度, 緯度]順）
-const DEFAULT_CENTER = [135.5023, 34.6937]
+// 中心が取れないときのフォールバック: 日本全体（ユーザー指示 2026-12-18。
+// 従来の大阪固定フォールバックは廃止した）
+const JAPAN_CENTER = [138, 36]
+const JAPAN_ZOOM = 4
+// initialCenter はあるがズームを引き継げないときの既定ズーム
+const DEFAULT_ZOOM = 15
+
+function isValidCenter(c) {
+  return Array.isArray(c) && c.length === 2 &&
+    typeof c[0] === 'number' && Number.isFinite(c[0]) &&
+    typeof c[1] === 'number' && Number.isFinite(c[1])
+}
+
+function isValidZoom(z) {
+  return typeof z === 'number' && Number.isFinite(z)
+}
 
 /**
  * ローカル施設追加フローの位置選択マップ（Issue #77 第1段階-2）。
  *
  * - 初期は initialCenter（[経度, 緯度]）を中心に表示する。
- *   未指定・不正なら既定中心（大阪）を使う。
+ *   ズームは initialZoom を引き継ぐ（不正・未指定なら 15）。
+ * - initialCenter が無い場合のフォールバック（ユーザー指示 2026-12-18）:
+ *   ① 現在地（OS の現在地許可が既に与えられている場合のみ。許可ダイアログを
+ *      強制しない。navigator.permissions で 'granted' を確認してから取得する）
+ *   ② 日本全体（[138, 36] zoom 4）
+ *   マウント時はまず日本全体から始め、現在地が取れたらそちらに寄せる。
  * - 地図中心にマーカーを置き、パン/ズーム（move）で中心に追従させる。
  *   マーカーは常に「地図中心」なので、「この位置で登録」は常に中心を登録する。
  * - インタラクティブ: ドラッグで移動、ピンチ/ホイールでズーム。
@@ -21,30 +40,35 @@ const DEFAULT_CENTER = [135.5023, 34.6937]
  * - onCenterChange は load 時と move ごとに [経度, 緯度] で呼び出す（親が最新中心を保持）。
  * - アンマウント時に map を破棄する。
  */
-function LocalLocationPicker({ initialCenter = null, onCenterChange = null }) {
+function LocalLocationPicker({ initialCenter = null, initialZoom = null, onCenterChange = null }) {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const markerRef = useRef(null)
   const onCenterChangeRef = useRef(onCenterChange)
   const initialCenterRef = useRef(initialCenter)
+  const initialZoomRef = useRef(initialZoom)
   useEffect(() => { onCenterChangeRef.current = onCenterChange })
 
   useEffect(() => {
     const el = containerRef.current
     if (!el) return undefined
+    let cancelled = false
 
     const c0 = initialCenterRef.current
-    const center = Array.isArray(c0) && c0.length === 2 &&
-      typeof c0[0] === 'number' && Number.isFinite(c0[0]) &&
-      typeof c0[1] === 'number' && Number.isFinite(c0[1])
-      ? [c0[0], c0[1]]
-      : DEFAULT_CENTER
+    const z0 = initialZoomRef.current
+    const hasCenter = isValidCenter(c0)
+    const center = hasCenter ? [c0[0], c0[1]] : JAPAN_CENTER
+    // 初期位置のズーム: 見ていた地図のズームを引き継ぐ（無ければ 15。
+    // 日本全体フォールバックなら 4）
+    const zoom = hasCenter
+      ? (isValidZoom(z0) ? z0 : DEFAULT_ZOOM)
+      : JAPAN_ZOOM
 
     const map = new maplibregl.Map({
       container: el,
       style: BASEMAP_STYLE,
       center,
-      zoom: 15,
+      zoom,
       attributionControl: false, // 既定の（広い）attrib bar の代わりに compact 版を明示追加
       // インタラクティブ: ドラッグで移動、ピンチ/ホイールでズーム
       dragPan: true,
@@ -84,7 +108,36 @@ function LocalLocationPicker({ initialCenter = null, onCenterChange = null }) {
     // load 時に中心を同期し、親に初期中心を通知する
     map.on('load', () => updateCenter())
 
+    // initialCenter が無いとき: 現在地（既に許可済みの場合のみ）を試みる。
+    // 許可ダイアログを強制しないため navigator.permissions の状態が
+    // 'granted' のときだけ getCurrentPosition を呼ぶ（API 非対応環境はスキップ）
+    if (!hasCenter) {
+      const nav = typeof navigator !== 'undefined' ? navigator : null
+      if (nav && nav.permissions && typeof nav.permissions.query === 'function') {
+        nav.permissions
+          .query({ name: 'geolocation' })
+          .then((status) => {
+            if (cancelled || !status || status.state !== 'granted') return
+            const geo = nav.geolocation
+            if (!geo || typeof geo.getCurrentPosition !== 'function') return
+            geo.getCurrentPosition(
+              (pos) => {
+                if (cancelled || !pos || !pos.coords) return
+                const newCenter = [pos.coords.longitude, pos.coords.latitude]
+                map.jumpTo({ center: newCenter })
+                markerRef.current?.setLngLat(newCenter)
+                onCenterChangeRef.current?.(newCenter)
+              },
+              () => { /* 失敗しても日本全体のまま */ },
+              { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+            )
+          })
+          .catch(() => { /* permissions API 失敗時は日本全体のまま */ })
+      }
+    }
+
     return () => {
+      cancelled = true
       map.remove()
       mapRef.current = null
       markerRef.current = null
@@ -96,8 +149,7 @@ function LocalLocationPicker({ initialCenter = null, onCenterChange = null }) {
       ref={containerRef}
       role="img"
       aria-label="位置選択マップ"
-      className="overflow-hidden rounded-lg border border-slate-200"
-      style={{ height: 260 }}
+      className="overflow-hidden rounded-lg border border-slate-200 h-[360px] sm:h-[480px]"
     />
   )
 }

@@ -175,7 +175,13 @@ export function createMapLibreMock(options = {}) {
       easeTo(...a) { return this._record('easeTo', a) },
       jumpTo(...a) { return this._record('jumpTo', a) },
       getBounds() { return bounds },
-      getZoom() { return options.zoom ?? 12 },
+      getZoom() {
+        // 実MapLibreと同様「現在の」ズームを返す: Mapコンストラクタのzoom
+        // （テストから _options.zoom を書き換えて動かした状態を模せる）を優先し、
+        // 無ければファクトリオプションの既定値を使う
+        if (this._options && this._options.zoom !== undefined) return this._options.zoom
+        return options.zoom ?? 12
+      },
       // 実MapLibreのgetCenter()はLngLatオブジェクト（.lat/.lngプロパティ付き）を返す
       // Mapコンストラクタに[経度, 緯度]配列でcenterを渡した場合は、それをLngLatに変換する。
       // 現在の中心は _options.center を参照する（move/panTo などで更新された値を反映）

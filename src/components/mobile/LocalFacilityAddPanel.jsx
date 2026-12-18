@@ -40,6 +40,8 @@ const LOCAL_CATEGORY_GROUPS = CATEGORY_GROUPS.map((g) => ({
 
 export default function LocalFacilityAddPanel({
   initialCenter = null,
+  // 位置選択マップの初期ズーム（見ていた地図のズームを引き継ぐ。null で picker 側既定）
+  initialZoom = null,
   defaultBookId = 'default',
   onClose = null,
   onSaved = null,
@@ -133,7 +135,9 @@ export default function LocalFacilityAddPanel({
         role="dialog"
         aria-modal="true"
         aria-label={isEdit ? '施設情報を編集' : '施設を追加'}
-        className="w-full sm:max-w-md bg-white border border-slate-200 rounded-t-lg shadow-lg max-h-[90dvh] flex flex-col"
+        // PC（sm以上）ではパネル幅を広げ、マップを縦横とも大きく使えるようにする
+        // （ユーザー指示 2026-12-18: 追加時のマップが小さい）
+        className="w-full sm:max-w-2xl bg-white border border-slate-200 rounded-t-lg shadow-lg max-h-[90dvh] flex flex-col"
       >
         <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-200">
           <h2 className="text-sm font-bold text-slate-800">{isEdit ? '施設情報を編集' : '施設を追加'}</h2>
@@ -160,6 +164,7 @@ export default function LocalFacilityAddPanel({
                 // 位置を直すで再マウントした場合、最後の選択位置を継承する
                 // （picker はマウント時の値のみ使うため、中心変化で再マウントされない）
                 initialCenter={center}
+                initialZoom={initialZoom}
                 onCenterChange={handleCenterChange}
               />
               <button

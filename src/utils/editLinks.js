@@ -1,11 +1,4 @@
 /**
- * OSM Note作成URL（座標指定）
- */
-export function buildNoteUrl(lat, lon) {
-  return `https://www.openstreetmap.org/notes/new?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`
-}
-
-/**
  * OSM要素ページURL
  */
 export function buildOsmElementUrl(result) {

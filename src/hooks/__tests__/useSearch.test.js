@@ -50,7 +50,7 @@ vi.mock('../../utils/overpass', async (importOriginal) => {
 import { useSearch } from '../useSearch'
 import { parseBarrierFreeResponse } from '../../utils/barrierFreeResults'
 import { buildSimpleQuery } from '../../utils/overpass'
-import { aroundSearchArea } from '../../utils/geo'
+import { aroundSearchArea, searchAreaGeometry } from '../../utils/geo'
 import { buildBarrierFreeQuery } from '../../utils/barrierFree'
 
 const SMALL_BBOX = { south: 34.7, west: 135.5, north: 34.72, east: 135.52 }
@@ -389,7 +389,7 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     // 両queryで同じリストが返る（モック）: 1回目=1.0km円フィルタで1件、2回目=2.0km円で2件
     h.overpassResults = [nearCafe, farCafe]
 
-    await runSearch(aroundCriteria())
+    await runSearch(aroundCriteria({ searchArea: searchAreaGeometry(AROUND_BBOX) }))
 
     // 2段階検索: 2回目のqueryは around:2000
     expect(h.overpassCalls).toHaveLength(2)
@@ -404,6 +404,7 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     const bboxPays = dispatched('SET_BBOX')
     expect(bboxPays).toHaveLength(2)
     expect(bboxPays[1].payload.around.radiusM).toBe(2000)
+    expect(area).toEqual(searchAreaGeometry(bboxPays[1].payload, { ...AROUND_CENTER, radius: 2000 }))
     expect(dispatched('SET_STATUS').at(-1).payload).toBe('success')
   })
 

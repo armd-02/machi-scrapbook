@@ -100,7 +100,8 @@ export default function CollapsibleResultsMap({
     if (!map) return
     const notifyCenter = () => {
       const center = map.getCenter()
-      viewportCallbackRef.current?.([center.lng, center.lat])
+      // 第2引数に現在のズームも渡す（引き継げる呼び出し側は使う。後方互換のため省略可）
+      viewportCallbackRef.current?.([center.lng, center.lat], map.getZoom())
     }
     map.on('moveend', notifyCenter)
     viewportCleanupRef.current = () => map.off('moveend', notifyCenter)

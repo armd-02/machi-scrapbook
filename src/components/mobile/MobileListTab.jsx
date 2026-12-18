@@ -6,7 +6,6 @@ import { compoundCriteria } from '../../utils/compoundSearch'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
 import { applyResultFilters, hasActiveFilters, genreLabelOf, cuisineLabelOf } from '../../utils/resultFilters'
-import EditPanel from '../EditPanel'
 import MobileFacilityCard, { FacilityCardCheckbox } from './MobileFacilityCard'
 import MemoIcon from './MemoIcon'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
@@ -15,6 +14,7 @@ import WorkspaceFilters from './WorkspaceFilters'
 import WorkspaceHeading from './WorkspaceHeading'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import BarrierFreeSummary from './BarrierFreeSummary'
+import AddFacilityFab from './AddFacilityFab'
 import {
   FilterInput, FilterSelect, FilterCheckbox, KEYWORD_LABEL
 } from '../ResultFilterBar'
@@ -53,7 +53,7 @@ import SyncConfirmDialog from './SyncConfirmDialog'
  * - クライアント側フィルタ: 施設名 / カテゴリ / Webサイト有無 / 並び順
  * - フィルタは AppContext（resultFilters）に保存するため、
  *   タブを離れても選択が保持される
- * - 検索0件時は専用のガイダンス（EditPanel）を表示
+ * - 検索0件時は「見つかりませんでした」の一文だけを表示
  * - (#75) CSV/GeoJSON 保存はヘッダーのハンバーガーメニュー（HeaderMenu）へ集約
  */
 
@@ -140,8 +140,15 @@ function PoiMobileList() {
   // 入口ボタン（一覧上部の固定領域）から開く。
   const [addLocalOpen, setAddLocalOpen] = useState(false)
   const [resultsMapCenter, setResultsMapCenter] = useState(null)
+  // 結果マップの現在のズーム（追加パネルの位置選択マップに引き継ぐ。未確認なら null）
+  const [resultsMapZoom, setResultsMapZoom] = useState(null)
+  // 結果マップのviewport変化（中心＋ズーム）を受け取る
+  const handleResultsViewportChange = (center, zoom) => {
+    setResultsMapCenter(center)
+    setResultsMapZoom(typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : null)
+  }
   // 結果マップの現在の中心を優先し、未取得なら検索範囲の中心を使う。
-  // 未検索・無効bboxなら null（マップ側の既定中心を使う）。
+  // 未検索・無効bboxなら null（マップ側のフォールバックを使う）。
   const initialCenter = useMemo(() => {
     if (resultsMapCenter) return resultsMapCenter
     if (state.bbox && isValidBbox(state.bbox)) {
@@ -451,7 +458,7 @@ function PoiMobileList() {
               panelClassName=""
               collapsible={false}
               onRequestClose={() => setActiveTool(null)}
-              onViewportChange={setResultsMapCenter}
+              onViewportChange={handleResultsViewportChange}
               results={visible}
               fitPoiDensity
               showWindowControls
@@ -570,15 +577,7 @@ function PoiMobileList() {
           onCreate={createRegistrationBook} onClose={closeNewBook} error={createBookError} />
       )}
       {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
-      <button
-        type="button"
-        onClick={() => setAddLocalOpen(true)}
-        aria-label="施設を追加"
-        title="施設を追加"
-        className="absolute right-4 bottom-4 z-20 grid size-12 place-items-center rounded-full border border-slate-300 bg-slate-200 text-2xl text-slate-600 shadow-sm hover:bg-slate-300 focus-visible:outline-primary-500"
-      >
-        <span aria-hidden="true">＋</span>
-      </button>
+      <AddFacilityFab onClick={() => setAddLocalOpen(true)} />
       <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
         {status === 'idle' && (
           <p className="text-sm text-slate-500 text-center pt-8">
@@ -586,7 +585,11 @@ function PoiMobileList() {
           </p>
         )}
 
-        {status === 'success' && (results || []).length === 0 && <EditPanel />}
+        {status === 'success' && (results || []).length === 0 && (
+          <p className="text-sm text-slate-500 text-center pt-8">
+            見つかりませんでした。
+          </p>
+        )}
 
         {hasResults && <LocalOsmDetectedPanel results={results} />}
 
@@ -669,6 +672,7 @@ function PoiMobileList() {
       {addLocalOpen && (
         <LocalFacilityAddPanel
           initialCenter={initialCenter}
+          initialZoom={resultsMapZoom}
           defaultBookId={targetBookId}
           onClose={() => setAddLocalOpen(false)}
           onSaved={(name, bookId) => {
