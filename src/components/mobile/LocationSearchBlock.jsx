@@ -3,7 +3,6 @@ import MunicipalitySearch from '../MunicipalitySearch'
 import MapView from '../MapView'
 import { QuickTopPlaceInput, QuickTopTiles } from './MobileQuickTop'
 import BarrierFreeLegend from '../BarrierFreeLegend'
-import PoiDescription from '../PoiDescription'
 import { getPurposeOfCategory } from '../../data/categories'
 import { isValidBbox } from '../../utils/searchBbox'
 import { checkBboxSize } from '../../utils/geo'
@@ -29,16 +28,15 @@ import { checkBboxSize } from '../../utils/geo'
  *
  * @param {object} props
  * @param {object} props.loc useLocationSearch() の戻り値（状態・ハンドラー・派生値・mapRef）
- * @param {Function|null} [props.onMarkerClick] 地図上のマーカーのクリック（詳細シート開く）
  * @param {boolean} [props.registerAsShared=true] 地図を共有インスタンスに登録するか
  * @param {boolean} [props.fetchAllMode=false] その他タブ用（2026-12-08）: 種別タイルと
  *   「指定した場所と種別で検索」ボタンを撤去し、「この場所の施設を取得」ボタンを
  *   1つ出す（確定場所のbbox内全施設を種別で絞らずに appState.results へ入れる。
  *   検索タブ側は未指定（既定）で従来表示のまま）
  */
-export default function LocationSearchBlock({ loc, onMarkerClick = null, registerAsShared = true, idPrefix = 'search', fetchAllMode = false }) {
+export default function LocationSearchBlock({ loc, registerAsShared = true, idPrefix = 'search', fetchAllMode = false }) {
   const {
-    state, dispatch,
+    state,
     // 地図
     mapRef, mapBbox, mapHeight,
     // 「場所の指定」セクション
@@ -47,8 +45,6 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
     geocoding, searchError, stationError, placeAreaSet, unifiedSuggest, candidatesHeading, onPlaceSelect,
     handleUseCurrentLocation, locating, locationFlash,
     selectedTemplate, muniCriteria, handleMuniSectionSearch,
-    // POI説明
-    tappedPoi, setTappedPoi,
     // タイル・検索
     handleTileSelect, handleTopSearch, handleMapAreaSearch, handleFetchAll, selectedTile,
   } = loc
@@ -130,11 +126,6 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
           <div className="overflow-hidden rounded border border-[#eadfc6]">
             <div className="relative h-[240px]" style={mapHeight.containerStyle}>
               <MapView
-                onMarkerClick={onMarkerClick}
-                onMarkerTap={(result) => {
-                  setTappedPoi(result)
-                  dispatch({ type: 'SET_ACTIVE_RESULT', payload: `${result.type}/${result.id}` })
-                }}
                 registerAsShared={registerAsShared}
                 onMapCreated={(map) => { mapRef.current = map }}
               />
@@ -152,7 +143,6 @@ export default function LocationSearchBlock({ loc, onMarkerClick = null, registe
               <span className="w-8 h-1 rounded-full bg-primary-300" />
             </div>
           </div>
-          {tappedPoi && <PoiDescription tappedPoi={tappedPoi} />}
         </div>
       </div>
 

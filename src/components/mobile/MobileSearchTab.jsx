@@ -63,7 +63,7 @@ import LocationSearchBlock from './LocationSearchBlock'
  * registerAsShared=false で共有インスタンスを壊さない）。
  * 検索サンプル（QuickSearchTemplates）は検索タブ側だけに配置する。
  */
-export default function MobileSearchTab({ onViewResults, onMarkerClick = null }) {
+export default function MobileSearchTab({ onViewResults }) {
   const loc = useLocationSearch('search')
   const { selectedTemplate, handleSampleSearch, state, geocoding, locating } = loc
 
@@ -77,7 +77,6 @@ export default function MobileSearchTab({ onViewResults, onMarkerClick = null })
             地図は検索タブ側なので registerAsShared=true で共有インスタンスに登録する (#63) */}
         <LocationSearchBlock
           loc={loc}
-          onMarkerClick={onMarkerClick}
           registerAsShared={true}
           idPrefix="search"
         />

@@ -46,7 +46,6 @@ export function createInitialState() {
     // 'location' / 'category' の場合のみ StatusBanner に出さず MobileSearchTab が表示する。
     errorKind: null,
     fetchMeta: null,
-    activeResultId: null,
     // (#xx) 初期値は 'map'（地図表示範囲ベースの検索が既定）。
     // 自治体検索はトップ画面の「都道府県から探す」セクションで実行される。
     searchSource: 'map',
@@ -135,11 +134,10 @@ export function appReducer(state, action) {
       return SCREENS.includes(s) ? { ...state, screen: s } : state
     }
     case 'SET_RESULTS': {
-      // 新規検索時はアクティブ結果のハイライトをリセット（旧結果へのパンを防ぐ）
       const next = syncCategoryFilters({
         ...state, results: action.payload, resultSample: action.sample ?? null,
         resultCompound: action.compound ?? null, resultContext: action.resultContext ?? null,
-        resultSearchArea: action.searchArea ?? null, activeResultId: null,
+        resultSearchArea: action.searchArea ?? null,
         resultFilters: action.compound ? createInitialState().resultFilters : state.resultFilters
       })
       // (#xx) 目的ごとの初期種別フィルタ（例: 「買う」は自販機を除く）。目的が除外
@@ -161,8 +159,6 @@ export function appReducer(state, action) {
       return { ...state, error: action.payload, errorType: action.errorType || null, errorSuggestion: action.errorSuggestion || null, errorKind: action.errorKind || null }
     case 'CLEAR_RESULTS':
       return { ...state, results: [], resultSample: null, resultCompound: null, resultContext: null, resultSearchArea: null, resultKind: null, error: null, errorType: null, errorSuggestion: null, errorKind: null, status: 'idle', fetchMeta: null }
-    case 'SET_ACTIVE_RESULT':
-      return { ...state, activeResultId: action.payload }
     case 'SET_SEARCH_SOURCE': {
       // (#49 改訂) モード切替時のカテゴリ・条件引き継ぎ（last-wins）
       // 切り元の値を切り先に**常に**引き継ぐ。両モードのカテゴリは共有の

@@ -343,17 +343,6 @@ function navButtons() {
 function clickTab(label) {
   fireEvent.click(navButtons().getByRole('button', { name: label }))
 }
-function clickCoffeeSearchMarker() {
-  const map = getMapInstance()
-  const feature = map._lastGeoJSON?.data?.features?.find((f) => f.properties.key === 'node/1001')
-  expect(feature).toBeTruthy()
-  act(() => {
-    map.fire('click', 'point-circle', {
-      features: [feature],
-      lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
-    })
-  })
-}
 function tabIsCurrent(label) {
   const btn = navButtons().getByRole('button', { name: label })
   return btn.getAttribute('aria-current') === 'page'
@@ -684,15 +673,22 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
   it('詳細シートが開いている状態でボタンを押すと: シートが閉じてトップ画面に戻る', async () => {
     renderApp()
 
-    // 検索し、検索タブの地図から詳細シートを開く
+    // (#xx) 検索タブの地図は地物を描画しないため、一覧カードの「詳細」ボタンから
+    // 詳細シートを開いて検証する（地図クリックで詳細は開かない）。
+    overpassElements = BF_ELEMENTS
     openMapAreaTab()
-    selectPurposeTile('食べる')
+
+    // 目的チップ「バリアフリー」でバリアフリー検索に
+    fireEvent.click(screen.getByRole('button', { name: 'バリアフリー' }))
     fireEvent.click(getMapAreaSearchButton())
     await waitFor(() => {
-      expect(tabIsCurrent('検索結果')).toBe(true)
+      expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
     }, { timeout: 8000 })
-    clickTab('検索')
-    clickCoffeeSearchMarker()
+
+    // 一覧カードの「詳細」ボタンをタップ → 詳細ボトムシートが開く
+    const footwayCard = document.getElementById('barrier-free-card-way/3001')
+    expect(footwayCard).toBeTruthy()
+    fireEvent.click(within(footwayCard).getByRole('button', { name: '中央通り歩道の詳細を表示' }))
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeTruthy()
     }, { timeout: 3000 })
@@ -806,7 +802,7 @@ describe('(#59/#60) 検索タブ: 地図の明示的な検索トリガー', () =
     expect(overpassCalls[0]).toContain('34.800000,135.400000,34.900000,135.600000')
   }, IT_TIMEOUT)
 
-  it('マーカータップで施設詳細ボトムシートが開く', async () => {
+  it('(#xx) 検索タブの地図は地物を表示せず、クリックしても施設詳細シートが開かない', async () => {
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから検索
@@ -815,33 +811,22 @@ describe('(#59/#60) 検索タブ: 地図の明示的な検索トリガー', () =
     selectPurposeTile('食べる')
     fireEvent.click(getMapAreaSearchButton())
 
-    // 検索成功後は一覧タブに自動切替される。検索タブに戻って地図のマーカーをタップ
+    // 検索成功後は一覧タブに自動切替される。検索タブに戻って地図を確認
     await waitFor(() => {
       expect(tabIsCurrent('検索結果')).toBe(true)
     }, { timeout: 8000 })
     clickTab('検索')
 
-    // 結果が地図のクラスタリングGeoJSONに反映されるまで待つ
-    await waitFor(() => {
-      const map = getMapInstance()
-      const features = map._lastGeoJSON?.data?.features || []
-      expect(features.length).toBeGreaterThanOrEqual(3)
-    }, { timeout: 8000 })
-
-    // 最初のマーカー（テスト珈琲店 node/1001）をタップ → pointレイヤのclickイベントを発火
+    // 検索範囲の地図には地物レイヤ（point-circle・clusters）も results ソースも存在しない
     const map = getMapInstance()
-    const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/1001')
-    expect(feature).toBeTruthy()
-    act(() => {
-      map.fire('click', 'point-circle', {
-        features: [feature],
-        lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
-      })
-    })
+    expect(map._sources.has('results')).toBe(false)
+    expect(map._layers.some((l) => l.id === 'point-circle' || l.id === 'clusters')).toBe(false)
 
-    await waitFor(() => {
-      expect(screen.getByRole('dialog', { name: /施設詳細: テスト珈琲店/ })).toBeTruthy()
-    }, { timeout: 3000 })
+    // 地図をクリックしても施設詳細ボトムシートは開かない
+    act(() => {
+      map.fire('click', { lngLat: { lat: 34.85, lng: 135.5 } })
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
   }, IT_TIMEOUT)
 })
 
@@ -903,7 +888,7 @@ describe('(#59) 一覧タブ: 結果マップのピンタップ→カード選�
 })
 
 describe('(#59) 施設カードと詳細ボトムシート', () => {
-  it('施設名とサムネイルで施設を選択し、検索タブの地図から詳細を開ける', async () => {
+  it('施設名とサムネイルで施設を選択でき、検索タブの地図をクリックしても詳細は開かない', async () => {
     renderApp()
 
     // (#63) 初期表示は一般向けトップ。従来フォームへ切替してから検索
@@ -935,37 +920,15 @@ describe('(#59) 施設カードと詳細ボトムシート', () => {
     await waitFor(() => {
       expect(within(searchTab()).getByTestId('map-block').hasAttribute('hidden')).toBe(false)
     }, { timeout: 3000 })
-    clickCoffeeSearchMarker()
 
-    // ボトムシート（dialog）が開く: 名称・住所・カテゴリチップ・OSMリンク
-    const dialog = await waitFor(() => {
-      const d = screen.queryByRole('dialog', { name: /施設詳細: テスト珈琲店/ })
-      expect(d).toBeTruthy()
-      return d
-    }, { timeout: 3000 })
-    expect(within(dialog).getByText(/大阪市 梅田 1-1/)).toBeTruthy()
-    // カテゴリチップ（amenity=cafe → 喫茶店。タグ一覧は廃止されたため生値は出ない）
-    expect(within(dialog).getByText('喫茶店')).toBeTruthy()
-    // 固定高さシート（h-[85dvh]）は全項目を最初から表示するため、OSMリンク・
-    // バリアフリー情報等は開いた時点で確認できる
-    expect(within(dialog).getByText(/OSMで見る（node\/1001）/)).toBeTruthy()
-    // (#61) バリアフリー情報: 車椅子対応バッジ + :ja説明
-    expect(within(dialog).getByText(/バリアフリー情報/)).toBeTruthy()
-    expect(within(dialog).getByText('車椅子対応')).toBeTruthy()
-    // 説明はバリアフリーセクションのnoteに出る（タグ一覧廃止で1箇所のみ）
-    expect(within(dialog).getAllByText('段差なし')).toHaveLength(1)
+    // (#xx) 検索タブの地図は地物を描画しない。クリックしても詳細シートは開かない
     const map = getMapInstance()
-    await waitFor(() => {
-      // MapLibreのpanToは[経度, 緯度]順
-      expect(map._calls.some((c) => c.name === 'panTo' && Array.isArray(c.args[0]) && c.args[0][0] === 135.5 && c.args[0][1] === 34.85)).toBe(true)
-    }, { timeout: 3000 })
-
-    // 「閉じる」でシートが閉じられ、検索タブは維持される
-    fireEvent.click(within(dialog).getByRole('button', { name: '閉じる' }))
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull()
-    }, { timeout: 3000 })
-    expect(tabIsCurrent('検索')).toBe(true)
+    expect(map._sources.has('results')).toBe(false)
+    expect(map._layers.some((l) => l.id === 'point-circle' || l.id === 'clusters')).toBe(false)
+    act(() => {
+      map.fire('click', { lngLat: { lat: 34.85, lng: 135.5 } })
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
   }, IT_TIMEOUT)
 })
 

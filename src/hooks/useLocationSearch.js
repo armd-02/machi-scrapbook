@@ -278,7 +278,26 @@ export function useLocationSearch(idPrefix = 'search') {
     const { allFacilities = false } = options
     if (state.status === 'loading') return
 
-    if (!areaBbox || !isValidBbox(areaBbox)) {
+    // 検索ごとに、その検索方法で確定した範囲だけを使い前回範囲を引き継がない。
+    // 場所側検索（handleTopSearch / handleFetchAll / サンプル）が使うのは
+    // 場所確定（地名検索・候補タップ・都道府県で探す・現在地）で確定した範囲。
+    // 地図検索で残されたbbox（bboxSource 'search'）は場所確定済みの範囲ではない
+    // ので「場所未設定」として場所指定を促す（バグ修正: 地図検索の後、場所側
+    // 検索が前回の地図検索範囲を使う不具合）。
+    // 「都道府県で探す」のbboxは素のBBOX（source 'search'）なので、
+    // 選択中の自治体のbboxと一致する場合のみ確定済みとみなす。
+    const isPlaceConfirmedArea = areaBbox && isValidBbox(areaBbox) && (
+      areaBbox.source === 'geocode' || areaBbox.source === 'municipality' ||
+      bboxSource === 'geocode' || bboxSource === 'municipality' ||
+      (!!state.selectedMunicipality && !!state.selectedMunicipality.bbox &&
+        isValidBbox(state.selectedMunicipality.bbox) &&
+        state.selectedMunicipality.bbox.south === areaBbox.south &&
+        state.selectedMunicipality.bbox.west === areaBbox.west &&
+        state.selectedMunicipality.bbox.north === areaBbox.north &&
+        state.selectedMunicipality.bbox.east === areaBbox.east)
+    )
+
+    if (!isPlaceConfirmedArea) {
       dispatch({ type: 'SET_STATUS', payload: 'error' })
       dispatch({
         type: 'SET_ERROR',
@@ -600,6 +619,13 @@ export function useLocationSearch(idPrefix = 'search') {
     const mapBounds = readMapBounds()
     const criteria = buildMapAreaCriteria(mapBounds)
     if (criteria.ok !== true) return
+    // 地図検索がエリアを引き継いだ時点で、以前に確定していた場所の状態は
+    // 無効になるためクリアする。残しておくと場所入力欄が緑のまま「地名検索」
+    // がスキップされ、場所側検索が今回の地図範囲を使ってしまいます
+    // （バグ修正: 場所側検索が前回の地図検索範囲を使う不具合）。
+    setPlaceAreaSet(false)
+    setAreaName(null)
+    setAreaSetQuery(null)
     search(criteria)
   }
   // 場所入力の内容が編集されたら、緑のスタイルと検索エリアを未設定に戻す。
@@ -686,11 +712,6 @@ export function useLocationSearch(idPrefix = 'search') {
     })
   }
 
-  // 地図上のマーカータップで選択されたPOI（説明枠の表示用）
-  const [tappedPoi, setTappedPoi] = useState(null)
-  useEffect(() => {
-    if (state.status === 'success') setTappedPoi(null)
-  }, [state.results, state.status])
   // 地図の高さをドラッグで変更（既定240px）。
   // 高さ変更に合わせて map.resize() を呼ぶことで、MapLibre の描画が
   // ドラッグに追随する（MapView側のResizeObserverは2重の安全策）
@@ -804,7 +825,7 @@ export function useLocationSearch(idPrefix = 'search') {
     muniSuggest, setMuniSuggest, municipalities, setMunicipalities,
     stations, setStations, stationLoadFailed, setStationLoadFailed, stationError,
     pendingCandidates, setPendingCandidates, areaSetQuery, setAreaSetQuery,
-    boundsVersion, setBoundsVersion, tappedPoi, setTappedPoi, nearby,
+    boundsVersion, setBoundsVersion, nearby,
     // derived
     showHistory, unifiedSuggest, candidatesHeading, onPlaceSelect, muniCriteria,
     // handlers

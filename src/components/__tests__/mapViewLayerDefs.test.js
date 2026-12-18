@@ -8,16 +8,21 @@
  *       camelCaseプロパティ（circleRadius, textField等）はMapLibreが無言で無視する。
  *       テスト用のmaplibreMockはバリデーションをしないため、この種の誤りを検出できなかった。
  *       本テストはモックを介さず本物のバリデータで検証するため、再発を防ぐ。
+ *
+ * (#xx) 「地図で検索」の地図（MapView）は検索結果の地物（POI点・クラスタ）を
+ * 描画しないため、検索結果用のレイヤ定義は削除済み。検証対象は
+ * MobileResultsMap が共有するバリアフリーレイヤ定義と、検索範囲の
+ * 矩形オーバーレイ・中心マーカー定義のみ。
  */
 import { describe, it, expect } from 'vitest'
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
 import {
-  POINT_LAYER_DEF,
-  CLUSTERS_LAYER_DEF,
-  CLUSTER_COUNT_LAYER_DEF,
   BF_LINE_LAYER_DEF,
   BF_NODE_LAYER_DEF,
-  BF_LINE_GRADIENT_LAYER_DEFS,
+  BF_LINE_HIT_LAYER_DEF,
+  BF_NODE_HIT_LAYER_DEF,
+  CENTER_MARKER_RING_DEF,
+  CENTER_MARKER_DOT_DEF,
   BBOX_OVERLAY_LAYER_DEF
 } from '../MapView'
 
@@ -26,20 +31,23 @@ const makeStyle = (layers) => ({
   version: 8,
   glyphs: 'https://tile.openstreetmap.jp/fonts/{fontstack}/{range}.pbf',
   sources: {
-    results: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     // (#62) バリアフリー結果用ソース（第4ピース）
-    // (#xx) スロープの gradient レイヤに line-gradient を使うため lineMetrics を必要とする
     'barrier-free': { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, lineMetrics: true },
     // (#xx) 検索範囲矩形オーバーレイ用ソース（確定場所のみ描画）
-    'bbox-overlay': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
+    'bbox-overlay': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+    // (#xx) 確定場所の中心マーカー用ソース
+    'search-center': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
   },
   layers
 })
 
-const ALL = [POINT_LAYER_DEF, CLUSTERS_LAYER_DEF, CLUSTER_COUNT_LAYER_DEF, BF_LINE_LAYER_DEF, BF_NODE_LAYER_DEF, ...BF_LINE_GRADIENT_LAYER_DEFS, BBOX_OVERLAY_LAYER_DEF]
+const ALL = [
+  BF_LINE_LAYER_DEF, BF_NODE_LAYER_DEF, BF_LINE_HIT_LAYER_DEF, BF_NODE_HIT_LAYER_DEF,
+  CENTER_MARKER_RING_DEF, CENTER_MARKER_DOT_DEF, BBOX_OVERLAY_LAYER_DEF
+]
 
 describe('MapViewレイヤ定義（MapLibreスタイル仕様準拠）', () => {
-  it('12レイヤ（POI 3件 + バリアフリー 2件 + スロープ gradient 6件 + BBOXオーバーレイ 1件）すべてが実際のMapLibreバリデータでエラー0（addLayerが受理される）', () => {
+  it('全レイヤ（バリアフリー 4件 + 中心マーカー 2件 + BBOXオーバーレイ 1件）が実際のMapLibreバリデータでエラー0（addLayerが受理される）', () => {
     const errors = validateStyleMin(makeStyle(ALL))
     expect(errors).toEqual([])
   })
@@ -51,31 +59,9 @@ describe('MapViewレイヤ定義（MapLibreスタイル仕様準拠）', () => {
     }
   })
 
-  it('cluster-count: textプロパティはMapLibre仕様に従いlayoutへ、text-colorはpaintへ', () => {
-    // MapLibreでは text-field/text-font/text-size/text-anchor はlayoutプロパティ
-    expect(CLUSTER_COUNT_LAYER_DEF.layout).toMatchObject({
-      'text-field': ['get', 'point_count'],
-      'text-font': ['Noto Sans Regular'],
-      'text-size': 12,
-      'text-anchor': 'center'
-    })
-    // text-colorのみがpaintプロパティ
-    expect(CLUSTER_COUNT_LAYER_DEF.paint).toEqual({ 'text-color': '#ffffff' })
-    // 報告されたエラーの原因（camelCaseのtextAnchor）が残っていない
-    expect(CLUSTER_COUNT_LAYER_DEF.layout.textAnchor).toBeUndefined()
-  })
-
   it('circleレイヤ: paintプロパティはkebab-caseでpaintオブジェクト内にnesting', () => {
-    expect(POINT_LAYER_DEF.paint).toEqual({
-      'circle-radius': 6,
-      'circle-color': '#2563eb',
-      'circle-stroke-width': 2,
-      'circle-stroke-color': '#ffffff'
-    })
-    expect(CLUSTERS_LAYER_DEF.paint['circle-color']).toBe('#f59e0b')
-    expect(CLUSTERS_LAYER_DEF.paint['circle-radius']).toEqual(
-      ['step', ['get', 'point_count'], 12, 4, 16, 16, 20, 24, 32]
-    )
+    expect(BF_NODE_LAYER_DEF.type).toBe('circle')
+    expect(BF_NODE_LAYER_DEF.paint).toBeDefined()
   })
 
   it('どのレイヤ定義にもトップレベルのcamelCaseプロパティがない（無言で無視される誤り）', () => {
@@ -86,17 +72,14 @@ describe('MapViewレイヤ定義（MapLibreスタイル仕様準拠）', () => {
   })
 
   it('レイヤID・type・source・filterは変更されていない（意図した設計の維持）', () => {
-    expect(POINT_LAYER_DEF).toMatchObject({
-      id: 'point-circle', type: 'circle', source: 'results',
-      filter: ['!', ['has', 'point_count']]
+    expect(BF_LINE_LAYER_DEF).toMatchObject({
+      id: 'bf-line', type: 'line', source: 'barrier-free'
     })
-    expect(CLUSTERS_LAYER_DEF).toMatchObject({
-      id: 'clusters', type: 'circle', source: 'results',
-      filter: ['has', 'point_count']
+    expect(BF_NODE_LAYER_DEF).toMatchObject({
+      id: 'bf-node', type: 'circle', source: 'barrier-free'
     })
-    expect(CLUSTER_COUNT_LAYER_DEF).toMatchObject({
-      id: 'cluster-count', type: 'symbol', source: 'results',
-      filter: ['has', 'point_count']
+    expect(BBOX_OVERLAY_LAYER_DEF).toMatchObject({
+      id: 'bbox-overlay-line', type: 'line', source: 'bbox-overlay'
     })
   })
 })

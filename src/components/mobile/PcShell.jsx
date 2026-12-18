@@ -154,10 +154,7 @@ export default function PcShell() {
           className="w-[600px] shrink-0 min-h-0 flex flex-col border-r border-slate-200"
         >
           <div className="flex-1 min-h-0">
-            <MobileSearchTab
-              onViewResults={() => setRightTab('list')}
-              onMarkerClick={(r) => openDetail(r, 'map')}
-            />
+            <MobileSearchTab onViewResults={() => setRightTab('list')} />
           </div>
           {/* フッターは左ペインの列内に収める（PCでは3タブ: 検索/メモ帳/その他） */}
           <MobileBottomNav active={active} onSelect={selectTab} tabs={PC_TABS} />
@@ -181,7 +178,7 @@ export default function PcShell() {
             </div>
           </div>
           <div data-testid="pc-right-other" hidden={rightTab !== 'other'} className="absolute inset-0">
-            <MobileOtherTab onMarkerClick={(r) => openDetail(r, 'map')} />
+            <MobileOtherTab />
           </div>
         </div>
       </main>

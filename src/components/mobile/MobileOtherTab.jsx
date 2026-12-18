@@ -56,7 +56,7 @@ const PUBLIC_LINKS = [
   { href: '/map/', label: '公開スクラップマップ', icon: '🗺️' },
 ]
 
-export default function MobileOtherTab({ onMarkerClick = null }) {
+export default function MobileOtherTab() {
   const [sub, setSub] = useState('achievements')
   const loc = useLocationSearch('other')
 
@@ -119,7 +119,6 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
           <div className="px-3 py-3">
             <LocationSearchBlock
               loc={loc}
-              onMarkerClick={onMarkerClick}
               registerAsShared={false}
               idPrefix="other"
               fetchAllMode

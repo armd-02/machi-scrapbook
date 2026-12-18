@@ -149,10 +149,7 @@ export default function MobileShell() {
 
       <main className="flex-1 min-h-0 relative">
         <div className="absolute inset-0" {...panelProps('search')}>
-          <MobileSearchTab
-            onViewResults={() => setTab('list')}
-            onMarkerClick={(r) => openDetail(r, 'map')}
-          />
+          <MobileSearchTab onViewResults={() => setTab('list')} />
         </div>
         <div className="absolute inset-0" {...panelProps('list')}>
           <MobileListTab onOpenDetail={openDetail} />
@@ -169,7 +166,7 @@ export default function MobileShell() {
           </div>
         </div>
         <div className="absolute inset-0" {...panelProps('other')}>
-          <MobileOtherTab onMarkerClick={(r) => openDetail(r, 'map')} />
+          <MobileOtherTab />
         </div>
       </main>
 

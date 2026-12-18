@@ -288,33 +288,22 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     expect(tabIsCurrent('検索')).toBe(true)
   }, IT_TIMEOUT)
 
-  it('施設詳細シートは左ペインの地図マーカーから開ける', async () => {
+  it('左ペインの地図は地物を表示せず、クリックしても詳細シートが開かない', async () => {
     renderApp()
     await runMapSearch()
     await expectRightListVisible()
 
-    // 左ペインの地図でマーカークリックをシミュレート
-    // （pointレイヤのclickイベントを発火。mobileLayout.test と同じ機構）
+    // (#xx) 検索範囲の地図には地物レイヤ（point-circle・clusters）も
+    // results ソースも存在しない
     const map = getMapInstance()
+    expect(map._sources.has('results')).toBe(false)
+    expect(map._layers.some((l) => l.id === 'point-circle' || l.id === 'clusters')).toBe(false)
 
-    // 結果が地図のGeoJSONに反映されるまで待つ
-    await waitFor(() => {
-      const features = map._lastGeoJSON?.data?.features || []
-      expect(features.length).toBeGreaterThanOrEqual(1)
-    }, { timeout: 5000 })
-
-    const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/1')
-    expect(feature).toBeTruthy()
+    // 地図をクリックしても詳細シートは開かない
     act(() => {
-      map.fire('click', 'point-circle', {
-        features: [feature],
-        lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
-      })
+      map.fire('click', { lngLat: { lat: 34.85, lng: 135.5 } })
     })
-
-    // オーバーレイで詳細シートが開く
-    const dialog = await screen.findByRole('dialog', { name: /施設詳細: テスト珈琲店/ })
-    expect(dialog).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
   }, IT_TIMEOUT)
 
   it('スクラップブックと検索結果で施設を選ぶと、それぞれの地図が開く', async () => {
