@@ -213,7 +213,7 @@ describe('#59 その他タブの場所指定＋施設取得ブロック', () => 
 
     // 取得成功で一覧タブへ自動切替し、結果（件数）が表示される
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('2件見つかりました')).toBeTruthy()
 
     // その他タブへ戻り、店名→座標の一括照合を行う
     fireEvent.click(navButtons().getByRole('button', { name: 'その他' }))

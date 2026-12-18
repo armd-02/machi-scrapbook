@@ -13,7 +13,8 @@ import AppHeader from '../AppHeader'
 /**
  * (#72) PC用シェル（ビューポート幅 >= 1024px）
  *
- * 画面いっぱいの 2 ペインレイアウト。ヘッダー・StatusBanner は全幅で常時表示。
+ * 画面いっぱいの 2 ペインレイアウト。ヘッダーは全幅で常時表示。
+ * StatusBanner（検索成功の一時トースト）も全幅表示。
  * フッター（MobileBottomNav）は左ペインの列の底部に収まる（左列は常時表示）。
  *
  * - 左ペイン（幅600px固定）: 縦 flex 列。上に「検索」（MobileSearchTab,
@@ -84,7 +85,7 @@ export default function PcShell() {
   }, [rightTab, state.screen, dispatch])
 
   // 検索完了（loading → success）で右ペインを自動的に「一覧」へ切替。
-  // エラー時は切替しない（左ペイン検索のまま、エラーはStatusBannerで表示）。
+  // エラー時は切替しない（左ペイン検索のまま、エラーはLocationSearchBlockのその場表示）。
   const prevStatusRef = useRef(state.status)
   useEffect(() => {
     const prev = prevStatusRef.current

@@ -682,7 +682,7 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
     fireEvent.click(screen.getByRole('button', { name: 'バリアフリー' }))
     fireEvent.click(getMapAreaSearchButton())
     await waitFor(() => {
-      expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
+      expect(screen.getByText('2件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
 
     // 一覧カードの「詳細」ボタンをタップ → 詳細ボトムシートが開く
@@ -725,7 +725,7 @@ describe('(#59) 検索タブ: 地図モード検索', () => {
     expect(overpassCalls[0]).toContain('34.800000,135.400000,34.900000,135.600000')
 
     await waitFor(() => {
-      expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+      expect(screen.getByText('3件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
   }, IT_TIMEOUT)
 
@@ -1046,7 +1046,7 @@ describe('(#59) 自治体モード検索', () => {
     expect(q).toContain('shop')
 
     await waitFor(() => {
-      expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+      expect(screen.getByText('3件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
   }, IT_TIMEOUT)
 })
@@ -1110,27 +1110,27 @@ describe('StatusBanner: スクラップブックタブ表示中は出さない',
     // 成功で一覧タブへ自動切替され、成功バナーが表示される（一覧タブ ✓）
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
     await waitFor(() => {
-      expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+      expect(screen.getByText('3件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
 
     // 他タブでも従来どおりバナーが出る（状態が保持されるため）
     clickTab('検索')
     expect(tabIsCurrent('検索')).toBe(true)
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy() // 検索タブ ✓
+    expect(screen.getByText('3件見つかりました')).toBeTruthy() // 検索タブ ✓
 
     clickTab('その他')
     expect(tabIsCurrent('その他')).toBe(true)
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy() // その他タブ ✓
+    expect(screen.getByText('3件見つかりました')).toBeTruthy() // その他タブ ✓
 
     // スクラップブックタブへ → StatusBanner（成功バナー）は表示されない
     clickTab('スクラップブック')
     expect(tabIsCurrent('スクラップブック')).toBe(true)
-    expect(screen.queryByText('3件の結果を取得しました')).toBeNull()
+    expect(screen.queryByText('3件見つかりました')).toBeNull()
 
     // 一覧タブへ戻る → バナーが再び表示される
     clickTab('検索結果')
     expect(tabIsCurrent('検索結果')).toBe(true)
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('場所未設定エラーは地名入力欄の直下に表示され、StatusBanner には出ない', async () => {
@@ -1193,7 +1193,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     expect(overpassCalls[0]).toContain('footway')
 
     await waitFor(() => {
-      expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
+      expect(screen.getByText('2件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
 
     // 成功時は通常のPOI検索と同様に「一覧」タブへ自動切替される
@@ -1223,7 +1223,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     fireEvent.click(getMapAreaSearchButton())
 
     await waitFor(() => {
-      expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
+      expect(screen.getByText('2件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
 
     // 一覧タブの歩道カードの「詳細」ボタンをタップ → 詳細ボトムシートが開く
@@ -1256,7 +1256,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     expect(overpassCalls[0]).toContain('footway')
 
     await waitFor(() => {
-      expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
+      expect(screen.getByText('2件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
 
     // 成功時は「一覧」タブへ切替される（旧の searchSource→'map' 切替の例外は無い）
@@ -1466,7 +1466,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
 
     // 成功で一覧タブへ自動切替され、検証エラーのバナーは出ない
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
     expect(screen.queryByText(/検索範囲が設定されていません/)).toBeNull()
   }, IT_TIMEOUT)
 
@@ -1560,7 +1560,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
 
     // 成功で一覧タブへ自動切替され、目的で絞り込まれる（書店=「買う」グループ外は除外）
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
     expect(screen.getByText(/3件中、\s*2\s*件を表示/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: /テスト珈琲店/ })).toBeTruthy()
     expect(screen.getByRole('heading', { name: /ラーメン屋テスト/ })).toBeTruthy()
@@ -1585,7 +1585,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
 
     // 成功で一覧タブへ自動切替され、目的の絞り込みで病院＋薬局のみが残る
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
     expect(screen.getByText(/3件中、\s*2\s*件を表示/)).toBeTruthy()
     expect(screen.getByRole('heading', { name: /テスト病院/ })).toBeTruthy()
     expect(screen.getByRole('heading', { name: /テスト薬局/ })).toBeTruthy()
@@ -1609,7 +1609,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(facilityOverpassCalls()[0]).toContain('footway')
 
     await waitFor(() => {
-      expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
+      expect(screen.getByText('2件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
     expect(tabIsCurrent('検索結果')).toBe(true)
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
@@ -1731,7 +1731,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     // 検証メッセージは表示されず、成功で一覧タブへ自動切替
     expect(screen.queryByText(/場所がまだ設定されていません/)).toBeNull()
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('地名入力で「地名検索」（geocode）の後、タイル選択+「指定した場所と種別で検索」でその範囲で検索が実行される', async () => {
@@ -1763,7 +1763,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     // 検証メッセージは表示されず、成功で一覧タブへ自動切替
     expect(screen.queryByText(/場所がまだ設定されていません/)).toBeNull()
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
     expect(screen.getByRole('heading', { name: '梅田の「食べる」検索結果' })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^全3件/ })).toBeTruthy()
   }, IT_TIMEOUT)
@@ -1960,7 +1960,7 @@ describe('(top) 検索完了後にボタンが通常表示へ戻る（「検索�
 
     // 成功で一覧タブへ自動切替
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
 
     // 検索タブ（トップ画面）に戻るとボタンは通常表示に戻っている
     clickTab('検索')
@@ -1974,7 +1974,7 @@ describe('(top) 検索完了後にボタンが通常表示へ戻る（「検索�
     // が、検索フロー自体（status: loading→success）は実行される
     fireEvent.click(btn)
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('トップ検索が失敗した後もボタンは通常表示に戻り、再検索できる', async () => {
@@ -2002,7 +2002,7 @@ describe('(top) 検索完了後にボタンが通常表示へ戻る（「検索�
     overpassStatus = 200
     fireEvent.click(btn)
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 })
 
@@ -2383,7 +2383,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     // （旧1km四方では珈琲店・書店はわずかに外側で1件のみだった）。
     // 表示一覧は「食べる」目的フィルタで書店（shop=books）が除外されるため2件
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('3件見つかりました')).toBeTruthy()
     expect(screen.getByRole('heading', { name: /ラーメン屋テスト/ })).toBeTruthy()
     expect(screen.getByRole('heading', { name: /テスト珈琲店/ })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: /テスト書店/ })).toBeNull()

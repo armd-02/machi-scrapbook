@@ -7,10 +7,18 @@ const tones = {
   info: 'border-slate-200 bg-slate-50 text-slate-700',
 }
 
+/**
+ * 操作通知の状態フック。
+ *
+ * メッセージ表示は2種類に統一されている（2026-12-19 ユーザー決定）:
+ *  1. 一時通知（トースト）: 成功・情報。transient: true なら約3秒で自動的に消える
+ *  2. その場のエラー表示: 失敗・検証エラー。直らない限り残り、操作場所の近くに出す
+ */
 export function useOperationNotice() {
   const [notice, setNotice] = useState(null)
   useEffect(() => {
-    if (notice?.kind !== 'success' || !notice.transient) return
+    const transient = notice?.transient && (notice.kind === 'success' || notice.kind === 'info')
+    if (!transient) return
     const timer = setTimeout(() => setNotice(null), SUCCESS_DURATION_MS)
     return () => clearTimeout(timer)
   }, [notice])

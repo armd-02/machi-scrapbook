@@ -400,7 +400,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     // 一覧タブに切替され、結果が表示される
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('1件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('1件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('市区町村の例外: 大きな市（高山市相当・面積1,000 km²超）で「地名検索」を押してもエラーにならず施設検索のクエリが発行される', async () => {
@@ -432,7 +432,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(facilityOverpassCalls()[0]).toContain(bboxStr)
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('1件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('1件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('市区町村の例外: 「地名検索」の複数候補のうち大きな市（高山市相当）を選んでもエラーにならず検索エリアが設定される', async () => {
@@ -496,6 +496,6 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     // 一覧タブに切替され、結果が表示される
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('1件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('1件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 })

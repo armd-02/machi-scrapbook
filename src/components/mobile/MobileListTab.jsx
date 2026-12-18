@@ -53,7 +53,8 @@ import SyncConfirmDialog from './SyncConfirmDialog'
  * - クライアント側フィルタ: 施設名 / カテゴリ / Webサイト有無 / 並び順
  * - フィルタは AppContext（resultFilters）に保存するため、
  *   タブを離れても選択が保持される
- * - 検索0件時は「見つかりませんでした」の一文だけを表示
+ * - 検索0件時は「見つかりませんでした」の一文とOpenStreetMap未登録の注記を表示
+ *   （0件の上部バナーは廃止済み。注記は結果欄側に寄せる）
  * - (#75) CSV/GeoJSON 保存はヘッダーのハンバーガーメニュー（HeaderMenu）へ集約
  */
 
@@ -586,9 +587,14 @@ function PoiMobileList() {
         )}
 
         {status === 'success' && (results || []).length === 0 && (
-          <p className="text-sm text-slate-500 text-center pt-8">
-            見つかりませんでした。
-          </p>
+          <div className="text-center pt-8">
+            <p className="text-sm text-slate-500">
+              見つかりませんでした。
+            </p>
+            <p className="text-xs text-slate-400 mt-1">
+              OpenStreetMapに未登録である可能性、または表記の違いで一致しない可能性があります。
+            </p>
+          </div>
         )}
 
         {hasResults && <LocalOsmDetectedPanel results={results} />}

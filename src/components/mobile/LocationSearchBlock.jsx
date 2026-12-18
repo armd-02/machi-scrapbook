@@ -1,11 +1,22 @@
 import React from 'react'
 import MunicipalitySearch from '../MunicipalitySearch'
 import MapView from '../MapView'
+import OperationNotice from '../OperationNotice'
 import { QuickTopPlaceInput, QuickTopTiles } from './MobileQuickTop'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import { getPurposeOfCategory } from '../../data/categories'
 import { isValidBbox } from '../../utils/searchBbox'
 import { checkBboxSize } from '../../utils/geo'
+
+// エラー種別のラベル（その場のエラー表示の接頭辞）。内部用語（クエリ等）は使わない
+const ERROR_LABELS = {
+  timeout: 'タイムアウト',
+  rate_limit: 'レート制限',
+  server_error: 'サーバーエラー',
+  network: '接続エラー',
+  empty: '結果なし',
+  invalid_query: '検索条件エラー'
+}
 
 /**
  * (#59) モバイル「場所の指定」ブロック（共通コンポーネント）。
@@ -109,7 +120,7 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
               disabled={state.status === 'loading' || muniCriteria.ok !== true}
               className="w-full min-h-[44px] text-sm font-medium bg-primary-600 text-white rounded-lg disabled:opacity-50"
             >
-              検索する
+              {state.status === 'loading' ? '検索中…' : '検索する'}
             </button>
           </div>
         )}
@@ -151,7 +162,7 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
         // 「この場所の施設を取得」ボタンを1つだけ出す。確定した場所のbbox内全施設を
         // 種別で絞らず（全種別詳細対象）に appState.results に入れる（店名→座標の
         // 照合プール）。取得中/完了（件数）/失敗の表示は既存の検索ボタンと同じ流儀
-        // （取得中「取得中…」・成功は StatusBanner の件数トースト・失敗はエラー表示）。
+        // （取得中「取得中…」・成功は件数トースト・失敗は下のその場エラー表示）。
         // 場所未確定時は handleFetchAll が既存の場所未設定バリデーションで場所指定を促す
         <section className="border-t border-[#eadfc6] p-3" aria-label="施設の取得">
           <p className="text-xs text-slate-500 mb-2">
@@ -184,6 +195,22 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
             ⚠️ {state.error}
           </span>
         </div>
+      )}
+      {/* 検索の失敗・検証エラー（場所未設定・種別未選択以外）もその場表示にする:
+          検索ボタンの直下に常駐し、直らない限り残る（上部バナーは廃止）。
+          場所未設定は上の QuickTopPlaceInput 内、種別未選択は上のcategoryエラーが担当 */}
+      {state.status === 'error' && state.error &&
+        state.errorKind !== 'location' && state.errorKind !== 'category' && (
+        <OperationNotice kind="error" className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 mt-2">
+          <span className="text-red-600 text-sm font-medium whitespace-pre-line">
+            ⚠️ {state.errorType ? `${ERROR_LABELS[state.errorType] || state.errorType}: ` : ''}{state.error}
+          </span>
+          {state.errorSuggestion && (
+            <p className="text-xs text-red-500 mt-1">
+              → {state.errorSuggestion}
+            </p>
+          )}
+        </OperationNotice>
       )}
     </section>
   )

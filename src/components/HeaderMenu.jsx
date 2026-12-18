@@ -93,6 +93,14 @@ export default function HeaderMenu({ mode }) {
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [menuOpen])
 
+  // 成功通知は一時通知（数秒で自動消滅。2種類のメッセージ統一の方針）。
+  // エラー通知は✕またはメニュー再オープンまで残る
+  useEffect(() => {
+    if (notice?.kind !== 'ok') return
+    const timer = setTimeout(() => setNotice(null), 3000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
   // ===== 保存操作（旧ExportBar と同じロジック） =====
   const hasResults = !!(results && results.length > 0)
   const exportFilters = resultKind === 'barrier_free' ? { ...resultFilters, genres: null } : resultFilters

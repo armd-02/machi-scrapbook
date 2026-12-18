@@ -13,6 +13,7 @@ import {
   takeAdminLoginHandoff,
 } from '../../utils/cmmOsmSession'
 import { GA4_MEASUREMENT_ID } from '../../config'
+import OperationNotice, { useOperationNotice } from '../../components/OperationNotice'
 
 /**
  * システム管理画面（/admin/）。1ページ・セクション分け:
@@ -221,7 +222,9 @@ function GuildSection({ guild, unresolvedOnly, onToggleUnresolvedOnly }) {
 function AdminsSection({ admins, onAdd, onRemove }) {
   const [osmId, setOsmId] = useState('')
   const [displayName, setDisplayName] = useState('')
-  const [notice, setNotice] = useState(null)
+  // 共通通知（OperationNotice）を使う: 成功は一時通知（数秒で自動消滅）、
+  // エラーは✕で閉じるまで残るその場表示
+  const [notice, setNotice] = useOperationNotice()
   const [busy, setBusy] = useState(false)
   // 2段階確認: 削除ボタンを一度押すと「確認」状態になり、もう一度押すと実行する
   const [confirmOsmId, setConfirmOsmId] = useState(null)
@@ -236,7 +239,7 @@ function AdminsSection({ admins, onAdd, onRemove }) {
     setBusy(true)
     try {
       await onAdd({ osmId: parsed, displayName: displayName.trim() })
-      setNotice({ kind: 'success', message: `OSM ID ${parsed} を管理者に追加しました` })
+      setNotice({ kind: 'success', transient: true, message: `OSM ID ${parsed} を管理者に追加しました` })
       setOsmId('')
       setDisplayName('')
     } catch (err) {
@@ -250,7 +253,7 @@ function AdminsSection({ admins, onAdd, onRemove }) {
     setBusy(true)
     try {
       await onRemove(osmIdToRemove)
-      setNotice({ kind: 'success', message: `OSM ID ${osmIdToRemove} を管理者から削除しました` })
+      setNotice({ kind: 'success', transient: true, message: `OSM ID ${osmIdToRemove} を管理者から削除しました` })
       setConfirmOsmId(null)
     } catch (err) {
       setNotice({ kind: 'error', message: err.message })
@@ -299,13 +302,13 @@ function AdminsSection({ admins, onAdd, onRemove }) {
         </button>
       </form>
       {notice ? (
-        <p
-          role="status"
-          className={`mb-2 text-sm ${notice.kind === 'error' ? 'text-red-700' : 'text-green-700'}`}
+        <OperationNotice
+          kind={notice.kind}
+          className="mb-2"
+          onDismiss={notice.transient ? undefined : () => setNotice(null)}
         >
-          {notice.kind === 'error' ? '⚠️ ' : '✓ '}
           {notice.message}
-        </p>
+        </OperationNotice>
       ) : null}
       <div className="overflow-x-auto">
         <table className={TABLE_CLS}>

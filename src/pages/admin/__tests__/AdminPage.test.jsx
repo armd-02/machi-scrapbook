@@ -200,7 +200,7 @@ describe('管理者管理', () => {
     await renderAsAdmin()
     fireEvent.click(screen.getByRole('button', { name: '管理者を追加' }))
     expect(adminApi.addAdmin).not.toHaveBeenCalled()
-    expect(screen.getByRole('status').textContent).toContain('OSM ID は正の整数で入力してください')
+    expect(screen.getByRole('alert').textContent).toContain('OSM ID は正の整数で入力してください')
   })
 
   it('OSM ID を指定して追加すると一覧が更新され成功メッセージが出る', async () => {

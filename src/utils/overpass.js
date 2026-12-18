@@ -281,7 +281,7 @@ async function attemptQuery(url, query, controller) {
   if (response.status === 429) {
     const retryAfter = parseInt(response.headers.get('Retry-After') || '5', 10)
     const err = new OverpassError(
-      `Overpass APIのレート制限に達しました（${retryAfter}秒待ってから再試行）`,
+      `リクエストが多すぎます（${retryAfter}秒待ってから再試行してください）`,
       'rate_limit',
       `${retryAfter}秒待ってから再実行してください。`
     )
@@ -293,7 +293,7 @@ async function attemptQuery(url, query, controller) {
   // 5xx: サーバーエラー → 次インスタンスへ
   if (response.status >= 500) {
     const err = new OverpassError(
-      `Overpass APIに問題があります（${response.status}）`,
+      `検索サービスに問題が発生しました（${response.status}）`,
       'server_error',
       '数分待ってから再試行してください。'
     )
@@ -305,9 +305,9 @@ async function attemptQuery(url, query, controller) {
   // その他の4xx（406 ブロック、403 など）→ 次インスタンスへ
   if (!response.ok) {
     const err = new OverpassError(
-      `Overpass APIエラー（${response.status}）`,
+      `検索エラー（${response.status}）`,
       'server_error',
-      'クエリ内容を確認して再試行してください。'
+      '検索条件を確認して再試行してください。'
     )
     err.retryable = true
     err.status = response.status
@@ -319,7 +319,7 @@ async function attemptQuery(url, query, controller) {
   // Overpassのクエリエラー: どのインスタンスでも同じ結果になるためフォールバックしない
   if (data.remark && /error/i.test(data.remark)) {
     const err = new OverpassError(
-      `クエリエラー: ${data.remark}`,
+      `検索条件エラー: ${data.remark}`,
       'invalid_query',
       '検索条件を確認して再試行してください。'
     )
@@ -401,7 +401,7 @@ export async function executeOverpassQuery(query, options = {}) {
     // 残り予算がなければ試行せず、期限切れとして終了
     if (attemptTimeout <= 0) {
       const err = new OverpassError(
-        `時間予算を使い切りました（全体${totalTimeout}ms）`,
+        `検索に使できる時間が尽きました`,
         'timeout',
         '検索範囲を狭めてから再試行してください。'
       )
@@ -460,7 +460,7 @@ export async function executeOverpassQuery(query, options = {}) {
       // タイムアウト（内部abort）→ 別インスタンスで再試行
       if (error.name === 'AbortError') {
         const err = new OverpassError(
-          `タイムアウトしました（${attemptTimeout}ミリ秒）`,
+          `タイムアウトしました`,
           'timeout',
           '検索範囲を狭めて再試行してください。'
         )
@@ -501,7 +501,7 @@ export async function executeOverpassQuery(query, options = {}) {
 
   // 全インスタンスが失敗（#56: 試行内訳を診断可能にする）
   const finalError = new OverpassError(
-    `Overpass API の全インスタンスで失敗しました。最後のエラー: ${lastError ? lastError.message : '不明'}`,
+    `検索に失敗しました。最後のエラー: ${lastError ? lastError.message : '不明'}`,
     lastError ? lastError.type : 'network',
     '数分待ってから再試行してください。続く場合はネットワーク接続を確認してください。'
   )

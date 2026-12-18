@@ -2,25 +2,26 @@ import React, { useEffect } from 'react'
 import { useApp } from '../context/AppContext'
 import OperationNotice, { useOperationNotice } from './OperationNotice'
 
-const ERROR_LABELS = {
-  timeout: 'タイムアウト',
-  rate_limit: 'レート制限',
-  server_error: 'サーバーエラー',
-  network: '接続エラー',
-  empty: '結果なし',
-  invalid_query: 'クエリエラー'
-}
-
 /**
- * 検索成功の取得報告（件数＋取得時刻＋エンドポイント注記）を一時表示するトースト。
+ * 検索成功の一時通知（トースト）。
  *
- * - fixed 配置で画面に重ねて表示する（常時バナーではなくポップアップ）
+ * メッセージ表示は2種類に統一されている（2026-12-19 ユーザー決定）:
+ *  1. 一時通知（トースト）: 成功と情報。数秒で自動的に消える（このコンポーネント）
+ *  2. その場のエラー表示: 失敗と検証エラー。直すまで残り、操作している場所の近くに
+ *     出す（LocationSearchBlock のインライン表示など）
+ *
+ * 従来の上部バナー（検索中・0件・エラー）は廃止:
+ *  - 検索中は検索ボタンの「検索中…」表示だけで伝える
+ *  - 0件は結果欄の「見つかりませんでした。」で伝える
+ *  - エラーは LocationSearchBlock が検索ボタンの近くに表示する
+ *
+ * - fixed 配置で画面に重ねて表示する（常時バナーではなくポップアップ）。
  *   位置はヘッダー（AppHeader）の直下。pointer-events: none で操作を妨げない
- * - 約3秒で自動的に消える。消えた後の縦スペースは
- *   残らない（フロー外の fixed 要素のため）
- * - 新しい検索が成功するたびに再表示する（fetchedAt・件数の変化で
- *   タイマーがリセットされる。新規検索は status が loading になり
- *   いったんアンマウントされるため、成功時に毎回新規マウントされる）
+ * - 約3秒で自動的に消える。消えた後の縦スペースは残らない
+ * - 文言は「N件見つかりました」だけ（取得時刻・キャッシュ・接続先は出さない）
+ * - 新しい検索が成功するたびに再表示する（fetchedAt・件数の変化でタイマーが
+ *   リセットされる。新規検索は status が loading になりはいったんアンマウント
+ *   されるため、成功時に毎回新規マウントされる）
  */
 function SuccessToast({ count, fetchMeta }) {
   const [notice, setNotice] = useOperationNotice()
@@ -33,29 +34,12 @@ function SuccessToast({ count, fetchMeta }) {
 
   if (!notice) return null
 
-  const timeStr = fetchMeta?.fetchedAt
-    ? new Date(fetchMeta.fetchedAt).toLocaleString('ja-JP', {
-        month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit'
-      })
-    : null
-
   return (
     <div className="fixed inset-x-0 top-[57px] z-30 px-3 pointer-events-none">
       <OperationNotice kind={notice.kind} className="mx-auto max-w-xl shadow-md">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-sm text-green-800">
-            {count.toLocaleString()}件の結果を取得しました
-          </span>
-          {timeStr && (
-            <span className="text-xs text-slate-500">
-              取得: {timeStr}
-              {fetchMeta?.cached && '（キャッシュ）'}
-              {fetchMeta?.endpoint && ` / ${fetchMeta.endpoint}`}
-              {fetchMeta?.fallback && '（フォールバック利用）'}
-            </span>
-          )}
-        </div>
+        <span className="text-sm text-green-800">
+          {count.toLocaleString()}件見つかりました
+        </span>
       </OperationNotice>
     </div>
   )
@@ -63,59 +47,16 @@ function SuccessToast({ count, fetchMeta }) {
 
 function StatusBanner() {
   const { state } = useApp()
-  const { status, error, errorType, errorSuggestion, results, fetchMeta, errorKind } = state
+  const { status, results, fetchMeta } = state
 
-  if (status === 'loading') {
-    return (
-      <div className="bg-primary-50 border-b border-primary-200 px-4 py-2 flex items-center gap-2">
-        <div className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" />
-        <span className="text-sm text-primary-800">Overpass APIにクエリ実行中...</span>
-      </div>
-    )
-  }
+  // 0件は結果欄（MobileListTab）の「見つかりませんでした。」に寄せるため、
+  // ここでは何も出さない。loading・error も上部には出さない（エラーは
+  // LocationSearchBlock のその場表示、検索中は検索ボタンの「検索中…」）
+  if (status !== 'success') return null
+  const count = (results || []).length
+  if (count === 0) return null
 
-  // (#xx) バリデーションエラー（場所未設定・種別未選択: errorKind が設定されたもの）は
-  // 上部バナーに出さない。MobileSearchTab が検索ボタンの直下に表示する
-  if (status === 'error' && error && errorKind !== 'location' && errorKind !== 'category') {
-    const label = errorType ? ERROR_LABELS[errorType] : null
-    return (
-      <OperationNotice kind="error">
-        <div className="flex items-start gap-2">
-          {/* whitespace-pre-line: メッセージ内の改行（\n）を保持して表示。改行なしのメッセージには影響しない */}
-          <span className="text-red-600 text-sm font-medium shrink-0 mt-0.5 whitespace-pre-line">
-            ⚠️ {label ? `${label}: ` : ''}{error}
-          </span>
-        </div>
-        {errorSuggestion && (
-          <p className="text-xs text-red-500 mt-1 ml-5">
-            → {errorSuggestion}
-          </p>
-        )}
-      </OperationNotice>
-    )
-  }
-
-  if (status === 'success') {
-    const count = results.length
-    if (count === 0) {
-      return (
-        <div className="bg-slate-50 border-b border-slate-200 px-4 py-2">
-          <span className="text-sm text-slate-600">
-            該当する結果がありません。
-          </span>
-          <span className="text-xs text-slate-400 ml-2">
-            （OSMに未登録である可能性、または表記の違いで一致しない可能性があります）
-          </span>
-        </div>
-      )
-    }
-
-    // 取得成功報はトースト化（約3秒で自動消滅するポップアップ表示）。
-    // 0件の案内・loading・error は従来どおり常時表示のバナーのまま
-    return <SuccessToast count={count} fetchMeta={fetchMeta} />
-  }
-
-  return null
+  return <SuccessToast count={count} fetchMeta={fetchMeta} />
 }
 
 export default StatusBanner

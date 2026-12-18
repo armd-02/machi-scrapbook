@@ -359,7 +359,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
       expect(navButtons().getByRole('button', { name: '検索結果' }).getAttribute('aria-current')).toBe('page')
     }, { timeout: 8000 })
     await waitFor(() => {
-      expect(screen.getByText('3件の結果を取得しました')).toBeTruthy()
+      expect(screen.getByText('3件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
   }, IT_TIMEOUT)
 

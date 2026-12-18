@@ -451,7 +451,7 @@ export function checkBboxSize(bbox) {
     return {
       tooLarge: true,
       areaKm2,
-      message: `検索範囲が大きすぎます（約${Math.round(areaKm2).toLocaleString()} km²）。Overpass APIの制限により検索できない場合があります。必ず範囲を狭めてください。`
+      message: `検索範囲が大きすぎます（約${Math.round(areaKm2).toLocaleString()} km²）。必ず範囲を狭めてください。`
     }
   }
 

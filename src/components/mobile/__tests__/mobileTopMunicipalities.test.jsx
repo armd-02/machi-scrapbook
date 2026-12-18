@@ -241,7 +241,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     // 宇治市のbbox（34.85793, 135.75965, 34.95709, 135.87992）がそのまま検索範囲になる
     expect(overpassCalls[0]).toContain('34.857930,135.759650,34.957090,135.879920')
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('2件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('「宇治市」で「地名検索」→ 自治体の完全一致で範囲が確定し、Nominatimを経由せずに自治体の範囲で施設検索が進む', async () => {
@@ -265,7 +265,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     expect(overpassCalls[0]).toContain('34.857930,135.759650,34.957090,135.879920')
     expect(overpassCalls[0]).toContain('amenity=cafe')
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
-    expect(screen.getByText('2件の結果を取得しました')).toBeTruthy()
+    expect(screen.getByText('2件見つかりました')).toBeTruthy()
 
     // Nominatim は一度も呼ばれていない
     expect(nominatimCalls).toBe(0)
