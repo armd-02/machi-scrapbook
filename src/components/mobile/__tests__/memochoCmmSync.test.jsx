@@ -477,11 +477,13 @@ describe('同期実行', () => {
     const defaultBookKey = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
       .find((b) => b.id === 'default')?.bookKey
     const url = `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
-    const link = await screen.findByRole('link', { name: url })
-    expect(link.target).toBe('_blank')
-    expect(screen.getByRole('button', { name: 'リンクをコピー' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '同期結果を閉じる' }))
+    // (2026-12-18 コンパクト化) 結果パネルには URL全文のリンクは出ず、
+    // バナー内の「リンクをコピー」ボタンだけが出る
+    await screen.findByRole('button', { name: 'リンクをコピー' })
     expect(screen.queryByRole('link', { name: url })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '同期結果を閉じる' }))
+    expect(screen.queryByRole('button', { name: 'リンクをコピー' })).toBeNull()
+    // 結果パネルを閉じても、スクラップブックバーのコピーボタンでURLをコピーできる
     fireEvent.click(copyButton())
     expect(writeText).toHaveBeenCalledWith(url)
     expect(await screen.findByText('公開マップのURLをコピーしました')).toBeTruthy()

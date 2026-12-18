@@ -101,6 +101,19 @@ export default function MobileShell() {
   const openDetail = (result, origin) => setDetail({ result, origin })
   const closeDetail = () => setDetail(null)
 
+  // (スクラップブックの＋ 追加2択) MemochoSection の「検索して追加」:
+  // 検索タブへ切り替え、検索マップ（共有インスタンス）をスクラップブック地図の
+  // 現在中心へ移動する（ズームはそのまま）。検索は自動実行しない。
+  // 表示領域が0の間の easeTo でも中心は更新され、検索タブ復帰時の resize
+  // エフェクト（上の tab === 'search' の effect）でサイズが追従する。
+  const handleAddBySearch = (context) => {
+    setTab('search')
+    const center = context?.center
+    if (!Array.isArray(center) || center.length !== 2) return
+    const map = getMapInstance()
+    if (map && typeof map.easeTo === 'function') map.easeTo({ center })
+  }
+
   const selectTab = (id) => {
     if (detail) setDetail(null)
     // 未検索（status='idle'）で「一覧」を開こうとしたら、行き止まりの
@@ -151,6 +164,7 @@ export default function MobileShell() {
             <MemochoSection
               view={state.memochoView}
               onViewChange={(v) => dispatch({ type: 'SET_MEMOCHO_VIEW', payload: v })}
+              onAddBySearch={handleAddBySearch}
             />
           </div>
         </div>

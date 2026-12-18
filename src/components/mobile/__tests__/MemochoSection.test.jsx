@@ -39,7 +39,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, cleanup, within, act } from '@testing-library/react'
 import MemochoSection from '../MemochoSection'
 import { resetMemochoStore } from '../../../hooks/useMemocho'
-import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
+import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
+import { resetRegistrationBookStore, REGISTRATION_BOOK_STORAGE_KEY } from '../../../hooks/useRegistrationBook'
+import { MEMOCHO_STORAGE_KEY, MEMOCHO_BOOK_FILTER_KEY } from '../../../utils/memocho'
+import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
 import { captureMapImage } from '../../../utils/mapCapture'
 import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
@@ -1757,5 +1760,139 @@ describe('MemochoSection: OSM 登録の通知バナー（#77 第3段階-3）', (
   it('記録がないときはバナーを出さない', () => {
     renderSection()
     expect(screen.queryByTestId('migration-notice-banner')).toBeNull()
+  })
+})
+
+// ===== (追加2択・2026-12-18) 右下＋ボタン: 「検索して追加」/「手動で追加」の2択メニュー =====
+describe('MemochoSection: 追加方法メニュー（右下＋の2択）', () => {
+  beforeEach(() => {
+    // ストアは localStorage から遅延ロードされるため、シード前にメモリ上の状態を忘れる
+    resetScrapbooksStore()
+    resetRegistrationBookStore()
+  })
+  afterEach(() => {
+    cleanup()
+    // この describe でシードした冊子・登録先冊子が他テストに漏れないようリセット
+    resetScrapbooksStore()
+    resetRegistrationBookStore()
+  })
+
+  it('＋ボタンで「検索して追加」/「手動で追加」のメニューが開き、再押下で閉じる', () => {
+    renderSection()
+    const btn = screen.getByRole('button', { name: '施設を追加' })
+    expect(btn.getAttribute('aria-haspopup')).toBe('menu')
+    expect(btn.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByTestId('add-method-menu')).toBeNull()
+
+    fireEvent.click(btn)
+    expect(screen.getByTestId('add-method-menu')).toBeTruthy()
+    expect(btn.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('menuitem', { name: /検索して追加/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /手動で追加/ })).toBeTruthy()
+
+    fireEvent.click(btn)
+    expect(screen.queryByTestId('add-method-menu')).toBeNull()
+    expect(btn.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('外側（背景レイヤー）をタップするとメニューが閉じる', () => {
+    renderSection()
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    expect(screen.getByTestId('add-method-menu')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
+    expect(screen.queryByTestId('add-method-menu')).toBeNull()
+    // ＋ボタンは閉じている
+    expect(screen.getByRole('button', { name: '施設を追加' }).getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('「手動で追加」で LocalFacilityAddPanel が開き、初期中心は表示中カードの重心になる', async () => {
+    // 2枚のカード（緯度 34.85 / 34.8、経度とも 135.5）→ 重心 [135.5, 34.825]
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem(), PARK]))
+    renderSection()
+
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /手動で追加/ }))
+
+    // 既存のパネルが開き、メニューは閉じる
+    expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
+    expect(screen.queryByTestId('add-method-menu')).toBeNull()
+    // 位置選択マップの初期中心が大阪中心（DEFAULT_CENTER）ではなくカードの重心
+    await waitFor(() => expect(getMemoMap()).toBeTruthy())
+    expect(getMemoMap()._options.center).toEqual([135.5, 34.825])
+  })
+
+  it('座標のない施設しかないとき「手動で追加」は既存フォールバック（大阪中心）で開く', async () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      makeItem({ id: 2002, name: '座標なし店', lat: null, lon: null }),
+    ]))
+    renderSection()
+
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /手動で追加/ }))
+
+    expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
+    await waitFor(() => expect(getMemoMap()).toBeTruthy())
+    // LocalLocationPicker の DEFAULT_CENTER（大阪中心）にフォールバックする
+    expect(getMemoMap()._options.center).toEqual([135.5023, 34.6937])
+  })
+
+  it('「検索して追加」はシェルへ検索場所（表示中カードの重心）を渡す', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem(), PARK]))
+    const onAddBySearch = vi.fn()
+    renderSection({ onAddBySearch })
+
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /検索して追加/ }))
+
+    expect(onAddBySearch).toHaveBeenCalledTimes(1)
+    expect(onAddBySearch).toHaveBeenCalledWith({ center: [135.5, 34.825] })
+    // メニューは閉じる
+    expect(screen.queryByTestId('add-method-menu')).toBeNull()
+  })
+
+  it('「検索して追加」はメモマップの現在中心を優先する（地図を動かした場合はその中心）', async () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem(), PARK]))
+    const onAddBySearch = vi.fn()
+    renderSection({ onAddBySearch })
+
+    // メモマップを開き、東京駅へ移動した状態を模す（moveend で中心が更新される）
+    await openMemoMap()
+    const map = getMemoMap()
+    map._options.center = [139.767, 35.681]
+    act(() => { map.fire('moveend') })
+
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /検索して追加/ }))
+
+    expect(onAddBySearch).toHaveBeenCalledTimes(1)
+    expect(onAddBySearch).toHaveBeenCalledWith({ center: [139.767, 35.681] })
+  })
+
+  it('「検索して追加」は表示中の冊子を登録先冊子の初期値にする', () => {
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([{ id: 'sb_cafe', name: 'カフェ' }]))
+    localStorage.setItem(MEMOCHO_BOOK_FILTER_KEY, 'sb_cafe')
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem({ bookId: 'sb_cafe' })]))
+    const onAddBySearch = vi.fn()
+    renderSection({ onAddBySearch })
+
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /検索して追加/ }))
+
+    expect(localStorage.getItem(REGISTRATION_BOOK_STORAGE_KEY)).toBe('sb_cafe')
+    expect(onAddBySearch).toHaveBeenCalledTimes(1)
+  })
+
+  it('「検索して追加」は全冊子表示のときに既存の登録冊子を変更しない', () => {
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([{ id: 'sb_cafe', name: 'カフェ' }]))
+    localStorage.setItem(REGISTRATION_BOOK_STORAGE_KEY, 'sb_cafe')
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
+    renderSection()
+
+    // ブック選択は「すべて」（未設定）のまま
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /検索して追加/ }))
+
+    expect(localStorage.getItem(REGISTRATION_BOOK_STORAGE_KEY)).toBe('sb_cafe')
   })
 })

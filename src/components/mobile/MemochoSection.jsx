@@ -24,6 +24,7 @@ import { linkifySegments } from '../../utils/linkify'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import { RatingStarsRow } from '../ResultFilterBar'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
+import { useRegistrationBook } from '../../hooks/useRegistrationBook'
 import { normalizeBookId, DEFAULT_BOOK_ID, MAX_BOOKS } from '../../utils/scrapbooks'
 import { useCmmSync } from '../../hooks/useCmmSync'
 import { useUnsyncedFlag } from '../../hooks/useUnsyncedFlag'
@@ -163,7 +164,7 @@ const BOOK_FILTER_STORAGE_KEY = MEMOCHO_BOOK_FILTER_KEY
 // 地図サムネイルの生成を試行済みのキー（セッション内のみ。失敗の再試行防止）
 const attemptedMapKeys = new Set()
 
-export default function MemochoSection({ view = 'list', onViewChange }) {
+export default function MemochoSection({ view = 'list', onViewChange, onAddBySearch = null }) {
   // items = 全件（アクティブ＋ごみ箱）/ active = アクティブ（deletedAt 無し）のみ
   const {
     items, active, trashItems: trashList,
@@ -197,11 +198,20 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
 
   // (#77 第1段階-2) ローカル施設追加フローの開閉状態
   const [addLocalOpen, setAddLocalOpen] = useState(false)
+  // (追加2択) 右下＋ボタン（追加方法メニュー）の開閉状態（2026-12-18）。
+  // メニューはボタン付近に重ねて表示し（下の要素を押し下げない）、外側タップで閉じる
+  const [addMenuOpen, setAddMenuOpen] = useState(false)
+  // (追加2択) メモマップの現在中心 [経度, 緯度]。CollapsibleResultsMap の
+  // onViewportChange（初期表示時・moveend 時）で更新する。一度もマップを
+  // 開いていない場合は null（表示中カードの重心にフォールバックする）
+  const mapCenterRef = useRef(null)
   // (#77 第1段階-2) 「追加しました」通知（約3秒で自動消滅。一覧タブのトーストと同パターン）
   const [addToast, setAddToast] = useOperationNotice()
 
   // (スクラップブック) ブック管理（モジュールレベルストア・他コンポーネントと共有）
   const { books, create: createBook, rename: renameBook, remove: removeBook, setPublic: setBookPublic, setDescription: setBookDescription, setTheme: setBookTheme } = useScrapbooks()
+  // (追加2択) 「検索して追加」: 表示中の冊子を登録先冊子の初期値にするため
+  const { setRegistrationBookId } = useRegistrationBook()
 
   const cmmSync = useCmmSync()
   // (Issue #75) 公開冊子の復元（読み取り専用）。認証復帰時、種別が 'restore' なら
@@ -610,6 +620,38 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
     }
   }, [selectPin])
 
+  // (追加2択) スクラップブックの「今見ている場所」の中心 [経度, 緯度]。
+  // メモマップの現在中心（mapCenterRef: onViewportChange で追跡。一度も開いて
+  // いない場合は null）を優先し、なければ表示中カード（座標を持つもの）の重心。
+  // どちらも無ければ null（呼び出し側は大阪中心等の既存フォールバックに任せる）
+  const scrapbookCenter = useCallback(() => {
+    const tracked = mapCenterRef.current
+    if (Array.isArray(tracked) && tracked.length === 2) return tracked
+    if (mapItems.length === 0) return null
+    let latSum = 0
+    let lonSum = 0
+    for (const it of mapItems) { latSum += it.lat; lonSum += it.lon }
+    return [lonSum / mapItems.length, latSum / mapItems.length]
+  }, [mapItems])
+
+  // (追加2択) 「手動で追加」: 既存の LocalFacilityAddPanel を開く。
+  // initialCenter にスクラップブック地図の現在中心を渡し、大阪中心で開かないようにする。
+  // 登録先冊子の初期値は現行どおり表示中の冊子（defaultBookId）
+  const handleAddManual = () => {
+    setAddMenuOpen(false)
+    setAddLocalOpen(true)
+  }
+
+  // (追加2択) 「検索して追加」: シェルに検索タブへの切替と検索場所（スクラップ
+  // ブック地図の現在中心）の引き継ぎを依頼する。登録先冊子は表示中の冊子を
+  // 初期値にする（全冊子表示中は既存の登録冊子のまま）。検索は自動実行しない
+  // （利用者が種別を選んで検索する既存フローのまま）
+  const handleAddBySearch = () => {
+    setAddMenuOpen(false)
+    if (effectiveBookFilter !== 'all') setRegistrationBookId(effectiveBookFilter)
+    onAddBySearch?.({ center: scrapbookCenter() })
+  }
+
   // 地図サムネイル: 座標があり未生成のアイテムを1件ずつ順番に生成して保存する。
   // 失敗したアイテムはセッション内では再試行しない（attemptedMapKeys）。
   useEffect(() => {
@@ -802,6 +844,9 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
               selection={selection}
               heightStorageKey="mapHeight.memocho"
               showWindowControls
+              // (追加2択) 現在中心を保持する（初期表示時・moveend 時に通知）。
+              // 「検索して追加」の検索場所と「手動で追加」の initialCenter に使う
+              onViewportChange={(center) => { mapCenterRef.current = center }}
               // (Issue #76) 選択用キーは bookId を含む複合キーで管理（カードとの 1:1 対応）
               keyOf={memochoItemKey}
             />
@@ -903,17 +948,58 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
         )}
       </div>
 
-      {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
+      {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。
+          (追加2択) 押下で「検索して追加」/「手動で追加」のメニューをボタン付近に
+          重ねて表示する（下の要素を押し下げない）。外側（背景）タップで閉じる。 */}
       {!categoryEdit && (
-        <button
-          type="button"
-          onClick={() => setAddLocalOpen(true)}
-          aria-label="施設を追加"
-          title="施設を追加"
-          className="absolute right-4 bottom-4 z-20 grid size-12 place-items-center rounded-full border border-slate-300 bg-slate-200 text-2xl text-slate-600 shadow-sm hover:bg-slate-300 focus-visible:outline-primary-500"
-        >
-          <span aria-hidden="true">＋</span>
-        </button>
+        <>
+          {/* 外側タップで閉じるための背景レイヤー（＋ボタンより下・メニューより上ではない） */}
+          {addMenuOpen && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="閉じる"
+              className="absolute inset-0 z-20 cursor-default"
+              onClick={() => setAddMenuOpen(false)}
+            />
+          )}
+          {addMenuOpen && (
+            <div
+              role="menu"
+              aria-label="施設を追加する方法"
+              data-testid="add-method-menu"
+              className="absolute right-4 bottom-20 z-30 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleAddBySearch}
+                className="flex w-full min-h-11 items-center gap-2 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-primary-500"
+              >
+                <span aria-hidden="true">🔍</span>検索して追加
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleAddManual}
+                className="flex w-full min-h-11 items-center gap-2 border-t border-slate-100 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-primary-500"
+              >
+                <span aria-hidden="true">✏️</span>手動で追加
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setAddMenuOpen((open) => !open)}
+            aria-label="施設を追加"
+            aria-haspopup="menu"
+            aria-expanded={addMenuOpen}
+            title="施設を追加"
+            className="absolute right-4 bottom-4 z-30 grid size-12 place-items-center rounded-full border border-slate-300 bg-slate-200 text-2xl text-slate-600 shadow-sm hover:bg-slate-300 focus-visible:outline-primary-500"
+          >
+            <span aria-hidden="true">＋</span>
+          </button>
+        </>
       )}
 
       {/* カードリスト: 独立スクロール（地図は上部に固定される） */}
@@ -1114,9 +1200,12 @@ export default function MemochoSection({ view = 'list', onViewChange }) {
           </div>
         </div>
       )}
-      {/* (#77 第1段階-2) ローカル施設追加パネル（入口ボタンで開く） */}
+      {/* (#77 第1段階-2) ローカル施設追加パネル（追加方法メニュー「手動で追加」で開く）。
+          (追加2択) initialCenter にスクラップブック地図の現在中心を渡す
+          （無ければ LocalLocationPicker 側のフォールバックに任せる） */}
       {addLocalOpen && (
         <LocalFacilityAddPanel
+          initialCenter={scrapbookCenter()}
           defaultBookId={effectiveBookFilter === 'all' ? '' : effectiveBookFilter}
           onClose={() => setAddLocalOpen(false)}
           onSaved={(name, bookId) => {

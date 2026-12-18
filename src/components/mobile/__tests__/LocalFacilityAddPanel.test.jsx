@@ -344,7 +344,7 @@ describe('入口ボタン', () => {
     expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
   })
 
-  it('MemochoSection: 丸い入口ボタンがあり、押下でパネルが開く', () => {
+  it('MemochoSection: 丸い入口ボタンがあり、押下→「手動で追加」でパネルが開く', () => {
     render(
       <AppContext.Provider value={{ state: createInitialState(), dispatch: () => {} }}>
         <MemochoSection />
@@ -357,7 +357,10 @@ describe('入口ボタン', () => {
     expect(btn.className).toContain('absolute')
     expect(btn.className).toContain('bg-slate-200')
     expect(screen.queryByText('＋ 施設を追加')).toBeNull()
+    // (追加2択 2026-12-18) ＋は一度「検索して追加」/「手動で追加」のメニューを開く
     fireEvent.click(btn)
+    expect(screen.queryByRole('dialog', { name: '施設を追加' })).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: /手動で追加/ }))
     expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
   })
 })

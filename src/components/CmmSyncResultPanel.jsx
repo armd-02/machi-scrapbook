@@ -14,11 +14,11 @@ import { publicMapUrl } from '../utils/publicMapUrl'
  * - （ピースF）403 の project_access_denied を含む場合は、
  *   「プロジェクトに参加していない」旨の専用案内とポータルの参加リンクを
  *   優先して表示する（他のエラーは従来どおりの表示のまま併記）
- * - （ピースJ）公開地図のURL表示: userId が空でなく「@」を含まず、かつ
- *   auth / permission のエラーが無いときに、banner の下に「公開地図」の
- *   リンク（別タブで開く）＋「リンクをコピー」ボタンを表示する。
- *   ただし非公開の冊子を選択して同期したときは表示しない（book が null の
- *   「すべて」選択時は、公開冊子の一覧ページとして userid のみのURLを表示）
+ * - （ピースJ → 2026-12-18 コンパクト化）公開地図のURL: userId が空でなく「@」を
+ *   含まず、かつ auth / permission のエラーが無いときに、バナーの中に
+ *   「リンクをコピー」ボタンだけを小さく置く（全文表示は廃止。コピーされる
+ *   URLは従来どおり）。ただし非公開の冊子を選択して同期したときは表示しない
+ *   （book が null の「すべて」選択時は、公開冊子の一覧ページとして userid のみのURL）
  *
  * banner の右端の ✕ ボタンで閉じる。
  *
@@ -28,6 +28,9 @@ import { publicMapUrl } from '../utils/publicMapUrl'
  *   onClose  閉じるコールバック
  */
 export default function CmmSyncResultPanel({ result, book, onClose, publicMapUserId = result?.userId }) {
+  // (2026-12-18) コピー結果の通知はバナーの下に出すため、フックは最上位で保持する
+  const [notice, setNotice] = useOperationNotice()
+
   if (result == null) return null
 
   const errors = Array.isArray(result.errors) ? result.errors : []
@@ -45,21 +48,33 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
   // を付け替えた件数（Info表示。0件のときは出さない）
   const migrated = Array.isArray(result.migrated) ? result.migrated : []
 
+  // (2026-12-18) URLの全文表示をやめ、バナーの中にコピーボタンだけを置く。
+  // flex-wrap で狭い画面でもボタンがはみ出さず、必要なら2行目へ折り返す。
+  const copyButton = publicUrl != null && !authOrPermission ? (
+    <CopyPublicUrlButton url={publicUrl} onNotice={setNotice} />
+  ) : null
+
   return (
     <div className="space-y-1.5">
       {errors.length === 0 ? (
         <OperationNotice kind="success" onDismiss={onClose} dismissLabel="同期結果を閉じる">
-          <span className="flex-1">
-            同期完了: {result.created.length}件新規 {result.updated.length}件更新{' '}
-            {result.deleted.length}件削除 {result.imported.length}件取り込み
-            {migrated.length > 0 && ` ${migrated.length}件をOpenStreetMap IDに切替`}
-            {unresolved > 0 && ` ${unresolved}件が特定できず保留されました`}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0">
+              同期完了: {result.created.length}件新規 {result.updated.length}件更新{' '}
+              {result.deleted.length}件削除 {result.imported.length}件取り込み
+              {migrated.length > 0 && ` ${migrated.length}件をOpenStreetMap IDに切替`}
+              {unresolved > 0 && ` ${unresolved}件が特定できず保留されました`}
+            </span>
+            {copyButton}
           </span>
         </OperationNotice>
       ) : (
         <OperationNotice kind="error" onDismiss={onClose} dismissLabel="エラーメッセージを閉じる">
           <div className="flex-1 space-y-1">
-            <p className="font-medium">同期に失敗しました</p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+              <span>同期に失敗しました</span>
+              {copyButton}
+            </div>
             {denied && (
               <p>
                 このプロジェクトに参加していないため、同期できませんでした。
@@ -80,51 +95,34 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
           </div>
         </OperationNotice>
       )}
-      {publicUrl != null && !authOrPermission && (
-        <PublicUrlRow url={publicUrl} />
+      {notice && (
+        <OperationNotice kind={notice.kind} onDismiss={notice.transient ? undefined : () => setNotice(null)}>
+          {notice.message}
+        </OperationNotice>
       )}
     </div>
   )
 }
 
 /**
- * （ピースJ）公開地図ページのURL表示。「公開地図」ラベル＋リンク（別タブ）
- * ＋「リンクをコピー」ボタン。コピー結果は共通の通知で表示する。
+ * （2026-12-18 コンパクト化）「リンクをコピー」だけの小さなボタン。
+ * URLの全文表示は廃止され、コピーされるURLは従来どおり。
+ * コピー結果は共通の通知（OperationNotice）で表示する。
  */
-function PublicUrlRow({ url }) {
-  const [notice, setNotice] = useOperationNotice()
-
+function CopyPublicUrlButton({ url, onNotice }) {
   const handleCopy = async () => {
-    setNotice(null)
-    setNotice(await copyPublicUrlNotice(url))
+    onNotice(null)
+    onNotice(await copyPublicUrlNotice(url))
   }
 
   return (
-    <>
-    <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 border border-blue-200 text-sm text-blue-900">
-      <span className="shrink-0 font-medium">公開地図</span>
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex-1 min-w-0 break-all underline underline-offset-2"
-      >
-        {url}
-      </a>
-      <button
-        type="button"
-        onClick={handleCopy}
-        className="shrink-0 min-h-7 px-2 text-xs font-medium rounded-md border border-blue-300 bg-white text-blue-800 hover:bg-blue-100"
-      >
-        リンクをコピー
-      </button>
-    </div>
-    {notice && (
-      <OperationNotice kind={notice.kind} onDismiss={notice.transient ? undefined : () => setNotice(null)}>
-        {notice.message}
-      </OperationNotice>
-    )}
-    </>
+    <button
+      type="button"
+      onClick={handleCopy}
+      className="shrink-0 min-h-7 px-2 text-xs font-medium rounded-md border border-current bg-white/80 text-current hover:bg-white"
+    >
+      リンクをコピー
+    </button>
   )
 }
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useApp } from '../../context/AppContext'
+import { getMapInstance } from '../../hooks/useMapRef'
 import StatusBanner from '../StatusBanner'
 import MobileBottomNav, { PC_TABS } from './MobileBottomNav'
 import MobileSearchTab from './MobileSearchTab'
@@ -111,6 +112,16 @@ export default function PcShell() {
   const openDetail = (result, origin) => setDetail({ result, origin })
   const closeDetail = () => setDetail(null)
 
+  // (スクラップブックの＋ 追加2択) MemochoSection の「検索して追加」:
+  // PC は検索ペインが常時表示のためタブ切替は不要。検索マップを
+  // スクラップブック地図の現在中心へ移動するだけ（検索は自動実行しない）。
+  const handleAddBySearch = (context) => {
+    const center = context?.center
+    if (!Array.isArray(center) || center.length !== 2) return
+    const map = getMapInstance()
+    if (map && typeof map.easeTo === 'function') map.easeTo({ center })
+  }
+
   // フッターの各ボタンは右ペインを1つに決める。
   // 「検索」は右ペインを一覧に（左ペインの検索ビューは変えない）。
   const selectTab = (id) => {
@@ -165,6 +176,7 @@ export default function PcShell() {
               <MemochoSection
                 view={state.memochoView}
                 onViewChange={(v) => dispatch({ type: 'SET_MEMOCHO_VIEW', payload: v })}
+                onAddBySearch={handleAddBySearch}
               />
             </div>
           </div>

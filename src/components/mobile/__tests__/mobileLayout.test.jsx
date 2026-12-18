@@ -9,6 +9,8 @@ import { PLACE_HISTORY_KEY } from '../../../utils/placeHistory'
 import { loadStationFile, clearStationCache } from '../../../utils/stationCandidates'
 import { loadMunicipalities, municipalityToCandidate } from '../../../utils/municipalities'
 import { searchAreaFromGeocode, aroundSearchArea } from '../../../utils/geo'
+import { resetMemochoStore } from '../../../hooks/useMemocho'
+import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
 
 // (#59) モバイルレイアウト E2E テスト
 //
@@ -2662,5 +2664,72 @@ describe('公開ページの入口: 上部タブ廃止 → フッター「その
     expect(tablist.textContent).toContain('使い方')
     const pos = links.compareDocumentPosition(tablist)
     expect(pos & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  }, IT_TIMEOUT)
+})
+
+// ===== (追加2択・2026-12-18) スクラップブックの右下＋ →「検索して追加」のシェル挙動 =====
+describe('(追加2択) スクラップブック「＋」→「検索して追加」のシェル連携 (2026-12-18)', () => {
+  // 座標付き2件（緯度 34.85 / 34.8、経度とも 135.5）→ 重心 [135.5, 34.825]
+  const ADD_ITEMS = [
+    { type: 'node', id: 1001, name: 'テスト珈琲店', lat: 34.85, lon: 135.5,
+      tags: { name: 'テスト珈琲店', amenity: 'cafe' }, memo: '', addedAt: '2026-01-01T00:00:00.000Z' },
+    { type: 'way', id: 77, name: 'みらい公園', lat: 34.8, lon: 135.5,
+      tags: { name: 'みらい公園', leisure: 'park' }, memo: '', addedAt: '2026-01-02T00:00:00.000Z' },
+  ]
+
+  beforeEach(() => {
+    // ストアは localStorage から遅延ロードされるため、シード前にメモリ上の状態を忘れる
+    resetMemochoStore()
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify(ADD_ITEMS))
+  })
+  afterEach(() => {
+    // シードしたメモが他テストに漏れないよう除去
+    localStorage.removeItem(MEMOCHO_STORAGE_KEY)
+    resetMemochoStore()
+  })
+
+  it('モバイル: 「検索して追加」で検索タブへ切り替わり、検索マップがスクラップブックの中心へ移動する', async () => {
+    renderApp()
+    clickTab('スクラップブック')
+
+    const section = within(screen.getByRole('region', { name: 'スクラップブック' }))
+    fireEvent.click(section.getByRole('button', { name: '施設を追加' }))
+    fireEvent.click(section.getByRole('menuitem', { name: /検索して追加/ }))
+
+    // 検索タブへ切り替わる
+    expect(tabIsCurrent('検索')).toBe(true)
+    // 検索マップ（共有インスタンス）がカードの重心へ移動する
+    const map = getMapInstance()
+    expect(map).toBeTruthy()
+    const moved = map._calls.some(
+      (call) => call.name === 'easeTo' && JSON.stringify(call.args[0]?.center) === '[135.5,34.825]'
+    )
+    expect(moved).toBe(true)
+    // 検索は自動実行しない（シードしたメモの OSM-id 存在確認（out ids;）は別経路のため除外）
+    const searchQueries = overpassCalls.filter((q) => !q.includes('out ids;'))
+    expect(searchQueries).toHaveLength(0)
+  }, IT_TIMEOUT)
+
+  it('PC: 「検索して追加」でタブ切替なしに検索マップの中心だけ動く（検索は実行しない）', async () => {
+    mediaMatches = false
+    renderApp()
+
+    // 右ペインは既定でスクラップブックが表示されている
+    const right = document.querySelector('[data-testid="pc-right-pane"]')
+    expect(right).toBeTruthy()
+    const section = within(right)
+    fireEvent.click(section.getByRole('button', { name: '施設を追加' }))
+    fireEvent.click(section.getByRole('menuitem', { name: /検索して追加/ }))
+
+    // 検索マップ（共有インスタンス）がカードの重心へ移動する
+    const map = getMapInstance()
+    expect(map).toBeTruthy()
+    const moved = map._calls.some(
+      (call) => call.name === 'easeTo' && JSON.stringify(call.args[0]?.center) === '[135.5,34.825]'
+    )
+    expect(moved).toBe(true)
+    // 検索は自動実行しない（シードしたメモの OSM-id 存在確認（out ids;）は別経路のため除外）
+    const searchQueries = overpassCalls.filter((q) => !q.includes('out ids;'))
+    expect(searchQueries).toHaveLength(0)
   }, IT_TIMEOUT)
 })

@@ -16,12 +16,13 @@
  * - （ピースF）403 project_access_denied を含む場合、
  *   プロジェクト未参加の専用案内とポータルリンクが表示される。
  *   他のエラーでは専用案内は出ない。混合時は併記。
- * - （ピースJ）公開地図URL: userId が有効（空でなく「@」を含まない）かつ
- *   auth/permission エラーが無いときに表示される。URL エンコード・別タブリンク・
- *   「リンクをコピー」が clipboard に URL を渡す。clipboard 未対応でもエラーにならない。
+ * - （ピースJ、2026-12-18 コンパクト化）公開地図URL: userId が有効（空でなく「@」を含まない）かつ
+ *   auth/permission エラーが無いとき、バナーの中に「リンクをコピー」ボタンだけが
+ *   出る（URL全文表示は廃止）。「リンクをコピー」が clipboard に URL を渡す。
+ *   clipboard 未対応でもエラーにならない。
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
 import CmmSyncResultPanel from '../CmmSyncResultPanel'
 
 afterEach(() => {
@@ -232,25 +233,32 @@ describe('プロジェクト未参加（403 project_access_denied、ピースF�
   })
 })
 
-describe('公開地図URL（ピースJ）', () => {
+describe('公開地図URL（ピースJ、2026-12-18 コンパクト化）', () => {
+  // URL全文表示は廃止。バナーの中に「リンクをコピー」ボタンだけを置く。
+  // コピーされるURLは従来どおり（publicMapUrl）。
   const urlOf = (userId) =>
     `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=${encodeURIComponent(userId)}`
+  const copyBtn = () => screen.queryByRole('button', { name: 'リンクをコピー' })
 
-  it('userId が結果にあると公開地図URLが別タブリンクで表示される', () => {
+  it('userId が結果にあると、バナーの中に「リンクをコピー」ボタンが出、URL全文は表示しない', () => {
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user1' })} onClose={vi.fn()} />)
-    expect(screen.getByText('公開地図')).toBeTruthy()
-    const link = screen.getByRole('link', { name: urlOf('user1') })
-    expect(link.href).toBe(urlOf('user1'))
-    expect(link.target).toBe('_blank')
+    // URLの全文（リンク）はもしまれない
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByText(urlOf('user1'))).toBeNull()
+    // コピーボタンはバナー（role="status"）の中にある
+    const status = screen.getByRole('status')
+    expect(within(status).getByRole('button', { name: 'リンクをコピー' })).toBeTruthy()
   })
 
-  it('userId の特殊文字はURLエンコードされる', () => {
+  it('userId の特殊文字はURLエンコードされてコピーされる', async () => {
+    const writeText = vi.fn(async () => {})
+    stubClipboard(writeText)
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user 1/jp' })} onClose={vi.fn()} />)
-    const link = screen.getByRole('link')
-    expect(link.href).toBe(urlOf('user 1/jp'))
+    fireEvent.click(copyBtn())
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(urlOf('user 1/jp')))
   })
 
-  it('非公開の冊子を選択したときは表示されない', () => {
+  it('非公開の冊子を選択したときはボタンが出ない', () => {
     render(
       <CmmSyncResultPanel
         result={makeResult({ userId: 'user1' })}
@@ -258,10 +266,12 @@ describe('公開地図URL（ピースJ）', () => {
         onClose={vi.fn()}
       />
     )
-    expect(screen.queryByText('公開地図')).toBeNull()
+    expect(copyBtn()).toBeNull()
   })
 
-  it('公開の冊子を選択したときは冊子のURLが表示される', () => {
+  it('公開の冊子を選択したときは冊子のURL（book_key付き）がコピーされる', async () => {
+    const writeText = vi.fn(async () => {})
+    stubClipboard(writeText)
     render(
       <CmmSyncResultPanel
         result={makeResult({ userId: 'user1' })}
@@ -269,50 +279,51 @@ describe('公開地図URL（ピースJ）', () => {
         onClose={vi.fn()}
       />
     )
-    const link = screen.getByRole('link')
-    expect(link.href).toBe(urlOf('user1') + '&book_key=key-public')
+    fireEvent.click(copyBtn())
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(urlOf('user1') + '&book_key=key-public'))
   })
 
-  it('userId が無い・空の場合は表示されない', () => {
+  it('userId が無い・空の場合はボタンが出ない', () => {
     for (const userId of [undefined, null, '']) {
       cleanup()
       render(<CmmSyncResultPanel result={makeResult({ userId })} onClose={vi.fn()} />)
-      expect(screen.queryByText('公開地図')).toBeNull()
+      expect(copyBtn()).toBeNull()
     }
   })
 
-  it('userId が「@」を含む（メールアドレス形式）場合は表示されない', () => {
+  it('userId が「@」を含む（メールアドレス形式）場合はボタンが出ない', () => {
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user@example.com' })} onClose={vi.fn()} />)
-    expect(screen.queryByText('公開地図')).toBeNull()
+    expect(copyBtn()).toBeNull()
   })
 
-  it('auth エラーがあるときは表示されない', () => {
+  it('auth エラーがあるときはボタンが出ない', () => {
     render(
       <CmmSyncResultPanel
         result={makeResult({ userId: 'user1', errors: [{ kind: 'auth', message: '401' }] })}
         onClose={vi.fn()}
       />
     )
-    expect(screen.queryByText('公開地図')).toBeNull()
+    expect(copyBtn()).toBeNull()
   })
 
-  it('permission エラーがあるときは表示されない', () => {
+  it('permission エラーがあるときはボタンが出ない', () => {
     render(
       <CmmSyncResultPanel
         result={makeResult({ userId: 'user1', errors: [{ kind: 'permission', message: '403' }] })}
         onClose={vi.fn()}
       />
     )
-    expect(screen.queryByText('公開地図')).toBeNull()
+    expect(copyBtn()).toBeNull()
   })
 
-  it('validation / network のみなら表示される', () => {
+  it('validation / network のみのエラーでも、エラーバナーの中にボタンが出る', () => {
     for (const error of [{ kind: 'validation', message: '422' }, { kind: 'network', message: 'x' }]) {
       cleanup()
       render(
         <CmmSyncResultPanel result={makeResult({ userId: 'user1', errors: [error] })} onClose={vi.fn()} />
       )
-      expect(screen.getByText('公開地図')).toBeTruthy()
+      expect(within(screen.getByRole('alert')).getByRole('button', { name: 'リンクをコピー' })).toBeTruthy()
     }
   })
 
@@ -325,14 +336,14 @@ describe('公開地図URL（ピースJ）', () => {
     expect(await screen.findByText('公開マップのURLをコピーしました')).toBeTruthy()
   })
 
-  it('clipboard が使えない環境では閉じるまで失敗を表示し、リンクも残る', async () => {
+  it('clipboard が使えない環境では閉じるまで失敗を表示し、ボタンも残る', async () => {
     delete navigator.clipboard
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user1' })} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'リンクをコピー' }))
     expect((await screen.findByRole('alert')).textContent).toBe('公開マップのURLをコピーできませんでした')
     fireEvent.click(screen.getByRole('button', { name: 'メッセージを閉じる' }))
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByText('公開地図')).toBeTruthy()
-    expect(screen.getByRole('link', { name: urlOf('user1') })).toBeTruthy()
+    // コピーボタンはバナーの中に残っている
+    expect(screen.getByRole('button', { name: 'リンクをコピー' })).toBeTruthy()
   })
 })
