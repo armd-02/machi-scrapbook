@@ -74,7 +74,7 @@ function ListHarness({ preActions }) {
   )
   return (
     <AppContext.Provider value={{ state, dispatch: rawDispatch }}>
-      <MobileListTab onOpenDetail={null} />
+      <MobileListTab />
     </AppContext.Provider>
   )
 }

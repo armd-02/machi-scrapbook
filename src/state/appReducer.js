@@ -18,7 +18,7 @@
  *     SET_RESULTS、SET_SEARCH_SOURCE、SET_SEARCH_MODE で再導出する。
  */
 import { SCREENS } from '../utils/urlState'
-import { normalizeCategoryFilter, initialCategoryFilterForPurpose } from '../utils/resultFilters'
+import { normalizeCategoryFilter, initialCategoryFilterForPurpose, isStaleCategoryFilter } from '../utils/resultFilters'
 
 export function createInitialState() {
   return {
@@ -140,6 +140,14 @@ export function appReducer(state, action) {
         resultSearchArea: action.searchArea ?? null,
         resultFilters: action.compound ? createInitialState().resultFilters : state.resultFilters
       })
+      // (#xx) 古い種別フィルタのリセット: catFilter のラベルが新しい結果に1つも
+      // 存在しない場合（別の検索の残値）、applyResultFilters は種別絞り込みを
+      // 行わない（全件表示）のに UI は「選択なし」（全チェック外）を表示してしまう。
+      // 表示と実際の絞り込みを一致させるため null（すべて）へ戻す。
+      // リセット後、目的ごとの初期除外（例: 駐車場（月極・専用））が再適用される。
+      if (isStaleCategoryFilter(next.resultFilters.catFilter, next.results)) {
+        next.resultFilters = { ...next.resultFilters, catFilter: null }
+      }
       // (#xx) 目的ごとの初期種別フィルタ（例: 「買う」は自販機を除く）。目的が除外
       // 対象にない・除外対象が結果に無い場合は null で、catFilter は変更しない。
       const initCatFilter = initialCategoryFilterForPurpose(next.resultFilters.purposeFilter, next.results)

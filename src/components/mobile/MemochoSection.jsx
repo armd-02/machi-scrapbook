@@ -2,14 +2,14 @@ import BookOptions from './BookOptions'
 import { BookPickerButton, BookPickerList, useBookPicker } from './BookPicker'
 import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
-import { BookThemePicker, NewBookDialog } from './BookThemePicker'
+import { NewBookDialog } from './BookThemePicker'
+import BookEditForm from './BookEditForm'
 import { bookTheme } from '../../utils/bookThemes'
 import MemoIcon from './MemoIcon'
 import WorkspaceToolPanel from './WorkspaceToolPanel'
 import WorkspaceFilters from './WorkspaceFilters'
 import WorkspaceHeading from './WorkspaceHeading'
 import { genreLabelOf } from '../../utils/resultFilters'
-import { createPortal } from 'react-dom'
 import MobileFacilityCard, { FacilityCardCheckbox } from './MobileFacilityCard'
 import OperationNotice, { copyPublicUrlNotice, useOperationNotice } from '../OperationNotice'
 import SyncConfirmDialog from './SyncConfirmDialog'
@@ -913,10 +913,11 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
                   </div>
                   {checkedKeys.size > 0 && (
                     <div className="grid grid-cols-2 gap-2">
+                      {/* (選択ボタン名) 何に対する操作かを明瞭にする（search選択バーと同趣意） */}
                       <button type="button" onClick={() => setBulkAction('move')}
-                        className="min-h-11 rounded-lg border border-primary-600 bg-white px-2 font-medium text-primary-700">冊子へ移動</button>
+                        className="min-h-11 whitespace-nowrap rounded-lg border border-primary-600 bg-white px-2 font-medium text-primary-700">選択を冊子へ移動</button>
                       <button type="button" onClick={() => setBulkAction('delete')}
-                        className="min-h-11 rounded-lg border border-red-200 bg-white px-2 text-red-700">削除</button>
+                        className="min-h-11 whitespace-nowrap rounded-lg border border-red-200 bg-white px-2 text-red-700">選択を冊子から削除</button>
                     </div>
                   )}
                 </>
@@ -1513,22 +1514,12 @@ function ScrapbookBar({
   const manageOpen = openPanel === 'manage'
   const shareOpen = openPanel === 'share'
   const [creating, setCreating] = useState(false)
-  const [renameStatus, setRenameStatus] = useState(null)
-  const [renameName, setRenameName] = useState('')
-  const [descriptionStatus, setDescriptionStatus] = useState(null)
   const picker = useBookPicker()
   const { open: pickerOpen, setOpen: setPickerOpen } = picker
-  useEffect(() => {
-    setDescriptionStatus(null)
-    setRenameStatus(null)
-  }, [bookFilter, manageOpen])
-  const [renameDesc, setRenameDesc] = useState('')
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [copyFeedback, setCopyNotice] = useOperationNotice()
   const setCopyFeedback = (message) => setCopyNotice(message ? { kind: 'info', message } : null)
 
   const selected = bookFilter === 'all' ? null : (books.find((b) => b.id === bookFilter) ?? null)
-  const canDelete = selected != null && selected.id !== DEFAULT_BOOK_ID
   const bookList = Array.isArray(books) ? books : []
   // 公開設定済みの冊子が1つでもあるか（同期ボタン・取り下げ導線で共用）
   const hasPublicBook = bookList.some((b) => b != null && b.public === true)
@@ -1546,14 +1537,6 @@ function ScrapbookBar({
   const hasSyncRecord = lastSyncAt != null
   const showTakedown = bookList.length >= 1 && !hasPublicBook && hasSyncRecord
 
-  // テーマ変更で入力中の名前・説明文を消さない。
-  useEffect(() => {
-    setRenameName(selected?.name ?? '')
-  }, [selected?.id, selected?.name])
-  useEffect(() => {
-    setRenameDesc(selected?.description ?? '')
-  }, [selected?.id, selected?.description])
-
   const handleCreate = (name, theme) => {
     const book = onCreate(name, theme)
     if (!book) return
@@ -1561,33 +1544,6 @@ function ScrapbookBar({
     setCreating(false)
     setOpenPanel(null)
   }
-
-  const handleRename = () => {
-    if (!selected) return
-    const name = renameName.trim()
-    if (!name) return
-    setRenameStatus(onRename(selected.id, name) ? 'saved' : 'error')
-  }
-
-  // 説明文の保存（空文字可＝説明文の消去）
-  const handleSaveDescription = () => {
-    if (!selected) return
-    setDescriptionStatus(onSetDescription(selected.id, renameDesc) ? 'saved' : 'error')
-  }
-
-  // 削除の実行（確認モーダルの「削除する」から呼ばれる）
-  const handleDelete = () => {
-    if (!selected) return
-    if (onDelete(selected.id)) {
-      // 削除したブックが選択中だった場合は「すべて」に戻す
-      if (bookFilter === selected.id) onSelectBook('all')
-      setOpenPanel(null)
-      setConfirmDelete(false)
-    }
-  }
-
-  const actionButtonClass =
-    'shrink-0 min-h-[44px] px-3 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed'
 
   const copyPublicMap = async (url) => {
     setCopyFeedback('')
@@ -1781,111 +1737,25 @@ function ScrapbookBar({
               </div>
             )}
             {manageOpen && (
-              <div className="memo-settings space-y-3 p-1">
-                {!selected && <p className="text-sm text-slate-600">上の「すべての冊子」を押して、編集する冊子を選んでください。</p>}
-                {selected && (
-                  <>
-                    {/* 名前を変更 */}
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-semibold text-slate-700 break-words">
-                        名前を変更（{selected.name}）
-                      </p>
-                      <div className="flex gap-1.5">
-                        <input
-                          type="text"
-                          value={renameName}
-                          onChange={(e) => {
-                            setRenameName(e.target.value)
-                            setRenameStatus(null)
-                          }}
-                          placeholder="新しい名前"
-                          aria-label="冊子の名前"
-                          className="min-w-0 flex-1 min-h-[44px] px-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleRename}
-                          disabled={!renameName.trim() || renameName.trim() === selected.name}
-                          className={actionButtonClass}
-                        >
-                          変更
-                        </button>
-                      </div>
-                      {renameStatus === 'saved' && (
-                        <OperationNotice kind="success" inline>
-                          ✓ 冊子名を「{selected.name}」に変更しました。
-                          {selected.public && '公開マップへの反映は「共有」から行えます。'}
-                        </OperationNotice>
-                      )}
-                      {renameStatus === 'error' && (
-                        <OperationNotice kind="error" inline>
-                          冊子名を保存できませんでした。端末の空き容量やブラウザーの保存設定を確認して、もう一度お試しください。
-                        </OperationNotice>
-                      )}
-                    </div>
-
-                    <div className="border-t border-slate-200" />
-
-                    <BookThemePicker value={selected.theme} onChange={(theme) => onSetTheme(selected.id, theme)} />
-
-                    <div className="border-t border-slate-200" />
-
-                    {/* 説明文（複数行）。公開マップの冊子カード・詳細に表示される。空保存で消去。
-                        編集欄は6行以上の高さを確保する */}
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-semibold text-slate-700 break-words">説明文</p>
-                      <textarea
-                        value={renameDesc}
-                        onChange={(e) => { setRenameDesc(e.target.value); setDescriptionStatus(null) }}
-                        placeholder="冊子の説明（複数行入力できます）"
-                        aria-label="冊子の説明文"
-                        rows={6}
-                        className="block w-full bg-white px-2.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
-                      />
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="flex-[1_1_14rem] text-xs leading-relaxed text-slate-600">
-                          説明文は公開マップの冊子カードと詳細に表示されます（Markdown 対応、画像は不可）。空のまま保存すると非表示になります。
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleSaveDescription}
-                          disabled={descriptionStatus === 'saved'}
-                          className={descriptionStatus === 'saved'
-                            ? 'ml-auto min-h-11 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white'
-                            : `${actionButtonClass} ml-auto`}
-                        >
-                          {descriptionStatus === 'saved' ? '✓ 保存しました' : '説明文を保存'}
-                        </button>
-                      </div>
-                      {descriptionStatus === 'saved' && (
-                        <OperationNotice kind="success" inline>
-                          この端末に保存しました。{selected.public && '公開マップへの反映は「共有」から行えます。'}
-                        </OperationNotice>
-                      )}
-                      {descriptionStatus === 'error' && (
-                        <OperationNotice kind="error" inline>説明文を保存できませんでした。端末の空き容量やブラウザーの保存設定を確認して、もう一度お試しください。</OperationNotice>
-                      )}
-                    </div>
-
-                    <div className="border-t border-slate-200" />
-
-                    {canDelete && (
-                      <button
-                        type="button"
-                        aria-label={`「${selected.name}」を削除`}
-                        onClick={() => setConfirmDelete(true)}
-                        className="memo-tool rounded-lg border border-red-300 bg-white px-4 text-red-700 shadow-sm hover:bg-red-50"
-                      >
-                        <MemoIcon name="trash" />冊子を削除
-                      </button>
-                    )}
-
-                    {!canDelete && (
-                      <p className="text-xs text-slate-500">「デフォルト」は削除できません（名前変更はできます）。</p>
-                    )}
-                  </>
-                )}
-              </div>
+              <BookEditForm
+                book={selected}
+                emptyHint="上の「すべての冊子」を押して、編集する冊子を選んでください。"
+                onRename={onRename}
+                onSetDescription={onSetDescription}
+                onSetTheme={onSetTheme}
+                onDelete={onDelete}
+                bookCount={bookCount}
+                onDeleted={(id) => {
+                  // 削除したブックが選択中だった場合は「すべて」に戻す
+                  if (bookFilter === id) onSelectBook('all')
+                  setOpenPanel(null)
+                }}
+                onClose={() => {
+                  setOpenPanel(null)
+                  picker.close()
+                }}
+                closeLabel="設定を閉じて一覧に戻る"
+              />
             )}
             {shareOpen && (
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -1931,16 +1801,6 @@ function ScrapbookBar({
                 </button>
               </div>
             )}
-            {manageOpen && (
-              <div className="flex justify-center border-t border-slate-200 pt-3">
-                <button type="button" className="memo-tool rounded-lg border border-slate-300 bg-white px-5 shadow-sm"
-                  onClick={() => {
-                    setOpenPanel(null)
-                    picker.close()
-                  }}>
-                  設定を閉じて一覧に戻る
-                </button>
-              </div>
             )}
           </div>
         )}
@@ -1963,40 +1823,6 @@ function ScrapbookBar({
 
       {creating && (
         <NewBookDialog atLimit={atBookLimit} limit={MAX_BOOKS} onCreate={handleCreate} onClose={() => setCreating(false)} />
-      )}
-
-      {/* 冊子削除の確認モーダル（公開取り下げ確認などと同形式） */}
-      {confirmDelete && selected && createPortal(
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center px-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="book-delete-title"
-            className="w-full max-w-md scrap-paper shadow-lg">
-            <div className="px-4 py-4">
-              <h2 id="book-delete-title" className="text-sm font-semibold text-slate-800">
-                冊子を削除
-              </h2>
-              <p className="mt-2 text-sm text-slate-700">
-                『{selected.name}』を削除しますか？メモ{bookCount}件が「デフォルト」へ移動します。
-              </p>
-              <div className="mt-4 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="min-h-[44px] px-3 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="min-h-[44px] px-3 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg"
-                >
-                  削除する
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body
       )}
     </div>
   )

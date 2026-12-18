@@ -541,3 +541,148 @@ describe('検索範囲オーバーレイ: around 検索は矩形ではなく円�
     expect(coords).toHaveLength(5)
   })
 })
+
+describe('(#xx 2026-12-19) 地図表示化（visible false→true）時の検索中心への再センター', () => {
+  // ユーザー報告: 一度検索した後に「地図で検索」タブを選択すると、地図が
+  // 初期位置（大阪）のままになる。visible prop の false→true 遷移（タブ表示化）で
+  // 最後に検索した場所（searchCenterOf(state.bbox)）へカメラを移動する。
+  // ズームはbboxFitZoom（確定場所fitと同じ）。未検索（bboxなし）では動かない。
+
+  function mockVisibleContainer() {
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    spy.mockReturnValue({
+      width: 300, height: 300, top: 0, left: 0, right: 300, bottom: 300, x: 0, y: 0,
+      toJSON: () => ({}),
+    })
+    return spy
+  }
+
+  // 前のテストのgetBoundingClientRect spyが漏れていると（clearAllMocksは
+  // 実装を戻さない）非表示コンテナ（サイズ0）のテストが壊れるため、
+  // 各テストの前に素のjsdom（サイズ0）へ戻す。
+  beforeEach(() => { vi.restoreAllMocks() })
+  afterEach(() => { vi.restoreAllMocks() })
+
+  const KYOTO_CENTER = [135.485, 34.705] // BBOX_KYOto の中心（[経度, 緯度]）
+
+  const rerenderVisible = (view, state, visible) => act(() => {
+    view.rerender(
+      <AppContext.Provider value={{ state, dispatch: vi.fn() }}>
+        <MapView visible={visible} />
+      </AppContext.Provider>
+    )
+  })
+
+  it('アクティブ化時に検索由来bboxでも検索中心へpanTo+zoomToする（検索実行では動かない）', () => {
+    mockVisibleContainer()
+    const { view, state } = renderMap({ bbox: BBOX_KYOto, bboxSource: 'search' }, { visible: false })
+    fireLoad()
+    // 検索由来（Task 2）では検索実行時にカメラは動かない
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(0)
+
+    rerenderVisible(view, state, true)
+    const pans = callsOf(getMap(), 'panTo')
+    expect(pans).toHaveLength(1)
+    expect(pans[0].args[0]).toEqual(KYOTO_CENTER)
+    expect(callsOf(getMap(), 'zoomTo')).toHaveLength(1)
+    // fitBoundsは使わない（確定場所fitと同じpanTo+zoomTo）
+    expect(callsOf(getMap(), 'fitBounds')).toHaveLength(0)
+  })
+
+  it('未検索（bboxなし）ではアクティブ化しても動かない（従来挙動維持）', () => {
+    mockVisibleContainer()
+    const { view, state } = renderMap({}, { visible: false })
+    fireLoad()
+    rerenderVisible(view, state, true)
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(0)
+    expect(callsOf(getMap(), 'zoomTo')).toHaveLength(0)
+    expect(getMap()._options.center).toEqual([135.5023, 34.6937])
+  })
+
+  it('初期マウントがvisible=trueでは発火しない（従来挙動維持）', () => {
+    mockVisibleContainer()
+    renderMap({ bbox: BBOX_KYOto, bboxSource: 'search' }, { visible: true })
+    fireLoad()
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(0)
+    expect(callsOf(getMap(), 'zoomTo')).toHaveLength(0)
+  })
+
+  it('visibleが変わらない再レンダでは発火しない（false→true の遷移のみ）', () => {
+    mockVisibleContainer()
+    const { view, state } = renderMap({ bbox: BBOX_KYOto, bboxSource: 'search' }, { visible: false })
+    fireLoad()
+    rerenderVisible(view, state, false)
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(0)
+    rerenderVisible(view, state, true)
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(1)
+    // visible=true のままの再レンダでは再発火しない
+    rerenderVisible(view, state, true)
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(1)
+  })
+
+  it('false→true 遷移のたびに再発火する（タブを開く每回検索中心に合わせる）', () => {
+    mockVisibleContainer()
+    const { view, state } = renderMap({ bbox: BBOX_KYOto, bboxSource: 'search' }, { visible: false })
+    fireLoad()
+    rerenderVisible(view, state, true)
+    rerenderVisible(view, state, false)
+    rerenderVisible(view, state, true)
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(2)
+  })
+
+  it('アクティブ化時点で地図未ロードなら保留し、load時に適用する', () => {
+    mockVisibleContainer()
+    const { view, state } = renderMap({ bbox: BBOX_KYOto, bboxSource: 'search' }, { visible: false })
+    // まだfireLoadしていない
+    rerenderVisible(view, state, true) // 未ロードでのアクティブ化 → 保留
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(0)
+    fireLoad() // ロード完了時に保留を適用
+    const pans = callsOf(getMap(), 'panTo')
+    expect(pans).toHaveLength(1)
+    expect(pans[0].args[0]).toEqual(KYOTO_CENTER)
+  })
+
+  it('アクティブ化時点でコンテナが非表示なら保留し、表示復帰（ResizeObserver）で適用する', async () => {
+    // コンテナサイズ0（非表示）のまま fireLoad → アクティブ化 → 保留。
+    // その後サイズ0→300へ变化してResizeObserverが発火し、保留を適用する。
+    let roCallback = null
+    class CapturingResizeObserver {
+      constructor(cb) { roCallback = cb }
+      observe() {} unobserve() {} disconnect() {}
+    }
+    const origRO = global.ResizeObserver
+    global.ResizeObserver = CapturingResizeObserver
+    try {
+      const { view, state } = renderMap({ bbox: BBOX_KYOto, bboxSource: 'search' }, { visible: false })
+      fireLoad() // 地図はロード済み・コンテナはサイズ0（非表示）
+      rerenderVisible(view, state, true) // 非表示でのアクティブ化 → 保留
+      expect(callsOf(getMap(), 'panTo')).toHaveLength(0)
+
+      // 表示化: サイズ変化をResizeObserverが検知 → 100msデバウンス後に適用
+      mockVisibleContainer()
+      act(() => { roCallback() })
+      await act(async () => { await new Promise((r) => setTimeout(r, 150)) })
+      const pans = callsOf(getMap(), 'panTo')
+      expect(pans).toHaveLength(1)
+      expect(pans[0].args[0]).toEqual(KYOTO_CENTER)
+    } finally {
+      global.ResizeObserver = origRO
+    }
+  })
+
+  it('非表示中に保留された確定場所fit（geocode）はアクティブ化時に消費され二重適用されない', () => {
+    // 非表示（サイズ0）で確定場所が設定される → pendingBboxFitRef 保留
+    const { view, state } = renderMap({}, { visible: false })
+    fireLoad()
+    const confirmed = { ...state, bbox: BBOX_KYOto, bboxSource: 'geocode' }
+    rerenderVisible(view, confirmed, false) // bbox effect: 非表示 → pending
+    expect(callsOf(getMap(), 'panTo')).toHaveLength(0)
+
+    // アクティブ化（コンテナ表示）: 再センターが保留fitを消費し1回だけ適用
+    mockVisibleContainer()
+    rerenderVisible(view, confirmed, true)
+    const pans = callsOf(getMap(), 'panTo')
+    expect(pans).toHaveLength(1)
+    expect(pans[0].args[0]).toEqual(KYOTO_CENTER)
+  })
+})

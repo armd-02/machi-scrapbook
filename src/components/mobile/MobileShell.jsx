@@ -7,7 +7,6 @@ import MobileSearchTab from './MobileSearchTab'
 import MobileListTab from './MobileListTab'
 import MobileOtherTab from './MobileOtherTab'
 import MemochoSection from './MemochoSection'
-import MobileFacilityDetail from './MobileFacilityDetail'
 import AppHeader from '../AppHeader'
 
 /**
@@ -21,7 +20,6 @@ import AppHeader from '../AppHeader'
  *   (#60) MapLibre マップは検索タブ内に常設（地図モード時に表示、
  *   (#63) 自治体モードでは hidden で非表示。トップ⇄フォーム切替では再マウントしない）
  * - 下部: 下部ナビゲーション（4タブ）
- * - 施設詳細: ボトムシート（オーバーレイ。主ナビのタブではない）
  *
  * 検索完了時は結果（一覧）タブへ、エラー時は検索タブへ自動切替する。
  *
@@ -32,7 +30,6 @@ import AppHeader from '../AppHeader'
 export default function MobileShell() {
   const { state, dispatch } = useApp()
   const [tab, setTab] = useState('search')
-  const [detail, setDetail] = useState(null) // { result, origin }
 
   // (#80) 画面 ↔ state.screen 同期（ブックマーク・URL連動）
   // ローカル（tab）の射影と state.screen を一致させる。
@@ -98,9 +95,6 @@ export default function MobileShell() {
     }
   }, [tab, state.memochoView, dispatch])
 
-  const openDetail = (result, origin) => setDetail({ result, origin })
-  const closeDetail = () => setDetail(null)
-
   // (スクラップブックの＋ 追加2択) MemochoSection の「検索して追加」:
   // 検索タブへ切り替え、検索マップ（共有インスタンス）をスクラップブック地図の
   // 現在中心へ移動する（ズームはそのまま）。検索は自動実行しない。
@@ -115,7 +109,6 @@ export default function MobileShell() {
   }
 
   const selectTab = (id) => {
-    if (detail) setDetail(null)
     // 未検索（status='idle'）で「一覧」を開こうとしたら、行き止まりの
     // 空画面ではなく検索タブへ転送する。検索済み（0件を含む）は通常どおり
     // 一覧タブを表示する（0件は検索結果そのもののため）。
@@ -129,7 +122,6 @@ export default function MobileShell() {
   }, [tab, state.status])
 
   // ヘッダーのタイトルボタン: どこから押しても一般向けトップ（searchタブ）へ戻す。
-  // 詳細シートが開いていれば閉じる（selectTab と同じ挙動）
   const goTop = () => {
     selectTab('search')
   }
@@ -152,7 +144,7 @@ export default function MobileShell() {
           <MobileSearchTab onViewResults={() => setTab('list')} />
         </div>
         <div className="absolute inset-0" {...panelProps('list')}>
-          <MobileListTab onOpenDetail={openDetail} />
+          <MobileListTab />
         </div>
         <div className="absolute inset-0" {...panelProps('memo')}>
           {/* まちメモ帳: 独立タブ。
@@ -171,10 +163,6 @@ export default function MobileShell() {
       </main>
 
       <MobileBottomNav active={tab} onSelect={selectTab} />
-
-      {detail && (
-        <MobileFacilityDetail detail={detail} onClose={closeDetail} />
-      )}
     </div>
   )
 }

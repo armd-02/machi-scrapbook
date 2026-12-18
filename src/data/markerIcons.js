@@ -234,6 +234,7 @@ export const MARKER_TAG = {
     "fire_hose": "fire_hose.png",
     "fire_lookout": "fire_lookout_B-14.png",
     "defibrillator": "defibrillator.png",
+    "phone": "emergency-phone.png",
     "siren": "speaker.png",
     "suction_point": "powered_pump.png",
     "water_tank": "water.png",

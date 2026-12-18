@@ -6,7 +6,7 @@
  * version 8・159レイヤー）をJSモジュールとして読み込み、トップレベルの
  * カメラフィールド（center / zoom / bearing / pitch）を除去したものを
  * 共有ベースマップスタイル BASEMAP_STYLE として export する。地図コンポーネント
- * （MapView / MobileResultsMap / MiniLocationMap / BatchMatchMap）はこれを
+ * （MapView / MobileResultsMap / BatchMatchMap / LocalLocationPicker）はこれを
  * Mapオプションの style（オブジェクト）として使う。
  *
  * カメラフィールド除去の理由: community_mapmaker 元のファイルにはトップレベルに

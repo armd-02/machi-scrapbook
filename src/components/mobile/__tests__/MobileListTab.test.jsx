@@ -33,7 +33,7 @@ vi.mock('maplibre-gl', async () => {
 const cafeWithWeb = { type: 'node', id: 1, name: 'カフェA', tags: { amenity: 'cafe', website: 'https://cafe.example.jp', name: 'カフェA' } }
 const park = { type: 'node', id: 2, name: '中央公園', tags: { leisure: 'park', name: '中央公園' } }
 
-function Harness({ preActions = [], log = [], onOpenDetail = null, children }) {
+function Harness({ preActions = [], log = [], children }) {
   const [state, rawDispatch] = React.useReducer(
     appReducer,
     preActions,
@@ -45,7 +45,7 @@ function Harness({ preActions = [], log = [], onOpenDetail = null, children }) {
   }
   return (
     <AppContext.Provider value={{ state, dispatch }}>
-      {children || <MobileListTab onOpenDetail={onOpenDetail} />}
+      {children || <MobileListTab />}
     </AppContext.Provider>
   )
 }
@@ -634,26 +634,18 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(screen.getByText(/4件中、3件を表示/)).toBeTruthy()
   })
 
-  it('#70 Y4: バリアフリーカードの「詳細」ボタンをタップすると onOpenDetail が result として呼ばれる', () => {
-    const onOpenDetail = vi.fn()
-    render(<Harness preActions={bfMobileActions()} onOpenDetail={onOpenDetail} />)
+  it('#70 Y4: バリアフリーカードにも「詳細」ボタンは出ない（詳細シート廃止）', () => {
+    render(<Harness preActions={bfMobileActions()} />)
 
-    const card = cardOf('way/100')
-    const btn = within(card).getByRole('button', { name: '中央通り歩道の詳細を表示' })
-    fireEvent.click(btn)
-
-    expect(onOpenDetail).toHaveBeenCalledTimes(1)
-    expect(onOpenDetail).toHaveBeenCalledWith(bfFootway)
+    expect(screen.queryByRole('button', { name: /の詳細を表示/ })).toBeNull()
   })
 
-  it('#70 Y4: カード本体のタップは従来通り地図選択（onOpenDetail は呼ばれない）', () => {
-    const onOpenDetail = vi.fn()
-    render(<Harness preActions={bfMobileActions()} onOpenDetail={onOpenDetail} />)
+  it('#70 Y4: カード本体のタップは従来通り地図選択（選択状態のハイライトリング）', () => {
+    render(<Harness preActions={bfMobileActions()} />)
 
     const card = cardOf('way/100')
     fireEvent.click(card)
 
-    expect(onOpenDetail).not.toHaveBeenCalled()
     // 選択状態（ハイライトリング）
     expect(card.className).toContain('facility-card--selected')
   })
@@ -1783,7 +1775,7 @@ describe('MobileListTab: 登録冊子', () => {
 
     const card = document.getElementById('facility-card-node/1')
     const tab = screen.getByRole('button', { name: '選択' })
-    expect(screen.queryByRole('button', { name: '追加' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '選択を冊子へ追加' })).toBeNull()
     const destination = screen.getByRole('button', { name: '登録冊子：冊子を選択' })
     expect(tab.compareDocumentPosition(destination) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(destination.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -1882,6 +1874,72 @@ describe('MobileListTab: 登録冊子', () => {
     expect(trashed.memo).toBe('保存したメモ')
     expect(trashed.deletedAt).toBeTypeOf('string')
   })
+
+  // (results-book-edit) 検索結果画面の登録冊子編集（スクラップブック画面と同じ BookEditForm）
+  const openBookEdit = (name) => {
+    fireEvent.click(screen.getByRole('button', { name: /^登録冊子：/ }))
+    fireEvent.click(within(screen.getByRole('group', { name: '冊子一覧' })).getByRole('button', { name: `「${name}」を編集` }))
+  }
+
+  it('一覧の✕から編集フォームが開き、名前変更・説明文の保存が反映される', () => {
+    render(<Harness preActions={preActions} />)
+
+    openBookEdit('遊ぶ・巡る')
+    const input = screen.getByLabelText('冊子の名前')
+    expect(input.value).toBe('遊ぶ・巡る')
+    fireEvent.change(input, { target: { value: 'おでかけ' } })
+    fireEvent.click(screen.getByRole('button', { name: '変更' }))
+
+    // 名前が保存され、登録冊子セレクトにも反映される（編集フォームは開いたまま）
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(books.find((b) => b.id === 'outing').name).toBe('おでかけ')
+    expect(screen.getByRole('button', { name: '登録冊子：おでかけ' })).toBeTruthy()
+    expect(screen.getByLabelText('冊子の名前')).toBeTruthy()
+
+    // 説明文も保存できる
+    fireEvent.change(screen.getByLabelText('冊子の説明文'), { target: { value: 'おでかけの記録' } })
+    fireEvent.click(screen.getByRole('button', { name: '説明文を保存' }))
+    expect(JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY)).find((b) => b.id === 'outing').description).toBe('おでかけの記録')
+
+    // 「設定を閉じる」でフォームを閉じられる
+    fireEvent.click(screen.getByRole('button', { name: '設定を閉じる' }))
+    expect(screen.queryByLabelText('冊子の名前')).toBeNull()
+  })
+
+  it('編集フォームから冊子を削除すると、メモはデフォルトへ移され冊子が消えてフォームが閉じる', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([{ ...cafeWithWeb, bookId: 'outing', memo: 'メモ' }]))
+    render(<Harness preActions={preActions} />)
+
+    openBookEdit('遊ぶ・巡る')
+    fireEvent.click(screen.getByRole('button', { name: '「遊ぶ・巡る」を削除' }))
+    expect(screen.getByText(/メモ1件が「デフォルト」へ移動します/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '削除する' }))
+
+    // 冊子が削除され、メモはデフォルトへ移る
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(books.some((b) => b.id === 'outing')).toBe(false)
+    const [item] = loadMemocho()
+    expect(item).toMatchObject({ id: 1, bookId: 'default', memo: 'メモ' })
+    // フォームは閉じ、登録冊子は「デフォルト」に戻る
+    // （setRegistrationBookId は不正値を 'default' に正規化して保存する）
+    expect(screen.queryByLabelText('冊子の名前')).toBeNull()
+    expect(screen.getByRole('button', { name: '登録冊子：デフォルト' })).toBeTruthy()
+    expect(localStorage.getItem(REGISTRATION_BOOK_STORAGE_KEY)).toBe('default')
+  })
+
+  it('「デフォルト」は削除できず、その旨の案内が出る（名前変更はできる）', () => {
+    render(<Harness preActions={preActions} />)
+
+    openBookEdit('デフォルト')
+    expect(screen.getByText('「デフォルト」は削除できません（名前変更はできます）。')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '「デフォルト」を削除' })).toBeNull()
+
+    // 名前変更はできる
+    fireEvent.change(screen.getByLabelText('冊子の名前'), { target: { value: 'すべて' } })
+    fireEvent.click(screen.getByRole('button', { name: '変更' }))
+    const books = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
+    expect(books.find((b) => b.id === 'default').name).toBe('すべて')
+  })
 })
 
 describe('MobileListTab: 選択した施設の一括追加・削除', () => {
@@ -1918,7 +1976,7 @@ describe('MobileListTab: 選択した施設の一括追加・削除', () => {
     chooseRegistrationBook('遊ぶ・巡る')
 
     fireEvent.click(screen.getByRole('button', { name: '全て選択' }))
-    fireEvent.click(screen.getByRole('button', { name: '追加' }))
+    fireEvent.click(screen.getByRole('button', { name: '選択を冊子へ追加' }))
     expect(screen.getByText(/1件を『遊ぶ・巡る』に追加しました/)).toBeTruthy()
 
     const items = loadMemocho()
@@ -1942,7 +2000,7 @@ describe('MobileListTab: 選択した施設の一括追加・削除', () => {
     chooseRegistrationBook('遊ぶ・巡る')
 
     fireEvent.click(within(document.getElementById('facility-card-node/1')).getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: '削除' }))
+    fireEvent.click(screen.getByRole('button', { name: '選択を冊子から削除' }))
     // 確認表示の段階ではまだ何も削除されない（確認文に件数と冊子名が含まれる）
     expect(screen.getByText(/選択した施設のうち1件を『遊ぶ・巡る』から削除しますか？/)).toBeTruthy()
     expect(loadMemocho().filter((it) => !it.deletedAt)).toHaveLength(3)
@@ -1970,14 +2028,14 @@ describe('MobileListTab: 選択した施設の一括追加・削除', () => {
     const select = screen.getByRole('button', { name: '選択' })
     fireEvent.click(select)
     expect(card.queryByRole('button', { name: 'スクラップブックに追加' })).toBeNull()
-    expect(screen.getByRole('button', { name: '削除' }).disabled).toBe(true)
-    expect(screen.getByRole('button', { name: '追加' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: '選択を冊子から削除' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: '選択を冊子へ追加' }).disabled).toBe(true)
 
     fireEvent.click(card.getByRole('checkbox'))
     expect(screen.getByText('1件選択中')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '追加' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: '選択を冊子へ追加' }).disabled).toBe(true)
     chooseRegistrationBook('デフォルト')
-    fireEvent.click(screen.getByRole('button', { name: '追加' }))
+    fireEvent.click(screen.getByRole('button', { name: '選択を冊子へ追加' }))
     expect(loadMemocho().map((item) => item.id)).toEqual([1])
     expect(screen.getByText('0件選択中')).toBeTruthy()
 
@@ -1989,19 +2047,24 @@ describe('MobileListTab: 選択した施設の一括追加・削除', () => {
     expect(card.queryByRole('checkbox')).toBeNull()
   })
 
-  // (bulk-button-padding) 選択モードの「追加」「削除」に横の余白を追加し、
-  // 「全て選択」とバランスの取れた見た目に（ユーザー指示 2026-12-16）
-  it('選択モードの「追加」「削除」ボタンは横方向の余白（px-4）を持つ', () => {
+  // (bulk-button-padding → selection-button-labels) 選択モードのボタン名を
+  // 「選択を冊子へ追加」「選択を冊子から削除」に改めた（ユーザー指示 2026-12-19）。
+  // 2ボタンは1行に並べ（flex-1・折り返しなし）スマホ幅で収める
+  it('選択モードの「選択を冊子へ追加」「選択を冊子から削除」ボタンは1行に並ぶ', () => {
     render(<Harness preActions={bulkPreActions} />)
     fireEvent.click(screen.getByRole('button', { name: '選択' }))
 
-    for (const name of ['追加', '削除']) {
-      const button = screen.getByRole('button', { name })
-      // 縦方向の他是のボタン（全て選択等）と揃えたまま（min-h-11）、
-      // 横方向に余白を追加している
+    const buttons = ['選択を冊子へ追加', '選択を冊子から削除'].map((name) =>
+      screen.getByRole('button', { name }))
+    for (const button of buttons) {
+      // 縦方向は他のボタン（全て選択等）と揃えたまま（min-h-11）、
+      // 横は2ボタンで等分し、ラベルが折り返されない（はみ出し防止）
       expect(button.className).toContain('min-h-11')
-      expect(button.className).toContain('px-4')
+      expect(button.className).toContain('flex-1')
+      expect(button.className).toContain('whitespace-nowrap')
     }
+    // 2ボタンは同じ行（同じ親の flex コンテナ）に並んでいる
+    expect(buttons[0].parentElement).toBe(buttons[1].parentElement)
   })
 })
 

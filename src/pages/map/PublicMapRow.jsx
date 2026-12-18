@@ -6,6 +6,7 @@ import { facilityTypeLabel, formatAddress, safeWebsite } from '../../utils/facil
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
+import FacilityCornerIcons from '../../components/FacilityCornerIcons'
 
 /**
  * (公開マップ) 施設行（PublicMapPage の一覧）。
@@ -161,16 +162,23 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
         </span>
       )}
       {/* 写真／地図サムネイル（アプリ側の showMapThumb と同じ）: カード右側の
-          固定幅（118px・最低高さ112px）の帯がカード高さいっぱいに埋まる */}
+          固定幅（118px・最低高さ112px）の帯がカード高さいっぱいに埋まる。
+          帯を flex にし img を self-stretch にして広げる（percent 高さ h-full
+          依存にしない）。MobileFacilityCard と同じ理由で、height:100% が解決
+          できない環境では置換要素が本来の縦横比の高さに落ち込み横長写真で
+          余白が出るため。 */}
       {selected && hasThumbnail && (
-        <div className="relative min-h-[112px] w-[118px] shrink-0 self-stretch">
+        <div className="relative flex min-h-[112px] w-[118px] shrink-0 self-stretch">
           <img key={thumbnail} src={thumbnail}
             alt={activePhoto ? item.name + 'の写真' : ''}
             referrerPolicy="no-referrer"
             onError={activePhoto?.nextPhoto}
-            className="absolute inset-0 h-full w-full object-cover" />
+            className="w-full self-stretch object-cover" />
         </div>
       )}
+      {/* (card-corner-icons) 車椅子・Wi-Fi・電源の登録アイコン（カード右下・
+          アプリ側 MobileFacilityCard と同じ配置） */}
+      <FacilityCornerIcons tags={tags} />
     </div>
   )
 }

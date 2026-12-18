@@ -295,6 +295,14 @@ describe('barrierFreeTypeLabel', () => {
     }))).toBe('スロープ')
   })
 
+  it('highway=pedestrian の way → 歩行者専用道路（iD の「歩行者天国」ではなく）', () => {
+    expect(barrierFreeTypeLabel(standard({
+      ...footway,
+      osmId: 'way/206',
+      tags: { highway: 'pedestrian' }
+    }))).toBe('歩行者専用道路')
+  })
+
   it('highway=elevator の node → エレベーター', () => {
     expect(barrierFreeTypeLabel(standard({
       ...kerbNode,
@@ -585,6 +593,7 @@ describe('barrierFreeGroup (#70)', () => {
     [{ kerb: 'yes' }, 'reference'],
     [{ highway: 'footway' }, 'reference'],
     [{ highway: 'path' }, 'reference'],
+    [{ highway: 'pedestrian' }, 'reference'],
     [{ highway: 'crossing' }, 'reference'],
     [{ amenity: 'toilets' }, 'facility'],
     [{ amenity: 'cafe' }, 'facility'],

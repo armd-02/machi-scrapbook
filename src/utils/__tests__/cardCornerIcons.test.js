@@ -1,0 +1,73 @@
+import { describe, it, expect } from 'vitest'
+import { cornerAmenityIcons } from '../cardCornerIcons'
+
+/**
+ * (card-corner-icons) 施設カード右下の設備アイコン判定（純粋関数）
+ * - 車椅子: yes/designated → 対応 / limited → 区別表示 / no → 非対応表示
+ *   未登録（unknown）は出さない
+ * - Wi-Fi（internet_access）・電源（power_supply / socket 系）は「あり」のみ表示
+ * - 並び順: 車椅子 → Wi-Fi → 電源
+ */
+describe('cornerAmenityIcons', () => {
+  it('wheelchair=yes は車椅子アイコン（対応トーン）を返す', () => {
+    expect(cornerAmenityIcons({ wheelchair: 'yes' })).toEqual([
+      { key: 'wheelchair', icon: '♿', label: '車椅子対応', tone: 'yes' },
+    ])
+  })
+
+  it('wheelchair=designated も「対応」として same トーンで返す', () => {
+    expect(cornerAmenityIcons({ wheelchair: 'designated' })).toEqual([
+      { key: 'wheelchair', icon: '♿', label: '車椅子対応', tone: 'yes' },
+    ])
+  })
+
+  it('wheelchair=limited は区別できるトーン（limited）で返す', () => {
+    expect(cornerAmenityIcons({ wheelchair: 'limited' })).toEqual([
+      { key: 'wheelchair', icon: '♿', label: '車椅子一部対応（条件付き）', tone: 'limited' },
+    ])
+  })
+
+  it('wheelchair=no は「非対応」と分かるトーン（no）で返す', () => {
+    expect(cornerAmenityIcons({ wheelchair: 'no' })).toEqual([
+      { key: 'wheelchair', icon: '♿', label: '車椅子非対応', tone: 'no' },
+    ])
+  })
+
+  it.each([
+    ['未登録', {}],
+    ['null タグ', null],
+    ['undefined タグ', undefined],
+    ['不明な値', { wheelchair: 'maybe' }],
+  ])('車椅子の%sはアイコンを出さない（「不明」は出さない既存方針）', (_label, tags) => {
+    expect(cornerAmenityIcons(tags)).toEqual([])
+  })
+
+  it('internet_access=wlan は Wi-Fi アイコンを返す（空文字は未登録扱い）', () => {
+    expect(cornerAmenityIcons({ internet_access: 'wlan' })).toEqual([
+      { key: 'wifi', icon: '📶', label: 'Wi-Fi対応', tone: 'yes' },
+    ])
+    expect(cornerAmenityIcons({ internet_access: '' })).toEqual([])
+    expect(cornerAmenityIcons({ internet_access: 'no' })).toEqual([])
+    expect(cornerAmenityIcons({})).toEqual([])
+  })
+
+  it('power_supply=yes は電源アイコンを返す', () => {
+    expect(cornerAmenityIcons({ power_supply: 'yes' })).toEqual([
+      { key: 'power', icon: '⚡', label: '電源あり', tone: 'yes' },
+    ])
+    expect(cornerAmenityIcons({ power_supply: 'no' })).toEqual([])
+    expect(cornerAmenityIcons({})).toEqual([])
+  })
+
+  it('socket 系キー（no でない値）も電源ありとして判定する（powerWifi.js と同じ）', () => {
+    const icons = cornerAmenityIcons({ 'socket:outlet': 'yes' })
+    expect(icons).toContainEqual({ key: 'power', icon: '⚡', label: '電源あり', tone: 'yes' })
+  })
+
+  it('並び順は 車椅子 → Wi-Fi → 電源', () => {
+    const icons = cornerAmenityIcons({
+      wheelchair: 'yes', internet_access: 'wlan', power_supply: 'yes',
+    })
+    expect(icons.map((it) => it.key)).toEqual(['wheelchair', 'wifi', 'power'])
+  })
+})

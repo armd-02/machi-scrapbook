@@ -28,8 +28,7 @@ vi.mock('../../../utils/mapCapture', async (importOriginal) => {
  * - OSM生データ（node/way、amenity=cafe、OSM ID）はカードの主表示にしない
  * - 住所・営業時間は未登録なら行ごとに出さない（捏造しない）
  * - 電話・Webサイトは常時行を表示。未登録なら「-」（リンクにはしない）
- * - 施設名行（role=button）または地図サムネイルのタップで onOpen(result)
- *   （情報行のタップでは詳細は開かない）
+ * - 詳細シートは廃止済み（onOpen なし）。 onSelect があればカードタップで選択する
  */
 
 afterEach(() => cleanup())
@@ -105,11 +104,11 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
       type: 'way', id: 55, lat: 34.8, lon: 135.5, name: 'テストタワー',
       tags: { name: 'テストタワー', building: 'office', 'building:levels': '12', 'building:levels:underground': '2' },
     }
-    render(<MobileFacilityCard result={tower} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={tower} />)
     expect(screen.getByText('階数')).toBeTruthy()
     expect(screen.getByText('地上12階・地下2階')).toBeTruthy()
     cleanup()
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     expect(screen.queryByText('階数')).toBeNull()
   })
 
@@ -140,7 +139,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
       type: 'node', id: 88, lat: 34.8, lon: 135.5, name: '駅ビル店',
       tags: { name: '駅ビル店', shop: 'clothes', level: '2', fee: 'yes', smoking: 'no', brand: 'テストチェーン' },
     }
-    render(<MobileFacilityCard result={shop} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={shop} />)
     expect(screen.getByRole('heading').textContent).toBe('駅ビル店（3階）')
     expect(screen.queryByText('所在階')).toBeNull()
     expect(screen.getByText('料金')).toBeTruthy()
@@ -152,7 +151,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
   })
 
   it('名称・日本語の施設タイプ・住所を表示する', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     // 施設名は大きめ・太字のh3（電話帳型カード）
     const heading = screen.getByRole('heading', { name: 'テスト珈琲店' })
     expect(heading).toBeTruthy()
@@ -162,7 +161,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
   })
 
   it('OSMの生タグ値はカードに出さない（OSM IDは詳細情報にリンクとして表示する）', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     expect(screen.queryByText(/^cafe$/)).toBeNull()
     expect(screen.queryByText(/^coffee$/)).toBeNull()
     const osmLink = screen.getByRole('link', { name: 'node/1001' })
@@ -195,7 +194,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
         'addr:city': '高槻市',
       },
     }
-    render(<MobileFacilityCard result={full} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={full} />)
     expect(screen.getByText('公園')).toBeTruthy()
     expect(screen.getByText(/06-1234-5678/)).toBeTruthy()
     expect(screen.getByText(/公式サイト/)).toBeTruthy()
@@ -208,13 +207,13 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     ['駅前電話ボックス', '駅前電話ボックス'],
   ])('公衆電話の名前が %s のときは「%s」と表示する', (name, heading) => {
     const result = { type: 'node', id: 9, name, tags: { amenity: 'telephone' } }
-    render(<MobileFacilityCard result={result} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={result} />)
     expect(screen.getByRole('heading', { name: heading })).toBeTruthy()
   })
 
   it('住所・営業時間が未登録なら行ごとに出ない（捏造しない）', () => {
     const bare = { type: 'node', id: 9, lat: 34.8, lon: 135.5, tags: { amenity: 'unknown_value' } }
-    render(<MobileFacilityCard result={bare} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={bare} />)
     expect(screen.getByRole('heading', { name: '（名称無し）' })).toBeTruthy()
     expect(screen.queryByText(/大阪市/)).toBeNull()
     expect(screen.queryByText(/公式サイト/)).toBeNull()
@@ -226,7 +225,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
 
   it('電話・Webサイトは未登録でも常時行を表示し「-」と表記する（モバイル）', () => {
     // 電話・Webサイトともに未登録のCOFFEE
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     expect(screen.getByText('電話')).toBeTruthy()
     expect(screen.getByText('Webサイト')).toBeTruthy()
     // 「-」が電話行・Webサイト行のそれぞれ1つずつ（合計2つ）
@@ -236,25 +235,8 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     expect(screen.queryByRole('link', { name: /公式サイト/ })).toBeNull()
   })
 
-  it('情報行（電話等）のタップでは onOpen は呼ばれない（詳細は開かない）', () => {
-    const onOpen = vi.fn()
-    render(<MobileFacilityCard result={COFFEE} onOpen={onOpen} />)
-    // 情報行をタップしても詳細は開かない（開くのは施設名行と地図サムネイルのみ）
-    fireEvent.click(screen.getByText('電話'))
-    expect(onOpen).not.toHaveBeenCalled()
-  })
-
-  it('施設名行（role=button・aria-label: {施設名}の詳細を表示）のタップで onOpen(result) が呼ばれる', () => {
-    const onOpen = vi.fn()
-    render(<MobileFacilityCard result={COFFEE} onOpen={onOpen} />)
-    const btn = screen.getByRole('button', { name: 'テスト珈琲店の詳細を表示' })
-    fireEvent.click(btn)
-    expect(onOpen).toHaveBeenCalledTimes(1)
-    expect(onOpen).toHaveBeenCalledWith(COFFEE)
-  })
-
   it('見出し行には種別チップ・「🔎詳細」ボタンが無く、種別は情報行（ラベル「種別」＋値）として表示される', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     // 「🔎詳細」ボタンは存在しない
     expect(screen.queryByText('🔎詳細')).toBeNull()
     // 種別は情報行の書式（グレーラベル「種別」＋値「喫茶店」）で表示
@@ -274,7 +256,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
         website: 'https://park.example.jp',
       },
     }
-    render(<MobileFacilityCard result={full} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={full} />)
     const card = screen.getByRole('heading', { name: 'みらい公園' }).closest('div[class*="border"]')
     expect(card.tagName).toBe('DIV')
     expect(card.getAttribute('role')).not.toBe('button')
@@ -291,7 +273,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
         'addr:city': '高槻市',
       },
     }
-    render(<MobileFacilityCard result={full} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={full} />)
     // ラベル表示（現行ルール: 登録済みのみ。この結果は4項目すべて登録済み）
     expect(screen.getByText('住所')).toBeTruthy()
     expect(screen.getByText('電話')).toBeTruthy()
@@ -313,7 +295,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
         website: 'https://park.example.jp',
       },
     }
-    render(<MobileFacilityCard result={full} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={full} />)
     const phoneLink = screen.getByRole('link', { name: /06-1234-5678/ })
     expect(phoneLink.getAttribute('href')).toBe('tel:06-1234-5678')
     const webLink = screen.getByRole('link', { name: /公式サイト/ })
@@ -322,44 +304,25 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     expect(webLink.getAttribute('rel')).toContain('noopener')
   })
 
-  it('リンクタップはstopPropagationで詳細シートを開かない', () => {
-    const onOpen = vi.fn()
-    const full = {
-      type: 'way', id: 80, lat: 34.8, lon: 135.5,
-      tags: {
-        name: 'みらい公園', leisure: 'park',
-        phone: '06-1234-5678',
-        website: 'https://park.example.jp',
-      },
-    }
-    render(<MobileFacilityCard result={full} onOpen={onOpen} />)
-    // 電話リンクをタップ → onOpenは呼ばれない（発信のみ）
-    fireEvent.click(screen.getByRole('link', { name: /06-1234-5678/ }))
-    expect(onOpen).not.toHaveBeenCalled()
-    // Webサイトリンクをタップ → onOpenは呼ばれない（外部リンクのみ）
-    fireEvent.click(screen.getByRole('link', { name: /公式サイト/ }))
-    expect(onOpen).not.toHaveBeenCalled()
-  })
-
   it('(#61) wheelchairが登録されていれば車椅子バッジを表示する', () => {
     const r = {
       type: 'node', id: 1, lat: 34.8, lon: 135.5,
       tags: { name: 'テスト店舗', amenity: 'cafe', wheelchair: 'yes' }
     }
-    render(<MobileFacilityCard result={r} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={r} />)
     expect(screen.getByText('♿ 車椅子対応')).toBeTruthy()
   })
 
   it('(#61) wheelchair=limited / no でもそれぞれのラベルでバッジが出る', () => {
-    render(<MobileFacilityCard result={{ type: 'node', id: 2, tags: { amenity: 'cafe', wheelchair: 'limited' } }} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={{ type: 'node', id: 2, tags: { amenity: 'cafe', wheelchair: 'limited' } }} />)
     expect(screen.getByText('♿ 車椅子一部対応')).toBeTruthy()
     cleanup()
-    render(<MobileFacilityCard result={{ type: 'node', id: 3, tags: { amenity: 'cafe', wheelchair: 'no' } }} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={{ type: 'node', id: 3, tags: { amenity: 'cafe', wheelchair: 'no' } }} />)
     expect(screen.getByText('♿ 車椅子非対応')).toBeTruthy()
   })
 
   it('(#61) wheelchair未登録ならバッジは出ない', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     expect(screen.queryByText(/♿/)).toBeNull()
   })
 })
@@ -367,7 +330,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
 describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
   it('飲食店にはカテゴリに意味のあるcuisine属性を追加項目として表示する', () => {
     const r = { type: 'node', id: 30, name: '梅田ラーメン', tags: { amenity: 'restaurant', name: '梅田ラーメン', cuisine: 'ramen', opening_hours: '11:00-23:00' } }
-    render(<MobileFacilityCard result={r} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={r} />)
     expect(screen.getByText(/🍴 ramen/)).toBeTruthy()
     // 営業時間は基本項目としてラベル付き行で表示される
     expect(screen.getByText('営業時間')).toBeTruthy()
@@ -378,7 +341,7 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
     // 電話帳型カードでは基本4項目（住所・電話・営業時間・Webサイト）は
     // カテゴリに関わらず登録済みなら表示される（A3の項目抑制は追加項目に限定）
     const r = { type: 'node', id: 31, tags: { amenity: 'toilets', phone: '06-2222-2222', website: 'https://toilet.example', opening_hours: '24/7', 'addr:city': '北区', wheelchair: 'yes' } }
-    render(<MobileFacilityCard result={r} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={r} />)
     expect(screen.getByText(/北区/)).toBeTruthy()
     const phoneLink = screen.getByRole('link', { name: /06-2222-2222/ })
     expect(phoneLink.getAttribute('href')).toBe('tel:06-2222-2222')
@@ -397,40 +360,30 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
     )
 
     it('extraBadges が渡された場合は施設名行の直下に常時表示される（compact / 非compact 両方）', () => {
-      render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} extraBadges={extraBadges} />)
+      render(<MobileFacilityCard result={COFFEE} extraBadges={extraBadges} />)
       expect(screen.getByText('点字ブロック 有')).toBeTruthy()
       expect(screen.getByText('80 m')).toBeTruthy()
       cleanup()
-      render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} onSelect={vi.fn()} extraBadges={extraBadges} />)
+      render(<MobileFacilityCard result={COFFEE} onSelect={vi.fn()} extraBadges={extraBadges} />)
       expect(screen.getByText('点字ブロック 有')).toBeTruthy()
       expect(screen.getByText('80 m')).toBeTruthy()
     })
 
     it('extraBadges が渡された場合は内蔵の車椅子バッジ（wcBadge）は出ない', () => {
       const r = { type: 'node', id: 40, lat: 34.8, lon: 135.5, tags: { name: 'テスト店舗', amenity: 'cafe', wheelchair: 'yes' } }
-      render(<MobileFacilityCard result={r} onOpen={vi.fn()} extraBadges={extraBadges} />)
+      render(<MobileFacilityCard result={r} extraBadges={extraBadges} />)
       expect(screen.queryByText('♿ 車椅子対応')).toBeNull()
       expect(screen.getByText('点字ブロック 有')).toBeTruthy()
     })
 
     it('extraBadges なければ内蔵の車椅子バッジは従来どおり出る', () => {
       const r = { type: 'node', id: 41, lat: 34.8, lon: 135.5, tags: { name: 'テスト店舗', amenity: 'cafe', wheelchair: 'yes' } }
-      render(<MobileFacilityCard result={r} onOpen={vi.fn()} />)
+      render(<MobileFacilityCard result={r} />)
       expect(screen.getByText('♿ 車椅子対応')).toBeTruthy()
     })
 
-    it('compact（onSelect）＋onOpen で「🔎 詳細」ボタンが出て、タップで onOpen(result) が呼ばれる', () => {
-      const onOpen = vi.fn()
-      render(<MobileFacilityCard result={COFFEE} onOpen={onOpen} onSelect={vi.fn()} extraBadges={extraBadges} />)
-      const btn = screen.getByText('🔎 詳細')
-      expect(btn.tagName).toBe('BUTTON')
-      fireEvent.click(btn)
-      expect(onOpen).toHaveBeenCalledTimes(1)
-      expect(onOpen).toHaveBeenCalledWith(COFFEE)
-    })
-
-    it('compact（onSelect）＋onOpen なければ「🔎 詳細」ボタンは出ない', () => {
-      render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} extraBadges={extraBadges} />)
+    it('compact（onSelect）でも「🔎 詳細」ボタンは出ない（詳細シート廃止）', () => {
+      render(<MobileFacilityCard result={COFFEE} extraBadges={extraBadges} />)
       expect(screen.queryByText('🔎 詳細')).toBeNull()
       cleanup()
       render(<MobileFacilityCard result={COFFEE} onSelect={vi.fn()} extraBadges={extraBadges} />)
@@ -440,7 +393,7 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
 
   it('駅でも登録済みの営業時間は基本項目として表示される', () => {
     const r = { type: 'node', id: 32, name: 'テスト駅', tags: { railway: 'station', name: 'テスト駅', opening_hours: '05:00-24:00', 'addr:city': '吹田市' } }
-    render(<MobileFacilityCard result={r} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={r} />)
     expect(screen.getByText(/吹田市/)).toBeTruthy()
     expect(screen.getByText(/5:00〜24:00/)).toBeTruthy()
   })
@@ -457,7 +410,7 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
         opening_hours: '08:00-20:00', 'addr:city': '大阪市',
       },
     }
-    render(<MobileFacilityCard result={r} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={r} />)
     // cuisine は追加項目として1回だけ表示
     expect(screen.getAllByText(/🍴 coffee/)).toHaveLength(1)
     // 基本項目の値もそれぞれ1回だけ表示（追加行で二重表示されていない）
@@ -465,6 +418,104 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
     expect(screen.getAllByText(/8:00〜20:00/)).toHaveLength(1)
     expect(screen.getAllByText(/公式サイト/)).toHaveLength(1)
     expect(screen.getAllByText(/大阪市/)).toHaveLength(1)
+  })
+})
+
+describe('MobileFacilityCard: 連絡先・関連リンク（メール/FAX/SNS/Wikipedia/Wikidata）', () => {
+  const WITH_CONTACT = {
+    type: 'node', id: 2001, lat: 34.85, lon: 135.5,
+    name: 'テスト資料館',
+    tags: {
+      name: 'テスト資料館', amenity: 'museum',
+      'contact:email': 'info@example.jp',
+      'contact:fax': '06-9999-8888',
+      'contact:facebook': 'https://www.facebook.com/testmuseum',
+      'contact:youtube': 'https://www.youtube.com/@testmuseum',
+      wikipedia: 'ja:测试',
+      wikidata: 'Q42',
+    },
+  }
+
+  it('メール/FAX/SNS/Wikipedia/Wikidataが登録されていれば施設情報行を表示する（非compact）', () => {
+    render(<MobileFacilityCard result={WITH_CONTACT} />)
+    const mail = screen.getByRole('link', { name: /info@example.jp/ })
+    expect(mail.getAttribute('href')).toBe('mailto:info@example.jp')
+    expect(screen.getByText(/FAX/)).toBeTruthy()
+    expect(screen.getByText(/06-9999-8888/)).toBeTruthy()
+    const fb = screen.getByRole('link', { name: /Facebook/ })
+    expect(fb.getAttribute('href')).toBe('https://www.facebook.com/testmuseum')
+    expect(fb.getAttribute('target')).toBe('_blank')
+    const yt = screen.getByRole('link', { name: /YouTube/ })
+    expect(yt.getAttribute('href')).toBe('https://www.youtube.com/@testmuseum')
+    const wiki = screen.getByRole('link', { name: /Wikipediaで読む/ })
+    expect(wiki.getAttribute('href')).toBe('https://ja.wikipedia.org/wiki/%E6%B5%8B%E8%AF%95')
+    expect(wiki.getAttribute('target')).toBe('_blank')
+    const wd = screen.getByRole('link', { name: /Wikidataで見る/ })
+    expect(wd.getAttribute('href')).toBe('https://www.wikidata.org/wiki/Q42')
+    expect(wd.getAttribute('target')).toBe('_blank')
+  })
+
+  it('compactでは「施設情報」を展開すると表示され、展開前は出ない', () => {
+    render(<MobileFacilityCard result={WITH_CONTACT} onSelect={() => {}} />)
+    expect(screen.queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
+    expect(screen.queryByText(/06-9999-8888/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+    expect(screen.getByRole('link', { name: /info@example.jp/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Facebook/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /YouTube/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Wikipediaで読む/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Wikidataで見る/ })).toBeTruthy()
+  })
+
+  it('未登録なら該当行は出ない（捏造しない・ラベルも行ごとに出ない）', () => {
+    render(<MobileFacilityCard result={COFFEE} />)
+    expect(screen.queryByText('メール')).toBeNull()
+    expect(screen.queryByText('FAX')).toBeNull()
+    expect(screen.queryByText('Facebook')).toBeNull()
+    expect(screen.queryByText('YouTube')).toBeNull()
+    expect(screen.queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Wikidataで見る/ })).toBeNull()
+  })
+
+  it('SNSリンクはタグキーの生表記（contact:* 等）を出さない', () => {
+    render(<MobileFacilityCard result={WITH_CONTACT} />)
+    expect(screen.queryByText(/contact:/)).toBeNull()
+    expect(screen.queryByText(/wikipedia/)).toBeNull()
+  })
+
+  it('email/fax の contact: 接頭辞なしタグも拾う', () => {
+    const r = {
+      type: 'node', id: 2002, lat: 34.85, lon: 135.5,
+      name: 'テスト商店',
+      tags: { name: 'テスト商店', shop: 'convenience', email: 'shop@example.jp', fax: '06-0000-1111' },
+    }
+    render(<MobileFacilityCard result={r} />)
+    expect(screen.getByRole('link', { name: /shop@example.jp/ }).getAttribute('href')).toBe('mailto:shop@example.jp')
+    expect(screen.getByText(/06-0000-1111/)).toBeTruthy()
+  })
+
+  it('Wikipedia/Wikidataタグが無い・不正な値ならリンクを出さない', () => {
+    const r = {
+      type: 'node', id: 2003, lat: 34.85, lon: 135.5,
+      name: 'テスト橋',
+      tags: { name: 'テスト橋', waterway: 'bridge', wikipedia: '   ', wikidata: 'brand:wikidata;invalid' },
+    }
+    render(<MobileFacilityCard result={r} />)
+    expect(screen.queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Wikidataで見る/ })).toBeNull()
+  })
+
+  it('Facebook/YouTubeのアカウント名（URLでない値）もリンク組み立てできる', () => {
+    const r = {
+      type: 'node', id: 2004, lat: 34.85, lon: 135.5,
+      name: 'テスト食堂',
+      tags: { name: 'テスト食堂', amenity: 'restaurant', 'contact:facebook': '@testdining' },
+    }
+    render(<MobileFacilityCard result={r} />)
+    const fb = screen.getByRole('link', { name: /Facebook/ })
+    expect(fb.getAttribute('href')).toBe('https://facebook.com/testdining')
+    expect(fb.getAttribute('target')).toBe('_blank')
   })
 })
 
@@ -505,7 +556,7 @@ describe('スクラップブックボタン（第2ピース）', () => {
   })
 
   it('ボタンで追加でき、表示が「スクラップブックから削除」に変わる（aria-pressed も更新）', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     const btn = screen.getByRole('button', { name: /スクラップブックに追加/ })
     expect(btn.getAttribute('aria-pressed')).toBe('false')
     // 未登録: 緑背景の円形「＋」ボタン（共通クラス card-action-btn、index.css に定義）
@@ -529,7 +580,7 @@ describe('スクラップブックボタン（第2ピース）', () => {
   })
 
   it('もう一度押すとごみ箱へ移動され、表示が「スクラップブックに追加」に戻る（toggle・論理削除）', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     // 1回目: 追加
     fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
     // (#73 U2) 2回目: 保存済みボタンは確認帯を出す（即削除しない）
@@ -546,24 +597,17 @@ describe('スクラップブックボタン（第2ピース）', () => {
     expect(stored[0].deletedAt).toBeTruthy()
   })
 
-  it('ボタンを押しても詳細が開かない（onOpen は呼ばれない）', () => {
-    const onOpen = vi.fn()
-    render(<MobileFacilityCard result={COFFEE} onOpen={onOpen} />)
-    fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
-    expect(onOpen).not.toHaveBeenCalled()
-  })
-
   it('localStorage に保存済みの施設では初回表示が「スクラップブックから削除」ボタン', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       { type: 'node', id: 1001, name: 'テスト珈琲店', lat: 34.85, lon: 135.5, tags: null, memo: '', addedAt: null },
     ]))
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     const btn = screen.getByRole('button', { name: /スクラップブックから削除/ })
     expect(btn.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('保存済みボタンの1回タップでは確認帯が出る（削除されない）', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     // 追加
     fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
     // (#73 U2) 保存済みボタンのタップで確認帯が出る
@@ -577,7 +621,7 @@ describe('スクラップブックボタン（第2ピース）', () => {
   })
 
   it('確認帯のキャンセルで削除されない（確認帯が消える）', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
     fireEvent.click(screen.getByRole('button', { name: /スクラップブックから削除/ }))
     expect(screen.getByText('スクラップブックから削除しますか？')).toBeTruthy()
@@ -597,7 +641,7 @@ describe('スクラップブックボタン（第2ピース）', () => {
     ]))
     resetScrapbooksStore()
     const onMemoAdded = vi.fn()
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="sb_travel" onMemoAdded={onMemoAdded} />)
+    render(<MobileFacilityCard result={COFFEE} registrationBookId="sb_travel" onMemoAdded={onMemoAdded} />)
     fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
     expect(onMemoAdded).toHaveBeenCalledTimes(1)
     expect(onMemoAdded).toHaveBeenCalledWith('旅行')
@@ -615,14 +659,14 @@ describe('スクラップブックボタン（第2ピース）', () => {
     resetMemochoStore()
 
     // 登録先 = sb_travel: 同じ施設が sb_travel に登録済みなので保存済み表示
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="sb_travel" />)
+    render(<MobileFacilityCard result={COFFEE} registrationBookId="sb_travel" />)
     expect(screen.getByRole('button', { name: /スクラップブックから削除/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /スクラップブックに追加/ })).toBeNull()
 
     cleanup()
 
     // 登録先 = default: sb_travel に登録済みだが default には未登録なので「スクラップブックに追加」
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="default" />)
+    render(<MobileFacilityCard result={COFFEE} registrationBookId="default" />)
     expect(screen.getByRole('button', { name: /スクラップブックに追加/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /スクラップブックから削除/ })).toBeNull()
   })
@@ -641,7 +685,7 @@ describe('スクラップブックボタン（第2ピース）', () => {
     resetMemochoStore()
 
     // 登録先 = sb_travel: 登録済みなので削除確認帯が出る
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} registrationBookId="sb_travel" />)
+    render(<MobileFacilityCard result={COFFEE} registrationBookId="sb_travel" />)
     fireEvent.click(screen.getByRole('button', { name: /スクラップブックから削除/ }))
     expect(screen.getByText('スクラップブックから削除しますか？')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '削除する' }))
@@ -662,7 +706,7 @@ describe('スクラップブックボタン（第2ピース）', () => {
     })
     try {
       const onMemoFailed = vi.fn()
-      render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} onMemoFailed={onMemoFailed} />)
+      render(<MobileFacilityCard result={COFFEE} onMemoFailed={onMemoFailed} />)
       fireEvent.click(screen.getByRole('button', { name: /スクラップブックに追加/ }))
       expect(onMemoFailed).toHaveBeenCalledTimes(1)
     } finally {
@@ -683,7 +727,7 @@ describe('MobileFacilityCard: 作業スペース系 電源・Wi-Fi', () => {
     ]
     for (const tags of targets) {
       cleanup()
-      render(<MobileFacilityCard result={{ type: 'node', id: 40, tags: { ...tags, name: 'テスト施設' } }} onOpen={vi.fn()} />)
+      render(<MobileFacilityCard result={{ type: 'node', id: 40, tags: { ...tags, name: 'テスト施設' } }} />)
       expect(screen.getByText('電源')).toBeTruthy()
       expect(screen.getByText('Wi-Fi')).toBeTruthy()
     }
@@ -699,37 +743,37 @@ describe('MobileFacilityCard: 作業スペース系 電源・Wi-Fi', () => {
     ]
     for (const tags of outOfScope) {
       cleanup()
-      render(<MobileFacilityCard result={{ type: 'node', id: 41, tags: { ...tags, name: 'テスト施設' } }} onOpen={vi.fn()} />)
+      render(<MobileFacilityCard result={{ type: 'node', id: 41, tags: { ...tags, name: 'テスト施設' } }} />)
       expect(screen.queryByText('電源')).toBeNull()
       expect(screen.queryByText('Wi-Fi')).toBeNull()
     }
   })
 
   it('電源: socket 系キーが no 以外ならあり（socket:count のみでも）', () => {
-    render(<MobileFacilityCard result={{ type: 'node', id: 46, tags: { amenity: 'library', name: 'E', 'socket:count': '2' } }} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={{ type: 'node', id: 46, tags: { amenity: 'library', name: 'E', 'socket:count': '2' } }} />)
     const badge = screen.getByText('⚡ あり')
     expect(badge.className).toContain('bg-emerald-50')
   })
 
   it('両方未登録なら「未登録」が2つ（電源・Wi-Fi それぞれ）', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     expect(screen.getAllByText('未登録')).toHaveLength(2)
   })
 
   it('電源・Wi-Fi は独立に判定される（片方だけ登録されたケース）', () => {
     // wifi あり・power 未登録
-    render(<MobileFacilityCard result={{ type: 'node', id: 49, tags: { amenity: 'cafe', name: 'H', internet_access: 'wired' } }} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={{ type: 'node', id: 49, tags: { amenity: 'cafe', name: 'H', internet_access: 'wired' } }} />)
     expect(screen.getByText('📶 あり')).toBeTruthy()
     expect(screen.getByText('未登録')).toBeTruthy()
     cleanup()
     // wifi なし・power あり
-    render(<MobileFacilityCard result={{ type: 'node', id: 50, tags: { amenity: 'cafe', name: 'I', internet_access: 'no', power_supply: 'yes' } }} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={{ type: 'node', id: 50, tags: { amenity: 'cafe', name: 'I', internet_access: 'no', power_supply: 'yes' } }} />)
     expect(screen.getByText('📶 なし')).toBeTruthy()
     expect(screen.getByText('⚡ あり')).toBeTruthy()
   })
 
   it('既存の表示（基本項目・- の表記）は壊れない（COFFEE: 電話・Webサイト未登録で「-」2つ）', () => {
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     expect(screen.getAllByText('-')).toHaveLength(2)
     expect(screen.getByText('電話')).toBeTruthy()
     expect(screen.getByText('Webサイト')).toBeTruthy()
@@ -742,7 +786,7 @@ describe('MobileFacilityCard: 施設名の左のアイコン', () => {
   const iconImg = (container) => container.querySelector('img')
 
   it('OSMタグから対応表で決まったアイコン画像が名前の左に表示される（cafe → cafe.png）', () => {
-    const { container } = render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    const { container } = render(<MobileFacilityCard result={COFFEE} />)
     const img = iconImg(container)
     expect(img).toBeTruthy()
     expect(img.alt).toBe('')
@@ -756,14 +800,14 @@ describe('MobileFacilityCard: 施設名の左のアイコン', () => {
 
   it('subtag 判定が効く（寺院+religion=buddhist → buddhist.png）', () => {
     const { container } = render(
-      <MobileFacilityCard result={{ type: 'node', id: 60, tags: { name: '某寺', amenity: 'place_of_worship', religion: 'buddhist' } }} onOpen={vi.fn()} />
+      <MobileFacilityCard result={{ type: 'node', id: 60, tags: { name: '某寺', amenity: 'place_of_worship', religion: 'buddhist' } }} />
     )
     expect(iconImg(container).getAttribute('src')).toBe(`${import.meta.env.BASE_URL}icons/buddhist.png`)
   })
 
   it('タグが無い・対応表に無い場合は fallback アイコン（marker-stroked.png）を表示する', () => {
     const { container } = render(
-      <MobileFacilityCard result={{ type: 'node', id: 61, tags: { name: '謎の施設', foo: 'bar' } }} onOpen={vi.fn()} />
+      <MobileFacilityCard result={{ type: 'node', id: 61, tags: { name: '謎の施設', foo: 'bar' } }} />
     )
     expect(iconImg(container).getAttribute('src')).toBe(`${import.meta.env.BASE_URL}icons/marker-stroked.png`)
   })
@@ -869,7 +913,10 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
       .toBe('https://x.com/coffee_news')
     expect(screen.getAllByRole('link')).toHaveLength(4)
     expect(screen.queryByText('営業時間')).toBeNull()
-    expect(screen.queryByText(/♿|Wi-Fi/)).toBeNull()
+    // 右下の設備アイコン（♿/📶 チップ）は常時表示。車椅子テキストバッジと
+    // Wi-Fi 行（詳細内）は折りたたみ中は出ない
+    expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
+    expect(screen.queryByText('Wi-Fi')).toBeNull()
 
     const details = screen.getByRole('button', { name: '施設情報' })
     expect(details.previousElementSibling.querySelector('a').getAttribute('href')).toBe('tel:06-1234-5678')
@@ -877,7 +924,8 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
     expect(details.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText('営業時間')).toBeTruthy()
     expect(screen.getByText('Wi-Fi')).toBeTruthy()
-    expect(screen.getByText(/♿/)).toBeTruthy()
+    // 詳細内の車椅子バッジ＋右下チップの2か所に ♿ が出る
+    expect(screen.getAllByText(/♿/).length).toBeGreaterThanOrEqual(2)
     fireEvent.click(details)
     expect(screen.queryByText('営業時間')).toBeNull()
     expect(onSelect).not.toHaveBeenCalled()
@@ -899,7 +947,7 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
 
   it('座標があるカードは生成完了後にサムネイル（dataURL）が表示される', async () => {
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
-    const { container } = render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} showMapThumb />)
+    const { container } = render(<MobileFacilityCard result={COFFEE} showMapThumb />)
     await waitFor(() => expect(mapCapture.captureMapImage).toHaveBeenCalledWith(34.85, 135.5, 17))
     await waitFor(() => expect(thumbImg(container)).toBeTruthy())
     const img = thumbImg(container)
@@ -910,46 +958,42 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
     expect(screen.getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
   })
 
-  it('サムネイルのタップで onOpen(result) が呼ばれる（role=button・aria-label は施設名行と同一）', async () => {
+  it('サムネイルは percent 高さでなく flex の伸縮で帯を埋める（横長写真でも上下余白にならない）', async () => {
+    // 回帰防止: img（置換要素）を height:100%（h-full）で広げると、解決できない環境で
+    // 本来の縦横比の高さに落ち込み横長写真で帯内に余白が出る。親を flex・img を
+    // self-stretch にして Flexbox の使われる高さで広げる方式を確認する。
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
-    const onOpen = vi.fn()
-    render(<MobileFacilityCard result={COFFEE} onOpen={onOpen} showMapThumb />)
-    // 施設名行とサムネイルの2つの「テスト珈琲店の詳細を表示」ボタンが並ぶ
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'テスト珈琲店の詳細を表示' })).toHaveLength(2))
-    const [nameBtn, thumbBtn] = screen.getAllByRole('button', { name: 'テスト珈琲店の詳細を表示' })
-    fireEvent.click(thumbBtn)
-    expect(onOpen).toHaveBeenCalledTimes(1)
-    expect(onOpen).toHaveBeenCalledWith(COFFEE)
-    // 施設名行のタップでも開く（サムネイル有無にかかわらず）
-    fireEvent.click(nameBtn)
-    expect(onOpen).toHaveBeenCalledTimes(2)
+    const { container } = render(<MobileFacilityCard result={COFFEE} showMapThumb />)
+    await waitFor(() => expect(thumbImg(container)).toBeTruthy())
+    const img = thumbImg(container)
+    // img 自身は self-stretch ＋ object-cover（Flexbox の伸縮で全高・トリミング）
+    expect(img.className).toContain('self-stretch')
+    expect(img.className).toContain('object-cover')
+    // percent 高さ（h-full）や絶対配置（absolute）に依存しない
+    expect(img.className).not.toContain('h-full')
+    expect(img.className).not.toContain('absolute')
+    // 親が flex コンテナでなければ self-stretch が効かない
+    expect(img.parentElement.className).toContain('flex')
   })
 
   it('座標が無いカードはサムネイルが出ない（captureMapImage も呼ばれない）', async () => {
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
     const noCoords = { type: 'node', id: 200, name: '座標なし施設', tags: { name: '座標なし施設', amenity: 'cafe' } }
-    const { container, unmount } = render(<MobileFacilityCard result={noCoords} onOpen={vi.fn()} showMapThumb />)
+    const { container } = render(<MobileFacilityCard result={noCoords} showMapThumb />)
     await new Promise((r) => setTimeout(r, 0))
     expect(mapCapture.captureMapImage).not.toHaveBeenCalled()
     expect(thumbImg(container)).toBeNull()
     // カードは通常どおり表示される
     expect(screen.getByRole('heading', { name: '座標なし施設' })).toBeTruthy()
-    // サムネイルが無いカードでも施設名行のタップで詳細を開ける
-    unmount()
-    const onOpen = vi.fn()
-    render(<MobileFacilityCard result={noCoords} onOpen={onOpen} showMapThumb />)
-    fireEvent.click(screen.getByRole('button', { name: '座標なし施設の詳細を表示' }))
-    expect(onOpen).toHaveBeenCalledTimes(1)
-    expect(onOpen).toHaveBeenCalledWith(noCoords)
   })
 
   it('同一施設は生成が1回だけ（メモリキャッシュ・再表示で再生成しない）', async () => {
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
-    const { unmount } = render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} showMapThumb />)
+    const { unmount } = render(<MobileFacilityCard result={COFFEE} showMapThumb />)
     await waitFor(() => expect(mapCapture.captureMapImage).toHaveBeenCalledTimes(1))
     unmount()
     // 同一施設を再表示
-    const { container: c2 } = render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} showMapThumb />)
+    const { container: c2 } = render(<MobileFacilityCard result={COFFEE} showMapThumb />)
     // キャッシュ命中でサムネイルが表示され、captureMapImage は再呼び出しされない
     await waitFor(() => expect(thumbImg(c2)).toBeTruthy())
     expect(mapCapture.captureMapImage).toHaveBeenCalledTimes(1)
@@ -957,7 +1001,7 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
 
   it('生成失敗時は画像なしで通常どおり表示される（セッション内でリトライしない）', async () => {
     mapCapture.captureMapImage.mockResolvedValue(null)
-    const { container, unmount } = render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} showMapThumb />)
+    const { container } = render(<MobileFacilityCard result={COFFEE} showMapThumb />)
     await waitFor(() => expect(mapCapture.captureMapImage).toHaveBeenCalledTimes(1))
     // 失敗後もサムネイルは出ず、カードは通常どおり
     await waitFor(() => expect(thumbImg(container)).toBeNull())
@@ -965,13 +1009,6 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
     // リトライしない（生成は1回のみ）
     await new Promise((r) => setTimeout(r, 0))
     expect(mapCapture.captureMapImage).toHaveBeenCalledTimes(1)
-    // サムネイルが無いカードでも施設名行のタップで詳細を開ける
-    unmount()
-    const onOpen = vi.fn()
-    render(<MobileFacilityCard result={COFFEE} onOpen={onOpen} showMapThumb />)
-    fireEvent.click(screen.getByRole('button', { name: 'テスト珈琲店の詳細を表示' }))
-    expect(onOpen).toHaveBeenCalledTimes(1)
-    expect(onOpen).toHaveBeenCalledWith(COFFEE)
   })
 
   it('IntersectionObserver がある環境では、カードが画面に入ってから生成する（遅延生成）', async () => {
@@ -986,7 +1023,7 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
     const OriginalIO = global.IntersectionObserver
     global.IntersectionObserver = MockIO
     try {
-      const { container } = render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} showMapThumb />)
+      const { container } = render(<MobileFacilityCard result={COFFEE} showMapThumb />)
       // エフェクトが IO を作成するまで待つ
       await vi.waitFor(() => expect(instance).toBeTruthy())
       // まだ生成されていない（画面に入っていない）
@@ -1012,7 +1049,7 @@ describe('MobileFacilityCard: ローカル施設（#77 P1-3）', () => {
   }
 
   it('ローカル施設のカードに「手動追加」ラベルが出て、OSM 地物には出ない', () => {
-    render(<MobileFacilityCard result={LOCAL} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={LOCAL} />)
     expect(screen.getByText('手動追加')).toBeTruthy()
     // 種別ラベルは従来どおり tags から表示される
     expect(screen.getByText('喫茶店')).toBeTruthy()
@@ -1020,7 +1057,7 @@ describe('MobileFacilityCard: ローカル施設（#77 P1-3）', () => {
     expect(screen.queryByText('local/9f8e7d6c5b4a3210')).toBeNull()
 
     cleanup()
-    render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    render(<MobileFacilityCard result={COFFEE} />)
     expect(screen.queryByText('手動追加')).toBeNull()
     // OSM 地物は従来どおり OSM ID 行が表示される
     expect(screen.getByText('node/1001')).toBeTruthy()
@@ -1101,9 +1138,61 @@ describe('MobileFacilityCard: 種別バッジと＋ボタン右上の重なら�
   })
 
   it('非 compact カードでは琥珀バッジを出さず、種別情報行は従来どおり残る', () => {
-    const { container } = render(<MobileFacilityCard result={COFFEE} onOpen={vi.fn()} />)
+    const { container } = render(<MobileFacilityCard result={COFFEE} />)
     expect(typeBadgeEl(container)).toBeNull()
     expect(screen.getByText('種別')).toBeTruthy()
+  })
+})
+
+describe('カード右下の設備アイコン（card-corner-icons）', () => {
+  const withTags = (extra) => ({ type: 'node', id: 1001, name: 'テスト珈琲店', tags: { ...COFFEE.tags, ...extra } })
+
+  it('wheelchair=yes と internet_access=wlan が登録されていれば右下にアイコンが並ぶ', () => {
+    const { container } = render(<MobileFacilityCard result={withTags({ wheelchair: 'yes', internet_access: 'wlan' })} />)
+    const corner = container.querySelector('[data-testid="corner-icons"]')
+    expect(corner).toBeTruthy()
+    // 右下の絶対配置（＋ボタンは右上なのでタップ領域に影響しない）
+    expect(corner.className).toContain('absolute')
+    expect(corner.className).toContain('bottom-1')
+    expect(corner.className).toContain('right-1')
+    expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Wi-Fi対応' })).toBeTruthy()
+    // 並び順: 車椅子 → Wi-Fi
+    expect([...corner.children].map((el) => el.getAttribute('title')))
+      .toEqual(['車椅子対応', 'Wi-Fi対応'])
+  })
+
+  it('wheelchair=limited は区別できる表示（条件付きの aria-label）になる', () => {
+    render(<MobileFacilityCard result={withTags({ wheelchair: 'limited' })} />)
+    expect(screen.getByRole('img', { name: '車椅子一部対応（条件付き）' })).toBeTruthy()
+  })
+
+  it('wheelchair=no は「非対応」と分かる表示になる', () => {
+    render(<MobileFacilityCard result={withTags({ wheelchair: 'no' })} />)
+    expect(screen.getByRole('img', { name: '車椅子非対応' })).toBeTruthy()
+  })
+
+  it('power_supply=yes なら電源アイコンも同じ並びで出る', () => {
+    render(<MobileFacilityCard result={withTags({ power_supply: 'yes' })} />)
+    expect(screen.getByRole('img', { name: '電源あり' })).toBeTruthy()
+  })
+
+  it('未登録（タグなし）なら右下のアイコンは出ない', () => {
+    const { container } = render(<MobileFacilityCard result={COFFEE} />)
+    expect(container.querySelector('[data-testid="corner-icons"]')).toBeNull()
+  })
+
+  it('compact カードでも＋ボタン（スクラップブックに追加）は従来どおり表示・動作する', () => {
+    resetMemochoStore()
+    localStorage.removeItem(SCRAPBOOKS_STORAGE_KEY)
+    resetScrapbooksStore()
+    const { container } = render(
+      <MobileFacilityCard result={withTags({ wheelchair: 'yes' })} onSelect={vi.fn()} />
+    )
+    const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
+    expect(addBtn.className).toContain('card-action-btn')
+    // アイコン群はタップを横取りしない（pointer-events-none）
+    expect(container.querySelector('[data-testid="corner-icons"]').className).toContain('pointer-events-none')
   })
 })
 

@@ -71,6 +71,24 @@ describe('barrierFreeToMapGeoJSON', () => {
     expect(fc.features[0].properties.route).toBe(true)
   })
 
+  it('highway=pedestrian の way も footway と同じく LineString で描画される', () => {
+    const geom = [[135.48, 34.67], [135.481, 34.671], [135.482, 34.672]]
+    const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'pedestrian', tactile_paving: 'yes' }, 'yes', geom)])
+    expect(fc.features).toHaveLength(1)
+    expect(fc.features[0].geometry).toEqual({ type: 'LineString', coordinates: geom })
+    expect(fc.features[0].properties.pass).toBe('good')
+  })
+
+  it('area=yes の pedestrian（閉じたウェイ・広場）も破綻せず輪郭の LineString になる', () => {
+    // 広場: 始点と終点が同じ閉じたウェイ。面ではなく輪郭の LineString として描画される
+    const closed = [[135.48, 34.67], [135.481, 34.67], [135.481, 34.671], [135.48, 34.67], [135.48, 34.67]]
+    const fc = barrierFreeToMapGeoJSON([wayResult(1, { highway: 'pedestrian', area: 'yes' }, null, closed)])
+    expect(fc.features).toHaveLength(1)
+    expect(fc.features[0].geometry.type).toBe('LineString')
+    expect(fc.features[0].geometry.coordinates).toEqual(closed)
+    expect(fc.features[0].properties.kind).toBe('way')
+  })
+
   it('tactile_paving タグが無い way は route プロパティを持たない', () => {
     const fc = barrierFreeToMapGeoJSON([wayResult(2, { highway: 'footway' }, null, [[135.48, 34.67], [135.481, 34.67]])])
     expect('route' in fc.features[0].properties).toBe(false)
@@ -314,6 +332,12 @@ describe('passabilityOf（通りやすさ判定）', () => {
 
   it('歩道: 情報なし → unknown', () => {
     expect(passabilityOf(wayResult(1, { highway: 'footway' }, null, geom))).toBe('unknown')
+  })
+
+  it('歩行者専用道路（highway=pedestrian）も footway と同じ判定', () => {
+    expect(passabilityOf(wayResult(1, { highway: 'pedestrian', wheelchair: 'no' }, null, geom))).toBe('hard')
+    expect(passabilityOf(wayResult(1, { highway: 'pedestrian', tactile_paving: 'yes' }, 'yes', geom))).toBe('good')
+    expect(passabilityOf(wayResult(1, { highway: 'pedestrian' }, null, geom))).toBe('unknown')
   })
 
   it('縁石/横断歩道: kerb=flush → good', () => {

@@ -187,6 +187,44 @@ describe('SET_RESULTS: 目的ごとの初期種別フィルタ（#xx「買う」
     expect(s.resultFilters.catFilter).toEqual(null)
   })
 
+  it('他目的では古いcatFilterをリセットし、新しい目的の初期フィルタを再適用する（再検索での残値バグ）', () => {
+    // ユーザー報告（2026-12-19）: 「移動・交通」検索で全件表示なのに
+    // 「種別: 選択なし」（全チェック外）になる矛盾。原因は別の検索（例:「買う」）
+    // の残値 catFilter。SET_RESULTS でラベルが結果に1つも存在しない残値を
+    // リセット（null）し、新しい目的の初期除外（駐車場（月極・専用））を再適用する。
+    const results = [
+      { type: 'node', id: 1, tags: { shop: 'convenience' } },
+      { type: 'node', id: 2, tags: { amenity: 'vending_machine' } },
+    ]
+    let s = mapState()
+    s = appReducer(s, { type: 'SET_SIMPLE_SEARCH', payload: { purpose: '買う' } })
+    s = appReducer(s, { type: 'SET_RESULTS', payload: results })
+    expect(s.resultFilters.catFilter).toEqual(['コンビニエンスストア'])
+
+    // 別の検索（「移動・交通」）: 結果に「コンビニエンスストア」は存在しない
+    const transportResults = [
+      { type: 'node', id: 3, tags: { railway: 'station' } },
+      { type: 'way', id: 4, tags: { amenity: 'parking', access: 'private' } },
+    ]
+    s = appReducer(s, { type: 'SET_SIMPLE_SEARCH', payload: { purpose: '移動・交通' } })
+    s = appReducer(s, { type: 'SET_RESULTS', payload: transportResults })
+    expect(s.resultFilters.purposeFilter).toBe('移動・交通')
+    // 残値はリセットされ、初期除外（月極駐車場）つきの新しいラベルになる
+    expect(s.resultFilters.catFilter).toEqual(['鉄道の停車場/駅'])
+  })
+
+  it('catFilterのラベルが新結果と一部でも一致する場合はリセットしない（ユーザー選択を尊重）', () => {
+    const results = [
+      { type: 'node', id: 1, tags: { amenity: 'cafe' } },
+      { type: 'node', id: 2, tags: { leisure: 'park' } },
+    ]
+    let s = withResults(mapState())
+    s = appReducer(s, { type: 'SET_RESULT_FILTERS', payload: { catFilter: ['喫茶店', 'コンビニエンスストア'] } })
+    s = appReducer(s, { type: 'SET_RESULTS', payload: results })
+    // 喫茶店が結果にあれば残値扱いせず維持（部分的絞り込みで表示は一致している）
+    expect(s.resultFilters.catFilter).toEqual(['喫茶店', 'コンビニエンスストア'])
+  })
+
   it('他目的（食べる）では初期catFilterは設定されない（自販機が結果にあっても）', () => {
     const results = [
       { type: 'node', id: 1, tags: { amenity: 'cafe' } },

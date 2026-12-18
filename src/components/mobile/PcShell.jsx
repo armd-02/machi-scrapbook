@@ -7,7 +7,6 @@ import MobileSearchTab from './MobileSearchTab'
 import MobileListTab from './MobileListTab'
 import MobileOtherTab from './MobileOtherTab'
 import MemochoSection from './MemochoSection'
-import MobileFacilityDetail from './MobileFacilityDetail'
 import AppHeader from '../AppHeader'
 
 /**
@@ -29,9 +28,6 @@ import AppHeader from '../AppHeader'
  *   フッターの active は右ペインの選択に従う（'list' は「検索」が active）。
  * - 「その他」は右ペインの中で表示される（左ペインはそのまま表示される）。
  *
- * 施設詳細シート（MobileFacilityDetail）は従来どおりオーバーレイで、
- * 左ペインの地図マーカーと右ペインの一覧・メモ帳カードの両方から開ける。
- *
  * ヘッダーのタイトルボタンは左ペインを一般トップへ戻す（右ペインは保持）。
  *
  * 左ペインは常時表示されるため、地図の表示領域は左右ペイン切替で変わらない。
@@ -42,8 +38,6 @@ export default function PcShell() {
   const { state, dispatch } = useApp()
   // 右ペインの内容: 'list' | 'memo' | 'other'（初期: メモ帳）
   const [rightTab, setRightTab] = useState('memo')
-  // 施設詳細シートの状態 { result, origin }
-  const [detail, setDetail] = useState(null)
   // (#80) 画面 ↔ state.screen 同期（ブックマーク・URL連動）
   //
   // PC は2ペインのため、画面値はローカル状態の射影（完全な双射ではない）:
@@ -110,9 +104,6 @@ export default function PcShell() {
     }
   }, [rightTab, state.memochoView, dispatch])
 
-  const openDetail = (result, origin) => setDetail({ result, origin })
-  const closeDetail = () => setDetail(null)
-
   // (スクラップブックの＋ 追加2択) MemochoSection の「検索して追加」:
   // PC は検索ペインが常時表示のためタブ切替は不要。検索マップを
   // スクラップブック地図の現在中心へ移動するだけ（検索は自動実行しない）。
@@ -126,16 +117,13 @@ export default function PcShell() {
   // フッターの各ボタンは右ペインを1つに決める。
   // 「検索」は右ペインを一覧に（左ペインの検索ビューは変えない）。
   const selectTab = (id) => {
-    if (detail) setDetail(null)
     if (id === 'search') setRightTab('list')
     else setRightTab(id)   // 'memo' | 'other'
   }
 
-  // ヘッダーのタイトルボタン: 詳細シートが開いていれば閉じる。
-  // 左ペイン（検索）は常にトップ表示なので他にリセットする必要はない。右ペインの内容は保持する（pcLayout テストの仕様）。
-  const goTop = () => {
-    if (detail) setDetail(null)
-  }
+  // ヘッダーのタイトルボタン: 何もしない（右ペインの内容は保持する・pcLayout テストの仕様）。
+  // 左ペイン（検索）は常にトップ表示なのでリセットする必要はない。
+  const goTop = () => {}
 
   // フッターの active 表示: 右ペインが 'other' → 「その他」、
   // 'memo' → 「メモ帳」、'list' → 「検索」
@@ -167,7 +155,7 @@ export default function PcShell() {
           className="flex-1 min-w-0 min-h-0 relative"
         >
           <div data-testid="pc-right-list" hidden={rightTab !== 'list'} className="absolute inset-0">
-            <MobileListTab onOpenDetail={openDetail} />
+            <MobileListTab />
           </div>
           <div data-testid="pc-right-memo" hidden={rightTab !== 'memo'} className="absolute inset-0">
             <div className="h-full overflow-y-auto">
@@ -183,10 +171,6 @@ export default function PcShell() {
           </div>
         </div>
       </main>
-
-      {detail && (
-        <MobileFacilityDetail detail={detail} onClose={closeDetail} />
-      )}
     </div>
   )
 }

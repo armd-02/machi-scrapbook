@@ -124,6 +124,8 @@ $barrierFree = new SearchService(__DIR__ . '/../data', static function (string $
     return ['elements' => [
         ['type' => 'way', 'id' => 1, 'center' => $center,
             'tags' => ['highway' => 'footway', 'tactile_paving' => 'yes']],
+        ['type' => 'way', 'id' => 5, 'center' => $center,
+            'tags' => ['highway' => 'pedestrian']],
         ['type' => 'node', 'id' => 2, 'tags' => ['highway' => 'crossing', 'tactile_paving' => 'no']] + $center,
         ['type' => 'node', 'id' => 3, 'tags' => ['traffic_signals:sound' => 'yes']] + $center,
         ['type' => 'relation', 'id' => 4, 'center' => $center,
@@ -132,7 +134,7 @@ $barrierFree = new SearchService(__DIR__ . '/../data', static function (string $
 });
 $facilities = $barrierFree->searchFacilities(['bbox' => $bbox, 'category_id' => 'barrier_free']);
 foreach ([
-    'way[highway~"^(footway|path|steps)$"]', 'node[highway=crossing]', 'node[barrier=kerb]', 'node[kerb]',
+    'way[highway~"^(footway|path|steps|pedestrian)$"]', 'node[highway=crossing]', 'node[barrier=kerb]', 'node[kerb]',
     'node["traffic_signals:sound"]', 'node["traffic_signals:vibration"]', 'nw[highway=elevator]',
     'nw[amenity=toilets]', 'nw[parking_space=disabled]', 'nw["ramp:wheelchair"]',
     'nwr[wheelchair~"^(yes|limited|no|designated)$"]', 'nwr["toilets:wheelchair"]',
@@ -147,7 +149,8 @@ checkSearch($byId[1]['label'] === '歩道（点字ブロックあり）'
     && $byId[2]['label'] === '横断歩道（点字ブロックなし）'
     && $byId[3]['label'] === '音声案内信号（点字ブロック未記録）'
     && $byId[4]['name'] === 'テストカフェ'
-    && str_ends_with($byId[4]['label'], '（点字ブロック未記録）'),
+    && str_ends_with($byId[4]['label'], '（点字ブロック未記録）')
+    && $byId[5]['label'] === '歩行者専用道路（点字ブロック未記録）',
     'バリアフリーの種別、点字ブロックの状態、既存の施設名');
 
 echo "search smoke passed\n";

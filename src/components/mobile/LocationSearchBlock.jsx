@@ -124,7 +124,10 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
             </button>
           </div>
         )}
-        {/* 地図の位置と表示範囲を保持するため、タブを切り替えてもマウントは維持する。 */}
+        {/* 地図の位置と表示範囲を保持するため、タブを切り替えてもマウントは維持する。
+            (#xx 2026-12-19) visible を MapView に渡し、タブ表示化
+            （false→true）時に最後に検索した場所（検索中心）へ再センターさせる
+            （ユーザー報告: 一度検索した後の「地図で検索」で地図が初期位置のままになる） */}
         <div
           role="tabpanel"
           id={`top-area-panel-${idPrefix}-mapArea`}
@@ -137,6 +140,7 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
           <div className="overflow-hidden rounded border border-[#eadfc6]">
             <div className="relative h-[240px]" style={mapHeight.containerStyle}>
               <MapView
+                visible={topAreaTab === 'mapArea'}
                 registerAsShared={registerAsShared}
                 onMapCreated={(map) => { mapRef.current = map }}
               />

@@ -12,7 +12,6 @@
  *   stroller                   ベビーカー
  *
  * 利用箇所:
- *   - MobileFacilityDetail（詳細シートの「バリアフリー情報」セクション）
  *   - MobileFacilityCard（車椅子バッジ）
  *   - ResultsPanel（PC一覧表の「バリアフリー」列）
  *   - MapView（マーカーポップアップ）

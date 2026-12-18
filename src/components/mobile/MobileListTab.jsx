@@ -13,7 +13,6 @@ import WorkspaceToolPanel from './WorkspaceToolPanel'
 import WorkspaceFilters from './WorkspaceFilters'
 import WorkspaceHeading from './WorkspaceHeading'
 import BarrierFreeLegend from '../BarrierFreeLegend'
-import BarrierFreeSummary from './BarrierFreeSummary'
 import AddFacilityFab from './AddFacilityFab'
 import {
   FilterInput, FilterSelect, FilterCheckbox, KEYWORD_LABEL
@@ -28,6 +27,7 @@ import { wheelchairState, wheelchairStateLabel, WHEELCHAIR_STATE_CLASSES } from 
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
+import BookEditForm from './BookEditForm'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
 import LocalOsmDetectedPanel from './LocalOsmDetectedPanel'
 import { isValidBbox } from '../../utils/searchBbox'
@@ -38,7 +38,8 @@ import { isLastSaveOk, useMemocho } from '../../hooks/useMemocho'
 import { memochoKeyOf } from '../../utils/memocho'
 import { useSearch } from '../../hooks/useSearch'
 import { buildSearchCriteria } from '../../utils/searchCriteria'
-import { DEFAULT_BOOK_NAME, MAX_BOOKS, normalizeBookId } from '../../utils/scrapbooks'
+import { DEFAULT_BOOK_NAME, DEFAULT_BOOK_ID, MAX_BOOKS, normalizeBookId } from '../../utils/scrapbooks'
+import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
 // (registration-sync-flow-review) 手動同期（公開地図へ反映）: スクラップブック画面と同じフロー
 import { useCmmSync } from '../../hooks/useCmmSync'
 import { useUnsyncedFlag } from '../../hooks/useUnsyncedFlag'
@@ -93,11 +94,9 @@ function useResearchArea(search) {
   }, [state, dispatch, search])
 }
 
-export default function MobileListTab({ onOpenDetail = null }) {
+export default function MobileListTab() {
   const { state } = useApp()
-  // (#70 Y4) バリアフリー一覧のカードから詳細を開く操作（シェル側の openDetail を渡す）。
-  // POI 一覧・スクラップブック一覧には渡さない（既存の選択動作のみ）。
-  return state.resultKind === 'barrier_free' ? <BarrierFreeMobileList onOpenDetail={onOpenDetail} /> : <PoiMobileList />
+  return state.resultKind === 'barrier_free' ? <BarrierFreeMobileList /> : <PoiMobileList />
 }
 
 /**
@@ -128,7 +127,7 @@ function FilterToggleButton({ open, active, summary, onToggle }) {
 function PoiMobileList() {
   const { state, dispatch } = useApp()
   const { results, status, resultFilters, searchSource, resultSample, resultCompound, resultContext } = state
-  const { books, create: createBook } = useScrapbooks()
+  const { books, create: createBook, rename: renameBook, remove: removeBook, setDescription: setBookDescription, setTheme: setBookTheme } = useScrapbooks()
   // (#76 V3) 登録先冊子はモジュールストア＋localStorage に持ち、一覧タブと詳細シートで共有する
   const { selectedRegistrationBookId, setRegistrationBookId } = useRegistrationBook()
   const [dismissedSample, setDismissedSample] = useState(null)
@@ -220,6 +219,9 @@ function PoiMobileList() {
   const bookPicker = useBookPicker()
   const registrationPickerRef = useRef(null)
   const [creatingBook, setCreatingBook] = useState(false)
+  // (results-book-edit) 登録冊子の編集フォーム（スクラップブック画面の「冊子の管理」と
+  // 同じ BookEditForm）。開いているときは登録冊子セレクトの下に出す
+  const [bookEditOpen, setBookEditOpen] = useState(false)
   const [createBookError, setCreateBookError] = useState('')
   const { open: bookPickerOpen, setOpen: setBookPickerOpen } = bookPicker
 
@@ -250,6 +252,11 @@ function PoiMobileList() {
   }
 
   const memocho = useMemocho()
+  // (results-book-edit) 編集対象（登録冊子）のアクティブメモ件数（削除確認の案内に表示）
+  const targetBookCount = useMemo(
+    () => memocho.active.filter((it) => normalizeBookId(it.bookId) === targetBookId).length,
+    [memocho.active, targetBookId]
+  )
   // (registration-sync-flow-review) 手動同期（公開地図へ反映）。スクラップブック画面
   // （MemochoSection）と同じ入口・同じフロー: 確認パネルのあと、登録冊子ではなく
   // 公開設定済みの全冊子が対象になる。未ログインなら OSM 認証へ進み、復帰後の同期は
@@ -260,6 +267,23 @@ function PoiMobileList() {
   // 無いときは表示しない（ユーザー依頼 2026-12-17）。無効化条件は不変
   const unsynced = useUnsyncedFlag()
   const [syncConfirmOpen, setSyncConfirmOpen] = useState(false)
+
+  // (results-book-edit) 編集フォームからの冊子削除: スクラップブック画面の
+  // handleDeleteBook と同じく、メモを「デフォルト」へ移してから削除し、
+  // 公開済みなら静かに同期する（公開マップへの残存を防ぐ）
+  const handleEditBookDelete = (bookId) => {
+    const book = books.find((entry) => entry.id === bookId)
+    if (!book || bookId === DEFAULT_BOOK_ID || cmmSync.syncing) return false
+    if (!queueDeletedBookKey(book.bookKey)) return false
+    memocho.moveBook(bookId, DEFAULT_BOOK_ID)
+    if (!removeBook(bookId)) return false
+    // 削除した冊子が登録冊子なら登録先を「デフォルト」に戻す
+    // （setRegistrationBookId は不正値・未選択を 'default' に正規化して保存する）
+    if (bookId === targetBookId) setRegistrationBookId('')
+    const session = getCmmOsmSession()
+    if (session) cmmSync.runSync(session, { silent: true })
+    return true
+  }
   const hasPublicBook = books.some((b) => b != null && b.public === true)
   const syncTargetBooks = useMemo(
     () => books.filter((b) => b != null && b.public === true)
@@ -354,6 +378,12 @@ function PoiMobileList() {
       onSelect={(id) => {
         setRegistrationBookId(id)
         setBulkDeleteConfirm(false)
+      }}
+      onEdit={(id) => {
+        // 編集は選択中の冊子に対する操作: 選んだ冊子を登録冊子にして編集フォームを開く
+        setRegistrationBookId(id)
+        setBulkDeleteConfirm(false)
+        setBookEditOpen(true)
       }} />
   )
 
@@ -506,34 +536,40 @@ function PoiMobileList() {
                 </div>
               ) : (
                 <>
-                  <span aria-live="polite" className="text-sm text-slate-700">{selectedItems.length}件選択中</span>
-                  <button type="button" onClick={() => setCheckedKeys(new Set(visible.map(memochoKeyOf)))}
-                    disabled={visible.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
-                    全て選択
-                  </button>
-                  <button type="button" onClick={() => setCheckedKeys(new Set())}
-                    disabled={selectedItems.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
-                    全て解除
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleBulkAdd}
-                    disabled={!targetBookId || selectedItems.length === registeredCount}
-                    className="min-h-11 shrink-0 rounded-lg border border-primary-600 bg-primary-600 px-4 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    追加
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      bookPicker.setOpen(false)
-                      setBulkDeleteConfirm(true)
-                    }}
-                    disabled={registeredCount === 0}
-                    className="min-h-11 rounded-lg border border-rose-300 bg-white px-4 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    削除
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span aria-live="polite" className="text-sm text-slate-700">{selectedItems.length}件選択中</span>
+                    <button type="button" onClick={() => setCheckedKeys(new Set(visible.map(memochoKeyOf)))}
+                      disabled={visible.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
+                      全て選択
+                    </button>
+                    <button type="button" onClick={() => setCheckedKeys(new Set())}
+                      disabled={selectedItems.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
+                      全て解除
+                    </button>
+                  </div>
+                  {/* (選択ボタン名) 意味が伝わるよう「選択を冊子へ追加／から削除」と明記。
+                      2ボタンは1行に並べ（flex-1で折り返し・はみ出しなし）スマホ幅でも収める。 */}
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleBulkAdd}
+                      disabled={!targetBookId || selectedItems.length === registeredCount}
+                      className="min-h-11 flex-1 whitespace-nowrap rounded-lg border border-primary-600 bg-primary-600 px-2 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      選択を冊子へ追加
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        bookPicker.setOpen(false)
+                        setBulkDeleteConfirm(true)
+                      }}
+                      disabled={registeredCount === 0}
+                      className="min-h-11 flex-1 whitespace-nowrap rounded-lg border border-rose-300 bg-white px-2 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      選択を冊子から削除
+                    </button>
+                  </div>
                 </>
               )}
             </div>
@@ -571,6 +607,24 @@ function PoiMobileList() {
             )}
           </button>
           {registrationBookList}
+        </div>
+      )}
+      {/* (results-book-edit) 登録冊子の編集: スクラップブック画面の「冊子の管理」と
+          同じ BookEditForm を使う（編集は選択中の冊子に対する操作） */}
+      {hasResults && bookEditOpen && (
+        <div className="scrap-paper mx-3 mt-2 shrink-0 p-2">
+          <BookEditForm
+            book={targetBook}
+            emptyHint="上の一覧から編集する冊子を選んでください。"
+            onRename={renameBook}
+            onSetDescription={setBookDescription}
+            onSetTheme={setBookTheme}
+            onDelete={handleEditBookDelete}
+            bookCount={targetBookCount}
+            onDeleted={() => setBookEditOpen(false)}
+            onClose={() => setBookEditOpen(false)}
+            closeLabel="設定を閉じる"
+          />
         </div>
       )}
       {creatingBook && (
@@ -699,7 +753,7 @@ function PoiMobileList() {
  * 名称は name タグがなければ barrierFreeLabel（タグから生成した表示名）を表示する。
  * フィルタは名称・要素種別のみに絞る（カテゴリ・Webサイト・属性欠落は対象外）。
  */
-function BarrierFreeMobileList({ onOpenDetail = null }) {
+function BarrierFreeMobileList() {
   const { state, dispatch } = useApp()
   const { results, status, resultFilters, searchSource, resultSample } = state
 
@@ -806,10 +860,6 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
               {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
               {narrowing ? '（フィルタ適用中）' : ''}
             </p>
-
-            {/* データの充実度（参考）: 点字ブロック等の登録状況を可視化し充実を促す。
-                集計対象はフィルタ適用前の results 全体。歩道が0件なら表示しない */}
-            <div className="px-3 empty:hidden pb-2"><BarrierFreeSummary results={results} /></div>
 
             {/* (共通フィルタバー) コントロールは ResultFilterBar 共用。
                 折りたたみ式（POI一覧・スクラップブックと同じ）で初期は閉じる */}
@@ -940,7 +990,6 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
                   distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
                   selected={selectedKey === `${r.type}/${r.id}`}
                   onSelect={selectFeature}
-                  onOpen={onOpenDetail}
                   extraBadges={barrierFreeBadges(r)}
                 />
               ))}
@@ -960,7 +1009,6 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
                   distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
                   selected={selectedKey === `${r.type}/${r.id}`}
                   onSelect={selectFeature}
-                  onOpen={onOpenDetail}
                   extraBadges={barrierFreeBadges(r)}
                 />
               ))}
@@ -980,7 +1028,6 @@ function BarrierFreeMobileList({ onOpenDetail = null }) {
                   distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
                   selected={selectedKey === `${r.type}/${r.id}`}
                   onSelect={selectFeature}
-                  onOpen={onOpenDetail}
                   extraBadges={barrierFreeBadges(r)}
                 />
               ))}

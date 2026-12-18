@@ -20,8 +20,8 @@ import { tactilePavingState } from './barrierFreeResults'
 // 線（way）の色: 点字ブロックの登録状態による。
 // 明るいベクタベースマップ（OSMFJ）上で目立つよう高彩度の色を使う。
 // あり（緑）／なし（赤）／未記録（濃いグレー）。
-// (#xx) バリアフリー地図の描画は「通りやすさ」軸（PASSABILITY_COLORS）に移行したため、
-// この定数はデータ充実度の集計表示（BarrierFreeSummary）で引き続き使う。
+// (#xx) バリアフリー地図の描画は「通りやすさ」軸（PASSABILITY_COLORS）に移行済み。
+// この定数は現在のところ地図描画では使っていない（点字ブロック登録状態の配色）。
 export const TACTILE_LINE_COLORS = {
   yes: '#16a34a',      // 点字ブロックあり（緑）
   no: '#dc2626',       // 点字ブロックなし（濃い赤）
@@ -150,6 +150,8 @@ function isSteepIncline(incline, threshold = 8) {
 // wheelchair=no → hard / wheelchair=limited → caution / tactile_paving=no → caution /
 // |incline| >= 8% → caution / wheelchair=yes,designated か tactile_paving=yes → good /
 // それ以外 → unknown
+// (2026-12-19) 歩行者専用道路（highway=pedestrian）も footway と同じ判定を使う
+// （passabilityOf は bf.kind === 'way' すべてに適用されるため追加処理は不要）。
 function footwayPassability(tags) {
   const wheelchair = tags.wheelchair
   const tactile = tags.tactile_paving
@@ -221,6 +223,11 @@ export function rampGradientDirection(tags) {
  *
  * 線・点の仕分けは bf.kind（'way' / 'node' / 'relation'）で行う（仕様2）。
  * relation は中心点の Point として描画（node と同一の扱い）。
+ *
+ * (2026-12-19) 歩行者専用道路（highway=pedestrian）は footway と同じ扱い
+ * （LineString で描画し、pass は footwayPassability で判定）。
+ * area=yes の pedestrian（広場）は閉じたウェイになるが、既存の geometry 処理では
+ * 頂点列そのままの LineString（輪郭）になるだけで破綻しない（面描画はしない）。
  *
  * 描画に使えるジオメトリが無い要素（wayが1点未満、node/relationが座標なし）は除外する。
  * @param {Array} results - toStandardResults の出力

@@ -3,8 +3,7 @@
  *
  * 「生活者目線UI」方針: 施設カード・一覧表では「OSM生データ（node/way、
  * amenity=cafe など）」を主表示にせず、生活者の言葉で施設の種類を表示する。
- * OSM ID やタグ全文は補助情報として扱い（MobileFacilityDetail 等で）非表示の
- * 詳細部に退ける。
+ * OSM ID やタグ全文は補助情報として扱い、カードの主表示から退ける。
  *
  * 解決順序:
  *   1. iDプリセット由来の辞書（src/data/presetLabels.js、

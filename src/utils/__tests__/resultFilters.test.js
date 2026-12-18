@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest'
 import {
   applyResultFilters, hasActiveFilters, cuisineFacetValues, genreFacetGroups,
   matchesKeyword, matchesWifi, matchesWiki, matchesPower, matchesWheelchair, matchesRating,
-  normalizeWheelchair, initialCategoryFilterForPurpose, categoryTypeLabel,
+  normalizeWheelchair, initialCategoryFilterForPurpose, categoryTypeLabel, isStaleCategoryFilter,
 } from '../resultFilters'
 
 const cafe = { type: 'node', id: 1, tags: { amenity: 'cafe' } }
@@ -120,6 +120,36 @@ describe('initialCategoryFilterForPurpose / categoryTypeLabel (#xx)', () => {
 
   it('「買う」: 結果が空の場合は null', () => {
     expect(initialCategoryFilterForPurpose('買う', [])).toBeNull()
+  })
+
+  it('isStaleCategoryFilter: 選択ラベルが結果に1つも無ければ true', () => {
+    // 別の検索の残値（例: 「買う」の残値で「移動・交通」結果に表示される状況）
+    expect(isStaleCategoryFilter(['コンビニエンスストア'], [cafe, park])).toBe(true)
+    // 空配列（明示的な選択なし＝実際に0件）は stale ではない
+    expect(isStaleCategoryFilter([], [cafe, park])).toBe(false)
+    // null（未設定＝すべて）は stale ではない
+    expect(isStaleCategoryFilter(null, [cafe, park])).toBe(false)
+    // 結果が空の場合は stale ではない（ミラー再導出対象外の方針と同じ）
+    expect(isStaleCategoryFilter(['喫茶店'], [])).toBe(false)
+    // 1つでも一致すれば stale ではない（部分的な絞り込みは表示と一致している）
+    expect(isStaleCategoryFilter(['喫茶店', 'コンビニエンスストア'], [cafe, park])).toBe(false)
+    // 文字列値も正規化して判定される
+    expect(isStaleCategoryFilter('カフェ', [cafe, park])).toBe(true)
+  })
+
+  it('再検索での残値catFilterはapplyResultFiltersでは全件表示になる（旧互換）→ isStaleCategoryFilterで検出できる', () => {
+    // ユーザー報告（2026-12-19）: 別の検索の残値で全件表示なのに
+    // 「種別: 選択なし」と表示される矛盾の再現。
+    // 残値catFilter（結果に存在しないラベル）では絞り込みされず全件表示になる
+    const results = [
+      { type: 'node', id: 10, tags: { railway: 'station' } },
+      { type: 'way', id: 11, tags: { amenity: 'parking', access: 'private' } },
+    ]
+    const out = applyResultFilters(results, { ...BASE, catFilter: ['コンビニエンスストア'] })
+    expect(out.map((r) => r.id)).toEqual([10, 11])
+    // この状態を isStaleCategoryFilter が true と判定すれば、状態側でリセットして
+    // 表示と実際の絞り込みを一致させられる
+    expect(isStaleCategoryFilter(['コンビニエンスストア'], results)).toBe(true)
   })
 
   it('他目的（食べる・遊ぶ・巡る）は null（除外なし）', () => {

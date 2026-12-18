@@ -75,6 +75,29 @@ describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設�
     request.mockRestore()
   })
 
+  it('サムネイルは percent 高さでなく flex の伸縮で帯を埋める（横長写真でも上下余白にならない）', async () => {
+    // 回帰防止: img（置換要素）を height:100%（h-full）で広げると、解決できない環境で
+    // 本来の縦横比の高さに落ち込み横長写真で帯内に余白が出る。親を flex・img を
+    // self-stretch にして Flexbox の使われる高さで広げる方式を確認する。
+    // （写真・地図サムネイルとも同じ img 要素・同じクラスなので地図サムネイルで検証する）
+    const { container } = renderRow()
+    const thumb = await waitFor(() => {
+      const img = container.querySelector('img[src^="data:image/jpeg"]')
+      if (!img) throw new Error('地図サムネイルがまだ表示されていない')
+      return img
+    })
+    // img 自身は self-stretch ＋ object-cover（Flexbox の伸縮で全高・トリミング）
+    expect(thumb.className).toContain('self-stretch')
+    expect(thumb.className).toContain('object-cover')
+    // percent 高さ（h-full）や絶対配置（absolute）に依存しない
+    expect(thumb.className).not.toContain('h-full')
+    expect(thumb.className).not.toContain('absolute')
+    // 親（帯）が flex コンテナでなければ self-stretch が効かない
+    const strip = thumb.parentElement
+    expect(strip.className).toContain('flex')
+    expect(strip.className).toContain('self-stretch')
+  })
+
   beforeEach(() => {
     resetThumbState()
     vi.clearAllMocks()
@@ -188,5 +211,25 @@ describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設�
     } finally {
       request.mockRestore()
     }
+  })
+})
+
+describe('PublicMapRow: 右下の設備アイコン（card-corner-icons）', () => {
+  afterEach(cleanup)
+  it('wheelchair / internet_access / power_supply の登録アイコンが並ぶ（アプリ側カードと同じ）', () => {
+    renderRow({
+      tags: { ...ITEM.tags, wheelchair: 'yes', internet_access: 'wlan', power_supply: 'yes' },
+    }, false)
+    expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Wi-Fi対応' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: '電源あり' })).toBeTruthy()
+    const corner = document.querySelector('[data-testid="corner-icons"]')
+    expect(corner.className).toContain('bottom-1')
+    expect(corner.className).toContain('right-1')
+  })
+
+  it('タグが登録されていなければ右下のアイコンは出ない', () => {
+    renderRow({}, false)
+    expect(document.querySelector('[data-testid="corner-icons"]')).toBeNull()
   })
 })

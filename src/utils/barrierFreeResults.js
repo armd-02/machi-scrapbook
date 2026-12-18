@@ -244,7 +244,8 @@ function segmentIntersectsBbox(x1, y1, x2, y2, bbox) {
 
 /**
  * 要素型の日本語ラベル（一覧表示用）
- * - way: footway → 歩道, path → 歩行者用通路, それ以外 → 通路(タグ値)
+ * - way: footway → 歩道, path → 歩行者用通路, pedestrian → 歩行者専用道路,
+ *   それ以外 → 通路(タグ値)
  *   (#70) 追加対象を優先: エレベーター / 階段 / トイレ / 車椅子用駐車場 / スロープ
  * - node: 音+振動 → 音・振動案内信号, 音のみ → 音声案内信号,
  *         振動のみ → 振動案内信号, barrier=kerb か kerb タグ → 縁石
@@ -263,6 +264,9 @@ export function barrierFreeTypeLabel(result) {
     if (tags['ramp:wheelchair'] === 'yes') return 'スロープ'
     if (tags.highway === 'footway') return '歩道'
     if (tags.highway === 'path') return '歩行者用通路'
+    // iD プリセット名は「歩行者天国」だが、ここでは「歩行者専用道路」とする
+    // （barrierFree.js の barrierFreeLabel / MCP 側 SearchService と統一）
+    if (tags.highway === 'pedestrian') return '歩行者専用道路'
     return tags.highway ? `通路(${tags.highway})` : '通路'
   }
   const hasSound = !!bf.hasSound
@@ -286,7 +290,8 @@ export function barrierFreeTypeLabel(result) {
  * summarizeBarrierFree の「歩道」集計（ways / yes / no / unknown /
  * totalLengthM / yesLengthM）の対象と、カードの点字ブロックバッジ・延長表示の対象。
  * 判定はタグ（種別）で行い、barrierFreeTypeLabel の種別判定と矛盾しない:
- * 「歩道」「歩行者用通路」のみの要素が true、エレベーター / 階段 / トイレ /
+ * 「歩道」「歩行者用通路」のみの要素が true、歩行者専用道路（highway=pedestrian）、
+ * エレベーター / 階段 / トイレ /
  * 車椅子用駐車場 / スロープ等の way は false。
  *
  * @param {object} result - 共通結果形状（tags を持つ）
@@ -329,6 +334,8 @@ export function barrierFreeGroup(result) {
   if (tags.barrier === 'kerb' || tags.kerb != null) return 'reference'
   if (tags.highway === 'footway') return 'reference'
   if (tags.highway === 'path') return 'reference'
+  // (2026-12-19) 歩行者専用道路も歩道・通路と同じ「移動時の参考」グループ
+  if (tags.highway === 'pedestrian') return 'reference'
   if (tags.highway === 'crossing') return 'reference'
   if (bf && (bf.hasSound || bf.hasVibration)) return 'reference'
 

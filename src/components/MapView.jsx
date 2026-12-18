@@ -263,8 +263,14 @@ export const BBOX_OVERLAY_LAYER_DEF = {
  *   (#63) 再マウント時の初期カメラ（[経度, 緯度]順）。モバイル検索タブで
  *   トップ⇄フォーム切替時に地図が再マウントされるため、前の表示範囲を
  *   引き継ぐのに使う（URL復元bboxのfitBoundsは従来どおり優先される）。
+ * @param {boolean} [visible=true] (#xx 2026-12-19) 地図が表示中かどうか
+ *   （「地図で検索」タブが選択されている等）。false→true への遷移（地図が
+ *   表示される）時に、検索済み（state.bbox が有効）なら最後に検索した場所
+ *   （検索中心）へカメラを再センターする。未検索（bboxなし）では何もしない。
+ *   初期マウントが visible=true の場合は既にアクティブとみなし再センターしない
+ *   （従来の挙動を維持。LocationSearchBlock は常に明示的に渡す）。
  */
-function MapView({ initialCamera = null, registerAsShared = true, onMapCreated = null }) {
+function MapView({ initialCamera = null, registerAsShared = true, onMapCreated = null, visible = true }) {
   // (#63/#59) 複数タブ（検索・その他）で MapView を使う場合、共有インスタンス
   // （getMapInstance）として登録するのは1つだけにする。検索タブ側は既定で
   // 登録し、その他タブ側は registerAsShared=false で登録しない（独自に mapRef
@@ -282,6 +288,12 @@ function MapView({ initialCamera = null, registerAsShared = true, onMapCreated =
   const pendingBboxFitRef = useRef(null)
   // (#xx) オーバーレイ矩形の同期済みbboxキー（同一範囲の重複setData防止）
   const overlayKeyRef = useRef(null)
+  // (#xx) アクティブ化再センター（2026-12-19）: 前回の visible 値
+  // （false→true 遷移でのみ再センターを実行するため）
+  const prevVisibleRef = useRef(visible)
+  // (#xx) アクティブ化再センターの保留フラグ（アクティブ化時点で地図未ロードまたは
+  // コンテナ非表示（サイズ0）のときに立て、loadイベント/ResizeObserverで表示確認後に適用）
+  const pendingActivateRef = useRef(false)
   const { state } = useApp()
 
   // (#47) 最新のstateを常に読むためのref（イベントハンドラで旧stateを防ぐ）
@@ -357,6 +369,24 @@ function MapView({ initialCamera = null, registerAsShared = true, onMapCreated =
     fittedBboxKeyRef.current = bboxKey(bbox)
   }
 
+  // (#xx 2026-12-19) 地図表示時の検索中心への再センター（「地図で検索」タブの
+  // アクティブ化: visible false→true 遷移時に呼ぶ）。最後に検索した場所
+  // （searchCenterOf(state.bbox)）へカメラを移動し、ズームはそのbboxが収まる
+  // 水準（applyBboxFit と同じ）。bbox の source 区分（geocode/municipality/
+  // search/url）に関わらず有効なbboxなら対象にする（state.bbox は「前回検索に
+  // 使用したBBOX」のため、いずれも「最後に検索した場所」である）。
+  // - 未検索（bboxなし・無効）: 移動しない（従来どおり）
+  // - 確定場所fitの保留（pendingBboxFitRef）があるときは、同じ目的地（state.bbox
+  //   と同一）なので保留をここで消費してまとめて適用する（後からload/ResizeObserver
+  //   の保留fit経路で二重適用されないようにする）
+  const recenterToSearch = (map) => {
+    const s = stateRef.current
+    const bbox = s.bbox
+    if (!bbox || !isValidBbox(bbox)) return
+    pendingBboxFitRef.current = null
+    applyBboxFit(map, bbox)
+  }
+
   // Initialize map
   useEffect(() => {
     if (!containerRef.current || mapInstanceRef.current) return
@@ -417,10 +447,24 @@ function MapView({ initialCamera = null, registerAsShared = true, onMapCreated =
 
       // (#xx) マウント時に保留されていた確定場所fitを適用
       const pendingFit = pendingBboxFitRef.current
+      let pendingFitApplied = false
       if (pendingFit && isValidBbox(pendingFit) &&
           FIT_BBOX_SOURCES.includes(stateRef.current.bboxSource)) {
         applyBboxFit(map, pendingFit)
         pendingBboxFitRef.current = null
+        pendingFitApplied = true
+      }
+
+      // (#xx 2026-12-19) アクティブ化の保留再センター: コンテナが表示中ならここで
+      // 適用する（直前に確定場所fitを適用した場合は同じ目的地なのでスキップ）。
+      // 非表示なら ResizeObserver に残す（表示時に正しいズームで適用される）
+      if (pendingActivateRef.current) {
+        const el = containerRef.current
+        const r = el ? el.getBoundingClientRect() : null
+        if (r && r.width > 0 && r.height > 0) {
+          pendingActivateRef.current = false
+          if (!pendingFitApplied) recenterToSearch(map)
+        }
       }
     })
 
@@ -438,10 +482,18 @@ function MapView({ initialCamera = null, registerAsShared = true, onMapCreated =
           mapInstanceRef.current.resize()
           // (#xx) 非表示中に保留されていた確定場所fitを適用（トップ→フォーム等）
           const pending = pendingBboxFitRef.current
+          let pendingFitApplied = false
           if (pending && isValidBbox(pending) &&
               FIT_BBOX_SOURCES.includes(stateRef.current.bboxSource)) {
             applyBboxFit(mapInstanceRef.current, pending)
             pendingBboxFitRef.current = null
+            pendingFitApplied = true
+          }
+          // (#xx 2026-12-19) アクティブ化の保留再センターを適用（非表示→表示）。
+          // 直前に確定場所fitを適用した場合は同じ目的地なのでスキップ
+          if (pendingActivateRef.current) {
+            pendingActivateRef.current = false
+            if (!pendingFitApplied) recenterToSearch(mapInstanceRef.current)
           }
         }
       }, 100)
@@ -524,6 +576,26 @@ function MapView({ initialCamera = null, registerAsShared = true, onMapCreated =
       pendingBboxFitRef.current = bbox
     }
   }, [state.bbox, state.bboxSource])
+
+  // (#xx 2026-12-19) 地図の表示化（visible false→true 遷移）時に最後に検索した
+  // 場所（検索中心）へ再センターする。「地図で検索」タブを開くたびに検索範囲の
+  // 中心へ合わせる（ユーザーが地図を動かした後の再選択でも毎回合わせるのは
+  // 仕様どおり。タブ内のパン/ズームは壊さない＝遷移時のみ実行）。
+  // - 初回マウント（prev===visible）では発火しない（従来挙動を維持）
+  // - 地図未ロード・コンテナ非表示（サイズ0）は保留し、load/ResizeObserverで適用
+  useEffect(() => {
+    const prev = prevVisibleRef.current
+    prevVisibleRef.current = visible
+    if (!visible || prev) return
+    const map = mapInstanceRef.current
+    const el = containerRef.current
+    const r = el ? el.getBoundingClientRect() : null
+    if (!map || !loadedRef.current || !r || r.width <= 0 || r.height <= 0) {
+      pendingActivateRef.current = true
+      return
+    }
+    recenterToSearch(map)
+  }, [visible])
 
   return (
     <div className="absolute inset-0">

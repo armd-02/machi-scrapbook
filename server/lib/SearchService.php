@@ -338,7 +338,7 @@ final class SearchService
         return <<<QL
         [out:json][timeout:25];
         (
-          way[highway~"^(footway|path|steps)$"]($bbox);
+          way[highway~"^(footway|path|steps|pedestrian)$"]($bbox);
           node[highway=crossing]($bbox);
           node[barrier=kerb]($bbox);
           node[kerb]($bbox);
@@ -374,6 +374,10 @@ final class SearchService
             ($tags['ramp:wheelchair'] ?? null) === 'yes' => 'スロープ',
             $type === 'way' && $highway === 'footway' => '歩道',
             $type === 'way' && $highway === 'path' => '歩行者用通路',
+            // iD プリセット名は「歩行者天国」だが、バリアフリー表示では
+            // 「歩行者専用道路」とする（src/utils/barrierFree.js の
+            // barrierFreeLabel / barrierFreeResults.js と統一）
+            $type === 'way' && $highway === 'pedestrian' => '歩行者専用道路',
             default => $fallback,
         };
         $tactile = match ($tags['tactile_paving'] ?? null) {

@@ -86,6 +86,32 @@ describe('CategorySelect', () => {
     expect(button.textContent).not.toContain('ほか')
   })
 
+  it('選択ラベルが結果に1つも無ければ全件表示の実態に合わせて「種別: すべて」・全チェック（残値バグ）', () => {
+    // ユーザー報告（2026-12-19）: 別の検索の残値 catFilter で全件表示なのに
+    // 「種別: 選択なし」（全チェック外）になる表示と実 filtering の矛盾。
+    // applyResultFilters はラベル不一致で絞り込みしない（全件）ため、
+    // 表示も「すべて」+全チェックで一致させる。
+    render(<Harness initial={['コンビニエンスストア']} />)
+    const button = screen.getByRole('button', { name: '種別で絞り込む' })
+    expect(button.textContent).toContain('種別: すべて')
+    expect(button.textContent).not.toContain('選択なし')
+    // 実際の絞り込みも全件（Harness の output は applyResultFilters の結果）
+    expect(screen.getByRole('status').textContent).toBe('1,2,3,4')
+    fireEvent.click(button)
+    const checks = within(screen.getByRole('group', { name: '種別の選択肢' })).getAllByRole('checkbox')
+    expect(checks.every((c) => c.checked)).toBe(true)
+  })
+
+  it('選択ラベルが一部だけ結果に在る場合は従来どおり（一致分だけチェック・除外側表示）', () => {
+    render(<Harness initial={['コンビニエンスストア', 'ホテル']} />)
+    const button = screen.getByRole('button', { name: '種別で絞り込む' })
+    // 除外側を表示する条件（excluded.length < active.length）に該当しない
+    // （2 < 1 は偽）ため、選択側「ホテル」を表示する
+    expect(button.textContent).toContain('ホテル')
+    expect(button.textContent).not.toContain('を除く')
+    expect(screen.getByRole('status').textContent).toBe('4')
+  })
+
   it('旧文字列を選択として表示し、外側タップ・再クリック・Escapeで閉じる', () => {
     render(<Harness initial="喫茶店" />)
     const button = screen.getByRole('button', { name: '種別で絞り込む' })

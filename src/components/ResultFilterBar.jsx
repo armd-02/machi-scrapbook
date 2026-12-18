@@ -561,8 +561,16 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
   // null = 未設定（全選択）。配列 = 明示的な選択（空配列 = 選択なし）。
   const allLabels = options.map(([label]) => label)
   const selected = normalized === null ? allLabels : normalized
-  const active = selected.filter((label) => options.some(([option]) => option === label))
-  const excluded = options.filter(([label]) => !selected.includes(label))
+  const matched = selected.filter((label) => options.some(([option]) => option === label))
+  // (#xx 表示と実際の絞り込みの一致) 選択ラベルが結果に1つも存在しない場合
+  // （別の検索の残値など）、applyResultFilters は旧互換で種別絞り込みを行わず
+  // 全件表示になる。表示を実態に合わせ「すべて」（全チェック）で示す。
+  // 空配列（明示的な選択なし＝実際に0件）は対象外。
+  const selectedEffective = normalized !== null && normalized.length > 0 && matched.length === 0 && options.length > 0
+    ? allLabels
+    : selected
+  const active = selectedEffective.filter((label) => options.some(([option]) => option === label))
+  const excluded = options.filter(([label]) => !selectedEffective.includes(label))
   const summary =
     normalized === null || active.length === options.length
       ? '種別: すべて'
@@ -600,11 +608,11 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
           <div className="max-h-64 overflow-y-auto">
             {options.map(([label, count]) => (
               <label key={label} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
-                <input type="checkbox" checked={selected.includes(label)} onChange={(event) => {
+                <input type="checkbox" checked={selectedEffective.includes(label)} onChange={(event) => {
                   // null（全選択）状態から1つを外すと「全ラベルから外した1つを引いた配列」になる
                   const next = event.target.checked
-                    ? (selected.includes(label) ? selected : [...selected, label])
-                    : selected.filter((v) => v !== label)
+                    ? (selectedEffective.includes(label) ? selectedEffective : [...selectedEffective, label])
+                    : selectedEffective.filter((v) => v !== label)
                   onChange(next)
                 }} />
                 <span>{label}（{count.toLocaleString('ja-JP')}件）</span>

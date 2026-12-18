@@ -714,7 +714,7 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     fireEvent.click(screen.getByRole('button', { name: '選択' }))
   }
   const check = (name) => fireEvent.click(screen.getByRole('checkbox', { name: `${name}を移動・削除対象に選ぶ` }))
-  const openMove = () => fireEvent.click(screen.getByRole('button', { name: '冊子へ移動' }))
+  const openMove = () => fireEvent.click(screen.getByRole('button', { name: '選択を冊子へ移動' }))
   const moveTo = (bookId) => {
     if (!screen.queryByRole('combobox', { name: '移動先の冊子' })) openMove()
     fireEvent.change(screen.getByRole('combobox', { name: '移動先の冊子' }), { target: { value: bookId } })
@@ -831,11 +831,11 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     fireEvent.click(screen.getAllByRole('checkbox', { name: /テスト珈琲店を移動・削除/ })[0])
     check('二号店')
     const click = name => fireEvent.click(screen.getByRole('button', { name }))
-    click('削除')
+    click('選択を冊子から削除')
     expect(screen.getByText('選択した2件をごみ箱に移動しますか？')).toBeTruthy()
     click('キャンセル')
     expect(screen.getByText('2件選択中')).toBeTruthy()
-    click('削除')
+    click('選択を冊子から削除')
     click('削除する')
     const items = JSON.parse(localStorage.getItem(MEMOCHO_STORAGE_KEY))
     expect(items.filter(item => item.deletedAt)).toHaveLength(2)

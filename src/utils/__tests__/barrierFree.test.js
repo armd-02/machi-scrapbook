@@ -24,6 +24,12 @@ describe('buildBarrierFreeQuery (#62)', () => {
     expect(query).toContain('out geom')
   })
 
+  it('歩行者専用道路（highway=pedestrian）が way として out geom で取得される', () => {
+    const query = buildBarrierFreeQuery(testBbox)
+    expect(query).toContain('way[highway=pedestrian]')
+    expect(query).not.toContain('node[highway=pedestrian]')
+  })
+
   it('縁石ノード（barrier=kerb / kerb）が out body で取得される', () => {
     const query = buildBarrierFreeQuery(testBbox)
     expect(query).toContain('node[barrier=kerb]')
@@ -121,6 +127,7 @@ describe('buildBarrierFreeQuery (#62)', () => {
 (
   way[highway=footway](34.700000,135.480000,34.710000,135.490000);
   way[highway=path](34.700000,135.480000,34.710000,135.490000);
+  way[highway=pedestrian](34.700000,135.480000,34.710000,135.490000);
   way[highway=elevator](34.700000,135.480000,34.710000,135.490000);
   way[highway=steps](34.700000,135.480000,34.710000,135.490000);
   way[amenity=toilets](34.700000,135.480000,34.710000,135.490000);
@@ -549,6 +556,17 @@ describe('barrierFreeLabel (#62 仕様4)', () => {
 
   it('ramp:wheelchair が付いたウェイ → スロープ', () => {
     expect(barrierFreeLabel(wayEl({ 'ramp:wheelchair': 'yes' }))).toBe('スロープ')
+  })
+
+  it('highway=pedestrian → 歩行者専用道路（点字ブロックの状態付き）', () => {
+    expect(barrierFreeLabel(wayEl({ highway: 'pedestrian' }))).toBe('歩行者専用道路（点字ブロック未記録）')
+    expect(barrierFreeLabel(wayEl({ highway: 'pedestrian', tactile_paving: 'yes' }))).toBe('歩行者専用道路（点字ブロックあり）')
+    expect(barrierFreeLabel(wayEl({ highway: 'pedestrian', tactile_paving: 'no' }))).toBe('歩行者専用道路（点字ブロックなし）')
+  })
+
+  it('highway=footway / path のベース名は従来どおり（pedestrian の変更で影響しない）', () => {
+    expect(barrierFreeLabel(wayEl({ highway: 'footway' }))).toBe('歩道（点字ブロック未記録）')
+    expect(barrierFreeLabel(wayEl({ highway: 'path' }))).toBe('歩行者用通路（点字ブロック未記録）')
   })
 
   it('highway=elevator でも tactile_paving があると優先されない（エレベーター）', () => {

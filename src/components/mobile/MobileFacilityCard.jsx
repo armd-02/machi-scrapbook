@@ -11,8 +11,10 @@ import {
   formatBrand,
   safeWebsite,
   facilityLinks,
-  facilityTypeLabel
+  facilityTypeLabel,
+  buildSnsLink
 } from '../../utils/facilityLabels'
+import { parseWikipediaTag, wikipediaArticleUrl, parseWikidataTag, wikidataUrl } from '../../utils/wikipedia'
 import { wheelchairBadge } from '../../utils/accessibility'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
@@ -22,6 +24,7 @@ import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import FacilityPhotoCredit from '../FacilityPhotoCredit'
+import FacilityCornerIcons from '../FacilityCornerIcons'
 import { useFacilityThumbnail } from '../../hooks/useFacilityThumbnail'
 import { buildOsmElementUrl } from '../../utils/editLinks'
 
@@ -32,6 +35,14 @@ export { facilityName, formatAddress, safeWebsite }
 // カテゴリプロファイル（keyInfoFor）の項目のうちこれらと重なるものは
 // 基本行で表示するため、追加行から除外して二重表示を防ぐ。
 const BASE_KEYS = new Set(['address', 'phone', 'opening_hours', 'website'])
+
+// SNSリンク定義（タグキー → 表示ラベル・URL組み立て用のドメイン）。
+// Webサイト欄（facilityLinks）がカバーする Instagram / X.com は除く:
+// contactRow の 🌐 リンクとして既に表示されるため二重表示になる。
+const SNS_SOURCES = [
+  { label: 'Facebook', keys: ['contact:facebook', 'facebook'], domain: 'facebook.com' },
+  { label: 'YouTube', keys: ['contact:youtube', 'youtube'], domain: 'youtube.com' },
+]
 
 // (作業スペース系 電源・Wi-Fi) 3状態の表示:
 // - あり: 緑バッジ（登録済みの事実）
@@ -81,9 +92,12 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
  *       施設名行（role=button）と地図サムネイルを個別に操作できる。
  *   - カテゴリ別の追加情報（keyInfoFor のプロファイル項目）のうち、
  *     基本4項目と重ならないものは基本項目の下に続けて表示。
+ *   - 連絡先・関連リンク: メール・FAX・SNS（Facebook/YouTube）・
+ *     Wikipedia/Wikidata リンクはタグが登録されている場合のみ表示。
+ *     SNSはWebサイト欄（facilityLinks）と重複させない。
  *   - 車椅子バッジ・欠落フィルタ時の「未登録」表示は従来どおり。
  *
- * onSelect があればカード全体で施設を選択する。詳細モードでは施設名行と地図サムネイルから onOpen を呼ぶ。
+ * onSelect があればカード全体で施設を選択する。
  * OSM ID は施設情報の末尾に表示し、OpenStreetMap の地物ページへリンクする。
  *
  * showMapThumb: 固定サイズの地図サムネイルを右上に表示。
@@ -91,7 +105,7 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
  * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
  *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onOpen, onSelect, compact = Boolean(onSelect), bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null, bookName }) {
+export default function MobileFacilityCard({ result, onSelect, compact = Boolean(onSelect), bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null, bookName }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const aliases = facilityAliases(result)
@@ -113,6 +127,25 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
     (it) => !BASE_KEYS.has(it.key) && it.key !== 'wheelchair'
   )
   const wcBadge = wheelchairBadge(tags)
+
+  // 連絡先・関連リンク（登録がある場合のみ表示する）
+  const email = tags['contact:email'] || tags.email || ''
+  const fax = tags['contact:fax'] || tags.fax || ''
+  // SNS（Facebook / YouTube）。Webサイト欄（contactLinks）に同じサービスが
+  // 含まれる場合は重複を避けて出さない。
+  const shownServices = new Set(contactLinks.map((l) => (l.label === 'X.com' ? 'X' : l.label)))
+  const snsLinks = SNS_SOURCES.filter((s) => !shownServices.has(s.label)).flatMap((source) => {
+    for (const key of source.keys) {
+      const value = tags[key]
+      if (typeof value !== 'string') continue
+      const link = buildSnsLink(source, value)
+      if (link && !contactLinks.some((l) => l.url === link.url)) return [link]
+    }
+    return []
+  })
+  // Wikipedia / Wikidata リンク（タグが登録されている場合のみ）
+  const wikiRef = parseWikipediaTag(tags.wikipedia)
+  const wikidataQid = parseWikidataTag(tags.wikidata)
 
   // (#77 P1-3) ローカル施設（手動追加）の区別表示。OSM 地物には出さない
   const isLocal = isLocalFacility(result)
@@ -185,28 +218,10 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
     if (confirmDelete) {
       setConfirmDelete(false)
     }
-    (onSelect ?? onOpen)?.(result)
+    (onSelect)?.(result)
   }
   const selectFromCard = (event) => {
     if (!event.target.closest('a, button, [role="button"]')) activateFacility()
-  }
-  const nameAction = onSelect || !onOpen ? {} : {
-    role: 'button',
-    tabIndex: 0,
-    'aria-label': `${name}の詳細を表示`,
-    onClick: activateFacility,
-    onKeyDown: (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault()
-        activateFacility()
-      }
-    },
-  }
-  const Thumbnail = onSelect || !onOpen ? 'div' : 'button'
-  const thumbAction = Thumbnail === 'div' ? {} : {
-    type: 'button',
-    'aria-label': `${name}の詳細を表示`,
-    onClick: activateFacility,
   }
   // (card-badge-plus-position) 操作ボタンの配置先（ユーザー依頼 2026-12-18）:
   // ＋ボタンはカードの上端に固定し、カード内に収める（下端からはみ出して
@@ -254,8 +269,7 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
   const titleRow = (
     <div className="flex items-start justify-between gap-1">
       <div
-        {...nameAction}
-        className={`flex min-w-0 items-center gap-1.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${onOpen || onSelect ? 'cursor-pointer' : ''}`}
+        className={`flex min-w-0 items-center gap-1.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${onSelect ? 'cursor-pointer' : ''}`}
       >
         <img
           src={iconUrl}
@@ -279,22 +293,6 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
       <div className="flex shrink-0 items-start gap-1.5">
         {typeof distanceKm === 'number' && Number.isFinite(distanceKm) && (
           <span className="text-[11px] leading-6 text-slate-500">{distanceKm.toFixed(1)} km</span>
-        )}
-        {/* (#78) compact（onSelect あり）かつ onOpen が渡された場合のみ「詳細」ボタンを表示。
-            バリアフリーカードなどカード本体のタップが地図選択（onSelect）になるため、
-            詳細を開く独立操作を置ける。文言・aria-label・stopPropagation は現行 BarrierFreeCard と同一。 */}
-        {compact && onOpen && (
-          <button
-            type="button"
-            onClick={(event) => { event.stopPropagation(); onOpen(result) }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
-            }}
-            aria-label={`${name}の詳細を表示`}
-            className="shrink-0 min-h-[32px] px-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-600 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-primary-500"
-          >
-            🔎 詳細
-          </button>
         )}
       </div>
     </div>
@@ -442,6 +440,72 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
         </ul>
       )}
 
+      {/* メール・FAX（登録がある場合のみ） */}
+      {email && (
+        <p className="text-xs text-slate-600 break-all">
+          <span className="text-slate-400">メール</span>
+          <a
+            href={`mailto:${email}`}
+            onClick={stopOpen}
+            className="ml-1 inline-flex items-center gap-1 text-primary-600"
+          >
+            ✉️ {email}
+          </a>
+        </p>
+      )}
+      {fax && (
+        <p className="text-xs text-slate-600 break-all">
+          <span className="text-slate-400">FAX</span>
+          <span className="ml-1">📠 {fax}</span>
+        </p>
+      )}
+      {/* SNSリンク（タグがある場合のみ。Webサイト欄と重複しないもの） */}
+      {snsLinks.length > 0 && (
+        <ul className="space-y-1">
+          {snsLinks.map((s) => (
+            <li key={s.label} className="text-xs break-words">
+              <a
+                href={s.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={stopOpen}
+                className="inline-flex items-center gap-1 text-primary-600"
+              >
+                <span className="text-slate-400">{s.label}</span>
+                <span>{s.display}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* Wikipedia / Wikidata へのリンク（タグがある場合のみ。新しいタブで開く） */}
+      {wikiRef && (
+        <p className="text-xs">
+          <a
+            href={wikipediaArticleUrl(wikiRef)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={stopOpen}
+            className="inline-flex items-center gap-1 text-primary-600"
+          >
+            📖 Wikipediaで読む
+          </a>
+        </p>
+      )}
+      {wikidataQid && (
+        <p className="text-xs">
+          <a
+            href={wikidataUrl(wikidataQid)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={stopOpen}
+            className="inline-flex items-center gap-1 text-primary-600"
+          >
+            📄 Wikidataで見る
+          </a>
+        </p>
+      )}
+
       {/* extraBadges が渡されている場合（バリアフリーカードなど）、内蔵の車椅子バッジは
           出さない（extraBadges に4状態バッジを含めるため二重表示を防ぐ） */}
       {wcBadge && !extraBadges && (
@@ -533,16 +597,24 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
         {selectionOnly && !hasThumbnail && <div className="flex shrink-0 items-center p-1">{cornerAction}</div>}
         {hasThumbnail && (
           <div className={`relative w-[118px] shrink-0 self-stretch min-h-[112px]${bare ? ' memo-thumbnail' : ''}`}>
-            <Thumbnail {...thumbAction} className={`absolute inset-0 w-full ${onOpen || onSelect ? 'cursor-pointer' : ''}`}>
+            {/* 画像を帯の高さいっぱいに広げる。percent 高さ（h-full）に依存させない:
+                img は置換要素なので height:100% が解決できない環境（Mobile Safari の
+                flex 伸縮後の高さ決定など）では本来の縦横比の高さに落ち込み、横長の写真で
+                帯内に上下余白が出る（正方形の地図サムネイルだけ余白が見えない）。親を
+                flex にし img を self-stretch にすると Flexbox の使われる高さがそのまま
+                反映され、どのブラウザでも枠いっぱいになる（object-cover でトリミング）。 */}
+            <div className={`absolute inset-0 flex w-full ${onSelect ? 'cursor-pointer' : ''}`}>
               <img key={thumbnail} src={thumbnail} alt={activePhoto ? name + 'の写真' : ''}
                 referrerPolicy="no-referrer"
                 onError={activePhoto?.nextPhoto}
-                className="absolute inset-0 w-full h-full object-cover" />
-            </Thumbnail>
+                className="w-full self-stretch object-cover" />
+            </div>
             {cornerAction && <div className={cornerPosition}>{cornerAction}</div>}
             {compact && memoToggle}
           </div>
         )}
+        {/* (card-corner-icons) 車椅子・Wi-Fi・電源の登録アイコン（カード右下） */}
+        <FacilityCornerIcons tags={tags} />
       </div>
     )
   }
@@ -560,6 +632,8 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
       {content}
       {typeBadge}
       {centeredActions}
+      {/* (card-corner-icons) 車椅子・Wi-Fi・電源の登録アイコン（カード右下） */}
+      <FacilityCornerIcons tags={tags} />
     </div>
   )
 }

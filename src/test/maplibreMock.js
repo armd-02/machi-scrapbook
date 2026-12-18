@@ -48,7 +48,7 @@
  * - Popup: setLngLat/setDOMElement/setText/addTo/open/close/remove
  * - NavigationControl: addTo/remove
  * - AttributionControl: コンストラクタで _state.controls に登録される
- *   （MiniLocationMap の compact attribution 検証用）
+ *   （MobileResultsMap / LocalLocationPicker の compact attribution 検証用）
  *
  * 注: vi.mockファクトリはファイル先頭にホイスされるため、共通モックへの
  * 参照はファクトリ内での動的import（await import(...)）で行うこと。

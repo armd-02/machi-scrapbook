@@ -6,6 +6,8 @@
  * - 縁石ノード（barrier=kerb / kerb タグ）
  * - 音声案内ノード（traffic_signals:sound / traffic_signals:vibration、値が yes のときのみ有効）
  *
+ * (2026-12-19) 歩行者専用道路（highway=pedestrian、way）を取得対象に追加。
+ *
  * (#70) 追加対象（バリアフリー検索の広げ）:
  * - エレベーター（highway=elevator、node / way）
  * - トイレ（amenity=toilets、node / way）
@@ -45,6 +47,9 @@ export function buildBarrierFreeQuery(bbox) {
     '(',
     `  way[highway=footway](${bboxStr});`,
     `  way[highway=path](${bboxStr});`,
+    // (2026-12-19) 歩行者専用道路（area=yes のものは面として取得されるが、
+    // geometry 処理は線と同じで破綻しない: 閉じたウェイは輪郭の LineString になる）
+    `  way[highway=pedestrian](${bboxStr});`,
     `  way[highway=elevator](${bboxStr});`,
     `  way[highway=steps](${bboxStr});`,
     `  way[amenity=toilets](${bboxStr});`,
@@ -272,7 +277,8 @@ export function kerbDetailLabel(kerb, heightValue) {
  * 歩道・縁石・音声案内には施設のような名前（name タグ）が無いことが多いため、
  * 一覧では name が無い場合にこのラベルを表示する（例: 「歩道（点字ブロックあり）」）。
  *
- * - way: highway によるベース名（footway→歩道 / path→歩行者用通路 / その他→通路(値)）
+ * - way: highway によるベース名（footway→歩道 / path→歩行者用通路 /
+ *        pedestrian→歩行者専用道路 / その他→通路(値)）
  *        + tactile_paving の有無（あり／なし／未記録）
  *        (#70) 追加対象を優先: エレベーター / 階段 / トイレ / 車椅子用駐車場 / スロープ
  * - node: 音声+振動 → 音・振動案内信号 / 音声のみ → 音声案内信号 /
@@ -300,13 +306,17 @@ export function barrierFreeLabel(item) {
     if (tags['ramp:wheelchair'] === 'yes') return 'スロープ'
 
     const hwy = tags.highway
+    // iD プリセット名は「歩行者天国」だが、バリアフリー表示では
+    // 「歩行者専用道路」とする（barrierFreeTypeLabel / MCP 側と統一）
     const base = hwy === 'footway'
       ? '歩道'
       : hwy === 'path'
         ? '歩行者用通路'
-        : hwy
-          ? `通路(${hwy})`
-          : '通路'
+        : hwy === 'pedestrian'
+          ? '歩行者専用道路'
+          : hwy
+            ? `通路(${hwy})`
+            : '通路'
     const tactile = bf.tactile ?? tags.tactile_paving ?? null
     const suffix = tactile === 'yes'
       ? '点字ブロックあり'

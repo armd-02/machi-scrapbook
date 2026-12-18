@@ -20,7 +20,6 @@ import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
 // - 検索成功時の「一覧」タブ自動切替
 // - 検索タブの「この表示範囲で検索」明示トリガー（地図移動だけでは検索しない）
 // - 検索結果カードやサムネイルで地図上の施設を選択
-// - マーカータップ → 詳細ボトムシート
 // - 自治体モード検索
 // - (#63) 地図で検索タブ: 地図の現在表示範囲で検索（地図移動だけでは実行しない）
 // - エラー時: バannerがタブ切替をまたいで表示される
@@ -669,41 +668,6 @@ describe('(header) ヘッダー: アプリアイコン＋タイトルボタン',
     expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
     expect(screen.getByRole('region', { name: '目的から探す' })).toBeTruthy()
   }, IT_TIMEOUT)
-
-  it('詳細シートが開いている状態でボタンを押すと: シートが閉じてトップ画面に戻る', async () => {
-    renderApp()
-
-    // (#xx) 検索タブの地図は地物を描画しないため、一覧カードの「詳細」ボタンから
-    // 詳細シートを開いて検証する（地図クリックで詳細は開かない）。
-    overpassElements = BF_ELEMENTS
-    openMapAreaTab()
-
-    // 目的チップ「バリアフリー」でバリアフリー検索に
-    fireEvent.click(screen.getByRole('button', { name: 'バリアフリー' }))
-    fireEvent.click(getMapAreaSearchButton())
-    await waitFor(() => {
-      expect(screen.getByText('2件見つかりました')).toBeTruthy()
-    }, { timeout: 8000 })
-
-    // 一覧カードの「詳細」ボタンをタップ → 詳細ボトムシートが開く
-    const footwayCard = document.getElementById('barrier-free-card-way/3001')
-    expect(footwayCard).toBeTruthy()
-    fireEvent.click(within(footwayCard).getByRole('button', { name: '中央通り歩道の詳細を表示' }))
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeTruthy()
-    }, { timeout: 3000 })
-
-    // ヘッダーのタイトルボタンを押す（selectTab と同じく詳細シートを閉じる）
-    fireEvent.click(getHeaderButton())
-
-    // シートが閉じられ、トップ画面に戻る
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull()
-    }, { timeout: 3000 })
-    expect(tabIsCurrent('検索')).toBe(true)
-    expect(tabIsCurrent('検索結果')).toBe(false)
-    expect(screen.getByText('まちを探す。集める。共有する。')).toBeTruthy()
-  }, IT_TIMEOUT)
 })
 
 describe('(#59) 検索タブ: 地図モード検索', () => {
@@ -887,7 +851,7 @@ describe('(#59) 一覧タブ: 結果マップのピンタップ→カード選�
   }, IT_TIMEOUT)
 })
 
-describe('(#59) 施設カードと詳細ボトムシート', () => {
+describe('(#59) 施設カード（詳細シート廃止後もシートは開かない）', () => {
   it('施設名とサムネイルで施設を選択でき、検索タブの地図をクリックしても詳細は開かない', async () => {
     renderApp()
 
@@ -1212,7 +1176,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     expect(screen.getAllByText('凡例')).toHaveLength(2)
   }, IT_TIMEOUT)
 
-  it('地図モード: バリアフリーカードの「詳細」ボタンで詳細ボトムシートが開く（#70 Y4）', async () => {
+  it('地図モード: バリアフリーカードに「詳細」ボタンは無く、カードタップでも詳細シートは開かない（詳細シート廃止）', async () => {
     renderApp()
     overpassElements = BF_ELEMENTS
 
@@ -1226,15 +1190,14 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
       expect(screen.getByText('2件見つかりました')).toBeTruthy()
     }, { timeout: 8000 })
 
-    // 一覧タブの歩道カードの「詳細」ボタンをタップ → 詳細ボトムシートが開く
+    // 一覧タブの歩道カードに「詳細」ボタンは存在しない
     const footwayCard = document.getElementById('barrier-free-card-way/3001')
     expect(footwayCard).toBeTruthy()
-    const btn = within(footwayCard).getByRole('button', { name: '中央通り歩道の詳細を表示' })
-    fireEvent.click(btn)
+    expect(within(footwayCard).queryByRole('button', { name: /の詳細を表示/ })).toBeNull()
 
-    await waitFor(() => {
-      expect(screen.getByRole('dialog', { name: /施設詳細/ })).toBeTruthy()
-    }, { timeout: 3000 })
+    // カード本体をタップしても詳細シートは開かない（地図選択のみ）
+    fireEvent.click(footwayCard)
+    expect(screen.queryByRole('dialog')).toBeNull()
   }, IT_TIMEOUT)
 
   it('自治体モード: バリアフリー検索成功 → 「一覧」タブへ切替され、searchSourceは自治体モードのまま', async () => {

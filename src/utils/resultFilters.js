@@ -438,6 +438,28 @@ export function initialCategoryFilterForPurpose(purposeName, results) {
   return [...labels].filter((label) => !excludedLabels.has(label))
 }
 
+/**
+ * (#xx 表示と実際の絞り込みの一致) 種別フィルタが「古い（stale）」かを判定する。
+ *
+ * catFilter が空でない配列なのに、そのラベルが1つも結果に存在しない状態。
+ * このとき applyResultFilters は旧互換で種別絞り込みを行わない（全件表示）のに、
+ * CategorySelect の表示は「種別: 選択なし」（全チェック外）になるため、
+ * 表示と実際の絞り込みが矛盾する（例: 別の検索の残値で「移動・交通」検索
+ * 421件が全件表示なのに「選択なし」になる。ユーザー報告 2026-12-19）。
+ *
+ * 空配列（明示的な選択なし＝0件）や結果が空の場合は stale ではない。
+ * @param {*} catFilter - resultFilters.catFilter
+ * @param {Array} results - 検索結果
+ * @returns {boolean}
+ */
+export function isStaleCategoryFilter(catFilter, results) {
+  const selected = normalizeCategoryFilter(catFilter)
+  if (!Array.isArray(selected) || selected.length === 0) return false
+  if (!Array.isArray(results) || results.length === 0) return false
+  const labels = new Set(results.map((r) => facilityTypeLabel(r)))
+  return !selected.some((label) => labels.has(label))
+}
+
 const GENRE_GROUPS = [
   { key: 'cuisine', label: '料理', labelOf: cuisineLabelOf },
   { key: 'sport', label: '競技', labels: {
