@@ -2624,34 +2624,36 @@ describe('公開ページの入口: 上部タブ廃止 → フッター「その
     expect(header?.querySelector('a[href="/map/"]')).toBeNull()
   })
 
-  it('「その他」タブに公開スクラップブック（/scrapbooks/）と公開スクラップマップ（/map/）の入口がある', () => {
+  // (2026-12-18 入口廃止) 公開スクラップマップの冊子モードが探索一覧の機能を
+  // 備えるようになったため、入口は公開スクラップマップ（/map/）1枚に一本化
+  it('「その他」タブに公開スクラップマップ（/map/）の入口があり、公開スクラップブック（/scrapbooks/）の入口は無い', () => {
     renderApp()
     clickTab('その他')
     expect(tabIsCurrent('その他')).toBe(true)
 
     const links = screen.getByTestId('other-public-links')
-    const books = within(links).getByRole('link', { name: /公開スクラップブック/ })
     const map = within(links).getByRole('link', { name: /公開スクラップマップ/ })
-    expect(books.getAttribute('href')).toBe('/scrapbooks/')
     expect(map.getAttribute('href')).toBe('/map/')
+    // 廃止された公開スクラップブックへの入口は存在しない
+    expect(within(links).queryByRole('link', { name: /公開スクラップブック/ })).toBeNull()
+    expect(links.querySelector('a[href="/scrapbooks/"]')).toBeNull()
   }, IT_TIMEOUT)
 
-  // (2026-12-18 レイアウト修正) 公開系が「その他」の中でも埋もれないよう、
-  // 2つの入口を横並びの大きなカードとして一番上に置く
-  it('公開入口は2枚の大きなカードが横並びで、その下に従来のサブタブ切り替えがある', () => {
+  // (2026-12-18 入口廃止) 公開スクラップマップ1枚の大きなカード（横幅いっぱい）。
+  // その下に従来のサブタブ切り替えがある
+  it('公開入口は横幅いっぱいの大きなカード1枚で、その下に従来のサブタブ切り替えがある', () => {
     renderApp()
     clickTab('その他')
 
     const links = screen.getByTestId('other-public-links')
     const grid = links.querySelector('div')
-    // 2つの入口が同じグリッド（2列＝横並び）の子として並んでいる
-    expect(grid?.className).toContain('grid-cols-2')
-    expect(within(grid).getAllByRole('link')).toHaveLength(2)
-    // 各カードはアイコン＋ラベルを縦に積んだ正方形寄せの大きなタップ領域
-    for (const card of within(grid).getAllByRole('link')) {
-      expect(card.className).toContain('flex-col')
-      expect(card.className).toContain('min-h-24')
-    }
+    // 1枚の入口がグリッドの子として並んでいる（2列の横並びではなく1列＝横幅いっぱい）
+    expect(grid?.className).toContain('grid-cols-1')
+    const cards = within(grid).getAllByRole('link')
+    expect(cards).toHaveLength(1)
+    // カードはアイコン＋ラベルを縦に積んだ大きなタップ領域
+    expect(cards[0].className).toContain('flex-col')
+    expect(cards[0].className).toContain('min-h-24')
 
     // 従来のサブタブ（実績／店名→座標／使い方）は公開入口より下にある
     const tablist = screen.getByRole('tablist', { name: 'その他の機能' })

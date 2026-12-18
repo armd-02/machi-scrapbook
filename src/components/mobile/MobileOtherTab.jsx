@@ -32,9 +32,14 @@ import LocationSearchBlock from './LocationSearchBlock'
  * 遷移先（/scrapbooks/・/map/）は従来どおり。
  *
  * (2026-12-18 レイアウト修正) 公開系が「その他」の中でも埋もれないよう、
- * 2つの入口を横並びの大きなカード（アイコン上・ラベル下の2列グリッド）
- * として一番上に置き、その下に従来の実績／店名→座標／使い方の
- * サブタブ切り替えを置く。
+ * 入口を大きなカード（アイコン上・ラベル下）として一番上に置き、その下に
+ * 従来の実績／店名→座標／使い方のサブタブ切り替えを置く。
+ *
+ * (2026-12-18 入口廃止) 公開スクラップマップの冊子モードが冊子カード・
+ * キーワード検索・並び替え・評価表示を備えるようになったため、
+ * 公開スクラップブック（/scrapbooks/ 一覧）の入口は不要と判断された
+ * （ユーザー決定 2026-12-18 15:58 JST）。入口は公開スクラップマップ
+ * （/map/）1枚の大きなカード（横幅いっぱい）に一本化する。
  */
 
 const SUBTABS = [
@@ -44,9 +49,10 @@ const SUBTABS = [
 ]
 
 // (2026-12-18) 公開ページの入口（廃止した上部タブの代替）。モバイル・PC
-// 両シェル共用のこのタブに置き、サブタブより上（常に常設）に出す
+// 両シェル共用のこのタブに置き、サブタブより上（常に常設）に出す。
+// (2026-12-18 入口廃止) 公開スクラップブック（/scrapbooks/）の入口は
+// 廃止し、公開スクラップマップ（/map/）1枚にする
 const PUBLIC_LINKS = [
-  { href: '/scrapbooks/', label: '公開スクラップブック', icon: '📚' },
   { href: '/map/', label: '公開スクラップマップ', icon: '🗺️' },
 ]
 
@@ -59,13 +65,12 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
     // （場所ブロック／サブタブ内容がそれぞれ flex-1 のスクロール箱）をやめ、
     // 外側1つのスクロール領域に上から順に積み、余白は従来どおり px-3 py-3 space-y-3。
     <div className="h-full overflow-y-auto" data-testid="mobile-other-tab">
-      {/* (2026-12-18) 公開ページの入口（公開スクラップブック／公開スクラップマップ）。
-          上部タブ廃止の代替としてサブタブより上に常設する。
-          (2026-12-18 レイアウト修正) 埋もれないよう横並びの大きなカード2枚
-          （アイコン上・ラベル下）にする */}
+      {/* (2026-12-18) 公開ページの入口。上部タブ廃止の代替としてサブタブより
+          上に常設する。(2026-12-18 入口廃止) 公開スクラップマップ1枚の
+          大きなカード（横幅いっぱい・アイコン上・ラベル下）にする */}
       <div className="px-3 pt-3" data-testid="other-public-links">
         <p className="px-1 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-400">公開ページ</p>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {PUBLIC_LINKS.map((link) => (
             <a
               key={link.href}

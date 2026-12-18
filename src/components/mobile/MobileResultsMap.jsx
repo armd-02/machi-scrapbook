@@ -19,6 +19,7 @@ import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useDraggableHeight } from '../../hooks/useDraggableHeight'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { hasPhotoSource, resolvePhotoUrl, circularPhotoImageData } from '../../utils/facilityPhotoPins'
+import { bookletPinInitial, bookletPinColor, bookletPinImageData } from '../../utils/bookletPins'
 
 /**
  * (修正) モバイル「一覧」タブ上部の結果マップ。
@@ -113,6 +114,10 @@ const PHOTO_PIN_LIMIT = 120
 // 同じ表示サイズにするため名目64pxで登録し、Retina向けに2倍のpxで ImageData を作る。
 const PHOTO_PIN_SIZE = 64
 const PHOTO_PIN_RATIO = 2
+// (冊子ピン) 冊子ピンの丸アイコン（テーマ色の円＋所有者名の頭文字・
+// 2026-12-18 ユーザー依頼）も同じ表示サイズで登録する（bookletPins.js）
+const BOOKLET_PIN_SIZE = PHOTO_PIN_SIZE
+const BOOKLET_PIN_RATIO = PHOTO_PIN_RATIO
 
 const HAS_POI_ICON = ['!=', ['get', 'icon'], '']
 const POI_CLUSTER_LAYER = 'poi-cluster'
@@ -394,8 +399,12 @@ function ensurePhotoPins(map, candidates, loads, resolved, onResolved) {
  *   丸写真アイコンで描画する。通信中は awaited しない（Pins は種別アイコンで
  *   即表示し、写真解決済みになったピンから順に再描画で切り替える）。
  *   写真が無い・登録失敗のピンは従来の種別アイコンのまま。
+ * - (冊子ピン) type='booklet' のピンは bookletPins（key → 登録済み画像名・
+ *   ''=失敗）をキャッシュに、テーマ色の円＋所有者名の頭文字アイコンを
+ *   同期登録して使う（canvas 描画のみで通信は無い）。失敗時は従来の
+ *   種別アイコン（フォールバック）に落ちる。
  */
-async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf, photoNames) {
+async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf, photoNames, bookletPins) {
   const rs = (Array.isArray(results) ? results : [])
     .filter((r) => !r.bf && r.lat != null && r.lon != null)
   if (rs.length === 0) return { type: 'FeatureCollection', features: [] }
@@ -428,12 +437,41 @@ async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf, photoNames) {
           id: r.id,
           key: keyOf(r),
           name: r.name || null,
-          // (写真ピン) 写真アイコン（登録成功）→ 種別アイコン（読込成功）→ 空（青い点）
-          icon: photoNames?.get(pinKey) || (loadedIcons.has(icon) ? icon : ''),
+          // (写真ピン) 写真アイコン → (冊子ピン) 冊子アイコン → 種別アイコン（読込成功）→ 空（青い点）
+          icon: photoNames?.get(pinKey)
+            || (r.type === 'booklet' && bookletPins ? ensureBookletPinIcon(map, r, bookletPins) : '')
+            || (loadedIcons.has(icon) ? icon : ''),
         },
       }
     }),
   }
+}
+
+// (冊子ピン) 冊子ピン（テーマ色の円＋所有者名の頭文字）をマップへ登録し、
+// 画像名を返す。登録はマップごとに1度だけ行われる（bookletPins
+// キャッシュ: key → 画像名・''=失敗）。canvas 不可などの失敗時も '' を返し、
+// 呼び出し側は従来の種別アイコンへフォールバックする。
+function ensureBookletPinIcon(map, r, bookletPins) {
+  const key = `${r.type}/${r.id}`
+  if (bookletPins.has(key)) return bookletPins.get(key)
+  let name = ''
+  try {
+    const data = bookletPinImageData(bookletPinInitial(r.group), {
+      // ポリゴンと同じテーマアクセント色（bookletPolygons.js）
+      color: bookletPinColor(r.group),
+      size: BOOKLET_PIN_SIZE,
+      pixelRatio: BOOKLET_PIN_RATIO,
+    })
+    if (data) {
+      // 画像名: booklet-<冊子key>（冊子ピンは type='booklet' 固定のため id のみで十分）
+      name = `booklet-${String(r.id).replace(/[^0-9A-Za-z_-]/g, '-')}`
+      map.addImage(name, data, { pixelRatio: BOOKLET_PIN_RATIO })
+    }
+  } catch {
+    name = ''
+  }
+  bookletPins.set(key, name)
+  return name
 }
 
 /**
@@ -554,6 +592,9 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
   const resolvedPhotoRef = useRef(new Map())
   // (写真ピン) 写真解決完了の再描画要求をまとめるフラグ（同一バッチは1回だけ）
   const photoRefreshQueuedRef = useRef(false)
+  // (冊子ピン) マップごとの冊子アイコン登録キャッシュ（key=type/id → 画像名・''=失敗）。
+  // 画像はマップ単位のためマップ再生成時に初期化する（写真ピンと同じ）。
+  const bookletIconsRef = useRef(new Map())
   // (アイコンピン) applyData の実行番号。非同期のアイコン読込中に新しい
   // applyData が始まったら、古い方の setData をスキップする
   const applySeqRef = useRef(0)
@@ -673,7 +714,7 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     // （非同期）。バリアフリーは従来どおり
     const fc = kind === 'barrier_free'
       ? barrierFreeToMapGeoJSON(rs)
-      : await buildPoiIconGeoJSON(map, rs, iconLoadsRef.current, keyOf, resolvedPhotoRef.current)
+      : await buildPoiIconGeoJSON(map, rs, iconLoadsRef.current, keyOf, resolvedPhotoRef.current, bookletIconsRef.current)
     if (seq !== applySeqRef.current || map !== mapRef.current) return
     // (検索の中心マーカー) 中心ソースへ反映。メインソースより先に setData して、
     // モックの _lastGeoJSON がメインソースのデータとして保持されるようする。
@@ -751,6 +792,8 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     // (写真ピン) 写真アイコンの登録状態もマップごとに初期化する
     photoLoadsRef.current = new Map()
     resolvedPhotoRef.current = new Map()
+    // (冊子ピン) 冊子アイコンの登録状態もマップごとに初期化する
+    bookletIconsRef.current = new Map()
 
     map.on('load', () => {
       loadedRef.current = true

@@ -39,6 +39,8 @@ import { centerMarkerGeoJSON } from '../../MapView'
 import { searchCenterOf } from '../../../utils/geo'
 import { facilityIconUrl } from '../../../utils/facilityIcon'
 import { clearPhotoUrlCache } from '../../../utils/facilityPhotoPins'
+import { bookletPolygonsGeoJSON } from '../../../utils/bookletPolygons'
+import { FALLBACK_ICON } from '../../../utils/facilityIcon'
 import { useState, useCallback, useImperativeHandle } from 'react'
 import { barrierFreeToMapGeoJSON } from '../../../utils/barrierFreeGeoJSON'
 
@@ -1425,5 +1427,129 @@ describe('MobileResultsMap: 写真ピン（image 等のタグがある施設定�
     const map = getMap()
     await act(async () => {})
     expect([...map._images.keys()].some((k) => k.startsWith('photo-'))).toBe(false)
+  })
+})
+
+// ===== 冊子ピン（2026-12-18 指示: 所有者名の頭文字＋テーマ色の丸アイコン） =====
+describe('MobileResultsMap: 冊子ピン（type=booklet のテーマ色＋頭文字アイコン）', () => {
+  // PublicFacilityMap が渡す冊子ピン形状（group 付きの疑似結果）
+  const bookPoi = (over = {}) => ({
+    type: 'booklet', id: 'bk1', name: '花の冊子', lat: 34.85, lon: 135.5, tags: {},
+    group: { key: 'bk1', userid: '作者A', book: '花の冊子', theme: 'sakura', ...over },
+  })
+  const pre = [
+    { type: 'SET_RESULTS', payload: [bookPoi()] },
+    { type: 'SET_STATUS', payload: 'success' },
+  ]
+
+  // canvas 2D の擬装（呼び出しを記録して色・頭文字の検証に使う）。ctx を返す
+  function stubCanvas() {
+    const ctx = {
+      calls: [],
+      save: () => {}, beginPath: () => {}, arc: () => {}, clip: () => {}, restore: () => {},
+      drawImage: () => {},
+      fill() { this.calls.push(['fill', this.fillStyle]) },
+      fillText(text, x, y) { this.calls.push(['fillText', text, x, y, this.fillStyle]) },
+      getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx)
+    return ctx
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('冊子ピンはテーマ色の円＋所有者名の頭文字アイコン（booklet-bk1）で描画される', async () => {
+    stubCanvas()
+    render(
+      <Harness preActions={pre}>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    await waitFor(() => {
+      expect(map._lastGeoJSON.data.features).toHaveLength(1)
+    })
+    const feature = map._lastGeoJSON.data.features[0]
+    expect(feature.properties.type).toBe('booklet')
+    expect(feature.properties.icon).toBe('booklet-bk1')
+    expect(map._images.has('booklet-bk1')).toBe(true)
+    // 既存の選択・クリック用の識別情報（key/name）は従来どおり
+    expect(feature.properties.name).toBe('花の冊子')
+  })
+
+  it('円の色は冊子ポリゴンのテーマ色と一致し、頭文字は白で描く', async () => {
+    const ctx = stubCanvas()
+    render(
+      <Harness preActions={pre}>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+
+    // 同じグループから作ったポリゴンの色とピン円の色が一致する
+    const polygons = bookletPolygonsGeoJSON([{ ...bookPoi().group, points: [[135.5, 34.85]] }])
+    const polygonColor = polygons.features[0].properties.color
+    expect(ctx.calls).toContainEqual(['fill', polygonColor])
+    // 所有者名「作者A」の頭文字「作」を白文字で描く
+    expect(ctx.calls).toContainEqual(['fillText', '作', 64, 64, '#ffffff'])
+  })
+
+  it('再検索（applyData 再実行）でも冊子アイコンの登録（addImage）は1回だけ', async () => {
+    stubCanvas()
+    let dispatchRef
+    function Inner() {
+      const [state, dispatch] = React.useReducer(
+        appReducer,
+        pre,
+        (acts) => acts.reduce((s, a) => appReducer(s, a), createInitialState())
+      )
+      dispatchRef = dispatch
+      return (
+        <AppContext.Provider value={{ state, dispatch }}>
+          <MobileResultsMap kind="poi" />
+        </AppContext.Provider>
+      )
+    }
+    render(<Inner />)
+    await flushLoad()
+
+    const map = getMap()
+    await waitFor(() => {
+      expect(map._images.has('booklet-bk1')).toBe(true)
+    })
+    // 同じ結果での再検索 → applyData が再実行されても、登録済みアイコンは再登録しない
+    // （bookletPins キャッシュ。実 MapLibre は同名 addImage で例外になるため重要）
+    const spy = vi.spyOn(map, 'addImage')
+    await act(async () => {
+      dispatchRef({ type: 'SET_RESULTS', payload: [bookPoi()] })
+    })
+    await waitFor(() => {
+      expect(map._lastGeoJSON.data.features).toHaveLength(1)
+    })
+    expect(map._images.has('booklet-bk1')).toBe(true)
+    expect(spy.mock.calls.filter((c) => c[0] === 'booklet-bk1')).toHaveLength(0)
+  })
+
+  it('canvas 2D が使えない環境では従来の種別アイコンへフォールバックする', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    render(
+      <Harness preActions={pre}>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    await waitFor(() => {
+      expect(map._lastGeoJSON.data.features).toHaveLength(1)
+    })
+    const feature = map._lastGeoJSON.data.features[0]
+    // 冊子アイコンを登録せず、従来のフォールバック種別アイコンへ落ちる
+    expect(feature.properties.icon).toBe(FALLBACK_ICON)
+    expect(map._images.has('booklet-bk1')).toBe(false)
   })
 })
