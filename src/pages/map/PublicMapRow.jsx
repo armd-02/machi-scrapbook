@@ -148,11 +148,13 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
         </div>
       </div>
       {/* 種別バッジ（アプリ側 MobileFacilityCard と同じ配置）: カード右上
-          （写真の上）に絶対配置で重ねる。追加/削除ボタンは置かないため
-          右上は空いており、写真/サムネイルと重なっても不透明な背景で読める */}
+          （写真の上）に絶対配置で重ねる。アプリ側カードは右上に＋ボタンを
+          置くためバッジを right-10 へ寄せてあるが、ここは追加/削除ボタンを
+          置かない（実機指示 2026-12-12）。配置の統一のため同じ right-10 とし、
+          写真/サムネイルと重なっても不透明な背景で読める */}
       {typeLabel && typeLabel !== item.name && (
         <span
-          className="absolute right-2 top-2 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm"
+          className="absolute right-10 top-2 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm"
           title={typeLabel}
         >
           {typeLabel}

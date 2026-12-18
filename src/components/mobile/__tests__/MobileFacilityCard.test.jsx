@@ -1027,8 +1027,8 @@ describe('MobileFacilityCard: ローカル施設（#77 P1-3）', () => {
   })
 })
 
-// ===== (card-badge-right) 種別バッジの右側配置（ユーザー依頼 2026-12-17） =====
-describe('MobileFacilityCard: 種別バッジの右側配置（card-badge-right）', () => {
+// ===== (card-badge-plus-position) 種別バッジと＋ボタンの位置調整（ユーザー依頼 2026-12-18） =====
+describe('MobileFacilityCard: 種別バッジと＋ボタン右上の重ならない配置（card-badge-plus-position）', () => {
   // アンバー色の種別バッジ（旧: 名前の下の独立行）
   const typeBadgeEl = (container) => container.querySelector('span.bg-amber-100')
 
@@ -1037,7 +1037,7 @@ describe('MobileFacilityCard: 種別バッジの右側配置（card-badge-right�
     vi.clearAllMocks()
   })
 
-  it('サムネイル付きカードでは種別バッジがカード右上（写真の上）の絶対配置で、名前の下の行は無い', async () => {
+  it('サムネイル付きカードでは種別バッジが右上（＋ボタンより左・right-10）の絶対配置で、名前の下の行は無い', async () => {
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
     const { container } = render(
       <MobileFacilityCard result={COFFEE} showMapThumb onSelect={vi.fn()} />
@@ -1046,20 +1046,26 @@ describe('MobileFacilityCard: 種別バッジの右側配置（card-badge-right�
     const badge = typeBadgeEl(container)
     expect(badge).toBeTruthy()
     expect(badge.textContent).toBe('喫茶店')
-    // 絶対配置（通常フローでない → 行分の高さを占めない）でカード右上
+    // 絶対配置（通常フローでない → 行分の高さを占めない）でカード右上。
+    // ＋ボタン（right-1・32px）と重ならないよう右端から40px（right-10）へ左に寄せる。
     expect(badge.className).toContain('absolute')
-    expect(badge.className).toContain('right-2')
+    expect(badge.className).toContain('right-10')
+    expect(badge.className).not.toContain('right-2 ')
     expect(badge.className).toContain('top-2')
     // バッジはカードのルート要素の直接の子（コンテンツ列・サムネイル列の外）
     const root = container.querySelector('.facility-card')
     expect(badge.parentElement).toBe(root)
-    // 操作ボタン（メモ追加）は右上ではなく写真帯の上下中央
+    // 操作ボタン（メモ追加）は写真帯の右上（上端固定）で、カード内に収まる。
+    // 上下中央（top-1/2）配置は下端ではみ出すため使わない。
     const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
-    expect(addBtn.className).toContain('top-1/2')
-    expect(addBtn.className).toContain('-translate-y-1/2')
+    expect(addBtn.className).toContain('top-1')
+    expect(addBtn.className).not.toContain('top-1/2')
+    expect(addBtn.className).not.toContain('-translate-y-1/2')
+    // タップ領域の大きさは維持（card-action-btn の 32px 正方形クラス）
+    expect(addBtn.className).toContain('card-action-btn')
   })
 
-  it('写真・サムネイルの無いカードでもバッジは右上、操作ボタンは右端の上下中央（重ならない）', () => {
+  it('写真・サムネイルの無いカードでもバッジは右上（right-10）、操作ボタンは右上クラスタ（重ならない）', () => {
     mapCapture.captureMapImage.mockResolvedValue(null)
     const { container } = render(
       <MobileFacilityCard result={{ ...COFFEE, lat: undefined, lon: undefined }} showMapThumb onSelect={vi.fn()} />
@@ -1067,17 +1073,23 @@ describe('MobileFacilityCard: 種別バッジの右側配置（card-badge-right�
     const badge = typeBadgeEl(container)
     expect(badge).toBeTruthy()
     expect(badge.className).toContain('absolute')
-    expect(badge.className).toContain('right-2')
+    // ＋ボタンと重ならないよう右端から40px（right-10）
+    expect(badge.className).toContain('right-10')
     // バッジは右上（top-2）に置かれる
     expect(badge.className).toContain('top-2')
-    // メモ追加ボタンはタイトル行ではなく、カード右端の上下中央の
-    // 絶対配置クラスタに入る（バッジと重ならない）
+    // メモ追加ボタンはタイトル行ではなく、カード右上の
+    // 絶対配置クラスタに入る（上端固定なのでカード内に収まり、
+    // 次のカードに被らない。バッジは right-10 で左に退いて重ならない）
     const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
     const cluster = addBtn.parentElement
     expect(cluster.className).toContain('absolute')
-    expect(cluster.className).toContain('top-1/2')
-    expect(cluster.className).toContain('-translate-y-1/2')
+    expect(cluster.className).toContain('right-1')
+    expect(cluster.className).toContain('top-1')
+    expect(cluster.className).not.toContain('top-1/2')
+    expect(cluster.className).not.toContain('-translate-y-1/2')
     expect(cluster.className).toContain('flex-col')
+    // タップ領域の大きさは維持（card-action-btn の 32px 正方形クラス）
+    expect(addBtn.className).toContain('card-action-btn')
     expect(addBtn.parentElement).not.toBe(badge.parentElement)
   })
 

@@ -226,6 +226,18 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     expect(library.properties.icon).toBe('library.png')
   })
 
+  it('初期表示はデータ範囲（bounds）で、大阪（DEFAULT_CENTER）の一瞬の表示はない', async () => {
+    mockFetch({ books: [makeBook()], memos: [makeMemo()], calls: [] })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+    expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    const map = await getMap()
+    // マップ生成時のカメラにデータ範囲の bounds が入り、大阪中心ではない
+    // （CollapsibleResultsMap 経由で fitInitialResults を渡している）
+    expect(map._options.bounds).toBeTruthy()
+    expect(map._options.center).toBeUndefined()
+  })
+
   it('book_key 形式のURLでは、指定 book_key のカードとピンだけを表示する', async () => {
     const calls = []
     mockFetch({
@@ -1176,10 +1188,12 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     // コンパクト部分: 非選択行の見出しに評価が出る
     const head2 = row2.querySelector('.pm-row-head')
     expect(within(head2).getByText('★★★★☆')).toBeTruthy()
-    // 種別バッジはアプリ側カードと同じくカード右側（写真上）の絶対配置
+    // 種別バッジはアプリ側カードと同じくカード右側（写真上）の絶対配置。
+    // アプリ側は右上に＋ボタンを置くため right-10 へ寄せてあり、公開マップ行も
+    // 同じ配置（card-badge-plus-position）で right-10。
     const typeBadge = within(row2).getByText('図書館')
     expect(typeBadge.className).toContain('absolute')
-    expect(typeBadge.className).toContain('right-2')
+    expect(typeBadge.className).toContain('right-10')
     expect(typeBadge.closest('.pm-row-head')).toBeNull()
 
     // メモ要約は非選択行のみ（選択行は詳細に全文が出るため要約は出ない）。

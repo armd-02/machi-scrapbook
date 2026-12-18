@@ -774,6 +774,9 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
             heightStorageKey="mapHeight.publicmap"
             fillHeight
             panSelectionOnlyWhenOffscreen
+            // (公開マップ初期表示) データ範囲／日本全体から開始し、
+            // 大阪（DEFAULT_CENTER）の一瞬の表示を防ぐ（2026-12-18 指示）
+            fitInitialResults
           />
         </div>
       )}

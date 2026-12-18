@@ -78,6 +78,12 @@ export default function CollapsibleResultsMap({
   // (公開マップ重ね表示B) true のとき、選択されたピンが地図範囲内なら
   // カメラを動かさない（範囲外なら中心へパンする）
   panSelectionOnlyWhenOffscreen = false,
+  // (公開マップ初期表示) MobileResultsMap の初期カメラの切り替え。true のとき
+  // マップ生成時に results のデータ範囲へフィットし、範囲が取れない間は
+  // 日本全体（[138, 36] zoom 4）を表示する。false（既定）は従来の大阪初期表示
+  // （DEFAULT_CENTER）。公開スクラップマップだけで true を渡し、大阪の一瞬の
+  // 表示を防ぐ（ユーザー依頼 2026-12-18）。検索結果・メモ帳等は従来どおり。
+  fitInitialResults = false,
 }) {
   const [visible, setVisible] = useState(collapsible ? initiallyOpen : true)
   const [maximized, setMaximized] = useState(false)
@@ -206,6 +212,8 @@ export default function CollapsibleResultsMap({
             keyOf={keyOf}
             // (公開マップ重ね表示B) 選択追随のカメラ移動方針
             panSelectionOnlyWhenOffscreen={panSelectionOnlyWhenOffscreen}
+            // (公開マップ初期表示) 初期カメラをデータ範囲／日本全体にする
+            fitInitialResults={fitInitialResults}
             // (このエリアで再検索) ボタン用の地図インスタンスを保持
             onMapReady={handleMapReady}
             // (検索の中心マーカー) 距離計算の基準点を渡す（渡さないとマーカーは出ない）

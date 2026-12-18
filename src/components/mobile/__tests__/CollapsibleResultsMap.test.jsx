@@ -211,3 +211,37 @@ describe('CollapsibleResultsMap: 中心マーカー（center prop の通過と�
     })
   })
 })
+
+// ===== (公開マップ初期表示で大阪を見せない) fitInitialResults prop（ユーザー依頼 2026-12-18） =====
+describe('CollapsibleResultsMap: 公開マップ初期表示（fitInitialResults prop）', () => {
+  beforeEach(() => {
+    if (mockState.api) mockState.api.resetState()
+  })
+  afterEach(() => cleanup())
+
+  it('fitInitialResults を渡すと初期カメラがデータ範囲（bounds）で、大阪中心ではない', () => {
+    render(
+      <Provider>
+        <CollapsibleResultsMap results={[poiA]} initiallyOpen fitInitialResults />
+      </Provider>
+    )
+    const map = mockState.api._state.maps[0]
+    expect(map).toBeTruthy()
+    // マップ生成時のカメラにデータ範囲の bounds が入り、大阪中心（center）ではない
+    expect(map._options.bounds).toBeTruthy()
+    expect(map._options.center).toBeUndefined()
+  })
+
+  it('fitInitialResults を渡さないと従来の挙動（大阪 DEFAULT_CENTER・zoom 12）のまま', () => {
+    render(
+      <Provider>
+        <CollapsibleResultsMap results={[poiA]} initiallyOpen />
+      </Provider>
+    )
+    const map = mockState.api._state.maps[0]
+    expect(map).toBeTruthy()
+    expect(map._options.center).toEqual([135.5023, 34.6937])
+    expect(map._options.zoom).toBe(12)
+    expect(map._options.bounds).toBeUndefined()
+  })
+})

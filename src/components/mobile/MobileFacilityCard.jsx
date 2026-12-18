@@ -208,9 +208,12 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
     'aria-label': `${name}の詳細を表示`,
     onClick: activateFacility,
   }
-  // (card-badge-top-right) 操作ボタンの配置先（ユーザー依頼 2026-12-17）:
-  // 右上は種別バッジが使うため、ボタンは右端の上下中央に置く（typeBadge 参照）。
-  const cornerPosition = 'absolute right-1 top-1/2 z-20 -translate-y-1/2'
+  // (card-badge-plus-position) 操作ボタンの配置先（ユーザー依頼 2026-12-18）:
+  // ＋ボタンはカードの上端に固定し、カード内に収める（下端からはみ出して
+  // 次のカードのバッジに被るのを防ぐ。旧: 右端の上下中央）。
+  // 右上の＋ボタン（right-1 + 32px で右端から約36px）を避けるため、
+  // 種別バッジは right-10（右端から40px）に寄せて左へ退かせる（typeBadge 参照）。
+  const cornerPosition = 'absolute right-1 top-1 z-20'
   const memoToggle = !hideMemoToggle && (
     <button
       type="button"
@@ -296,12 +299,13 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
       </div>
     </div>
   )
-  // (card-badge-top-right) 写真・サムネイルが無いときは、カード右端の上下中央に
+  // (card-badge-plus-position) 写真・サムネイルが無いときは、カード右上に
   // 絶対配置のクラスタとして操作ボタンを重ねる（写真がある場合は下の
-  // サムネイル帯内で同じ cornerPosition の上下中央に配置される）。
-  // 右上は種別バッジが使うためここでは出さない。タップサイズは従来どおり 32px。
+  // サムネイル帯内で同じ cornerPosition＝右上に配置される）。上端固定なので
+  // カードの高さに関係なくカード内に収まり、次のカードに被らない。
+  // 種別バッジは right-10 に寄せてあり、ここと重ならない。タップサイズは従来どおり 32px。
   const centeredActions = !hasThumbnail && (cornerAction || (compact && memoToggle)) ? (
-    <div className="absolute right-1 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1">
+    <div className="absolute right-1 top-1 z-20 flex flex-col items-center gap-1">
       {!selectionOnly && cornerAction}
       {compact && memoToggle}
     </div>
@@ -448,13 +452,13 @@ export default function MobileFacilityCard({ result, onOpen, onSelect, compact =
 
     </>
   )
-  // (card-badge-top-right) 種別バッジ（ユーザー依頼 2026-12-17）: カード右上
-  // （写真の上）に絶対配置で重ねる。操作ボタン（追加/削除・チェックボックス等）は
-  // 右端の上下中央（centeredActions / cornerPosition）に移ったため右上は空き、
-  // バッジと重ならない。写真/サムネイルと重なっても不透明な背景で読める
+  // (card-badge-plus-position) 種別バッジ（ユーザー依頼 2026-12-18）: カード右上
+  // （写真の上）に絶対配置で重ねるが、右上の＋ボタン（right-1・32px）と
+  // 重ならないよう right-2 → right-10（右端から40px）へ少し左へ寄せる。
+  // 写真/サムネイルと重なっても不透明な背景で読める
   // （ユーザー指示: 写真と被っても構わない）。
   const typeBadge = compact && name !== typeLabel ? (
-    <span className="absolute right-2 top-2 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm">
+    <span className="absolute right-10 top-2 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm">
       {typeLabel}
     </span>
   ) : null
