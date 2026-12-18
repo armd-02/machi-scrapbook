@@ -169,7 +169,7 @@ export default function PublicMapPage() {
           setBookList(books)
         }
       } catch (err) {
-        if (!cancelled) setError(err?.message ?? '公開マップの読み取りに失敗しました')
+        if (!cancelled) setError(err?.message ?? '公開スクラップマップの読み取りに失敗しました')
       }
     })()
     return () => { cancelled = true }
@@ -195,7 +195,7 @@ export default function PublicMapPage() {
         if (cancelled) return
         setBookDetail({ key: selectedBookKey, items: memos.map(memoToMapItem).filter(Boolean), error: null })
       } catch (err) {
-        if (!cancelled) setBookDetail({ key: selectedBookKey, items: null, error: err?.message ?? '公開マップの読み取りに失敗しました' })
+        if (!cancelled) setBookDetail({ key: selectedBookKey, items: null, error: err?.message ?? '公開スクラップマップの読み取りに失敗しました' })
       }
     })()
     return () => { cancelled = true }
@@ -401,7 +401,7 @@ export default function PublicMapPage() {
         ) : error ? (
           <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6" role="alert">
             <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700 space-y-2">
-              <p>公開マップを読み込めませんでした: {error}</p>
+              <p>公開スクラップマップを読み込めませんでした: {error}</p>
               <button
                 type="button"
                 onClick={() => setRefreshKey((k) => k + 1)}
@@ -581,7 +581,7 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
     }
     // 自分以外のマップ: 既定名でコピーし、
     // 成功したらアプリ本体へ遷移する（失敗は copyResult に表示される）
-    if (performCopy(bookName ? `${bookName}のコピー` : '公開マップのコピー')) {
+    if (performCopy(bookName ? `${bookName}のコピー` : '公開スクラップマップのコピー')) {
       window.location.replace(memoViewUrl())
     }
   }, [copyRequestNonce, isOwnBook, bookName, performCopy])
@@ -765,7 +765,7 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
       {hasMap && (
         <div className="public-map-pane public-map-pane--full shrink-0">
           <CollapsibleResultsMap
-            title="公開マップ"
+            title="公開スクラップマップ"
             initiallyOpen
             collapsible={false}
             results={mapItems}
@@ -1289,7 +1289,7 @@ export function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
         >
           {(ownerUserid || canCopy) && (
             <>
-              <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">この公開マップ</p>
+              <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">この公開スクラップマップ</p>
               {ownerUserid && (
                 <a
                   role="menuitem"

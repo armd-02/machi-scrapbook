@@ -100,7 +100,7 @@ it('引数なしの公開マップでは施設ではなく冊子をピンとカ�
 
   // 一覧は冊子カード（/scrapbooks/ 探索一覧と同じ ExploreBookCard）。
   // 従来どおりの「該当施設 N件」ではなく冊子の件数表示になる
-  const list = screen.getByRole('region', { name: '公開冊子一覧' })
+  const list = screen.getByRole('region', { name: '公開スクラップブック一覧' })
   expect(within(list).getByRole('button', { name: /喫茶店/ })).toBeTruthy()
   expect(within(list).getByText('作者A')).toBeTruthy()
   // 両冊子とも 1 件なので件数バッジは2つある

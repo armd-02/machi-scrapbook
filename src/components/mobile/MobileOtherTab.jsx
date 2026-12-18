@@ -25,12 +25,29 @@ import LocationSearchBlock from './LocationSearchBlock'
  * (2026-12-08) 画面は上下2分割をやめ、縦に1つだけスクロールする1カラムにした
  * （場所指定ブロック → サブタブバー → サブタブ内容の上から順。実機で
  * 場所ブロックとサブタブバーの間に大きな空白ができていた問題への対応）。
+ *
+ * (2026-12-18) 廃止した上部タブの代替として、フッター「その他」の一番上に
+ * 公開ページの入口（公開スクラップブック／公開スクラップマップ）を置く。
+ * ユーザー決定 2026-12-18: 画面の上にも下にもメニューはあるべきではない。
+ * 遷移先（/scrapbooks/・/map/）は従来どおり。
+ *
+ * (2026-12-18 レイアウト修正) 公開系が「その他」の中でも埋もれないよう、
+ * 2つの入口を横並びの大きなカード（アイコン上・ラベル下の2列グリッド）
+ * として一番上に置き、その下に従来の実績／店名→座標／使い方の
+ * サブタブ切り替えを置く。
  */
 
 const SUBTABS = [
   { id: 'achievements', label: '実績' },
   { id: 'batch', label: '店名→座標' },
   { id: 'about', label: '使い方' },
+]
+
+// (2026-12-18) 公開ページの入口（廃止した上部タブの代替）。モバイル・PC
+// 両シェル共用のこのタブに置き、サブタブより上（常に常設）に出す
+const PUBLIC_LINKS = [
+  { href: '/scrapbooks/', label: '公開スクラップブック', icon: '📚' },
+  { href: '/map/', label: '公開スクラップマップ', icon: '🗺️' },
 ]
 
 export default function MobileOtherTab({ onMarkerClick = null }) {
@@ -42,6 +59,25 @@ export default function MobileOtherTab({ onMarkerClick = null }) {
     // （場所ブロック／サブタブ内容がそれぞれ flex-1 のスクロール箱）をやめ、
     // 外側1つのスクロール領域に上から順に積み、余白は従来どおり px-3 py-3 space-y-3。
     <div className="h-full overflow-y-auto" data-testid="mobile-other-tab">
+      {/* (2026-12-18) 公開ページの入口（公開スクラップブック／公開スクラップマップ）。
+          上部タブ廃止の代替としてサブタブより上に常設する。
+          (2026-12-18 レイアウト修正) 埋もれないよう横並びの大きなカード2枚
+          （アイコン上・ラベル下）にする */}
+      <div className="px-3 pt-3" data-testid="other-public-links">
+        <p className="px-1 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-400">公開ページ</p>
+        <div className="grid grid-cols-2 gap-2">
+          {PUBLIC_LINKS.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="min-h-24 flex flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 py-3 text-center shadow-sm hover:bg-slate-50"
+            >
+              <span aria-hidden="true" className="text-2xl leading-none">{link.icon}</span>
+              <span className="text-[13px] font-bold leading-snug text-slate-700">{link.label}</span>
+            </a>
+          ))}
+        </div>
+      </div>
       {/* (#59) 場所指定ブロック（検索タブと共有の構造）。このタブ側は独立に
           場所を設定して取得できる。地図は registerAsShared=false。
           内容は内容なりの高さ（引き伸ばさない） */}

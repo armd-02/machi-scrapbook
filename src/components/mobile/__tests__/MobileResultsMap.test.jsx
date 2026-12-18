@@ -34,10 +34,11 @@ import { render, screen, act, cleanup, waitFor } from '@testing-library/react'
 import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 import { getMapInstance } from '../../../hooks/useMapRef'
-import MobileResultsMap from '../MobileResultsMap'
+import MobileResultsMap, { photoPinCandidates } from '../MobileResultsMap'
 import { centerMarkerGeoJSON } from '../../MapView'
 import { searchCenterOf } from '../../../utils/geo'
 import { facilityIconUrl } from '../../../utils/facilityIcon'
+import { clearPhotoUrlCache } from '../../../utils/facilityPhotoPins'
 import { useState, useCallback, useImperativeHandle } from 'react'
 import { barrierFreeToMapGeoJSON } from '../../../utils/barrierFreeGeoJSON'
 
@@ -1199,5 +1200,230 @@ describe('MobileResultsMap: 冊子ポリゴン（公開マップ・冊子モー�
     await flushLoad()
     const map = getMap()
     expect(bookletSourceData(map)).toEqual({ type: 'FeatureCollection', features: [] })
+  })
+})
+
+// ===== 写真ピン（2026-12-18 指示: 写真がある施設定場は丸写真ピン） =====
+describe('MobileResultsMap: photoPinCandidates（表示範囲・上限・対象外）', () => {
+  it('写真ソースがあるピンだけを対象にする', () => {
+    const withPhoto = { type: 'node', id: 1, name: 'x', lat: 34.85, lon: 135.5, tags: { image: 'https://upload.wikimedia.org/x.jpg' } }
+    const noPhoto = { type: 'node', id: 2, name: 'y', lat: 34.85, lon: 135.5, tags: { amenity: 'cafe' } }
+    expect(photoPinCandidates([withPhoto, noPhoto], null)).toEqual([withPhoto])
+  })
+
+  it('bounds を渡すと範囲内のピンだけ（mock 形式の getBounds()  ）', () => {
+    const bounds = { _southWest: { lat: 34.8, lng: 135.4 }, _northEast: { lat: 34.9, lng: 135.6 } }
+    const inside = { type: 'node', id: 1, lat: 34.85, lon: 135.5, tags: { image: 'https://x/y.jpg' } }
+    const outside = { type: 'node', id: 2, lat: 34.7, lon: 135.5, tags: { image: 'https://x/y.jpg' } }
+    expect(photoPinCandidates([inside, outside], bounds)).toEqual([inside])
+  })
+
+  it('冊子ピン（type=booklet）・バリアフリー（bf）・座標なしは対象外', () => {
+    const tags = { image: 'https://x/y.jpg' }
+    const booklet = { type: 'booklet', id: 1, lat: 34.85, lon: 135.5, tags }
+    const bf = { type: 'way', id: 2, lat: 34.85, lon: 135.5, bf: { kind: 'way' }, tags }
+    const noCoord = { type: 'node', id: 3, lat: null, lon: null, tags }
+    expect(photoPinCandidates([booklet, bf, noCoord], null)).toEqual([])
+  })
+
+  it('上限 PHOTO_PIN_LIMIT（120）件までに抑える', () => {
+    const many = Array.from({ length: 150 }, (_, i) => ({
+      type: 'node', id: 1000 + i, lat: 34.85, lon: 135.5,
+      tags: { image: 'https://x/y.jpg' },
+    }))
+    expect(photoPinCandidates(many, null)).toHaveLength(120)
+  })
+})
+
+describe('MobileResultsMap: 写真ピン（image 等のタグがある施設定場）', () => {
+  const PHOTO_URL = 'https://upload.wikimedia.org/wikipedia/commons/thumb/x/60/Cafe.jpg/330px-Cafe.jpg'
+  // 表示範囲内（mock の既定 bounds: lat 34.8-34.9 / lon 135.4-135.6）の施設
+  const photoPoi = {
+    type: 'node', id: 9001, name: '写真カフェ', lat: 34.85, lon: 135.5,
+    tags: { amenity: 'cafe', name: '写真カフェ', image: PHOTO_URL },
+  }
+  const plainPoi = {
+    type: 'node', id: 9002, name: '通常カフェ', lat: 34.84, lon: 135.51,
+    tags: { amenity: 'cafe', name: '通常カフェ' },
+  }
+  const pre = [
+    { type: 'SET_RESULTS', payload: [photoPoi, plainPoi] },
+    { type: 'SET_STATUS', payload: 'success' },
+  ]
+
+  // jsdom には canvas 2D がないため、丸切り抜き処理を擬装するスタブを付ける
+  function stubCanvas() {
+    const ctx = {
+      save: () => {}, beginPath: () => {}, arc: () => {}, clip: () => {}, restore: () => {},
+      drawImage: () => {},
+      getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    }
+    return vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx)
+  }
+
+  beforeEach(() => {
+    clearPhotoUrlCache()
+  })
+  afterEach(() => {
+    clearPhotoUrlCache()
+    // stubCanvas のスパイを必ず戻す（次のテストの canvas 2D 不在検証に影響しないよう）
+    vi.restoreAllMocks()
+  })
+
+  it('写真があるピンは丸写真アイコン（photo-node-9001）で描画され、無いピンは種別アイコンのまま', async () => {
+    stubCanvas()
+    render(
+      <Harness preActions={pre}>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    await waitFor(() => {
+      const features = map._lastGeoJSON.data.features
+      const photo = features.find((f) => f.properties.key === 'node/9001')
+      const plain = features.find((f) => f.properties.key === 'node/9002')
+      // 写真ピン: 丸写真アイコンが登録され、種別アイコンではない
+      expect(photo.properties.icon).toBe('photo-node-9001')
+      expect(map._images.has('photo-node-9001')).toBe(true)
+      // 写真のないピン: 従来どおり種別アイコン
+      expect(plain.properties.icon).toBe('cafe.png')
+    })
+  })
+
+  it('表示範囲外のピンは写真を解決せず、moveend で範囲内になったら解決する', async () => {
+    stubCanvas()
+    // 既定 bounds（lat 34.8〜）より南の施設
+    const southPoi = { ...photoPoi, id: 9003, lat: 34.7, name: '南の写真カフェ' }
+    render(
+      <Harness preActions={[
+        { type: 'SET_RESULTS', payload: [southPoi] },
+        { type: 'SET_STATUS', payload: 'success' },
+      ]}>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    await waitFor(() => {
+      const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/9003')
+      expect(feature.properties.icon).toBe('cafe.png')
+    })
+    // 範囲外では写真URLの読み込みを行わない
+    expect(callsOf(map, 'loadImage').some((c) => c.args.includes(PHOTO_URL))).toBe(false)
+
+    // カメラを南へ動かした（moveend）→ 範囲内になり写真が解決される
+    const bounds = map.getBounds()
+    bounds._southWest.lat = 34.65
+    await act(async () => { map.fire('moveend') })
+    await waitFor(() => {
+      const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/9003')
+      expect(feature.properties.icon).toBe('photo-node-9003')
+    })
+    expect(map._images.has('photo-node-9003')).toBe(true)
+  })
+
+  it('moveend で新規候補が無ければ setData しない（無駄な再描画をしない）', async () => {
+    stubCanvas()
+    render(
+      <Harness preActions={pre}>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    await waitFor(() => {
+      expect(map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/9001').properties.icon)
+        .toBe('photo-node-9001')
+    })
+    // setData は毎回新しい GeoJSON オブジェクトを _lastGeoJSON に入れるため、
+    // 同じオブジェクトのままなら setData が呼ばれていない（= 再描画していない）
+    const last = map._lastGeoJSON
+    await act(async () => { map.fire('moveend') })
+    await act(async () => {})
+    expect(map._lastGeoJSON).toBe(last)
+  })
+
+  it('写真の読み込みに失敗したピンは種別アイコンへフォールバックする', async () => {
+    stubCanvas()
+    mockState.api.setImageLoadFailures([PHOTO_URL])
+    render(
+      <Harness preActions={[
+        { type: 'SET_RESULTS', payload: [photoPoi] },
+        { type: 'SET_STATUS', payload: 'success' },
+      ]}>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    await waitFor(() => {
+      const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/9001')
+      expect(feature.properties.icon).toBe('cafe.png')
+    })
+    expect(map._images.has('photo-node-9001')).toBe(false)
+  })
+
+  it('canvas 2D が使えない環境でも種別アイコンへフォールバックし落ちない', async () => {
+    // stubCanvas せず getContext を null にする（jsdom 既定の挙動と同等）
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    render(
+      <Harness preActions={[
+        { type: 'SET_RESULTS', payload: [photoPoi] },
+        { type: 'SET_STATUS', payload: 'success' },
+      ]}>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    await waitFor(() => {
+      const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/9001')
+      expect(feature.properties.icon).toBe('cafe.png')
+    })
+    expect(map._images.has('photo-node-9001')).toBe(false)
+  })
+
+  it('冊子ピン（type=booklet）に画像タグがあっても写真ピンにしない', async () => {
+    stubCanvas()
+    render(
+      <Harness preActions={[
+        { type: 'SET_RESULTS', payload: [{ ...photoPoi, type: 'booklet' }] },
+        { type: 'SET_STATUS', payload: 'success' },
+      ]}>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    await waitFor(() => {
+      expect(map._lastGeoJSON.data.features).toHaveLength(1)
+    })
+    const icon = map._lastGeoJSON.data.features[0].properties.icon
+    expect(icon.startsWith('photo-')).toBe(false)
+    expect([...map._images.keys()].some((k) => k.startsWith('photo-'))).toBe(false)
+  })
+
+  it('バリアフリー地図（kind=barrier_free）では写真ピンを解決しない', async () => {
+    stubCanvas()
+    render(
+      <Harness preActions={[
+        { type: 'SET_RESULTS', payload: [{ ...photoPoi, bf: { kind: 'node', geometry: [135.5, 34.85] } }] },
+        { type: 'SET_STATUS', payload: 'success' },
+      ]}>
+        <MobileResultsMap kind="barrier_free" />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    await act(async () => {})
+    expect([...map._images.keys()].some((k) => k.startsWith('photo-'))).toBe(false)
   })
 })

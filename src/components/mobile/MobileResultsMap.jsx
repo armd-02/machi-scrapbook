@@ -18,6 +18,7 @@ import {
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useDraggableHeight } from '../../hooks/useDraggableHeight'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
+import { hasPhotoSource, resolvePhotoUrl, circularPhotoImageData } from '../../utils/facilityPhotoPins'
 
 /**
  * (修正) モバイル「一覧」タブ上部の結果マップ。
@@ -98,6 +99,20 @@ const WORLD_SIZE_AT_FIT_ZOOM = 512 * 2 ** FIT_OPTIONS.maxZoom
 const RESULTS_MAP_HEIGHT_KEY = 'mapHeight.results'
 // (修正) バリアフリー結果マップ専用の高さ保存キー（POI地図のキーとは独立）
 const BF_RESULTS_MAP_HEIGHT_KEY = 'mapHeight.resultsBf'
+
+// (写真ピン) 写真の取得元がある施設ピンは、施設カードの写真（image /
+// wikimedia_commons / wikidata P18 / wikipedia）を丸く切り抜いたアイコンピンで
+// 表示する（2026-12-18 ユーザー依頼）。写真が無い・取得失敗の pins は従来の
+// 種別アイコン（poi-icon レイヤの properties.icon）のまま。
+// 写真解決は1施設あたりAPI通信（wikidata/commons）＋画像ダウンロードを伴うため、
+// 解決対象は「表示範囲内のピン」に限し、さらに1_viewで最大 PHOTO_PIN_LIMIT 件まで
+// （2026-12-18 ユーザー追記: 最大1,000ピン分の一括取得はしない）。範囲外・上限外の
+// ピンは moveend 時の更新（refreshPhotoPins）で順次解決する。
+const PHOTO_PIN_LIMIT = 120
+// 丸アイコンの登録サイズ。施設アイコン（64px基準・icon-size 0.25〜0.375）と
+// 同じ表示サイズにするため名目64pxで登録し、Retina向けに2倍のpxで ImageData を作る。
+const PHOTO_PIN_SIZE = 64
+const PHOTO_PIN_RATIO = 2
 
 const HAS_POI_ICON = ['!=', ['get', 'icon'], '']
 const POI_CLUSTER_LAYER = 'poi-cluster'
@@ -258,11 +273,11 @@ const BOOKLET_CLICKABLE_LAYERS = [
   BOOKLET_FILL_LAYER_DEF.id, BOOKLET_LINE_LAYER_DEF.id, BOOKLET_POINT_LAYER_DEF.id,
 ]
 
-// 座標が現在の地図範囲（LngLatBounds形式）内か。実MapLibreとテストモック
-// 両方の {_southWest: {lat, lng}, _northEast: {lat, lng}} 形式を読む。
+// 座標が現在の地図範囲（LngLatBounds形式）内か。実MapLibre（_sw/_ne）と
+// テストモック（_southWest/_northEast）両方の形式を読む。
 function isLngLatInBounds(bounds, lon, lat) {
-  const sw = bounds?._southWest
-  const ne = bounds?._northEast
+  const sw = bounds?._southWest ?? bounds?._sw
+  const ne = bounds?._northEast ?? bounds?._ne
   if (!sw || !ne) return false
   return lon >= sw.lng && lon <= ne.lng && lat >= sw.lat && lat <= ne.lat
 }
@@ -309,6 +324,65 @@ const loadImageAsync = async (map, url) => {
   return res.data
 }
 
+// (写真ピン) 写真ピン候補を結果から取り出す。
+// - 表示範囲内（bounds 指定時）のピンだけ（2026-12-18 ユーザー追記）
+// - 上限 PHOTO_PIN_LIMIT 件まで（大量ピン時のAPI通信・アイコンアトラス確保
+//   を抑えるため。範囲外は moveend 更新で順次解決される）
+// - 冊子ピン（type='booklet'）は指示どおり対象外（冊子ピンは従来どおり）
+export function photoPinCandidates(results, bounds) {
+  const out = []
+  for (const r of results || []) {
+    if (out.length >= PHOTO_PIN_LIMIT) break
+    if (r.bf || r.type === 'booklet' || r.lat == null || r.lon == null) continue
+    if (!hasPhotoSource(r.tags)) continue
+    if (bounds && !isLngLatInBounds(bounds, r.lon, r.lat)) continue
+    out.push(r)
+  }
+  return out
+}
+
+// (写真ピン) 候補ピンの丸写真アイコンをマップへ登録する。
+// - loads（key → 画像名のPromise）: 読み込み中・完了を兼ねる重複排除キャッシュ。
+//   解決済みの画像名は解決のたびに resolved（key → 画像名・同期参照用）へ書き戻す。
+//   buildPoiIconGeoJSON は resolved を同期に読むため、写真の通信完了を待って
+//   ピン全体が描画遅れしない（pins はまず種別アイコンで即表示され、写真が
+//   届いたピンから順に onResolved → 再描画で切り替わる）。
+// - 登録済み key はスキップし、新規追加数を返す（呼び出し側は「新規が無ければ
+//   更新不要」と判定できる）。
+function ensurePhotoPins(map, candidates, loads, resolved, onResolved) {
+  let added = 0
+  for (const r of candidates) {
+    const key = `${r.type}/${r.id}`
+    if (loads.has(key)) continue
+    added++
+    // MapLibre の画像名に使える安全な文字列に整形する
+    const name = `photo-${key.replace(/[^0-9A-Za-z_-]/g, '-')}`
+    loads.set(key, resolvePhotoUrl(key, r.tags).then(async (url) => {
+      if (!url) return ''
+      try {
+        const image = await loadImageAsync(map, url)
+        const data = circularPhotoImageData(image, { size: PHOTO_PIN_SIZE, pixelRatio: PHOTO_PIN_RATIO })
+        // 丸切り抜きできない環境（jsdom など）は null → 種別アイコンへフォールバック
+        if (!data) return ''
+        map.addImage(name, data, { pixelRatio: PHOTO_PIN_RATIO })
+        return name
+      } catch {
+        // 画像のダウンロード・登録に失敗した場合も種別アイコンへフォールバック
+        return ''
+      }
+    }).then((registered) => {
+      // 解決済みなら同期参照できる resolved へ書き戻し、再描画を依頼する。
+      // （マップ再生成後は新しい Map が渡ってくるため、古いものは影響しない）
+      if (registered && resolved.get(key) !== registered) {
+        resolved.set(key, registered)
+        onResolved?.()
+      }
+      return registered
+    }))
+  }
+  return added
+}
+
 /**
  * (アイコンピン) 結果バッチに必要なアイコンをマップへ登録し、各機能に
  * properties.icon（登録成功=アイコン名 / 失敗=空文字）を付けた GeoJSON を作る。
@@ -316,8 +390,12 @@ const loadImageAsync = async (map, url) => {
  * - アイコン解決は getFacilityIcon（施設カードと同じロジック・未対応は
  *   フォールバックアイコン）
  * - 読み込み中の Promise をキャッシュし、連続で絞り込んでも同じ画像の登録を1回にする。
+ * - (写真ピン) photoNames（key → 登録済み画像名の同期Map）が渡来时、そのピンは
+ *   丸写真アイコンで描画する。通信中は awaited しない（Pins は種別アイコンで
+ *   即表示し、写真解決済みになったピンから順に再描画で切り替える）。
+ *   写真が無い・登録失敗のピンは従来の種別アイコンのまま。
  */
-async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf) {
+async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf, photoNames) {
   const rs = (Array.isArray(results) ? results : [])
     .filter((r) => !r.bf && r.lat != null && r.lon != null)
   if (rs.length === 0) return { type: 'FeatureCollection', features: [] }
@@ -341,6 +419,7 @@ async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf) {
     type: 'FeatureCollection',
     features: rs.map((r) => {
       const icon = getFacilityIcon(r.tags || {})
+      const pinKey = `${r.type}/${r.id}`
       return {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [r.lon, r.lat] },
@@ -349,7 +428,8 @@ async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf) {
           id: r.id,
           key: keyOf(r),
           name: r.name || null,
-          icon: loadedIcons.has(icon) ? icon : '',
+          // (写真ピン) 写真アイコン（登録成功）→ 種別アイコン（読込成功）→ 空（青い点）
+          icon: photoNames?.get(pinKey) || (loadedIcons.has(icon) ? icon : ''),
         },
       }
     }),
@@ -464,6 +544,16 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
   const pendingFitRef = useRef(null)
   // マップごとのアイコン読込 Promise（アイコン名 → 登録に成功したか）。
   const iconLoadsRef = useRef(new Map())
+  // (写真ピン) マップごとの写真アイコン登録 Promise（key=type/id → 画像名 or 空文字）。
+  // URL解決済みのか・このマップへの登録に成功したかを1つの Promise で持つ。
+  // アイコンロードと同じく、マップ再生成時に初期化する（画像はマップ単位）。
+  const photoLoadsRef = useRef(new Map())
+  // (写真ピン) 登録済み画像名の同期参照（key=type/id → 画像名）。
+  // buildPoiIconGeoJSON はこれを await せずに読むため、写真の通信完了を
+  // 待たずにピン（種別アイコン）を即表示できる。マップ再生成時に初期化。
+  const resolvedPhotoRef = useRef(new Map())
+  // (写真ピン) 写真解決完了の再描画要求をまとめるフラグ（同一バッチは1回だけ）
+  const photoRefreshQueuedRef = useRef(false)
   // (アイコンピン) applyData の実行番号。非同期のアイコン読込中に新しい
   // applyData が始まったら、古い方の setData をスキップする
   const applySeqRef = useRef(0)
@@ -548,17 +638,42 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     }
   }, [polygons])
 
-  const applyData = useCallback(async () => {
+  // (写真ピン) 写真の解決・登録完了時に呼ばれる。同一バッチで複数の写真が
+  // 完了しても再描画（applyData({fit:false})）は1回にまとめる。
+  // applyDataRef は宣言より前で参照するが、呼び出しは常にレンダ後
+  // （非同期の解決・イベント）なので TDZ には触れない。
+  const schedulePhotoRefresh = useCallback(() => {
+    if (photoRefreshQueuedRef.current) return
+    photoRefreshQueuedRef.current = true
+    queueMicrotask(() => {
+      photoRefreshQueuedRef.current = false
+      applyDataRef.current?.({ fit: false })
+    })
+  }, [])
+
+  const applyData = useCallback(async ({ fit = true } = {}) => {
     const map = mapRef.current
     if (!map || !loadedRef.current) return
     const seq = ++applySeqRef.current
     const { results: rs, bbox: bb, searchArea: area } = latestRef.current
     const sourceId = kind === 'barrier_free' ? BF_SOURCE_ID : POI_SOURCE_ID
+    // (写真ピン) kind='poi' のときだけ、表示範囲内の施設ピン（上限あり）の
+    // 丸写真アイコンを解決・登録する（冊子ピン・バリアフリーは対象外）。
+    // 解決完了は schedulePhotoRefresh 経由で再描画される（ここでは待たない）
+    if (kind === 'poi') {
+      ensurePhotoPins(
+        map,
+        photoPinCandidates(rs, map.getBounds?.()),
+        photoLoadsRef.current,
+        resolvedPhotoRef.current,
+        schedulePhotoRefresh
+      )
+    }
     // (アイコンピン) POI はアイコン画像の読み込み・登録を経て GeoJSON を作る
     // （非同期）。バリアフリーは従来どおり
     const fc = kind === 'barrier_free'
       ? barrierFreeToMapGeoJSON(rs)
-      : await buildPoiIconGeoJSON(map, rs, iconLoadsRef.current, keyOf)
+      : await buildPoiIconGeoJSON(map, rs, iconLoadsRef.current, keyOf, resolvedPhotoRef.current)
     if (seq !== applySeqRef.current || map !== mapRef.current) return
     // (検索の中心マーカー) 中心ソースへ反映。メインソースより先に setData して、
     // モックの _lastGeoJSON がメインソースのデータとして保持されるようする。
@@ -570,6 +685,10 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     map.getSource(SEARCH_AREA_SOURCE_ID)?.setData(areaData)
     const source = map.getSource(sourceId)
     if (source) source.setData(fc)
+
+    // (写真ピン) moveend 由来の更新（fit: false）はソース反映だけでカメラは
+    // 動かさず、保留中のフィット（pendingFitRef）にも触れない。
+    if (!fit) return
 
     // fitBounds の対象範囲（結果の extent、算出不能なら state.bbox）
     const ext = extentOfGeoJSON(area ? areaData : fc)
@@ -591,7 +710,12 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     } else {
       pendingFitRef.current = target ? { target, fitOptions } : null
     }
-  }, [kind, adjustPoiZoom, keyOf, panSelectionOnlyWhenOffscreen])
+  }, [kind, adjustPoiZoom, keyOf, panSelectionOnlyWhenOffscreen, schedulePhotoRefresh])
+
+  // (写真ピン) moveend ハンドラはマップ生成時に一度だけ登録されるため、
+  // applyData の最新値を ref 経由で読む（クロージャの陈旧を防ぐ）
+  const applyDataRef = useRef(null)
+  useEffect(() => { applyDataRef.current = applyData }, [applyData])
 
   // マップ生成（kind 変化時は remount されるため、ここでは kind ごとに
   // 必要なソース/レイヤだけを作る）
@@ -624,6 +748,9 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     // (アイコンピン) 新マップのためアイコン読込状態を初期化（旧マップで登録した
     // 画像は新マップには存在しないため、再読込が必要）
     iconLoadsRef.current = new Map()
+    // (写真ピン) 写真アイコンの登録状態もマップごとに初期化する
+    photoLoadsRef.current = new Map()
+    resolvedPhotoRef.current = new Map()
 
     map.on('load', () => {
       loadedRef.current = true
@@ -685,6 +812,18 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
           map.addLayer(POI_CLUSTER_COUNT)
           clickableLayers.push(POI_CLUSTER_LAYER)
         }
+        // (写真ピン) カメラ確定時（moveend）に、新たに表示範囲へ入った施設ピン
+        // の写真を解決する。新規解決対象が無ければ何もしない（ setData しない）。
+        // setData 自身はカメラを動かさないため、moveend → 更新のループにはならない。
+        map.on('moveend', () => {
+          const m = mapRef.current
+          if (!m || !loadedRef.current || m !== map) return
+          const candidates = photoPinCandidates(latestRef.current.results, m.getBounds?.())
+          if (ensurePhotoPins(m, candidates, photoLoadsRef.current, resolvedPhotoRef.current, schedulePhotoRefresh) > 0) {
+            // setData だけで再描画（再フィットしない。カメラは動かさない）
+            applyDataRef.current?.({ fit: false })
+          }
+        })
       }
       // (検索の中心マーカー) 距離計算の基準点を示す専用ソース/レイヤを追加。
       // 施設ピンのレイヤより後（手前）に来るため上面に描画されるが、クリック対象

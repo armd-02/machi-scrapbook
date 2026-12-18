@@ -2613,3 +2613,52 @@ describe('ヘッダーのハンバーガーメニュー', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 })
+
+describe('公開ページの入口: 上部タブ廃止 → フッター「その他」へ (2026-12-18)', () => {
+  it('ヘッダーに上部タブ（自分の冊子／公開スクラップブック／公開スクラップマップ）が無い', () => {
+    renderApp()
+    // 廃止された PublicDiscoveryNav は消えている（アプリ本体には出ない）
+    expect(screen.queryByLabelText('スクラップブックと公開ページ')).toBeNull()
+    const header = document.querySelector('header')
+    expect(header?.querySelector('a[href="/scrapbooks/"]')).toBeNull()
+    expect(header?.querySelector('a[href="/map/"]')).toBeNull()
+  })
+
+  it('「その他」タブに公開スクラップブック（/scrapbooks/）と公開スクラップマップ（/map/）の入口がある', () => {
+    renderApp()
+    clickTab('その他')
+    expect(tabIsCurrent('その他')).toBe(true)
+
+    const links = screen.getByTestId('other-public-links')
+    const books = within(links).getByRole('link', { name: /公開スクラップブック/ })
+    const map = within(links).getByRole('link', { name: /公開スクラップマップ/ })
+    expect(books.getAttribute('href')).toBe('/scrapbooks/')
+    expect(map.getAttribute('href')).toBe('/map/')
+  }, IT_TIMEOUT)
+
+  // (2026-12-18 レイアウト修正) 公開系が「その他」の中でも埋もれないよう、
+  // 2つの入口を横並びの大きなカードとして一番上に置く
+  it('公開入口は2枚の大きなカードが横並びで、その下に従来のサブタブ切り替えがある', () => {
+    renderApp()
+    clickTab('その他')
+
+    const links = screen.getByTestId('other-public-links')
+    const grid = links.querySelector('div')
+    // 2つの入口が同じグリッド（2列＝横並び）の子として並んでいる
+    expect(grid?.className).toContain('grid-cols-2')
+    expect(within(grid).getAllByRole('link')).toHaveLength(2)
+    // 各カードはアイコン＋ラベルを縦に積んだ正方形寄せの大きなタップ領域
+    for (const card of within(grid).getAllByRole('link')) {
+      expect(card.className).toContain('flex-col')
+      expect(card.className).toContain('min-h-24')
+    }
+
+    // 従来のサブタブ（実績／店名→座標／使い方）は公開入口より下にある
+    const tablist = screen.getByRole('tablist', { name: 'その他の機能' })
+    expect(tablist.textContent).toContain('実績')
+    expect(tablist.textContent).toContain('店名→座標')
+    expect(tablist.textContent).toContain('使い方')
+    const pos = links.compareDocumentPosition(tablist)
+    expect(pos & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  }, IT_TIMEOUT)
+})

@@ -2,7 +2,6 @@ import React from 'react'
 import AppIcon from './mobile/AppIcon'
 import HeaderMenu from './HeaderMenu'
 import ScrapbookHeaderLayout from './ScrapbookHeaderLayout'
-import PublicDiscoveryNav from '../pages/map/PublicDiscoveryNav'
 
 /**
  * (#76) アプリ共通ヘッダー
@@ -14,6 +13,11 @@ import PublicDiscoveryNav from '../pages/map/PublicDiscoveryNav'
  * (#75) で HeaderMenu を導入する際、MobileShell と PcShell の両方に
  * 同じヘッダー実装（flex 行＋h1タイトルボタン＋HeaderMenu）が重複していた。
  * (#76) でこの共通コンポーネントに統合し、両シェルが同じ形を共有する。
+ *
+ * (2026-12-18) 上部タブ（PublicDiscoveryNav: 自分の冊子／公開冊子／公開マップ）
+ * は廃止した。ユーザー決定: 画面の上にも下にもメニューはあるべきではない。
+ * 公開スクラップブック（/scrapbooks/）と公開スクラップマップ（/map/）への入口は
+ * フッターの「その他」（MobileOtherTab）へ移した。
  */
 export default function AppHeader({ onGoTop, menuMode = 'search' }) {
   return (
@@ -29,7 +33,6 @@ export default function AppHeader({ onGoTop, menuMode = 'search' }) {
             <span className="scrapbook-title text-xl font-bold">まちのスクラップブック</span>
           </button>
       }
-      navigation={<PublicDiscoveryNav inHeader />}
       actions={<HeaderMenu mode={menuMode} />}
     />
   )

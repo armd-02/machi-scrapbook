@@ -168,7 +168,7 @@ export default function PublicFacilityMap() {
           setData(result)
         }
       },
-      () => { if (active) setError(bookMode ? '公開冊子を読み込めませんでした。' : '公開施設を読み込めませんでした。') }
+      () => { if (active) setError(bookMode ? '公開スクラップブックを読み込めませんでした。' : '公開施設を読み込めませんでした。') }
     )
     return () => { active = false }
   }, [owner, bookKey, bookMode])
@@ -266,7 +266,7 @@ export default function PublicFacilityMap() {
           title={
             <a href="/" aria-label="まちのスクラップブック本体を開く" className="flex items-center gap-2.5">
               <AppIcon className="h-9 w-9" />
-              <span className="scrapbook-title text-xl font-bold">まちの公開マップ</span>
+              <span className="scrapbook-title text-xl font-bold">まちの公開スクラップマップ</span>
             </a>
           }
           navigation={<PublicDiscoveryNav current="map" inHeader />}
@@ -358,9 +358,9 @@ export default function PublicFacilityMap() {
           {bookMode && booklets != null && (
             /* 冊子カード一覧（/scrapbooks/ の探索一覧と同じ ExploreBookCard）。
                ピンタップまたは開閉ボタンで表示を切り替える */
-            <section aria-label="公開冊子一覧" className="absolute inset-x-1 bottom-8 z-10 mx-auto max-w-md rounded-xl border border-slate-200 bg-white/95 shadow-lg">
+            <section aria-label="公開スクラップブック一覧" className="absolute inset-x-1 bottom-8 z-10 mx-auto max-w-md rounded-xl border border-slate-200 bg-white/95 shadow-lg">
               <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-                <span className="text-xs font-semibold text-slate-700">公開冊子 {filteredBooklets.length.toLocaleString()}冊</span>
+                <span className="text-xs font-semibold text-slate-700">公開スクラップブック {filteredBooklets.length.toLocaleString()}冊</span>
                 <button type="button" aria-expanded={bookletListOpen} aria-controls="pm-booklet-list"
                   onClick={() => setBookletListOpen((open) => !open)}
                   className="min-h-8 rounded-lg border border-slate-200 px-2 text-xs text-slate-600 hover:bg-slate-50">
