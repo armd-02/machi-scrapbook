@@ -30,6 +30,7 @@
  */
 import { wheelchairState } from './accessibility'
 import { powerWifiStatus } from './powerWifi'
+import { parseWikipediaTag, wikipediaArticleUrl } from './wikipedia'
 
 /**
  * @param {object|null|undefined} tags OSM タグ
@@ -75,4 +76,27 @@ export function cornerAmenityChipIcons(icons) {
     ...list.filter(it => it.key === 'wifi'),
     ...list.filter(it => it.key === 'wheelchair'),
   ]
+}
+
+/**
+ * (design-fix-wiki-chip-row) Wikipedia の「Wiki」文字チップ（車椅子チップの
+ * 隣・右下チップ列の末尾に置く用）。旧: 写真右下に縦積みする W アイコン
+ * ボタン（FacilityWikiIcons）だったのが、チップ列への横並び統合に移行した。
+ *
+ * tags.wikipedia があるときだけ { key: 'wiki', text: 'Wiki', label,
+ * href } を返し、无しのときは null（表示側は null のとき描画しない）。
+ * href は wikipediaArticleUrl（言語コード:記事名 形式を解釈）。
+ *
+ * @param {object|null|undefined} tags OSM タグ
+ * @returns {{key: string, text: string, label: string, href: string}|null}
+ */
+export function cornerWikiChip(tags) {
+  const ref = parseWikipediaTag(tags?.wikipedia)
+  if (!ref) return null
+  return {
+    key: 'wiki',
+    text: 'Wiki',
+    label: 'Wikipediaで読む',
+    href: wikipediaArticleUrl(ref),
+  }
 }

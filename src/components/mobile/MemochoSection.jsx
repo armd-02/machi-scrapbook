@@ -1643,10 +1643,12 @@ function ScrapbookBar({
               <MemoIcon name="sync" />
             )}
             <span className="memo-tool-label">{syncing ? '反映中' : '反映'}</span>
-            {/* (design-p1) 未同期の変更があることを表す「未同期」バッジ。
-                従来の Dot の代わりに文字でも分かる表示にする */}
+            {/* (design-fix-unsynced-dot) 未同期の変更があることを表す小さな丸（ドット）。
+                意味はボタン自身の aria-label / title（「未同期の変更があります」）で
+                伝えるため、ドット自体は aria-hidden。絶対配置なので
+                ボタンサイズ・配置は変わらない */}
             {showUnsynced && (
-              <span className="memo-unsynced-badge rounded-full bg-primary-600 px-1 text-white">未同期</span>
+              <span aria-hidden="true" className="memo-unsynced-dot absolute right-1 top-1 size-2 rounded-full bg-primary-600" />
             )}
           </button>
           {pickerOpen && (

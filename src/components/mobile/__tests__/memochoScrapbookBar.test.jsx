@@ -223,14 +223,18 @@ describe('公開表示と共有/同期ラベル（design-p1）', () => {
     expect(sel.textContent).not.toContain('公開')
   })
 
-  it('未同期のときは同期ボタンに「未同期」の文字バッジが出る', () => {
+  it('未同期のときは同期ボタンに小さな丸（ドット）が出る（文字バッジではない）', () => {
     seedBooks([{ id: 'default', name: 'デフォルト', public: true }])
     seedMemos([makeItem({ bookId: 'default' })])
     markUnsynced()
     renderSection()
     const sync = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
-    const badge = sync.querySelector('.memo-unsynced-badge')
-    expect(badge?.textContent).toBe('未同期')
+    const dot = sync.querySelector('.memo-unsynced-dot')
+    expect(dot).toBeTruthy()
+    expect(dot.getAttribute('aria-hidden')).toBe('true')
+    expect(dot.textContent).toBe('')
+    // 文字バッジは廃止済み
+    expect(sync.textContent).toBe('反映')
   })
 })
 

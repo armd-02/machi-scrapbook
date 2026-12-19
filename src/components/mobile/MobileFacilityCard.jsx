@@ -24,9 +24,9 @@ import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import FacilityPhotoCredit from '../FacilityPhotoCredit'
 import FacilityCornerIcons from '../FacilityCornerIcons'
-import FacilityWikiIcons from '../FacilityWikiIcons'
 import { useFacilityThumbnail } from '../../hooks/useFacilityThumbnail'
 import { buildOsmElementUrl } from '../../utils/editLinks'
+import { parseWikidataTag, wikidataUrl } from '../../utils/wikipedia'
 
 // テスト・他コンポーネントの互換のために再エクスポート
 export { facilityName, formatAddress, safeWebsite }
@@ -98,9 +98,11 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
  *     基本4項目と重ならないものは基本項目の下に続けて表示。
  *   - 連絡先: メール・FAX・SNS（Facebook/YouTube）はタグが登録されている
  *     場合のみ表示。SNSはWebサイト欄（facilityLinks）と重複させない。
- *   - (design-fix-wiki-icons) Wikipedia／Wikidata リンクは
- *     サムネイル右下に縦積みするアイコンボタン（FacilityWikiIcons）で、
- *     施設情報の内には表示しない。
+ *   - (design-fix-wiki-chip-row) Wikipedia リンクは右下の設備チップ列の
+ *     「Wiki」文字チップ（FacilityCornerIcons wiki prop）で、施設情報の内には
+ *     表示しない。（旧: 縦積みアイコンボタン FacilityWikiIcons・削除済み）
+ *   - (design-fix-wikidata-info) Wikidata は施設情報展開内の
+ *     「Wikidata Q〜」行（OpenStreetMap ID の上・リンク）で表示する。
  *   - 車椅子バッジ・欠落フィルタ時の「未登録」表示は従来どおり。
  *
  * onSelect があればカード全体で施設を選択する。
@@ -217,10 +219,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     enabled: showMapThumb,
     mapImage,
   })
-  // (design-fix-wiki-icons) Wikipedia／Wikidata アイコンボタンはカード右下に
-  // 縦積みで置く。設備チップ（FacilityCornerIcons・bottom-1）と重ならない
-  // よう bottom-8 に置く。（design-fix-plus-topright）＋/✕ボタンはカード
-  // 右上（タイトル行の右端）へ移ったため、右下を塞ぐものはなくなった。
+  // (design-fix-wiki-chip-row) Wikipedia の「Wiki」文字チップは設備チップ列
+  // （FacilityCornerIcons）の末尾・車椅子チップの隣に横並びで置く
+  // （写真幅以内に収まり、収まらないときは折り返す）。旧: 縦積みの W
+  // アイコンボタン（FacilityWikiIcons・削除済み）。
 
   const activateFacility = () => {
     // (#73 U2) 別の操作（施設選択）で確認帯は消える（開いているときだけ更新）
@@ -235,17 +237,17 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   // (card-badge-plus-position) 操作ボタン（cornerAction）の配置先:
   // サムネイル帯の右上に絶対配置する。
   const cornerPosition = 'absolute right-1 top-1 z-20'
-  // (design-fix-plus-topright) ＋/✕ボタンはカード右上（タイトル行の右端・
-  // 距離表示の隣）に置く（ユーザー指示 2026-12-19: サムネイル右下は
-  // 位置がおかしい。種別バッジは施設情報内へ移動済みで右上は空いている）。
-  // タイトル行のフロー配置なので距離表示・サムネイルと重ならない。
+  // (design-fix-plus-corner) ＋/✕ボタンはカード右上角（サムネイルの上）に
+  // 絶対配置する（ユーザー指示 2026-12-20: タイトル行右端だとサムネイル帯の
+  // 左に来てカード中央寄りに見える）。大きさは従来どおり 32px
+  // （card-action-btn = w-8 h-8）。距離表示はタイトル行に残す。
   const memoToggle = !hideMemoToggle && (
     <button
       type="button"
       onClick={onToggleMemo}
       aria-label={registered ? 'スクラップブックから削除' : 'スクラップブックに追加'}
       aria-pressed={registered}
-      className={`shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}`}
+      className={`absolute right-1 top-1 z-30 shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}`}
     >
       {registered ? '✕' : '＋'}
     </button>
@@ -303,12 +305,11 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         )}
       </div>
       <div className="flex shrink-0 items-start gap-1.5">
+        {/* (design-fix-plus-corner) 距離表示はタイトル行に残す。
+            ＋/✕ボタンはカード右上角への絶対配置へ移動済み。 */}
         {typeof distanceKm === 'number' && Number.isFinite(distanceKm) && (
           <span className="text-[11px] leading-6 text-slate-500">{distanceKm.toFixed(1)} km</span>
         )}
-        {/* (design-fix-plus-topright) ＋/✕ボタンはタイトル行の右端＝カード右上。
-            距離表示の隣（フロー配置）なので重ならない */}
-        {memoToggle}
       </div>
     </div>
   )
@@ -316,7 +317,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   // カード右上に絶対配置のクラスタとして重ねる（ある場合はサムネイル帯内で
   // 同じ cornerPosition＝右上に配置される）。上端固定なのでカードの高さに
   // 関係なくカード内に収まり、次のカードに被らない。タップサイズは従来どおり 32px。
-  // （design-fix-plus-topright）＋/✕ボタンはタイトル行（カード右上）へ移った
+  // （design-fix-plus-corner）＋/✕ボタンはカード右上角への絶対配置へ移った
   // ため、ここにはcornerAction だけが残る。
   const centeredActions = !hasThumbnail && !selectionOnly && cornerAction ? (
     <div className="absolute right-1 top-1 z-20 flex flex-col items-center gap-1">
@@ -399,6 +400,23 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         className="ml-1 text-primary-600 break-all underline"
       >
         {osmId}
+      </a>
+    </p>
+  ) : null
+  /* (design-fix-wikidata-info) Wikidata Q番号のリンク行。
+     施設情報展開内で OpenStreetMap ID の上に表示する。 */
+  const wikidataQid = parseWikidataTag(tags.wikidata)
+  const wikidataRow = wikidataQid ? (
+    <p className="text-xs text-slate-600">
+      <span className="text-slate-500">Wikidata</span>
+      <a
+        href={wikidataUrl(wikidataQid)}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={stopOpen}
+        className="ml-1 text-primary-600 underline"
+      >
+        {wikidataQid}
       </a>
     </p>
   ) : null
@@ -497,8 +515,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           ))}
         </ul>
       )}
-      {/* Wikipedia / Wikidata リンクは (design-fix-wiki-icons) サムネイル右下の
-          アイコンボタン（FacilityWikiIcons）へ移設した。施設情報の内には出さない。 */}
+      {/* Wikipedia リンクは (design-fix-wiki-chip-row) 右下の設備チップ列の
+          「Wiki」文字チップ（FacilityCornerIcons wiki prop）。Wikidata は
+          (design-fix-wikidata-info) OpenStreetMap ID の上のリンク行
+          （wikidataRow）で表示する。 */}
 
       {/* extraBadges が渡されている場合（バリアフリーカードなど）、内蔵の車椅子バッジは
           出さない（車椅子の表示は右下の設備チップ FacilityCornerIcons に統一・
@@ -533,6 +553,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           {locationRows}
           {openingHoursRow}
           {additionalRows}
+          {wikidataRow}
           {osmIdRow}
           {photoCredit}
         </div>
@@ -548,6 +569,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       {openingHoursRow}
       {contactRow}
       {additionalRows}
+      {wikidataRow}
       {osmIdRow}
       {photoCredit}
     </>
@@ -578,6 +600,9 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           {footer}
         </div>
         {centeredActions}
+        {/* (design-fix-plus-corner) ＋/✕ボタン: カード右上角に絶対配置
+            （サムネイルの上。z-30 で選択オーバーレイより手前） */}
+        {memoToggle}
         {selectionOnly && !hasThumbnail && <div className="flex shrink-0 items-center p-1">{cornerAction}</div>}
         {hasThumbnail && (
           <div className={`relative w-[118px] shrink-0 self-stretch${bare ? ' memo-thumbnail' : ''}`}>
@@ -600,12 +625,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
             電源 ⚡・Wi-Fi マーク（design-fix-wifi-icon: SVG・design-fix-chip-labels:
             有りが「有」／無りが「無」）・車椅子 ♿ を同じデザインのチップで並べる。
             施設情報の開閉に関係なく常時表示される。
-            施設情報内の電源の重複表示は削除済み */}
-        <FacilityCornerIcons tags={tags} compact />
-        {/* Wikipedia／Wikidata アイコンボタン（design-fix-wiki-icons）:
-            設備チップの上（bottom-8）。＋/✕ボタンは右上へ移ったため
-            （design-fix-plus-topright）重ね回避の退避は不要 */}
-        <FacilityWikiIcons tags={tags} />
+            施設情報内の電源の重複表示は削除済み。
+            (design-fix-wiki-chip-row) wiki prop で「Wiki」文字チップを
+            車椅子チップの隣（列末尾）に横並びで追加する */}
+        <FacilityCornerIcons tags={tags} compact wiki />
       </div>
     )
   }
@@ -622,13 +645,15 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     >
       {content}
       {centeredActions}
+      {/* (design-fix-plus-corner) ＋/✕ボタン: カード右上角に絶対配置 */}
+      {memoToggle}
       {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: compact は
           電源 ⚡・Wi-Fi マーク（design-fix-wifi-icon: SVG・design-fix-chip-labels:
           有りが「有」／無りが「無」）・車椅子 ♿ を並べる。
-          施設情報の開閉関係なく常時表示 */}
-      <FacilityCornerIcons tags={tags} compact />
-      {/* Wikipedia／Wikidata アイコンボタン（design-fix-wiki-icons） */}
-      <FacilityWikiIcons tags={tags} />
+          施設情報の開閉関係なく常時表示。
+          (design-fix-wiki-chip-row) wiki prop で「Wiki」文字チップを
+          車椅子チップの隣（列末尾）に横並びで追加する */}
+      <FacilityCornerIcons tags={tags} compact wiki />
     </div>
   )
 }

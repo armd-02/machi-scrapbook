@@ -2375,7 +2375,7 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
   })
 
   // (design-p1) 共有／同期／冊子追加のアイコンボタンに短い文字ラベル、
-  // 未同期は文字バッジ、公開冊子のセレクトボタンには「公開」バッジ
+  // 未同期は小さな丸（ドット）、公開冊子のセレクトボタンには「公開」バッジ
   it('登録冊子行のアイコンボタンに文字ラベル（追加・反映）が出る', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'pub', name: '公開冊子', public: true },
@@ -2385,14 +2385,19 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     expect(screen.getByRole('button', { name: '公開地図へ反映' }).textContent).toBe('反映')
   })
 
-  it('未同期のとき、同期ボタンに「未同期」の文字バッジが出る', () => {
+  it('未同期のとき、同期ボタンに小さな丸（ドット）が出る（文字バッジではない）', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'pub', name: '公開冊子', public: true },
     ]))
     markUnsynced()
     render(<Harness preActions={preActions} />)
     const syncButton = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
-    expect(syncButton.querySelector('.memo-unsynced-badge')?.textContent).toBe('未同期')
+    const dot = syncButton.querySelector('.memo-unsynced-dot')
+    expect(dot).toBeTruthy()
+    expect(dot.getAttribute('aria-hidden')).toBe('true')
+    expect(dot.textContent).toBe('')
+    // 文字バッジは廃止済み
+    expect(syncButton.textContent).toBe('反映')
   })
 
   it('公開中の冊子を登録冊子にすると、セレクトボタンに「公開」バッジが出る', () => {

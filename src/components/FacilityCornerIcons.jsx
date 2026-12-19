@@ -1,5 +1,5 @@
 import React from 'react'
-import { cornerAmenityIcons, cornerAmenityChipIcons } from '../utils/cardCornerIcons'
+import { cornerAmenityIcons, cornerAmenityChipIcons, cornerWikiChip } from '../utils/cardCornerIcons'
 
 /**
  * (card-corner-icons) 施設カード右下の設備チップ（車椅子 ♿ / Wi-Fi マーク / 電源 ⚡）。
@@ -14,6 +14,7 @@ import { cornerAmenityIcons, cornerAmenityChipIcons } from '../utils/cardCornerI
  *   右側の写真／地図サムネイル帯やテキストと重なっても読める。
  * - pointer-events-none なのでカードのタップ（選択）を邪魔しない。
  *   ＋ボタン（カード右上）のタップ領域には影響しない。
+ *   例外: Wiki チップ（下記）はリンクなので pointer-events-auto を戻す。
  * - (design-fix-chip-labels) Wi-Fi チップは internet_access 等で有りが分かる
  *   ときはアイコン＋「有」、無いことが分かるときはアイコン＋「無」を表示する。
  *   情報が無い（未記録）ときは表示しない（判定は cornerAmenityIcons）。
@@ -25,6 +26,14 @@ import { cornerAmenityIcons, cornerAmenityChipIcons } from '../utils/cardCornerI
  * - 色だけに頼らない（design-p3）: アイコンの横に意味を表す文字
  *   バッジ（対応／一部／あり／有／無）をピル内に表示する。
  *   aria-label / title も維持。
+ * - (design-fix-wiki-chip-row) wiki prop が true かつ tags.wikipedia が
+ *   あるときは、車椅子チップの隣（チップ列の末尾・右端）に「Wiki」文字
+ *   チップを横並びで追加する。チップは写真／地図サムネイル帯（幅118px）の
+ *   中に収めるため max-w-[114px]（帯118px − 右余白4px）で幅を抑え、
+ *   収まらないときは flex-wrap で複数行に折り返す（行は下から上に積む）。
+ *   Wiki チップは Wikipedia 記事へのリンク（href・target=_blank）で、
+ *   クリックは伝播を止めてカード選択（onSelect）を発火しない。
+ *   旧: 写真右下に縦積みする W アイコンボタン（FacilityWikiIcons・削除済み）。
  */
 const TONE_CHIP_CLASSES = {
   yes: 'bg-emerald-50 text-emerald-700 ring-emerald-300',
@@ -52,14 +61,23 @@ function WifiGlyph() {
   )
 }
 
-export default function FacilityCornerIcons({ tags, compact = false }) {
+/**
+ * @param {object} props
+ * @param {object|null|undefined} props.tags OSM タグ
+ * @param {boolean} [props.compact] compact 表記の並び順（電源 → Wi-Fi → 車椅子）
+ * @param {boolean} [props.wiki] true かつ tags.wikipedia があるとき
+ *   「Wiki」文字チップ（Wikipedia 記事へのリンク）を列末尾に追加する
+ *   （design-fix-wiki-chip-row）
+ */
+export default function FacilityCornerIcons({ tags, compact = false, wiki = false }) {
   const icons = compact
     ? cornerAmenityChipIcons(cornerAmenityIcons(tags))
     : cornerAmenityIcons(tags)
-  if (icons.length === 0) return null
+  const wikiChip = wiki ? cornerWikiChip(tags) : null
+  if (icons.length === 0 && !wikiChip) return null
   return (
     <div
-      className="pointer-events-none absolute bottom-1 right-1 z-10 flex items-center gap-1"
+      className="pointer-events-none absolute bottom-1 right-1 z-10 flex max-w-[114px] flex-wrap items-center justify-end gap-1"
       data-testid="corner-icons"
     >
       {icons.map((it) => (
@@ -76,6 +94,22 @@ export default function FacilityCornerIcons({ tags, compact = false }) {
           <span aria-hidden="true">{it.text}</span>
         </span>
       ))}
+      {/* (design-fix-wiki-chip-row) 「Wiki」文字チップ（車椅子チップの隣・
+          列末尾）。リンクなので pointer-events-auto を戻し、クリックの
+          伝播を止めてカード選択を邪魔しない。 */}
+      {wikiChip && (
+        <a
+          href={wikiChip.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={wikiChip.label}
+          title={wikiChip.label}
+          onClick={(e) => e.stopPropagation()}
+          className="pointer-events-auto inline-flex h-5 items-center rounded-full bg-white/95 px-1.5 text-[10px] font-semibold leading-none text-slate-800 shadow-sm ring-1 ring-slate-300 hover:bg-white"
+        >
+          {wikiChip.text}
+        </a>
+      )}
     </div>
   )
 }

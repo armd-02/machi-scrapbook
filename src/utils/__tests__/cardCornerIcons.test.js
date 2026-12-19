@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cornerAmenityIcons, cornerAmenityChipIcons } from '../cardCornerIcons'
+import { cornerAmenityIcons, cornerAmenityChipIcons, cornerWikiChip } from '../cardCornerIcons'
 
 /**
  * (card-corner-icons) 施設カード右下の設備アイコン判定（純粋関数）
@@ -109,5 +109,33 @@ describe('cornerAmenityChipIcons（card-compact / design-fix-power-chip: 右下�
   it('電源は Wi-Fi と車椅子の左に置く', () => {
     const icons = cornerAmenityIcons({ wheelchair: 'yes', internet_access: 'wlan', power_supply: 'yes' })
     expect(cornerAmenityChipIcons(icons).map(it => it.key)).toEqual(['power', 'wifi', 'wheelchair'])
+  })
+})
+
+// (design-fix-wiki-chip-row) Wikipedia「Wiki」文字チップ（車椅子チップの隣・
+// チップ列末尾に横並びで置く用）の純粋関数
+describe('cornerWikiChip（design-fix-wiki-chip-row: 「Wiki」文字チップ）', () => {
+  it('wikipedia タグがあれば「Wiki」文字チップ（記事URLつき）を返す', () => {
+    expect(cornerWikiChip({ wikipedia: 'ja:清水寺' })).toEqual({
+      key: 'wiki',
+      text: 'Wiki',
+      label: 'Wikipediaで読む',
+      href: 'https://ja.wikipedia.org/wiki/%E6%B8%85%E6%B0%B4%E5%AF%BA',
+    })
+  })
+
+  it('言語コードなしのタグは日本語版として扱う', () => {
+    const chip = cornerWikiChip({ wikipedia: 'Test' })
+    expect(chip.href).toBe('https://ja.wikipedia.org/wiki/Test')
+  })
+
+  it.each([
+    ['未登録', {}],
+    ['null タグ', null],
+    ['undefined タグ', undefined],
+    ['空文字', { wikipedia: '' }],
+    ['空白のみ', { wikipedia: '   ' }],
+  ])('wikipedia タグの%sはチップを出さない（null を返す）', (_label, tags) => {
+    expect(cornerWikiChip(tags)).toBeNull()
   })
 })

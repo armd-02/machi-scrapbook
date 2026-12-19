@@ -451,7 +451,7 @@ describe('MobileFacilityCard: 連絡先・関連リンク（メール/FAX/SNS/Wi
     },
   }
 
-  it('メール/FAX/SNSが登録されていれば施設情報行を表示し、Wikipedia/Wikidataは右下のアイコンボタンになる（非compact）', () => {
+  it('メール/FAX/SNSが登録されていれば施設情報行を表示し、Wikipediaは右下チップ列の「Wiki」チップになる（非compact）', () => {
     render(<MobileFacilityCard result={WITH_CONTACT} />)
     const mail = screen.getByRole('link', { name: /info@example.jp/ })
     expect(mail.getAttribute('href')).toBe('mailto:info@example.jp')
@@ -462,16 +462,22 @@ describe('MobileFacilityCard: 連絡先・関連リンク（メール/FAX/SNS/Wi
     expect(fb.getAttribute('target')).toBe('_blank')
     const yt = screen.getByRole('link', { name: /YouTube/ })
     expect(yt.getAttribute('href')).toBe('https://www.youtube.com/@testmuseum')
-    // (design-fix-wiki-icons) Wikiはアイコンボタン（aria-labelで目的を表現）。
-    // 施設内のテキストリンクは廃止済みで、アイコンはブランドの文字 W／Q
+    // (design-fix-wiki-chip-row) Wikipediaは右下の設備チップ列に並ぶ
+    // 「Wiki」文字チップ（aria-labelで目的を表現）。旧Wアイコンは削除済み。
+    // (design-fix-wikidata-info) Qチップは廃止。
     const wiki = screen.getByRole('link', { name: /Wikipediaで読む/ })
     expect(wiki.getAttribute('href')).toBe('https://ja.wikipedia.org/wiki/%E6%B5%8B%E8%AF%95')
     expect(wiki.getAttribute('target')).toBe('_blank')
-    expect(wiki.textContent).toBe('W')
-    const wd = screen.getByRole('link', { name: /Wikidataで見る/ })
+    expect(wiki.textContent).toBe('Wiki')
+    // Wikiチップは設備チップ列（corner-icons）の中に横並びで含まれる
+    expect(screen.getByTestId('corner-icons').contains(wiki)).toBe(true)
+    expect(screen.queryByRole('link', { name: /Wikidataで見る/ })).toBeNull()
+    expect(screen.queryByText('Q')).toBeNull()
+    // (design-fix-wikidata-info) Wikidataは施設情報内のリンク行（非compactは常時表示）
+    const wd = screen.getByRole('link', { name: 'Q42' })
     expect(wd.getAttribute('href')).toBe('https://www.wikidata.org/wiki/Q42')
     expect(wd.getAttribute('target')).toBe('_blank')
-    expect(wd.textContent).toBe('Q')
+    expect(screen.getByText('Wikidata')).toBeTruthy()
     expect(screen.queryByText('Wikipediaで読む')).toBeNull()
     expect(screen.queryByText('Wikidataで見る')).toBeNull()
   })
@@ -483,23 +489,28 @@ describe('MobileFacilityCard: 連絡先・関連リンク（メール/FAX/SNS/Wi
     expect(screen.queryByRole('link', { name: /info@example.jp/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /Facebook/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /YouTube/ })).toBeNull()
-    // (design-fix-wiki-icons) Wikipedia/Wikidata はサムネイル右下のアイコン
-    // ボタン（施設情報の開閉領域の外）なので最初から見える
+    // (design-fix-wiki-chip-row) Wikipedia は右下の設備チップ列の「Wiki」
+    // チップ（施設情報の開閉領域の外）なので最初から見える
     expect(screen.getByRole('link', { name: /Wikipediaで読む/ })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Wikidataで見る/ })).toBeTruthy()
+    expect(screen.getByTestId('corner-icons').contains(screen.getByRole('link', { name: /Wikipediaで読む/ }))).toBe(true)
+    // (design-fix-wikidata-info) Qチップは廃止。Wikidataリンク行は
+    // 施設情報展開内（初期閉じでは隠れている）
+    expect(screen.queryByRole('link', { name: /Wikidataで見る/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Q42' })).toBeNull()
     // 開くとメール・FAX・SNS が出る。Wikiアイコンは常時残る
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(screen.getByRole('link', { name: /info@example.jp/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Facebook/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /YouTube/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Wikipediaで読む/ })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Wikidataで見る/ })).toBeTruthy()
+    // 開くと Wikidata リンク行が出る（OpenStreetMap ID の上）
+    expect(screen.getByRole('link', { name: 'Q42' })).toBeTruthy()
     // 閉じるとメール・FAX・SNSは隠れる（閉じたときに無駄なく）。Wikiアイコンは残る
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(screen.queryByRole('link', { name: /info@example.jp/ })).toBeNull()
     expect(screen.queryByText(/06-9999-8888/)).toBeNull()
     expect(screen.getByRole('link', { name: /Wikipediaで読む/ })).toBeTruthy()
-    expect(screen.getByRole('link', { name: /Wikidataで見る/ })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Q42' })).toBeNull()
     // 開き直すと出る
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(screen.getByRole('link', { name: /Facebook/ })).toBeTruthy()
@@ -513,6 +524,8 @@ describe('MobileFacilityCard: 連絡先・関連リンク（メール/FAX/SNS/Wi
     expect(screen.queryByText('YouTube')).toBeNull()
     expect(screen.queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /Wikidataで見る/ })).toBeNull()
+    // (design-fix-wikidata-info) wikidata タグ无しの施設には Wikidata 行も出ない
+    expect(screen.queryByText('Wikidata')).toBeNull()
   })
 
   it('SNSリンクはタグキーの生表記（contact:* 等）を出さない', () => {
@@ -541,6 +554,8 @@ describe('MobileFacilityCard: 連絡先・関連リンク（メール/FAX/SNS/Wi
     render(<MobileFacilityCard result={r} />)
     expect(screen.queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /Wikidataで見る/ })).toBeNull()
+    // (design-fix-wikidata-info) 不正な wikidata タグでは施設情報内の行も出ない
+    expect(screen.queryByText('Wikidata')).toBeNull()
   })
 
   it('Facebook/YouTubeのアカウント名（URLでない値）もリンク組み立てできる', () => {
@@ -556,7 +571,7 @@ describe('MobileFacilityCard: 連絡先・関連リンク（メール/FAX/SNS/Wi
   })
 })
 
-describe('MobileFacilityCard: Wikipedia/Wikidataアイコンボタン（design-fix-wiki-icons）', () => {
+describe('MobileFacilityCard: Wikipedia「Wiki」チップとWikidataリンク行（design-fix-wiki-chip-row / design-fix-wikidata-info）', () => {
   // サムネイル帯の右下配置を確認するためのフィクスチャ（車椅子チップも出す）
   const WITH_WIKI = {
     type: 'node', id: 2101, lat: 34.85, lon: 135.5,
@@ -569,33 +584,35 @@ describe('MobileFacilityCard: Wikipedia/Wikidataアイコンボタン（design-f
     vi.clearAllMocks()
   })
 
-  it('テキストリンクは廃止され、アイコンボタンがカード右下に縦積みされる（施設情報の開閉領域の外）', async () => {
+  it('(design-fix-wiki-chip-row) Qチップは廃止。Wiki文字チップが右下の設備チップ列に入る（施設情報の開閉領域の外）', async () => {
     // wikipedia/wikidata タグは写真ソースにもなるため fetch を無効化しておく
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false })
     try {
       const { container } = render(
         <MobileFacilityCard result={WITH_WIKI} compact showMapThumb mapImage="data:image/jpeg;base64,THUMB" />
       )
-      // 施設 info 内のテキストリンクは出ない（アイコンに置換）
+      // 施設 info 内の旧テキストリンクは出ない
       expect(screen.queryByText('Wikipediaで読む')).toBeNull()
       expect(screen.queryByText('Wikidataで見る')).toBeNull()
-      // アイコンスタック: 右下の絶対配置・縦積み
-      const stack = container.querySelector('[data-testid="wiki-icons"]')
-      expect(stack).toBeTruthy()
-      expect(stack.className).toContain('absolute')
-      expect(stack.className).toContain('right-1')
-      expect(stack.className).toContain('flex-col')
-      // カードルート要素の直子（施設チップと同じ場所＝開閉領域の外）
-      expect(stack.parentElement).toBe(container.querySelector('.facility-card'))
-      const links = within(stack).getAllByRole('link')
-      expect(links.map((l) => l.getAttribute('aria-label'))).toEqual(['Wikipediaで読む', 'Wikidataで見る'])
+      // (design-fix-wiki-chip-row) 旧: 縦積みアイコンスタック（wiki-icons）は削除済み
+      expect(container.querySelector('[data-testid="wiki-icons"]')).toBeNull()
+      // Wiki チップは設備チップ列（corner-icons・bottom-1 right-1）の中に横並びで入る
+      const chips = container.querySelector('[data-testid="corner-icons"]')
+      expect(chips).toBeTruthy()
+      const links = within(chips).getAllByRole('link')
+      // (design-fix-wikidata-info) wikidata タグがあっても Qチップは出ない
+      expect(links.map((l) => l.getAttribute('aria-label'))).toEqual(['Wikipediaで読む'])
       expect(links.map((l) => l.getAttribute('href'))).toEqual([
         'https://ja.wikipedia.org/wiki/%E3%83%86%E3%82%B9%E3%83%88',
-        'https://www.wikidata.org/wiki/Q42',
       ])
       expect(links.every((l) => l.getAttribute('target') === '_blank')).toBe(true)
-      expect(links.map((l) => l.textContent)).toEqual(['W', 'Q'])
-      // (design-fix-chip-labels) 車椅子チップと同じピル型デザイン（白丸ではなく）
+      // W アイコンではなく「Wiki」文字チップ
+      expect(links.map((l) => l.textContent)).toEqual(['Wiki'])
+      // Wiki チップは車椅子チップの隣（列末尾）に置かれる
+      const children = [...chips.children]
+      expect(children[children.length - 1]).toBe(links[0])
+      expect(children[children.length - 2].getAttribute('aria-label')).toBe('車椅子対応')
+      // (design-fix-chip-labels) 車椅子チップと同じピル型デザイン
       expect(links.every((l) => l.className.includes('rounded-full'))).toBe(true)
       expect(links.every((l) => l.className.includes('h-5'))).toBe(true)
       expect(links.every((l) => l.className.includes('ring-1'))).toBe(true)
@@ -604,55 +621,95 @@ describe('MobileFacilityCard: Wikipedia/Wikidataアイコンボタン（design-f
     }
   })
 
-  it('(design-fix-plus-topright) ＋ボタンはカード右上（タイトル行）にあり、Wikipediaアイコンは設備チップの上（bottom-8）', async () => {
+  it('(design-fix-wikidata-info) 施設情報展開内に「Wikidata Q〜」リンク行が OSM ID の上に出る', async () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false })
+    try {
+      render(
+        <MobileFacilityCard result={WITH_WIKI} compact showMapThumb mapImage="data:image/jpeg;base64,THUMB" />
+      )
+      // 初期閉じでは行が出ない
+      expect(screen.queryByText('Wikidata')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+      const wd = screen.getByRole('link', { name: 'Q42' })
+      expect(wd.getAttribute('href')).toBe('https://www.wikidata.org/wiki/Q42')
+      expect(wd.getAttribute('target')).toBe('_blank')
+      // OpenStreetMap ID 行より上にある（DOM 順で Wikidata が先）
+      const osm = screen.getByRole('link', { name: 'node/2101' })
+      const pos = wd.compareDocumentPosition(osm)
+      expect(pos & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(screen.getByText('Wikidata')).toBeTruthy()
+      expect(screen.getByText('OpenStreetMap ID')).toBeTruthy()
+    } finally {
+      request.mockRestore()
+    }
+  })
+
+  it('(design-fix-wikidata-info) wikidata タグが無い施設には行が出ない', async () => {
+    const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false })
+    try {
+      render(
+        <MobileFacilityCard
+          result={{ ...WITH_WIKI, tags: { name: 'テストカフェ', amenity: 'cafe', wikipedia: 'ja:テスト' } }}
+          compact showMapThumb mapImage="data:image/jpeg;base64,THUMB"
+        />
+      )
+      fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+      expect(screen.queryByText('Wikidata')).toBeNull()
+      expect(screen.getByRole('link', { name: 'node/2101' })).toBeTruthy()
+    } finally {
+      request.mockRestore()
+    }
+  })
+
+  it('(design-fix-wiki-chip-row / design-fix-plus-corner) ＋ボタンはカード右上角に絶対配置で、Wikiチップは設備チップ列の末尾', async () => {
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false })
     try {
       const { container } = render(
         <MobileFacilityCard result={WITH_WIKI} compact showMapThumb onSelect={vi.fn()} mapImage="data:image/jpeg;base64,THUMB" />
       )
-      const stack = container.querySelector('[data-testid="wiki-icons"]')
-      // ＋ボタンがサムネイル右下から右上へ移ったので、アイコンスタックは
-      // 設備チップ（bottom-1）の上（bottom-8）でよく、退避（bottom-16）は不要
-      expect(stack.className).toContain('bottom-8')
-      expect(stack.className).not.toContain('bottom-16')
       const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
-      // ＋ボタンはサムネイル帯内の絶対配置ではなく、タイトル行のフロー配置
-      expect(addBtn.className).not.toContain('absolute')
-      expect(addBtn.className).not.toContain('bottom-8')
+      // (design-fix-plus-corner) ＋ボタンはカード右上角（サムネイルの上）への絶対配置
+      expect(addBtn.className).toContain('absolute')
+      expect(addBtn.className).toContain('right-1')
+      expect(addBtn.className).toContain('top-1')
       expect(addBtn.className).toContain('card-action-btn')
-      // 設備チップは bottom-1（右下）→ アイコンスタックはそこから離れて重ならない
+      // 設備チップは bottom-1（右下）。Wiki チップはその列の中（縦積み退避は不要）
       const chips = container.querySelector('[data-testid="corner-icons"]')
       expect(chips.className).toContain('bottom-1')
+      // 収まらないときは折り返す（写真幅 118px − 右余白 4px）
+      expect(chips.className).toContain('flex-wrap')
+      expect(chips.className).toContain('max-w-[114px]')
+      const wiki = within(chips).getByRole('link', { name: /Wikipediaで読む/ })
+      expect(wiki.textContent).toBe('Wiki')
       expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
     } finally {
       request.mockRestore()
     }
   })
 
-  it('＋ボタンが無いとき（hideMemoToggle）は設備チップの上（bottom-8）に置く', async () => {
+  it('＋ボタンが無いとき（hideMemoToggle）も Wiki チップは設備チップ列のまま', async () => {
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false })
     try {
       const { container } = render(
         <MobileFacilityCard result={WITH_WIKI} compact showMapThumb hideMemoToggle mapImage="data:image/jpeg;base64,THUMB" />
       )
-      const stack = container.querySelector('[data-testid="wiki-icons"]')
-      expect(stack.className).toContain('bottom-8')
-      expect(stack.className).not.toContain('bottom-16')
       expect(screen.queryByRole('button', { name: 'スクラップブックに追加' })).toBeNull()
+      const chips = container.querySelector('[data-testid="corner-icons"]')
+      expect(within(chips).getByRole('link', { name: /Wikipediaで読む/ })).toBeTruthy()
     } finally {
       request.mockRestore()
     }
   })
 
-  it('アイコンをタップしてもカードの選択（onSelect）を発火しない', async () => {
+  it('Wiki チップをタップしてもカードの選択（onSelect）を発火しない', async () => {
     const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false })
     try {
       const onSelect = vi.fn()
       render(
         <MobileFacilityCard result={WITH_WIKI} compact showMapThumb onSelect={onSelect} mapImage="data:image/jpeg;base64,THUMB" />
       )
-      const stack = screen.getByTestId('wiki-icons')
-      fireEvent.click(within(stack).getByRole('link', { name: /Wikipediaで読む/ }))
+      const chips = screen.getByTestId('corner-icons')
+      fireEvent.click(within(chips).getByRole('link', { name: /Wikipediaで読む/ }))
       expect(onSelect).not.toHaveBeenCalled()
       // カード本体（施設名）のタップは従来どおり選択される（spy が機能することの確認）
       fireEvent.click(screen.getByRole('heading', { name: /テストカフェ/ }))
@@ -662,11 +719,12 @@ describe('MobileFacilityCard: Wikipedia/Wikidataアイコンボタン（design-f
     }
   })
 
-  it('タグが無い・不正な値ならアイコンボタンを出さない', () => {
+  it('タグが無い・不正な値なら Wiki チップを出さない', () => {
     const { container: c1 } = render(
       <MobileFacilityCard result={{ ...WITH_WIKI, tags: { name: 'テストカフェ', amenity: 'cafe' } }} compact />
     )
-    expect(c1.querySelector('[data-testid="wiki-icons"]')).toBeNull()
+    expect(screen.queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
+    expect(screen.queryByText('Wikidata')).toBeNull()
     const { container: c2 } = render(
       <MobileFacilityCard
         result={{ ...WITH_WIKI, tags: { ...WITH_WIKI.tags, wikipedia: '   ', wikidata: 'brand:wikidata' } }}
@@ -1277,37 +1335,35 @@ describe('MobileFacilityCard: カード表面に種別バッジを出さず、�
     const typeRow = screen.getByText('喫茶店').closest('p')
     expect(typeRow).toBeTruthy()
     expect(typeRow.className).toContain('text-xs')
-    // (design-fix-plus-topright) ＋ボタンはカード右上（タイトル行の右端）
+    // (design-fix-plus-corner) ＋ボタンはカード右上角への絶対配置
     const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
     expect(addBtn.className).toContain('card-action-btn')
-    // サムネイル帯内の絶対配置（旧: bottom-8 のサムネイル右下）ではない
-    expect(addBtn.className).not.toContain('absolute')
+    // カード右上角（right-1 top-1）。旧: bottom-8 のサムネイル右下ではない
+    expect(addBtn.className).toContain('absolute')
+    expect(addBtn.className).toContain('right-1')
+    expect(addBtn.className).toContain('top-1')
     expect(addBtn.className).not.toContain('bottom-8')
   })
 
-  it('写真・サムネイルの無いカードでも種別バッジは出ず、＋ボタンはタイトル行の右端（カード右上）', () => {
+  it('写真・サムネイルの無いカードでも種別バッジは出ず、＋ボタンはカード右上角の絶対配置', () => {
     mapCapture.captureMapImage.mockResolvedValue(null)
     const { container } = render(
       <MobileFacilityCard result={{ ...COFFEE, lat: undefined, lon: undefined }} showMapThumb onSelect={vi.fn()} />
     )
     expect(typeBadgeEl(container)).toBeNull()
     expect(screen.queryByText('喫茶店')).toBeNull()
-    // (design-fix-plus-topright) メモ追加ボタンは旧右上クラスタではなく
-    // タイトル行の右端グループ（距離表示と並ぶフロー配置）に入る
+    // (design-fix-plus-corner) メモ追加ボタンはカード直下の絶対配置要素
     const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
-    const rowGroup = addBtn.parentElement
-    expect(rowGroup.className).toContain('flex')
-    expect(rowGroup.className).toContain('shrink-0')
-    expect(rowGroup.className).not.toContain('absolute')
-    // タイトル行（施設名＋距離の行・justify-between）の右端グループであること
-    expect(rowGroup.parentElement.className).toContain('justify-between')
+    expect(addBtn.className).toContain('absolute')
+    expect(addBtn.className).toContain('right-1')
+    expect(addBtn.className).toContain('top-1')
     // タップ領域の大きさは維持（card-action-btn の 32px 正方形クラス）
     expect(addBtn.className).toContain('card-action-btn')
     // 施設情報を開くと種別行が出る
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(screen.getByText('喫茶店')).toBeTruthy()
-    // ＋ボタンはどの絶対配置要素の中にも属さない（フロー配置）
-    expect(addBtn.closest('.absolute')).toBeNull()
+    // カードの直下（titleRow の中ではない）に絶対配置される
+    expect(addBtn.closest('.justify-between')).toBeNull()
   })
 
   it('非 compact カードでは琥珀バッジを出さず、種別情報行は従来どおり常時表示', () => {
@@ -1455,8 +1511,8 @@ describe("距離表示（distanceKm）", () => {
   })
 })
 
-// ===== (design-fix-plus-topright) ＋/✕ボタンをカード右上へ（ユーザー指示 2026-12-19） =====
-describe('MobileFacilityCard: ＋/✕ボタンはカード右上（タイトル行の右端）（design-fix-plus-topright）', () => {
+// ===== (design-fix-plus-corner) ＋/✕ボタンをサムネイル右上角（カード右上角）へ（ユーザー指示 2026-12-20） =====
+describe('MobileFacilityCard: ＋/✕ボタンはカード右上角の絶対配置（design-fix-plus-corner）', () => {
   const addBtn = () => screen.getByRole('button', { name: 'スクラップブックに追加' })
 
   beforeEach(() => {
@@ -1467,51 +1523,58 @@ describe('MobileFacilityCard: ＋/✕ボタンはカード右上（タイトル�
     vi.clearAllMocks()
   })
 
-  it('サムネイル付きカードでも＋ボタンはタイトル行の右端（サムネイル帯の外・距離と並ぶ）', async () => {
+  it('サムネイル付きカードでも＋ボタンはカード右上角（サムネイルの上）の絶対配置', async () => {
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
     const { container } = render(
       <MobileFacilityCard result={COFFEE} compact showMapThumb onSelect={vi.fn()} distanceKm={1.2} />
     )
     await waitFor(() => expect(container.querySelector('img[src^="data:image/jpeg"]')).toBeTruthy())
     const btn = addBtn()
-    // タイトル行の右端グループ（距離表示と兄弟・フロー配置）に入る
-    const group = btn.parentElement
-    expect(group.className).toContain('flex')
-    expect(group.className).toContain('shrink-0')
-    expect(group.className).not.toContain('absolute')
-    expect(group.parentElement.className).toContain('justify-between')
-    const distance = within(group).getByText('1.2 km')
-    expect(distance.parentElement).toBe(group)
-    // サムネイル帯（相対配置の画像コンテナ）の中に属さない
-    expect(btn.closest('.memo-thumbnail, [class*="w-[118px]"]')).toBeNull()
-    expect(btn.closest('.absolute')).toBeNull()
+    // カード右上角への絶対配置（サムネイル帯の上に乗る）
+    expect(btn.className).toContain('absolute')
+    expect(btn.className).toContain('right-1')
+    expect(btn.className).toContain('top-1')
+    // 大きさは従来どおり 32px（card-action-btn）
     expect(btn.className).toContain('card-action-btn')
+    // タイトル行（距離表示の行）の中には属さない
+    expect(btn.closest('.justify-between')).toBeNull()
   })
 
-  it('登録済み（✕）でも同じくタイトル行の右端にあり、位置は変わらない', async () => {
+  it('距離表示はタイトル行に残る', async () => {
+    const { container } = render(
+      <MobileFacilityCard result={COFFEE} compact showMapThumb onSelect={vi.fn()} distanceKm={1.2} />
+    )
+    const distance = screen.getByText('1.2 km')
+    // タイトル行（justify-between）の右側グループにいる
+    expect(distance.parentElement.className).toContain('shrink-0')
+    expect(distance.closest('.justify-between')).toBeTruthy()
+  })
+
+  it('登録済み（✕）でもカード右上角の同じ位置にあり、位置は変わらない', async () => {
     const { container } = render(
       <MobileFacilityCard result={COFFEE} compact showMapThumb onSelect={vi.fn()} distanceKm={0.3} />
     )
     fireEvent.click(addBtn())
     const removeBtn = screen.getByRole('button', { name: 'スクラップブックから削除' })
     expect(removeBtn.textContent).toBe('✕')
-    expect(removeBtn.parentElement).toBe(container.querySelector('.justify-between > div:last-child'))
-    expect(removeBtn.className).not.toContain('absolute')
+    expect(removeBtn.className).toContain('absolute')
+    expect(removeBtn.className).toContain('right-1')
+    expect(removeBtn.className).toContain('top-1')
+    expect(removeBtn.closest('.justify-between')).toBeNull()
   })
 
-  it('非 compact カードでも＋ボタンはタイトル行の右端（コンテンツ末尾の旧配置ではない）', () => {
+  it('非 compact カードでも＋ボタンはカード右上角の絶対配置', () => {
     const { container } = render(<MobileFacilityCard result={COFFEE} distanceKm={2.0} />)
     const btn = addBtn()
-    expect(btn.parentElement.className).toContain('shrink-0')
-    expect(btn.parentElement.className).not.toContain('absolute')
-    expect(within(btn.parentElement).getByText('2.0 km')).toBeTruthy()
-    // 旧配置: 非 compact はコンテンツ末尾（info 行の後）に出たが、施設情報行の
-    // 後ろではなくタイトル行グループに属する
-    const heading = screen.getByRole('heading', { name: /テスト珈琲店/ })
-    expect(heading.closest('.justify-between')?.contains(btn)).toBe(true)
+    expect(btn.className).toContain('absolute')
+    expect(btn.className).toContain('right-1')
+    expect(btn.className).toContain('top-1')
+    // 距離表示はタイトル行に残る
+    expect(within(container).getByText('2.0 km')).toBeTruthy()
+    expect(screen.getByText('2.0 km').closest('.justify-between')).toBeTruthy()
   })
 
-  it('hideMemoToggle のとき＋ボタンは出ない（右上グループは距離のみ）', () => {
+  it('hideMemoToggle のとき＋ボタンは出ない（距離表示だけ残る）', () => {
     render(<MobileFacilityCard result={COFFEE} compact showMapThumb hideMemoToggle onSelect={vi.fn()} distanceKm={0.9} />)
     expect(screen.queryByRole('button', { name: 'スクラップブックに追加' })).toBeNull()
     expect(screen.getByText('0.9 km')).toBeTruthy()

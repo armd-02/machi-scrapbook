@@ -4,12 +4,15 @@
  *
  * - 44px 未満の操作の底上げ: 確認帯のボタン（min-h-11）、「施設情報」開閉、
  *   カード内リンク行、選択チェックボックス（tap-44 で命中領域44×44）、
- *   ヘッダーボタン（メニュー w-11 h-11・タイトル min-h-11）
+ *   ヘッダーボタン（メニュー w-11 h-11・タイトル min-h-11）、
+ *   カード右上の＋/✕ボタン（card-action-btn: 見た目は32pxの円・
+ *   疑似要素で命中領域44×44。design-fix-plus-mobile）
  * - 確認ダイアログの左右統一: キャンセル左・実行右（DOM 順で検証）
  * - 操作列の並びを画面間で固定: 同期（反映）ボタンは常に操作行の最後（右端）
  * - 冊子一覧の編集ボタンは行末（選択ボタンより後ろ）
  */
 import React from 'react'
+import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 import MobileFacilityCard, { FacilityCardCheckbox } from '../MobileFacilityCard'
@@ -203,6 +206,22 @@ describe('(design-p4) 44px 未満の操作を底上げ', () => {
     expect(link).toBeTruthy()
     expect(link.className).toContain('tap-44')
     expect(link.className).not.toContain('min-h-11')
+  })
+
+  it('カード右上の＋/✕ボタンは見た目は32pxの円のまま・タップ領域44×44（card-action-btn の疑似要素）', () => {
+    render(<MobileFacilityCard result={COFFEE} compact />)
+    const btn = screen.getByRole('button', { name: 'スクラップブックに追加' })
+    // 見た目は小さい円（card-action-btn: 32px）。命中領域は CSS の
+    // .card-action-btn::before（44×44）で広げる（レイアウトには影響しない）
+    expect(btn.className).toContain('card-action-btn')
+    expect(btn.className).not.toContain('min-h-11') // 見た目のサイズは底上げしない
+    const css = readFileSync('src/styles/index.css', 'utf-8')
+    // .card-action-btn の見た目は 2rem（32px）の正方形
+    expect(css).toMatch(/\.card-action-btn\s*\{[^}]*width:\s*2rem/)
+    expect(css).toMatch(/\.card-action-btn\s*\{[^}]*height:\s*2rem/)
+    // 疑似要素で命中領域を 44×44 に広げる（.tap-44 と共通のルール）
+    expect(css).toMatch(/\.card-action-btn::before[^{]*\{[^}]*width:\s*44px/)
+    expect(css).toMatch(/\.card-action-btn::before[^{]*\{[^}]*height:\s*44px/)
   })
 
   it('ヘッダーのメニュー（ハンバーガー）ボタンは44px（w-11 h-11）', () => {

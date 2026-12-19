@@ -465,11 +465,10 @@ body {
   font-size: 0.875rem;
   font-weight: 500;
 }
-/* (design-p1) 操作行のアイコンボタンに添える短い文字ラベルと未同期バッジ。
+/* (design-p1) 操作行のアイコンボタンに添える短い文字ラベル。
    .memo-tool はレイヤ外でユーティリティより優先度が高いため、
    フォントサイズはここで上書きする */
 .memo-tool .memo-tool-label { font-size: 0.625rem; line-height: 1.2; }
-.memo-unsynced-badge { font-size: 0.5625rem; line-height: 1.5; }
 .memo-tool[aria-expanded="true"], .memo-tool[aria-pressed="true"] {
   background-color: #fef3c7;
   border-color: #d6ae65;
