@@ -374,9 +374,10 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(within(kerbCard).getAllByText('縁石')).toHaveLength(1)
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
     expect(cardOf('way/100')).toBeTruthy()
-    // (card-compact) バリアフリー一覧のカードは MobileFacilityCard そのもの
-    // （施設情報は初期展開で住所・OSM ID 行が常時表示）。リンクは OSM のみで、
+    // (card-compact / design-fix-info-closed) バリアフリー一覧のカードは MobileFacilityCard そのもの。
+    // 施設情報は初期閉じなので、開くと住所・OSM ID 行が出る。リンクは OSM のみで、
     // iD で編集リンクは出ない
+    fireEvent.click(within(cardOf('way/100')).getByRole('button', { name: '施設情報' }))
     expect(document.querySelector('[id="barrier-free-card-way/100"] a[href*="openstreetmap.org"]')).toBeTruthy()
     expect(screen.queryByRole('link', { name: /iDで編集/ })).toBeNull()
   })

@@ -15,6 +15,10 @@ import { geocodeCandidateLabel, geocodeCandidateDistanceText } from '../utils/ge
  *   空配列・null のときは何も描画しない。
  * @param {(candidate: object) => void} [onSelect] 候補タップ時のコールバック。
  *   引数は候補オブジェクト。履歴など表示名が決まっている候補は label を指定できる。
+ * @param {((candidate: object) => void) | null} [onRemove] 候補削除時のコールバック
+ *   （最近使った地名の履歴×ボタン用・ユーザー提案 2026-12-19）。指定した場合、
+ *   removable フラグ付きの候補行の右側に×ボタンを出し、タップでその行だけを
+ *   削除する（×タップでは onSelect は発火しない）。
  * @param {string | null} [heading] リスト上部の案内文
  *   （例: 「候補が複数あります。選んでください。」）。サジェスト時は null。
  * @param {boolean} [disabled] 検索中などで無効化
@@ -23,6 +27,7 @@ export default function GeocodeCandidateList({
   candidates = [],
   onSelect = null,
   heading = null,
+  onRemove = null,
   disabled = false
 }) {
   const uid = useId()
@@ -44,6 +49,42 @@ export default function GeocodeCandidateList({
           // している履歴などは distanceKm を持たないので従来どおり）
           const distanceText = candidate.label ? null : geocodeCandidateDistanceText(candidate)
           const label = candidate.label ?? geocodeCandidateLabel(candidate, { includeDistance: false })
+          // 履歴行（removable フラグ）で削除コールバックが渡されたときだけ
+          // ×ボタンを行の右に separate ボタンとして出す（×タップでは
+          // 地名選択は発火しない・ユーザー提案 2026-12-19）
+          const removable = Boolean(onRemove && candidate.removable)
+          if (removable) {
+            return (
+              <li key={`${listId}-opt-${i}`} className="flex items-stretch">
+                <button
+                  type="button"
+                  id={`${listId}-opt-${i}`}
+                  role="option"
+                  aria-selected={false}
+                  disabled={disabled}
+                  onClick={() => onSelect && onSelect(candidate)}
+                  className="flex-1 min-w-0 text-left min-h-[44px] px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 flex items-center justify-between gap-2"
+                >
+                  <span className="min-w-0 break-words">{label}</span>
+                  {distanceText && (
+                    <span className="shrink-0 text-xs text-slate-500 whitespace-nowrap">{distanceText}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${label}を履歴から削除`}
+                  disabled={disabled}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onRemove(candidate)
+                  }}
+                  className="shrink-0 min-w-[44px] min-h-[44px] px-2 text-slate-400 hover:text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              </li>
+            )
+          }
           return (
           <li key={`${listId}-opt-${i}`}>
             <button

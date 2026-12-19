@@ -38,7 +38,7 @@ export default function PurposeTile({
       aria-expanded={ariaExpanded}
       className={`min-h-[64px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-sm font-medium ${stateClass} disabled:opacity-50`}
     >
-      <span aria-hidden="true" className="text-xl leading-none">{icon}</span>
+      <span aria-hidden="true" className="text-3xl leading-none">{icon}</span>
       {label}
     </button>
   )

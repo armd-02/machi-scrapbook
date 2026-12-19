@@ -1196,7 +1196,7 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     render(<PublicMapPage />)
   }
 
-  it('初期表示は最上行が選択され、非選択行はコンパクト行（種別・評価・メモ要約）を表示する', async () => {
+  it('初期表示は最上行が選択され、非選択行はコンパクト行（評価・メモ要約）を表示する', async () => {
     renderTwoFacilities()
     await screen.findByText('テスト珈琲店')
 
@@ -1212,13 +1212,18 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     // コンパクト部分: 非選択行の見出しに評価が出る
     const head2 = row2.querySelector('.pm-row-head')
     expect(within(head2).getByText('★★★★☆')).toBeTruthy()
-    // 種別バッジはアプリ側カードと同じくカード右側（写真上）の絶対配置。
-    // アプリ側は右上に＋ボタンを置くため right-10 へ寄せてあり、公開マップ行も
-    // 同じ配置（card-badge-plus-position）で right-10。
-    const typeBadge = within(row2).getByText('図書館')
-    expect(typeBadge.className).toContain('absolute')
-    expect(typeBadge.className).toContain('right-10')
-    expect(typeBadge.closest('.pm-row-head')).toBeNull()
+    // (design-fix-type-badge-info) 種別バッジ（カード右上の琥珀色の絶対配置）は
+    // 廃止。カード表面に琥珀バッジは出ず、選択行は展開内の施設情報に
+    // 種別行（ラベル「種別」＋値）として出す。非選択行は展開内容が
+    // DOM にあっても aria-hidden（視覚的に非表示）なので、バッジ不在を
+    // クラスで確認する。
+    expect(row2.querySelector('span.bg-amber-100')).toBeNull()
+    expect(row1.querySelector('span.bg-amber-100')).toBeNull()
+    const typeRow1 = within(row1).getByText('種別')
+    expect(typeRow1.parentElement.textContent).toContain('喫茶店')
+    // 非選択行の種別行は展開内容（aria-hidden）内にあり、視覚的には非表示
+    const typeRow2 = within(row2).queryByText('種別')
+    expect(typeRow2?.closest('.pm-row-details')?.getAttribute('aria-hidden')).toBe('true')
 
     // メモ要約は非選択行のみ（選択行は詳細に全文が出るため要約は出ない）。
     // 詳細部分にも同じメモ文があるため、要約 p（見出しの直後）に絞って取る。

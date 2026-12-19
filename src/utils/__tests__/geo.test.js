@@ -13,7 +13,7 @@
  *   旧都道府県名ベースのガード（isPrefectureCandidate）を置き換える
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { geocode, geocodeCandidates, geocodeCandidateLabel, geocodeCandidateKindLabel, geocodeCandidateDistanceText, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates, splitPlaceTypeQuery, nameMatchesSplitQuery, aroundSearchArea, searchAreaAroundGeocode, searchAreaGeometry, AROUND_INITIAL_RADIUS_M, AROUND_EXPANDED_RADIUS_M, displayNameWithOperator } from '../geo'
+import { geocode, geocodeCandidates, geocodeCandidateLabel, geocodeCandidateKindLabel, geocodeCandidateDistanceText, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates, splitPlaceTypeQuery, nameMatchesSplitQuery, aroundSearchArea, searchAreaAroundGeocode, searchAreaGeometry, dataRadiusM, AROUND_INITIAL_RADIUS_M, AROUND_EXPANDED_RADIUS_M, displayNameWithOperator } from '../geo'
 import { clearCache } from '../overpass'
 
 // ---------- モックヘルパー ----------
@@ -1237,6 +1237,49 @@ describe('searchAreaGeometry（検索エリアの地図描画ジオメトリ）'
       const dy = (lat - 34.7) * 111.32
       expect(Math.sqrt(dx * dx + dy * dy)).toBeCloseTo(2, 1)
     }
+  })
+})
+
+describe('dataRadiusM（検索円をデータ取得半径に合わせる）', () => {
+  const center = { lat: 34.71, lon: 135.51 }
+
+  it('結果が無い・null は最大半径（従来どおり検索範囲全域の円）', () => {
+    expect(dataRadiusM(center, [], 2000)).toBe(2000)
+    expect(dataRadiusM(center, null, 2000)).toBe(2000)
+  })
+
+  it('中心が無効なら最大半径', () => {
+    expect(dataRadiusM(null, [{ lat: 34.7, lon: 135.5 }], 2000)).toBe(2000)
+    expect(dataRadiusM({ lat: NaN, lon: 135.5 }, [{ lat: 34.7, lon: 135.5 }], 2000)).toBe(2000)
+    expect(dataRadiusM({ lat: 34.71 }, [{ lat: 34.7, lon: 135.5 }], 2000)).toBe(2000)
+  })
+
+  it('データが中心付近にしか無いとき、中心からの最大距離（m）を返す', () => {
+    // 北へ約0.0027° ≒ 300m
+    const r = dataRadiusM(center, [{ lat: 34.7127, lon: 135.51 }], 2000)
+    expect(r).toBeGreaterThan(250)
+    expect(r).toBeLessThan(350)
+  })
+
+  it('最大距離は全結果の中での最遠点（座標欠落の結果はスキップ）', () => {
+    const near = { lat: 34.7127, lon: 135.51 } // 約300m
+    const far = { lat: 34.72, lon: 135.51 } // 約1.1km
+    const r = dataRadiusM(center, [near, { tags: {} }, far], 2000)
+    expect(r).toBeGreaterThan(1000)
+    expect(r).toBeLessThan(1200)
+  })
+
+  it('データが検索範囲全体に及ぶ（最大距離 >= 最大半径）なら最大半径（従来どおり）', () => {
+    // 北へ約4.4km（2.0km円の外側）
+    expect(dataRadiusM(center, [{ lat: 34.75, lon: 135.51 }], 2000)).toBe(2000)
+  })
+
+  it('全結果が中心と同一地点（距離0）なら最大半径（半径0の退化した円を避ける）', () => {
+    expect(dataRadiusM(center, [{ lat: 34.71, lon: 135.51 }], 1000)).toBe(1000)
+  })
+
+  it('全結果が座標欠落でも最大半径', () => {
+    expect(dataRadiusM(center, [{ tags: {} }, { name: 'x' }], 2000)).toBe(2000)
   })
 })
 

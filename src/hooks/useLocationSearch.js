@@ -9,7 +9,7 @@ import { matchNearbyCandidates } from '../utils/nearbyCandidates'
 import { loadStationFile, stationFileToCandidates, matchStationCandidates, matchStationCandidatesExact, combineSuggestCandidates, unifySuggestCandidates } from '../utils/stationCandidates'
 import { useNearbyPlaceCandidates } from './useNearbyPlaceCandidates'
 import { loadMunicipalities, matchMunicipalities, exactMatchMunicipalities, municipalityToCandidate, attachMunicipalityCenter } from '../utils/municipalities'
-import { loadPlaceHistory, rememberPlace, historyEntryToBbox } from '../utils/placeHistory'
+import { loadPlaceHistory, rememberPlace, removePlaceHistory, historyEntryToBbox } from '../utils/placeHistory'
 import { useDraggableHeight, MAP_HEIGHT_STORAGE_KEY_MOBILE } from './useDraggableHeight'
 
 /**
@@ -808,7 +808,7 @@ export function useLocationSearch(idPrefix = 'search') {
         const label = entry.query && entry.displayName && entry.displayName.startsWith(entry.query)
           ? entry.displayName
           : entry.query === entry.displayName ? entry.query : `${entry.query}（${entry.displayName}）`
-        return { ...entry, label }
+        return { ...entry, label, removable: true }
       })
     : pendingCandidates ?? (placeFocused ? unifySuggestCandidates(muniSuggest, suggestCandidates, suggestCenter, placeQuery) : [])
   const candidatesHeading = showHistory
@@ -833,6 +833,12 @@ export function useLocationSearch(idPrefix = 'search') {
     })
   }
   const onPlaceSelect = showHistory ? handleHistorySelect : handleCandidateSelect
+  // (トップ) 履歴エントリの削除（行の×ボタン用・ユーザー提案 2026-12-19）:
+  // その履歴エントリだけを履歴から外し、localStorage にも反映する。
+  // removable フラグ付き（履歴行）にしか出ない×ボタンから呼ばれる
+  const handleHistoryRemove = (entry) => {
+    setPlaceHistory((history) => removePlaceHistory(history, entry))
+  }
 
   return {
     // appState
@@ -850,7 +856,7 @@ export function useLocationSearch(idPrefix = 'search') {
     pendingCandidates, setPendingCandidates, areaSetQuery, setAreaSetQuery,
     boundsVersion, setBoundsVersion, nearby,
     // derived
-    showHistory, unifiedSuggest, candidatesHeading, onPlaceSelect, muniCriteria,
+    showHistory, unifiedSuggest, candidatesHeading, onPlaceSelect, handleHistoryRemove, muniCriteria,
     // handlers
     handlePlaceFocus, handlePlaceBlur, confirmPlace, handleUseCurrentLocation,
     tileConditions, runTopSearch, handleTopSearch, handleFetchAll, handleSampleSearch, handleGeocodePlace,

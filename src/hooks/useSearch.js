@@ -16,7 +16,7 @@ import {
   isBarrierFreeCriteria,
   filterByBbox
 } from '../utils/barrierFreeResults'
-import { checkBboxSize, searchAreaGeometry, squareBboxAround, AROUND_EXPAND_MAX_RESULTS } from '../utils/geo'
+import { checkBboxSize, searchAreaGeometry, squareBboxAround, dataRadiusM, AROUND_EXPAND_MAX_RESULTS } from '../utils/geo'
 import { isValidBbox } from '../utils/searchBbox'
 import { getCategoryById } from '../data/categories'
 import { sortResultsDefault } from '../utils/resultSort'
@@ -254,8 +254,20 @@ export function useSearch() {
         : finalResults
       // (around 検索) 検索エリアは半径の円として描画する（searchAreaGeometry の
       // around 引数）。広げた場合はその範囲が地図に見える
+      // (#xx 2026-12-20) 円はデータ取得半径に合わせる: 描画半径は中心から
+      // 表示中結果点までの最大距離。表示上限で切れてデータが中心付近にしか
+      // 無いときは円も小さくなる。データが検索範囲全体に及ぶ場合は元の半径
+      // （従来どおり）。クエリ（検索範囲そのもの）は変えない。描画だけ変更。
       const areaGeom = finalBbox.around && Number.isFinite(finalBbox.around.radiusM)
-        ? { lat: finalBbox.around.lat, lon: finalBbox.around.lon, radius: finalBbox.around.radiusM }
+        ? {
+            lat: finalBbox.around.lat,
+            lon: finalBbox.around.lon,
+            radius: dataRadiusM(
+              { lat: finalBbox.around.lat, lon: finalBbox.around.lon },
+              withinRange,
+              finalBbox.around.radiusM
+            )
+          }
         : undefined
       dispatch({
         type: 'SET_RESULTS', payload: sortResultsDefault(withinRange, finalBbox),

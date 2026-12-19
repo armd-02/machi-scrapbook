@@ -78,3 +78,45 @@ describe('GeocodeCandidateList: 距離を名前と分けて表示する', () => 
     expect(onSelect).toHaveBeenCalledWith(candidate)
   })
 })
+describe('GeocodeCandidateList: 最近使った地名の履歴×ボタン', () => {
+  const historyRow = { label: '梅田（梅田駅）', query: '梅田', displayName: '梅田駅', center: { lat: 34.7, lon: 135.5 }, municipality: false, removable: true }
+
+  it('onRemove 指定時 removable 付きの行に×ボタンが出る', () => {
+    render(<GeocodeCandidateList candidates={[historyRow]} onSelect={noop} onRemove={noop} />)
+    expect(screen.getByRole('button', { name: '梅田（梅田駅）を履歴から削除' })).toBeTruthy()
+  })
+
+  it('×タップで onRemove に候補が渡り、onSelect（地名選択）は発火しない', () => {
+    const onSelect = vi.fn()
+    const onRemove = vi.fn()
+    render(<GeocodeCandidateList candidates={[historyRow]} onSelect={onSelect} onRemove={onRemove} />)
+    fireEvent.click(screen.getByRole('button', { name: '梅田（梅田駅）を履歴から削除' }))
+    expect(onRemove).toHaveBeenCalledWith(historyRow)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('行本体（option）のタップは従来どおり onSelect が発火し、onRemove は呼ばれない', () => {
+    const onSelect = vi.fn()
+    const onRemove = vi.fn()
+    render(<GeocodeCandidateList candidates={[historyRow]} onSelect={onSelect} onRemove={onRemove} />)
+    fireEvent.click(screen.getByRole('option'))
+    expect(onSelect).toHaveBeenCalledWith(historyRow)
+    expect(onRemove).not.toHaveBeenCalled()
+  })
+
+  it('onRemove が未指定なら×ボタンは出ない（サジェスト等の従来表示）', () => {
+    render(<GeocodeCandidateList candidates={[historyRow]} onSelect={noop} />)
+    expect(screen.queryByRole('button', { name: /履歴から削除/ })).toBeNull()
+  })
+
+  it('removable フラグのない候補（サジェスト・複数候補）には onRemove 指定でも×が出ない', () => {
+    const suggestRow = { name: '梅田駅', kind: '駅', prefecture: '大阪府', distanceKm: 0.3 }
+    render(<GeocodeCandidateList candidates={[suggestRow]} onSelect={noop} onRemove={noop} />)
+    expect(screen.queryByRole('button', { name: /履歴から削除/ })).toBeNull()
+  })
+
+  it('disabled 時は×ボタンも無効化される', () => {
+    render(<GeocodeCandidateList candidates={[historyRow]} onSelect={noop} onRemove={noop} disabled />)
+    expect(screen.getByRole('button', { name: '梅田（梅田駅）を履歴から削除' }).disabled).toBe(true)
+  })
+})

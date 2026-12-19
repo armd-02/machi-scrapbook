@@ -159,9 +159,13 @@ describe('MemochoSection: 基本表示', () => {
     [{ shop: 'funeral_directors' }, '葬儀社'],
     [{ amenity: 'public_bath' }, '公衆浴場'],
     [{ shop: 'hairdresser' }, '理美容店']
-  ])('暮らしに移った保存済み施設 %o の種別を表示する', (tags, label) => {
+  ])('暮らしに移った保存済み施設 %o の種別を施設情報の展開内に表示する', (tags, label) => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem({ tags })]))
     renderSection()
+    // (design-fix-type-badge-info) カード表面の種別バッジは廃止済み:
+    // 初期表示では種別は出ず、「施設情報」を展開すると情報行として表示される
+    expect(screen.queryByText(label)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(screen.getByText(label)).toBeTruthy()
   })
 

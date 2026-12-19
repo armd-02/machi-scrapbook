@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { loadPlaceHistory, rememberPlace, historyEntryToBbox, PLACE_HISTORY_KEY } from '../placeHistory'
+import { loadPlaceHistory, rememberPlace, removePlaceHistory, historyEntryToBbox, PLACE_HISTORY_KEY } from '../placeHistory'
 import { AROUND_INITIAL_RADIUS_M, AROUND_EXPANDED_RADIUS_M } from '../geo'
 
 /**
@@ -227,5 +227,51 @@ describe('historyEntryToBbox: 復元時の範囲の作り直し', () => {
   it('座標が無効なエントリは null（範囲を作れない）', () => {
     expect(historyEntryToBbox({ query: 'x', displayName: 'x', center: null, municipality: false }, [])).toBeNull()
     expect(historyEntryToBbox({ query: 'x', displayName: 'x', center: { lat: NaN, lon: 135 }, municipality: false }, [])).toBeNull()
+  })
+})
+describe('removePlaceHistory: 最近使った地名の×ボタンによる履歴削除', () => {
+  const A = { query: '梅田', displayName: '梅田駅', center: { lat: 34.7, lon: 135.5 }, municipality: false }
+  const B = { query: '高槻市', displayName: '高槻市', center: MUNI.center, municipality: true }
+
+  it('displayName＋座標が一致するエントリだけを削除し、localStorage にも反映する', () => {
+    const history = [A, B]
+    // unifiedSuggest 側は {...entry, label} のコピーなので別オブジェクトでも一致する
+    const copy = { ...A, label: '梅田（梅田駅）', removable: true }
+    const next = removePlaceHistory(history, copy)
+    expect(next).toEqual([B])
+    expect(history).toHaveLength(2) // 元の配列は変更しない
+    expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toEqual([B])
+  })
+
+  it('削除対象が無い場合は同じ配列を返し、保存しない', () => {
+    const history = [A, B]
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    setItem.mockClear()
+    const next = removePlaceHistory(history, { displayName: 'ない', center: { lat: 0, lon: 0 } })
+    expect(next).toBe(history)
+    expect(setItem).not.toHaveBeenCalled()
+  })
+
+  it('displayName が同じでも座標が違えば削除しない', () => {
+    const next = removePlaceHistory([A], { ...A, center: { lat: 35, lon: 136 } })
+    expect(next).toHaveLength(1)
+  })
+
+  it('target が null/未定義でも安全（削除されず同じ配列）', () => {
+    const history = [A, B]
+    expect(removePlaceHistory(history, null)).toBe(history)
+    expect(removePlaceHistory(history, undefined)).toBe(history)
+  })
+
+  it('rememberPlace した履歴から特定の1件を削除できる（往復）', () => {
+    let h = rememberPlace([], { query: '梅田', displayName: '梅田駅', bbox: { south: 34.6, north: 34.8, west: 135.4, east: 135.6, source: 'geocode' } })
+    h = rememberPlace(h, { query: '高槻市', displayName: '高槻市', bbox: { ...MUNI.bbox, source: 'municipality', center: MUNI.center } })
+    expect(h).toHaveLength(2)
+    // 先頭は最後に記録した高槻市。古い方（梅田）を削除する
+    expect(h[0].displayName).toBe('高槻市')
+    const next = removePlaceHistory(h, h[1])
+    expect(next).toHaveLength(1)
+    expect(next[0].displayName).toBe('高槻市')
+    expect(loadPlaceHistory()).toEqual([B])
   })
 })

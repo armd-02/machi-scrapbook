@@ -19,6 +19,15 @@ describe('PurposeTile', () => {
     expect(btn.textContent).toBe('🍜食べる')
   })
 
+  it('アイコンは表示サイズを大きめにして余白を目立たなくする（text-3xl・leading-none）', () => {
+    render(<PurposeTile icon="🍜" label="食べる" state="default" onClick={() => {}} />)
+    const btn = screen.getByRole('button', { name: '食べる' })
+    const iconSpan = btn.querySelector('span[aria-hidden="true"]')
+    // 旧text-xl（20px）から表示サイズを拡大し、行高の余白も leading-none で潰す
+    expect(iconSpan.className).toContain('text-3xl')
+    expect(iconSpan.className).toContain('leading-none')
+  })
+
   it("state='default' のとき紙色の枠・背景・文字色が付く", () => {
     render(<PurposeTile icon="🍜" label="食べる" state="default" onClick={() => {}} />)
     const btn = screen.getByRole('button', { name: '食べる' })

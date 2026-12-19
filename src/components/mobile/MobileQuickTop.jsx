@@ -113,6 +113,10 @@ export function QuickTopIntro() {
  *   サジェスト時は null。
  * @param {((candidate: object) => void) | null} [onCandidateSelect] 候補タップ時
  *   のコールバック。候補で検索エリアを設定する（親で処理）。
+ * @param {((candidate: object) => void) | null} [onCandidateRemove] 候補削除時
+ *   のコールバック（最近使った地名の履歴×ボタン用・ユーザー提案 2026-12-19）。
+ *   指定した場合、removable フラグ付きの候補行（履歴）の右側に×ボタンが出る。
+ *   押下でその履歴だけが削除される（地名選択は発火しない）。
  * @param {(() => void) | null} [onUseCurrentLocation] 「現在地付近」ボタン（入力欄の
  *   右・「地名検索」ボタンの隣、アイコンのみ）の押下。指定した場合にのみ表示。
  *   押下で現在位置を確定した場所（表示名「現在地付近」）として設定する（親で処理）。
@@ -135,6 +139,7 @@ export function QuickTopPlaceInput({
   candidates = null,
   candidatesHeading = null,
   onCandidateSelect = null,
+  onCandidateRemove = null,
   onUseCurrentLocation = null,
   locating = false,
   highlight = false,
@@ -154,6 +159,7 @@ export function QuickTopPlaceInput({
       candidates={candidates}
       heading={candidatesHeading}
       onSelect={onCandidateSelect}
+      onRemove={onCandidateRemove}
       disabled={disabled}
     />
   )

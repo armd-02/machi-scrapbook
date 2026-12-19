@@ -1767,6 +1767,33 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(1)
   }, IT_TIMEOUT)
 
+  it('最近使った地名の履歴は各行の×ボタンでその行だけ削除され localStorage にも反映される（×でも地名選択は発火しない）', async () => {
+    // 履歴を2件シードしてから描画（行の選択はせず削除だけ検証する）
+    const A = { query: '梅田', displayName: '梅田駅', center: { lat: 34.7, lon: 135.5 }, municipality: false }
+    const B = { query: '高槻市', displayName: '高槻市', center: { lat: 34.85, lon: 135.62 }, municipality: true }
+    localStorage.setItem(PLACE_HISTORY_KEY, JSON.stringify([A, B]))
+    renderApp()
+    fireEvent.focus(getPlaceInput())
+    expect(screen.getByText('最近使った地名')).toBeTruthy()
+    // 各行に×ボタンがある（aria-label は表示ラベル＋「を履歴から削除」）
+    const removeA = screen.getByRole('button', { name: '梅田駅を履歴から削除' })
+    const removeB = screen.getByRole('button', { name: '高槻市を履歴から削除' })
+    // ×を押しても地名選択は発火しない（入力欄に候補の表示名が入らない・ジオコードしない）
+    fireEvent.click(removeA)
+    expect(getPlaceInput().value).toBe('')
+    expect(nominatimCalls).toBe(0)
+    // A行だけが削除され、B行は残る
+    expect(screen.queryByRole('option', { name: /梅田駅/ })).toBeNull()
+    expect(screen.getByRole('option', { name: /高槻市/ })).toBeTruthy()
+    // 削除は保存先（localStorage）にも反映される
+    expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toEqual([B])
+    // 最後の1件も削除すると履歴0件でリスト自体が消える
+    fireEvent.focus(getPlaceInput())
+    fireEvent.click(screen.getByRole('button', { name: '高槻市を履歴から削除' }))
+    expect(screen.queryByText('最近使った地名')).toBeNull()
+    expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toEqual([])
+  }, IT_TIMEOUT)
+
   it('駅候補はテキストボックスと履歴に事業者名を含む（阪急／阪神の区別が残る）', async () => {
     // operator 行付きの stations.json フィクスチャ（阪急／阪神の「梅田駅」）
     let geoCalls = 0

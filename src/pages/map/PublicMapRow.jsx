@@ -16,7 +16,8 @@ import FacilityCornerIcons from '../../components/FacilityCornerIcons'
  * 揃える（ユーザー指摘 2026-12-17）:
  *   - カード枠は facility-card（scrap-card）＋選択時 facility-card--selected
  *   - タイトルはアイコン＋text-base の太字（改行可）。余白は p-3
- *   - 種別バッジはカード右上（写真の上）に絶対配置（アプリ側と同じ）
+ *   - 種別は施設情報の展開内に表示する（カード表面の種別バッジは
+ *     サムネイルや距離と被るため削除済み・design-fix-type-badge-info）
  *   - 写真／地図サムネイルはカード右側の固定幅（118px・全高）の帯
  *     （アプリ側の showMapThumb レイアウトと同じ位置・サイズ感）
  * 写真の取得経路もアプリ側と同じ useFacilityThumbnail
@@ -86,6 +87,15 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
         >
           <div className="min-h-0 overflow-hidden">
             <div className="space-y-1">
+              {/* (design-fix-type-badge-info) 種別行: カード右上の種別バッジは
+                  廃止し、展開内の施設情報に表示する（アプリ側の
+                  MobileFacilityCard と同じ「ラベル＋値」の書式） */}
+              {typeLabel && (
+                <p className="break-words text-xs text-slate-600">
+                  <span className="text-slate-500">種別</span>
+                  <span className="ml-1">{typeLabel}</span>
+                </p>
+              )}
               {memo !== '' && (
                 <p className="whitespace-pre-line break-words text-xs text-slate-600">
                   <span className="text-slate-500">メモ</span>
@@ -151,19 +161,6 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           </div>
         </div>
       </div>
-      {/* 種別バッジ（アプリ側 MobileFacilityCard と同じ配置）: カード右上
-          （写真の上）に絶対配置で重ねる。アプリ側カードは右上に＋ボタンを
-          置くためバッジを right-10 へ寄せてあるが、ここは追加/削除ボタンを
-          置かない（実機指示 2026-12-12）。配置の統一のため同じ right-10 とし、
-          写真/サムネイルと重なっても不透明な背景で読める */}
-      {typeLabel && typeLabel !== item.name && (
-        <span
-          className="absolute right-10 top-2 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm"
-          title={typeLabel}
-        >
-          {typeLabel}
-        </span>
-      )}
       {/* 写真／地図サムネイル（アプリ側の showMapThumb と同じ）: カード右側の
           固定幅（118px・最低高さ112px）の帯がカード高さいっぱいに埋まる。
           帯を flex にし img を self-stretch にして広げる（percent 高さ h-full
@@ -180,8 +177,9 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
         </div>
       )}
       {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: 電源 ⚡・
-          Wi-Fi 📶・車椅子 ♿ を同じデザインのチップで並べる（電源・Wi-Fi は
-          登録ありの時のみ）。施設情報を開かなくても見える */}
+          Wi-Fi マーク（design-fix-wifi-icon: SVG・design-fix-chip-labels:
+          有りが「有」／無りが「無」・未記録は非表示）・車椅子 ♿ を同じデザインの
+          チップで並べる。施設情報を開かなくても見える */}
       <FacilityCornerIcons tags={tags} compact />
     </div>
   )

@@ -50,7 +50,7 @@ vi.mock('../../utils/overpass', async (importOriginal) => {
 import { useSearch } from '../useSearch'
 import { parseBarrierFreeResponse } from '../../utils/barrierFreeResults'
 import { buildSimpleQuery } from '../../utils/overpass'
-import { aroundSearchArea, searchAreaGeometry } from '../../utils/geo'
+import { aroundSearchArea, searchAreaGeometry, dataRadiusM } from '../../utils/geo'
 import { buildBarrierFreeQuery } from '../../utils/barrierFree'
 
 const SMALL_BBOX = { south: 34.7, west: 135.5, north: 34.72, east: 135.52 }
@@ -396,15 +396,20 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     expect(h.overpassCalls[1].query).toContain('around:2000,34.710000,135.510000')
     // 最終結果は2回目（半径2.0km）のクリップ結果
     expect(resultsPayload()).toHaveLength(2)
-    // 地図の検索エリアは広げた半径2.0kmの円（64点+閉じ）
+    // 地図の検索エリアは円（64点+閉じ）。クエリ半径は2.0kmだが、円は
+    // データ取得半径（中心から結果点までの最大距離）に合わせる
     const area = dispatched('SET_RESULTS')[0].searchArea
     expect(area.type).toBe('Polygon')
     expect(area.coordinates[0]).toHaveLength(65)
-    // 確定範囲が広げた半径（2.0km）に更新される
+    // 確定範囲が広げた半径（2.0km）に更新される（クエリは変えない）
     const bboxPays = dispatched('SET_BBOX')
     expect(bboxPays).toHaveLength(2)
     expect(bboxPays[1].payload.around.radiusM).toBe(2000)
-    expect(area).toEqual(searchAreaGeometry(bboxPays[1].payload, { ...AROUND_CENTER, radius: 2000 }))
+    const drawRadius = dataRadiusM(AROUND_CENTER, resultsPayload(), 2000)
+    // farCafe（中心から約1.7km）までデータがある → 2.0km円より小さいが全域ではない
+    expect(drawRadius).toBeLessThan(2000)
+    expect(drawRadius).toBeGreaterThan(1000)
+    expect(area).toEqual(searchAreaGeometry(bboxPays[1].payload, { ...AROUND_CENTER, radius: drawRadius }))
     expect(dispatched('SET_STATUS').at(-1).payload).toBe('success')
   })
 
@@ -460,5 +465,55 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     expect(dispatched('SET_BBOX')).toHaveLength(1)
     // 地図の検索エリアは矩形（5点）
     expect(dispatched('SET_RESULTS')[0].searchArea.coordinates[0]).toHaveLength(5)
+  })
+
+  it('結果が中心付近にしか無いとき、円はデータ取得半径まで縮む（クエリ・確定範囲は従来どおり）', async () => {
+    h.app.state = makeState()
+    // 中心の北約300mの1店舗だけ（データが中心付近にしか及ばない）
+    h.overpassResults = [{
+      type: 'node', id: 9200, lat: 34.7127, lon: 135.51,
+      tags: { amenity: 'cafe', name: '近いカフェ' }, osmId: 'node/9200'
+    }]
+
+    await runSearch(aroundCriteria())
+
+    // クエリ（検索範囲そのもの）は従来どおり: 1.0km→2.0kmの2段階で広げる
+    expect(h.overpassCalls[0].query).toContain('around:1000,34.710000,135.510000')
+    expect(h.overpassCalls[1].query).toContain('around:2000,34.710000,135.510000')
+    // 確定範囲も従来どおりクエリの半径（2.0km）
+    const bboxPays = dispatched('SET_BBOX')
+    expect(bboxPays[1].payload.around.radiusM).toBe(2000)
+    // 描画される円だけデータ取得半径（中心から最大距離・約300m）に縮む
+    const drawRadius = dataRadiusM(AROUND_CENTER, resultsPayload(), 2000)
+    expect(drawRadius).toBeGreaterThan(250)
+    expect(drawRadius).toBeLessThan(350)
+    const area = dispatched('SET_RESULTS')[0].searchArea
+    expect(area).toEqual(searchAreaGeometry(bboxPays[1].payload, { ...AROUND_CENTER, radius: drawRadius }))
+  })
+
+  it('バリアフリー検索も同じ: 円はデータ取得半径まで縮む（クエリは従来どおり）', async () => {
+    h.app.state = makeState()
+    // 中心の北約300mの点1つ
+    h.overpassResults = [
+      { type: 'node', id: 9300, lat: 34.7127, lon: 135.51, tags: { highway: 'crossing' }, osmId: 'node/9300' }
+    ]
+
+    await runSearch(aroundCriteria({
+      queryKind: 'barrier_free',
+      query: 'MOCK_BF_QUERY',
+      rebuildQuery: (area) => `MOCK_BF_QUERY:${area.around.radiusM}`
+    }))
+
+    // クエリは従来どおり（検索範囲は変えない）
+    expect(h.overpassCalls[0].query).toBe('MOCK_BF_QUERY')
+    expect(h.overpassCalls[1].query).toBe('MOCK_BF_QUERY:2000')
+    const bboxPays = dispatched('SET_BBOX')
+    expect(bboxPays[1].payload.around.radiusM).toBe(2000)
+    // 描画される円はデータ半径（約300m）
+    const drawRadius = dataRadiusM(AROUND_CENTER, resultsPayload(), 2000)
+    expect(drawRadius).toBeGreaterThan(250)
+    expect(drawRadius).toBeLessThan(350)
+    const area = dispatched('SET_RESULTS')[0].searchArea
+    expect(area).toEqual(searchAreaGeometry(bboxPays[1].payload, { ...AROUND_CENTER, radius: drawRadius }))
   })
 })

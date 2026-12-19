@@ -515,6 +515,32 @@ export function searchAreaGeometry({ south, west, north, east }, around) {
 }
 
 /**
+ * (#xx 2026-12-20) 検索円をデータ取得半径に合わせる: 描画する円の半径を、
+ * 検索中心から結果点までの最大距離にする。表示上限で切れて実際のデータが
+ * 中心付近にしか無い場合も、円はデータの実質的な範囲まで小さくなる。
+ * - 結果が無い・中心無効・全結果が座標欠落: maxRadiusM を返す
+ *   （従来どおり検索範囲全域の円）
+ * - データが検索範囲全体に及ぶ（最大距離 >= maxRadiusM）: maxRadiusM
+ *   （従来どおり）
+ * - 全結果が中心と同一距離0: maxRadiusM（半径0の退化した円を避ける）
+ * @param {{lat: number, lon: number}|null} center 検索の中心点
+ * @param {Array<{lat?: number, lon?: number}>} results 表示中の結果点
+ * @param {number} maxRadiusM 検索半径（メートル）＝円の上限
+ * @returns {number} 描画円の半径（メートル）
+ */
+export function dataRadiusM(center, results, maxRadiusM) {
+  if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lon)
+    || !Array.isArray(results) || results.length === 0) return maxRadiusM
+  let max = 0
+  for (const r of results) {
+    if (!r || !Number.isFinite(r.lat) || !Number.isFinite(r.lon)) continue
+    const d = haversineKm(center.lat, center.lon, r.lat, r.lon) * 1000
+    if (d > max) max = d
+  }
+  return max > 0 ? Math.min(max, maxRadiusM) : maxRadiusM
+}
+
+/**
  * (#63) 指定点を中心にした約 sideKm 正方形のBBOXを生成する。
  * ジオコード結果が駅などの小さな範囲だった場合、それを約1.5km正方形に
  * 拡大して検索エリアにするのに使う。

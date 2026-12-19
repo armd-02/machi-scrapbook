@@ -14,7 +14,6 @@ import {
   facilityTypeLabel,
   buildSnsLink
 } from '../../utils/facilityLabels'
-import { parseWikipediaTag, wikipediaArticleUrl, parseWikidataTag, wikidataUrl } from '../../utils/wikipedia'
 import { wheelchairBadge, wheelchairState } from '../../utils/accessibility'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
@@ -25,6 +24,7 @@ import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import FacilityPhotoCredit from '../FacilityPhotoCredit'
 import FacilityCornerIcons from '../FacilityCornerIcons'
+import FacilityWikiIcons from '../FacilityWikiIcons'
 import { useFacilityThumbnail } from '../../hooks/useFacilityThumbnail'
 import { buildOsmElementUrl } from '../../utils/editLinks'
 
@@ -84,8 +84,10 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
  * 構成: 施設名（大きめ・太字）を先頭に、その下に
  * ラベル付きの情報行を並べる。
  *   - 基本項目: 種別・住所・電話・営業時間・Webサイト
- *     - 種別は常時行を表示（facilityTypeLabel は常に値を返す）。
+ *     - 種別は情報行として表示（facilityTypeLabel は常に値を返す）。
  *       書式は電話等の情報行と同じ（グレーのラベル＋値）。
+ *       compact では「施設情報」の展開内に表示する（カード表面の
+ *       種別バッジは削除済み・design-fix-type-badge-info）。
  *     - 電話・Webサイトは常時行を表示。登録があれば従来どおりリンク
  *       （電話は tel:、Webサイトは外部リンク target=_blank）、
  *       未登録ならリンクにせず「-」と表記する。
@@ -94,9 +96,11 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
  *       施設名行（role=button）と地図サムネイルを個別に操作できる。
  *   - カテゴリ別の追加情報（keyInfoFor のプロファイル項目）のうち、
  *     基本4項目と重ならないものは基本項目の下に続けて表示。
- *   - 連絡先・関連リンク: メール・FAX・SNS（Facebook/YouTube）・
- *     Wikipedia/Wikidata リンクはタグが登録されている場合のみ表示。
- *     SNSはWebサイト欄（facilityLinks）と重複させない。
+ *   - 連絡先: メール・FAX・SNS（Facebook/YouTube）はタグが登録されている
+ *     場合のみ表示。SNSはWebサイト欄（facilityLinks）と重複させない。
+ *   - (design-fix-wiki-icons) Wikipedia／Wikidata リンクは
+ *     サムネイル右下に縦積みするアイコンボタン（FacilityWikiIcons）で、
+ *     施設情報の内には表示しない。
  *   - 車椅子バッジ・欠落フィルタ時の「未登録」表示は従来どおり。
  *
  * onSelect があればカード全体で施設を選択する。
@@ -145,9 +149,6 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     }
     return []
   })
-  // Wikipedia / Wikidata リンク（タグが登録されている場合のみ）
-  const wikiRef = parseWikipediaTag(tags.wikipedia)
-  const wikidataQid = parseWikidataTag(tags.wikidata)
 
   // (#77 P1-3) ローカル施設（手動追加）の区別表示。OSM 地物には出さない
   const isLocal = isLocalFacility(result)
@@ -211,11 +212,15 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   // 公開マップの施設行（PublicMapRow）と同じ useFacilityThumbnail で共有する。
   // - サムネイルはメモリキャッシュのみ（localStorage には保存しない）
   // - 生成失敗はセッション内でリトライせず、画像なしの通常表示に落とす
-  const [detailsOpen, setDetailsOpen] = useState(true) // (card-compact) 施設情報は初期展開
+  const [detailsOpen, setDetailsOpen] = useState(false) // (design-fix-info-closed) 施設情報は初期閉じ（開閉はユーザー操作のみ）
   const { rootRef, activePhoto, thumbnail, hasThumbnail } = useFacilityThumbnail(result, {
     enabled: showMapThumb,
     mapImage,
   })
+  // (design-fix-wiki-icons) Wikipedia／Wikidata アイコンボタンはカード右下に
+  // 縦積みで置く。設備チップ（FacilityCornerIcons・bottom-1）と重ならない
+  // よう bottom-8 に置く。（design-fix-plus-topright）＋/✕ボタンはカード
+  // 右上（タイトル行の右端）へ移ったため、右下を塞ぐものはなくなった。
 
   const activateFacility = () => {
     // (#73 U2) 別の操作（施設選択）で確認帯は消える（開いているときだけ更新）
@@ -227,19 +232,20 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   const selectFromCard = (event) => {
     if (!event.target.closest('a, button, [role="button"]')) activateFacility()
   }
-  // (card-badge-plus-position) 操作ボタンの配置先（ユーザー依頼 2026-12-18）:
-  // ＋ボタンはカードの上端に固定し、カード内に収める（下端からはみ出して
-  // 次のカードのバッジに被るのを防ぐ。旧: 右端の上下中央）。
-  // 右上の＋ボタン（right-1 + 32px で右端から約36px）を避けるため、
-  // 種別バッジは right-10（右端から40px）に寄せて左へ退かせる（typeBadge 参照）。
+  // (card-badge-plus-position) 操作ボタン（cornerAction）の配置先:
+  // サムネイル帯の右上に絶対配置する。
   const cornerPosition = 'absolute right-1 top-1 z-20'
+  // (design-fix-plus-topright) ＋/✕ボタンはカード右上（タイトル行の右端・
+  // 距離表示の隣）に置く（ユーザー指示 2026-12-19: サムネイル右下は
+  // 位置がおかしい。種別バッジは施設情報内へ移動済みで右上は空いている）。
+  // タイトル行のフロー配置なので距離表示・サムネイルと重ならない。
   const memoToggle = !hideMemoToggle && (
     <button
       type="button"
       onClick={onToggleMemo}
       aria-label={registered ? 'スクラップブックから削除' : 'スクラップブックに追加'}
       aria-pressed={registered}
-      className={`shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}${compact && hasThumbnail ? ' ' + cornerPosition : ''}`}
+      className={`shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}`}
     >
       {registered ? '✕' : '＋'}
     </button>
@@ -300,28 +306,32 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         {typeof distanceKm === 'number' && Number.isFinite(distanceKm) && (
           <span className="text-[11px] leading-6 text-slate-500">{distanceKm.toFixed(1)} km</span>
         )}
+        {/* (design-fix-plus-topright) ＋/✕ボタンはタイトル行の右端＝カード右上。
+            距離表示の隣（フロー配置）なので重ならない */}
+        {memoToggle}
       </div>
     </div>
   )
-  // (card-badge-plus-position) 写真・サムネイルが無いときは、カード右上に
-  // 絶対配置のクラスタとして操作ボタンを重ねる（写真がある場合は下の
-  // サムネイル帯内で同じ cornerPosition＝右上に配置される）。上端固定なので
-  // カードの高さに関係なくカード内に収まり、次のカードに被らない。
-  // 種別バッジは right-10 に寄せてあり、ここと重ならない。タップサイズは従来どおり 32px。
-  const centeredActions = !hasThumbnail && (cornerAction || (compact && memoToggle)) ? (
+  // (card-badge-plus-position) 写真・サムネイルが無いときは、cornerAction を
+  // カード右上に絶対配置のクラスタとして重ねる（ある場合はサムネイル帯内で
+  // 同じ cornerPosition＝右上に配置される）。上端固定なのでカードの高さに
+  // 関係なくカード内に収まり、次のカードに被らない。タップサイズは従来どおり 32px。
+  // （design-fix-plus-topright）＋/✕ボタンはタイトル行（カード右上）へ移った
+  // ため、ここにはcornerAction だけが残る。
+  const centeredActions = !hasThumbnail && !selectionOnly && cornerAction ? (
     <div className="absolute right-1 top-1 z-20 flex flex-col items-center gap-1">
-      {!selectionOnly && cornerAction}
-      {compact && memoToggle}
+      {cornerAction}
     </div>
   ) : null
+  // (design-fix-type-badge-info) 種別行: compact では施設情報の展開内
+  // （locationRows の描画位置）に表示する。カード表面の種別バッジは
+  // サムネイルや距離と被るため廃止した（非 compact は従来どおり常時表示）。
   const locationRows = (
     <>
-      {!compact && (
-        <p className="text-xs text-slate-600 break-words">
-          <span className="text-slate-500">種別</span>
-          <span className="ml-1">{typeLabel}</span>
-        </p>
-      )}
+      <p className="text-xs text-slate-600 break-words">
+        <span className="text-slate-500">種別</span>
+        <span className="ml-1">{typeLabel}</span>
+      </p>
       {address && (
         <p className="text-xs text-slate-600 break-words">
           <span className="text-slate-500">住所</span>
@@ -487,37 +497,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           ))}
         </ul>
       )}
-      {/* Wikipedia / Wikidata へのリンク（タグがある場合のみ。新しいタブで開く） */}
-      {wikiRef && (
-        <p className="text-xs">
-          <a
-            href={wikipediaArticleUrl(wikiRef)}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={stopOpen}
-            /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
-            className="tap-44 inline text-primary-600 underline"
-          >
-            {/* (design-p3) 装飾の絵文字📖をやめ、リンク文言のみにした */}
-            Wikipediaで読む
-          </a>
-        </p>
-      )}
-      {wikidataQid && (
-        <p className="text-xs">
-          <a
-            href={wikidataUrl(wikidataQid)}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={stopOpen}
-            /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
-            className="tap-44 inline text-primary-600 underline"
-          >
-            {/* (design-p3) 装飾の絵文字📄をやめ、リンク文言のみにした */}
-            Wikidataで見る
-          </a>
-        </p>
-      )}
+      {/* Wikipedia / Wikidata リンクは (design-fix-wiki-icons) サムネイル右下の
+          アイコンボタン（FacilityWikiIcons）へ移設した。施設情報の内には出さない。 */}
 
       {/* extraBadges が渡されている場合（バリアフリーカードなど）、内蔵の車椅子バッジは
           出さない（車椅子の表示は右下の設備チップ FacilityCornerIcons に統一・
@@ -530,16 +511,6 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
 
     </>
   )
-  // (card-badge-plus-position) 種別バッジ（ユーザー依頼 2026-12-18）: カード右上
-  // （写真の上）に絶対配置で重ねるが、右上の＋ボタン（right-1・32px）と
-  // 重ならないよう right-2 → right-10（右端から40px）へ少し左へ寄せる。
-  // 写真/サムネイルと重なっても不透明な背景で読める
-  // （ユーザー指示: 写真と被っても構わない）。
-  const typeBadge = compact && name !== typeLabel ? (
-    <span className="absolute right-10 top-2 z-20 max-w-[110px] truncate rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-800 shadow-sm">
-      {typeLabel}
-    </span>
-  ) : null
   const content = compact ? (
     <>
       {titleRow}
@@ -579,7 +550,6 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       {additionalRows}
       {osmIdRow}
       {photoCredit}
-      {memoToggle}
     </>
   )
 
@@ -607,7 +577,6 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           {content}
           {footer}
         </div>
-        {typeBadge}
         {centeredActions}
         {selectionOnly && !hasThumbnail && <div className="flex shrink-0 items-center p-1">{cornerAction}</div>}
         {hasThumbnail && (
@@ -625,14 +594,18 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
                 className="w-full min-w-0 self-stretch object-cover" />
             </div>
             {cornerAction && <div className={cornerPosition}>{cornerAction}</div>}
-            {compact && memoToggle}
           </div>
         )}
         {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: compact は
-            電源 ⚡・Wi-Fi 📶・車椅子 ♿ を同じデザインのチップで並べる（電源・
-            Wi-Fi は登録ありの時のみ）。施設情報の開閉に関係なく常時表示される。
+            電源 ⚡・Wi-Fi マーク（design-fix-wifi-icon: SVG・design-fix-chip-labels:
+            有りが「有」／無りが「無」）・車椅子 ♿ を同じデザインのチップで並べる。
+            施設情報の開閉に関係なく常時表示される。
             施設情報内の電源の重複表示は削除済み */}
         <FacilityCornerIcons tags={tags} compact />
+        {/* Wikipedia／Wikidata アイコンボタン（design-fix-wiki-icons）:
+            設備チップの上（bottom-8）。＋/✕ボタンは右上へ移ったため
+            （design-fix-plus-topright）重ね回避の退避は不要 */}
+        <FacilityWikiIcons tags={tags} />
       </div>
     )
   }
@@ -648,12 +621,14 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
               : 'border-slate-200'}`}`}
     >
       {content}
-      {typeBadge}
       {centeredActions}
       {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: compact は
-          電源 ⚡・Wi-Fi 📶・車椅子 ♿ を並べる（電源・Wi-Fi は登録ありの時のみ）。
+          電源 ⚡・Wi-Fi マーク（design-fix-wifi-icon: SVG・design-fix-chip-labels:
+          有りが「有」／無りが「無」）・車椅子 ♿ を並べる。
           施設情報の開閉関係なく常時表示 */}
       <FacilityCornerIcons tags={tags} compact />
+      {/* Wikipedia／Wikidata アイコンボタン（design-fix-wiki-icons） */}
+      <FacilityWikiIcons tags={tags} />
     </div>
   )
 }

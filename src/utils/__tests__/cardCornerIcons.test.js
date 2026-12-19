@@ -5,7 +5,10 @@ import { cornerAmenityIcons, cornerAmenityChipIcons } from '../cardCornerIcons'
  * (card-corner-icons) 施設カード右下の設備アイコン判定（純粋関数）
  * - 車椅子: yes/designated → 対応 / limited → 区別表示（一部）
  *   no・未登録（unknown）は出さない（design-p3: 「あり」だけを出す方針）
- * - Wi-Fi（internet_access）・電源（power_supply / socket 系）は「あり」のみ表示
+ * - Wi-Fi（internet_access）: あり→「有」（yes トーン）／なし→「無」（no トーン）。
+ *   未登録（unknown）は出さない（design-fix-chip-labels）
+ * - 電源（power_supply / socket 系）は「あり」のみ表示
+ * - Wi-Fi の icon は null（design-fix-wifi-icon: 表示側が SVG マークを描く）
  * - 各チップは色だけに頼らない意味文字（text）を持つ
  * - 並び順: 車椅子 → Wi-Fi → 電源
  */
@@ -41,13 +44,20 @@ describe('cornerAmenityIcons', () => {
     expect(cornerAmenityIcons(tags)).toEqual([])
   })
 
-  it('internet_access=wlan は Wi-Fi アイコンを返す（空文字は未登録扱い）', () => {
+  it('internet_access=wlan は Wi-Fi アイコン（文字「有」）を返す（空文字は未登録扱い）', () => {
+    // design-fix-wifi-icon: icon は null（表示側が Wi-Fi の定番マーク SVG を描く）
+    // design-fix-chip-labels: ありの文字は「有」
     expect(cornerAmenityIcons({ internet_access: 'wlan' })).toEqual([
-      { key: 'wifi', icon: '📶', label: 'Wi-Fi対応', text: 'あり', tone: 'yes' },
+      { key: 'wifi', icon: null, label: 'Wi-Fi対応', text: '有', tone: 'yes' },
     ])
     expect(cornerAmenityIcons({ internet_access: '' })).toEqual([])
-    expect(cornerAmenityIcons({ internet_access: 'no' })).toEqual([])
     expect(cornerAmenityIcons({})).toEqual([])
+  })
+
+  it('internet_access=no は Wi-Fi アイコン（文字「無」・no トーン）を返す（design-fix-chip-labels）', () => {
+    expect(cornerAmenityIcons({ internet_access: 'no' })).toEqual([
+      { key: 'wifi', icon: null, label: 'Wi-Fiなし', text: '無', tone: 'no' },
+    ])
   })
 
   it('power_supply=yes は電源アイコンを返す', () => {
@@ -71,12 +81,13 @@ describe('cornerAmenityIcons', () => {
   })
 })
 
-describe('cornerAmenityChipIcons（card-compact / design-fix-power-chip: 右下に ⚡＋📶＋♿ を並べる）', () => {
-  it('車椅子＋Wi-Fi ありなら 📶（意味文字なし）を左隣に置き、右下の Wi-Fi チップは除く', () => {
+describe('cornerAmenityChipIcons（card-compact / design-fix-power-chip: 右下に ⚡＋Wi-Fiマーク＋♿ を並べる）', () => {
+  it('車椅子＋Wi-Fi ありなら Wi-Fi チップ（文字「有」）を左隣に置き、右下の Wi-Fi チップは除く', () => {
     const icons = cornerAmenityIcons({ wheelchair: 'yes', internet_access: 'wlan' })
     const chips = cornerAmenityChipIcons(icons)
     expect(chips.map((it) => it.key)).toEqual(['wifi', 'wheelchair'])
-    expect(chips[0]).toEqual({ key: 'wifi', icon: '📶', label: 'Wi-Fi対応', text: '', tone: 'yes' })
+    // (design-fix-chip-labels) compact でも Wi-Fi は意味文字（有／無）を付ける
+    expect(chips[0]).toEqual({ key: 'wifi', icon: null, label: 'Wi-Fi対応', text: '有', tone: 'yes' })
     // 車椅子チップは従来どおり（意味文字付き）
     expect(chips[1].text).toBe('対応')
   })
@@ -84,12 +95,15 @@ describe('cornerAmenityChipIcons（card-compact / design-fix-power-chip: 右下�
   it('車椅子がない場合は電源の右に Wi-Fi を置く', () => {
     const chips = cornerAmenityChipIcons(cornerAmenityIcons({ internet_access: 'wlan', power_supply: 'yes' }))
     expect(chips.map(it => it.key)).toEqual(['power', 'wifi'])
-    expect(chips[1].text).toBe('')
+    expect(chips[1].text).toBe('有')
   })
 
-  it.each([undefined, 'no'])('Wi-Fi が %s の場合は表示しない', (internet_access) => {
-    const icons = cornerAmenityIcons({ wheelchair: 'yes', internet_access })
-    expect(cornerAmenityChipIcons(icons).map(it => it.key)).toEqual(['wheelchair'])
+  it('Wi-Fi が未登録（undefined）の場合は出さないが、no の場合は「無」チップが出る（design-fix-chip-labels）', () => {
+    const unknown = cornerAmenityChipIcons(cornerAmenityIcons({ wheelchair: 'yes', internet_access: undefined }))
+    expect(unknown.map(it => it.key)).toEqual(['wheelchair'])
+    const no = cornerAmenityChipIcons(cornerAmenityIcons({ wheelchair: 'yes', internet_access: 'no' }))
+    expect(no.map(it => it.key)).toEqual(['wifi', 'wheelchair'])
+    expect(no[0]).toEqual({ key: 'wifi', icon: null, label: 'Wi-Fiなし', text: '無', tone: 'no' })
   })
 
   it('電源は Wi-Fi と車椅子の左に置く', () => {

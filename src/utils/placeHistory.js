@@ -125,6 +125,29 @@ export function rememberPlace(history, entry) {
 }
 
 /**
+ * 履歴から1エントリを削除する（最近使った地名の×ボタン用・ユーザー提案 2026-12-19）。
+ * エントリの同一判定は rememberPlace と同じ（displayName＋座標の完全一致）。
+ * 削除後に localStorage へ保存し直す（保存拒否されてもメモリ上の履歴は更新する）。
+ * @param {Array} history 現在の履歴
+ * @param {object} target 削除するエントリ
+ * @returns {Array} 更新後の履歴（該当なしなら同じ配列）
+ */
+export function removePlaceHistory(history, target) {
+  const next = history.filter((p) => !(
+    p.displayName === target?.displayName &&
+    validCenter(p.center) && p.center.lat === target?.center?.lat &&
+    p.center.lon === target?.center?.lon
+  ))
+  if (next.length === history.length) return history
+  try {
+    localStorage.setItem(PLACE_HISTORY_KEY, JSON.stringify(next))
+  } catch {
+    // 保存を拒否されてもメモリ上の履歴は維持する
+  }
+  return next
+}
+
+/**
  * 履歴エントリから復元時の検索範囲（bbox）を作り直す。
  *
  * - 自治体（municipality: true）: municipalities.json を名前で引き直す
