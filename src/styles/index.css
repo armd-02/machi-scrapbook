@@ -115,9 +115,23 @@ body {
   display: grid;
   place-items: center;
   border-radius: 9999px;
-  /* (design-p4) 見た目は32pxのまま、タップ領域だけ44pxに底上げする
-     （疑似要素で命中領域を広げる。レイアウトには影響しない） */
-  position: relative;
+}
+
+/* (design-fix-plus-absolute) position: relative は @layer components 内に宣言する。
+   バグ原因: Tailwind v4 はユーティリティを @layer utilities に入れるため、
+   レイヤ外の作者スタイルが後勝ちで、＋/✕ボタンに付けた
+   `absolute right-1 top-1`（ユーティリティ）をこの relative が上書きしていた。
+   その結果ボタンがフロー配置になり、サムネイル左に表示されていた。
+   コンポーネントレイヤに入れると:
+   - position ユーティリティが無いボタン（MemochoCard の✕など）は従来どおり
+     relative が効き、::before の 44px 命中領域（design-p4）の Anchorage になる。
+   - `absolute` 等のユーティリティを付けたボタン（MobileFacilityCard の
+     ＋/✕）はユーティリティが勝ち、カード右上角に絶対配置される。
+   見た目 32px・疑似要素による 44px タップ領域の設計は不変。 */
+@layer components {
+  .card-action-btn {
+    position: relative;
+  }
 }
 
 /* (design-p4) 見た目を変えずにタップ領域を44×44に広げる共通クラス。

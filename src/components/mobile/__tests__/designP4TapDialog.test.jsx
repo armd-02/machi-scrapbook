@@ -224,6 +224,18 @@ describe('(design-p4) 44px 未満の操作を底上げ', () => {
     expect(css).toMatch(/\.card-action-btn::before[^{]*\{[^}]*height:\s*44px/)
   })
 
+  it('(design-fix-plus-absolute) ＋/✕ボタンの absolute は @layer components の relative に负けない（position 宣言はレイヤ内）', () => {
+    const css = readFileSync('src/styles/index.css', 'utf-8')
+    // レイヤ外の .card-action-btn 本体ルールは position を設定しない
+    // （設定していると Tailwind の `absolute right-1 top-1` ユーティリティを
+    //   後勝ちで上書きし、ボタンがフロー配置でサムネイル左に来る）
+    const baseRule = css.match(/(^|\n)\.card-action-btn\s*\{([^}]*)\}/)
+    expect(baseRule).toBeTruthy()
+    expect(baseRule[2]).not.toMatch(/position\s*:/)
+    // position: relative は @layer components 内に宣言する（ユーティリティが勝つ）
+    expect(css).toMatch(/@layer components\s*\{\s*\.card-action-btn\s*\{\s*position:\s*relative/)
+  })
+
   it('ヘッダーのメニュー（ハンバーガー）ボタンは44px（w-11 h-11）', () => {
     render(<MenuHarness><HeaderMenu mode="search" /></MenuHarness>)
     const btn = screen.getByRole('button', { name: 'メニュー' })
