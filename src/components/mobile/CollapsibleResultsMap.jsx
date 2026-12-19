@@ -79,6 +79,9 @@ export default function CollapsibleResultsMap({
   // (公開マップ重ね表示B) true のとき、選択されたピンが地図範囲内なら
   // カメラを動かさない（範囲外なら中心へパンする）
   panSelectionOnlyWhenOffscreen = false,
+  // (bf-way-bundle) 選択と合わせて強調する feature キーの配列（束ねカードの
+  // 構成ウェイ）。MobileResultsMap の highlightKeys としてそのまま渡す。
+  highlightKeys = null,
   // (公開マップ初期表示) MobileResultsMap の初期カメラの切り替え。true のとき
   // マップ生成時に results のデータ範囲へフィットし、範囲が取れない間は
   // 日本全体（[138, 36] zoom 4）を表示する。false（既定）は従来の大阪初期表示
@@ -214,6 +217,8 @@ export default function CollapsibleResultsMap({
             keyOf={keyOf}
             // (公開マップ重ね表示B) 選択追随のカメラ移動方針
             panSelectionOnlyWhenOffscreen={panSelectionOnlyWhenOffscreen}
+            // (bf-way-bundle) 束ねウェイの線強調（選択と併せてハイライト）
+            highlightKeys={highlightKeys}
             // (公開マップ初期表示) 初期カメラをデータ範囲／日本全体にする
             fitInitialResults={fitInitialResults}
             // (このエリアで再検索) ボタン用の地図インスタンスを保持

@@ -30,7 +30,7 @@
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, act, cleanup, waitFor, fireEvent } from '@testing-library/react'
 import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 import { getMapInstance } from '../../../hooks/useMapRef'
@@ -1551,5 +1551,92 @@ describe('MobileResultsMap: 冊子ピン（type=booklet のテーマ色＋頭文
     // 冊子アイコンを登録せず、従来のフォールバック種別アイコンへ落ちる
     expect(feature.properties.icon).toBe(FALLBACK_ICON)
     expect(map._images.has('booklet-bk1')).toBe(false)
+  })
+})
+
+describe('MobileResultsMap: 束ねウェイの線強調（#bf-way-bundle）', () => {
+  const bfWays = [
+    {
+      type: 'way', id: 301, name: null,
+      tags: { highway: 'footway', tactile_paving: 'yes' },
+      bf: { kind: 'way', tactile: 'yes', geometry: [[135.6, 34.6], [135.61, 34.6]] }
+    },
+    {
+      type: 'way', id: 302, name: null,
+      tags: { highway: 'path', tactile_paving: 'yes' },
+      bf: { kind: 'way', tactile: 'yes', geometry: [[135.62, 34.6], [135.63, 34.6]] }
+    }
+  ]
+  const bfPre = [
+    { type: 'SET_RESULTS', payload: bfWays },
+    { type: 'SET_STATUS', payload: 'success' }
+  ]
+  const selectedLine = (map) => map._layers.find((l) => l.id === 'bf-selected-line')
+  const selectedNode = (map) => map._layers.find((l) => l.id === 'bf-selected-node')
+
+  it('highlightKeys が1件でも選択レイヤのフィルタがそのキーに一致する', async () => {
+    render(
+      <Harness preActions={bfPre}>
+        <MobileResultsMap kind="barrier_free" highlightKeys={['way/301']} />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    // 選択なし＋highlightKeys 1件 → 単一キーの一致フィルタ
+    expect(selectedLine(map).filter).toEqual(['all', ['==', ['get', 'kind'], 'way'], ['==', ['get', 'key'], 'way/301']])
+    expect(selectedNode(map).filter).toEqual(['all', ['==', ['get', 'kind'], 'node'], ['==', ['get', 'key'], 'way/301']])
+  })
+
+  it('highlightKeys が複数件のとき選択レイヤのフィルタが in 式になる', async () => {
+    render(
+      <Harness preActions={bfPre}>
+        <MobileResultsMap kind="barrier_free" highlightKeys={['way/301', 'way/302']} />
+      </Harness>
+    )
+    await flushLoad()
+
+    const map = getMap()
+    expect(selectedLine(map).filter).toEqual([
+      'all', ['==', ['get', 'kind'], 'way'],
+      ['in', ['get', 'key'], ['literal', ['way/301', 'way/302']]]
+    ])
+  })
+
+  it('highlightKeys だけの選択（束ねカードのタップ）ではカメラを動かさない', async () => {
+    // selection は安定した参照にする（highlightKeys 変更時の再レンダーで
+    // 新しいオブジェクトになるとカメラ移動の判定が変わるため）
+    const selection = { key: 'way/301', lat: 34.6, lon: 135.6 }
+    function Inner() {
+      const [highlightKeys, setHighlightKeys] = React.useState(null)
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => setHighlightKeys((k) => (k ? null : ['way/301', 'way/302']))}
+          >
+            highlightKeys切替
+          </button>
+          <MobileResultsMap kind="barrier_free" selection={selection} highlightKeys={highlightKeys} />
+        </>
+      )
+    }
+    render(<Harness preActions={bfPre}><Inner /></Harness>)
+    await flushLoad()
+
+    const map = getMap()
+    // 初期選択（way/301）のフォーカスでカメラは動く（fitBounds or panTo）
+    await waitFor(() => {
+      expect(callsOf(map, 'fitBounds').length + callsOf(map, 'panTo').length).toBeGreaterThan(0)
+    })
+    const before = callsOf(map, 'fitBounds').length + callsOf(map, 'panTo').length
+    // highlightKeys だけが変わっても selection は同じオブジェクト → カメラは動かない
+    await act(() => { fireEvent.click(screen.getByRole('button', { name: 'highlightKeys切替' })) })
+    expect(callsOf(map, 'fitBounds').length + callsOf(map, 'panTo').length).toBe(before)
+    // ただしハイライトフィルタは更新される
+    expect(selectedLine(map).filter).toEqual([
+      'all', ['==', ['get', 'kind'], 'way'],
+      ['in', ['get', 'key'], ['literal', ['way/301', 'way/302']]]
+    ])
   })
 })

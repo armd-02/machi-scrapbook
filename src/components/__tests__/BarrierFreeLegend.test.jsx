@@ -19,6 +19,7 @@ import { render, fireEvent, cleanup } from '@testing-library/react'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import { AppContext } from '../../context/AppContext'
 import { PASSABILITY_COLORS, PASSABILITY_GRADIENTS, NODE_ROLE_COLORS, BF_NEW_ELEMENT_COLORS } from '../../utils/barrierFreeGeoJSON'
+import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 
 // 表示条件テスト用のバリアフリー結果（barrierFreeMapView.test.jsx と同一形状）
 const BF_RESULT = {
@@ -135,17 +136,39 @@ describe('内容（ラベルと色）', () => {
     const { view } = renderBf()
     const group = groupByHeading(view, '施設・案内')
     const items = [...group.querySelectorAll('li')]
-    const expected = [
-      BF_NEW_ELEMENT_COLORS.elevator, NODE_ROLE_COLORS.signal, PASSABILITY_COLORS.good,
-      BF_NEW_ELEMENT_COLORS.toilets, BF_NEW_ELEMENT_COLORS.parking
-    ]
     expect(items.map((li) => li.textContent)).toEqual([
       'エレベーター', '音響信号（音・振動案内）', '街角整備（低い縁石）', 'トイレ', '車椅子用駐車場'
     ])
+    // 点スウォッチの項目（トイレを除く）は定数色と一致する
+    const dotExpected = [
+      BF_NEW_ELEMENT_COLORS.elevator, NODE_ROLE_COLORS.signal,
+      PASSABILITY_COLORS.good, null, BF_NEW_ELEMENT_COLORS.parking
+    ]
     items.forEach((li, i) => {
       const swatch = li.querySelector('span[aria-hidden="true"]')
-      expect(swatch.style.backgroundColor).toBe(hexToRgb(expected[i]))
+      if (dotExpected[i] === null) {
+        // トイレは点スウォッチを持たない（通常アイコンに置換済み）
+        expect(swatch).toBeNull()
+        return
+      }
+      expect(swatch.style.backgroundColor).toBe(hexToRgb(dotExpected[i]))
     })
+  })
+
+  it('施設・案内グループのトイレは点スウォッチではなく通常の施設アイコン（toilet.png）を表示する', () => {
+    const { view } = renderBf()
+    const group = groupByHeading(view, '施設・案内')
+    const toiletLi = [...group.querySelectorAll('li')].find((li) => li.textContent === 'トイレ')
+    expect(toiletLi).toBeTruthy()
+    const img = toiletLi.querySelector('img')
+    expect(img).toBeTruthy()
+    // 他施設と同じ getFacilityIcon 解決（amenity=toilets → toilet.png）の URL
+    const expectedUrl = facilityIconUrl(getFacilityIcon({ amenity: 'toilets' }))
+    expect(expectedUrl).toMatch(/toilet\.png$/)
+    expect(img.getAttribute('src')).toBe(expectedUrl)
+    // 種別色の点は出ていない（アイコンは aria-hidden の装飾画像）
+    expect(toiletLi.querySelector('span[aria-hidden="true"]')).toBeNull()
+    expect(img.getAttribute('aria-hidden')).toBe('true')
   })
 
   it('凡例には旧横断歩道ピンクと旧トイレ・駐車場の種別色が含まれない', () => {

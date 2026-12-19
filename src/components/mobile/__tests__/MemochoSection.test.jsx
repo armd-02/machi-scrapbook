@@ -1969,3 +1969,127 @@ describe('MemochoSection: 追加方法メニュー（右下＋の2択）', () =>
     expect(localStorage.getItem(REGISTRATION_BOOK_STORAGE_KEY)).toBe('sb_cafe')
   })
 })
+
+// ----- (bf-way-bundle-books) 登録済みウェイの束ね表示 -----
+
+describe('MemochoSection: バリアフリーウェイの束ね表示', () => {
+  // 登録済みウェイのヘルパー（makeItem と同じ形、type=way・highway=footway）
+  const makeFootway = ({ id, lat, lon, name = null, tags = {} }) => ({
+    type: 'way',
+    id,
+    name,
+    lat,
+    lon,
+    tags: { highway: 'footway', ...tags },
+    memo: '',
+    rating: 0,
+    addedAt: '2026-01-01T00:00:00.000Z',
+  })
+
+  it('近くのウェイ2件が束ね1枚カードになり、構成ウェイを展開/格納できる', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      makeFootway({ id: 101, lat: 35.7, lon: 139.7, name: '駅前歩道', tags: { tactile_paving: 'yes' } }),
+      makeFootway({ id: 102, lat: 35.7, lon: 139.7005, tags: { tactile_paving: 'yes' } }),
+      makeItem(), // 別の場所のノード → 従来どおりの個別カード
+    ]))
+    renderSection()
+
+    // 総件数は従来どおり3件（束ねは表示時のみ・登録データは変えない）
+    expect(screen.getByText('3件')).toBeTruthy()
+    // 束ねカード: 名前＋区間数＋点字ブロック＋案内文
+    expect(screen.getByRole('heading', { name: '駅前歩道' })).toBeTruthy()
+    expect(screen.getByText('2区間')).toBeTruthy()
+    expect(screen.getByText('点字ブロック 有')).toBeTruthy()
+    expect(screen.getByText('構成ウェイ2件が個別に登録されています（表示時の束ね）。')).toBeTruthy()
+    // 展開前: 構成ウェイのカードはまだ出ない
+    const toggle = screen.getByRole('button', { name: '構成ウェイを表示（2件）' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByLabelText('駅前歩道のメモ')).toBeNull()
+    expect(document.getElementById('memocho-card-default/way/102')).toBeNull()
+    // 束ね対象外のノードは従来どおりの個別カード
+    expect(screen.getByRole('heading', { name: 'テスト珈琲店（デフォルト）' })).toBeTruthy()
+
+    // 展開 → 構成ウェイが個別カードとして出る（メモ編集などの操作つき）
+    fireEvent.click(toggle)
+    expect(screen.getByRole('button', { name: '構成ウェイを隠す' }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByLabelText('駅前歩道のメモ')).toBeTruthy()
+    expect(document.getElementById('memocho-card-default/way/101')).toBeTruthy()
+    expect(document.getElementById('memocho-card-default/way/102')).toBeTruthy()
+    // 束ねカードの DOM id（地図ピンタップ時のスクロール先）
+    expect(document.getElementById('memocho-bundle-card-way/101,way/102')).toBeTruthy()
+
+    // 再度タップ → 格納されて非表示に戻る
+    fireEvent.click(screen.getByRole('button', { name: '構成ウェイを隠す' }))
+    expect(screen.queryByLabelText('駅前歩道のメモ')).toBeNull()
+  })
+
+  it('150m を超えて離れているウェイは束ねない（個別カードのまま）', () => {
+    // 経度 0.002° ≒ 222m
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      makeFootway({ id: 101, lat: 35.7, lon: 139.7, name: '歩道A' }),
+      makeFootway({ id: 102, lat: 35.7, lon: 139.702, name: '歩道B' }),
+    ]))
+    renderSection()
+    expect(screen.queryByRole('button', { name: /構成ウェイを表示/ })).toBeNull()
+    expect(screen.getByRole('heading', { name: '歩道A（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '歩道B（デフォルト）' })).toBeTruthy()
+  })
+
+  it('束ねキー（tactile_paving）が違うウェイは束ねない', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      makeFootway({ id: 101, lat: 35.7, lon: 139.7, name: '歩道A', tags: { tactile_paving: 'yes' } }),
+      makeFootway({ id: 102, lat: 35.7, lon: 139.7001, name: '歩道B', tags: { tactile_paving: 'no' } }),
+    ]))
+    renderSection()
+    expect(screen.queryByRole('button', { name: /構成ウェイを表示/ })).toBeNull()
+    expect(screen.getByRole('heading', { name: '歩道A（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '歩道B（デフォルト）' })).toBeTruthy()
+  })
+
+  it('構成ウェイのピンをタップすると束ねカードへスクロールする', async () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      makeFootway({ id: 101, lat: 35.7, lon: 139.7, name: '歩道A', tags: { tactile_paving: 'yes' } }),
+      makeFootway({ id: 102, lat: 35.7, lon: 139.7005, name: '歩道B', tags: { tactile_paving: 'yes' } }),
+    ]))
+    renderSection()
+    await openMemoMap()
+    const map = getMemoMap()
+    await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
+
+    // jsdom には Element.prototype.scrollIntoView が無いのでスタブする
+    const scrollSpy = vi.fn()
+    Element.prototype.scrollIntoView = scrollSpy
+    // way/102（束ねの2件目）のピンをタップ
+    const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'default/way/102')
+    act(() => {
+      map.fire('click', 'poi-icon', {
+        features: [feature],
+        lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
+      })
+    })
+
+    // スクロール先は束ねカード（展開前の個別カード DOM は存在しない）
+    const scrolledIds = scrollSpy.mock.contexts.map((ctx) => ctx.id)
+    expect(scrolledIds).toContain('memocho-bundle-card-way/101,way/102')
+    expect(scrolledIds).not.toContain('memocho-card-default/way/102')
+    delete Element.prototype.scrollIntoView
+  })
+
+  it('フィルタで絞り込まれると残りのウェイで束ねが再計算される', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      makeFootway({ id: 101, lat: 35.7, lon: 139.7, name: '駅前歩道', tags: { tactile_paving: 'yes' } }),
+      makeFootway({ id: 102, lat: 35.7, lon: 139.7005, name: '川沿い歩道', tags: { tactile_paving: 'yes' } }),
+    ]))
+    renderSection()
+    // 初期は束ね1枚カード
+    expect(screen.getByRole('button', { name: '構成ウェイを表示（2件）' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
+    fireEvent.change(keywordInput(), { target: { value: '駅前' } })
+
+    // 「駅前歩道」だけが残る → 1区間の束ねは作らない → 従来どおりの個別カード
+    expect(screen.queryByRole('button', { name: /構成ウェイを表示/ })).toBeNull()
+    expect(screen.getByRole('heading', { name: '駅前歩道（デフォルト）' })).toBeTruthy()
+    expect(screen.getByText('全2件中、1件を表示')).toBeTruthy()
+  })
+})

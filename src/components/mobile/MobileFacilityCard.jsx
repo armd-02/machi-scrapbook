@@ -24,6 +24,8 @@ import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import FacilityPhotoCredit from '../FacilityPhotoCredit'
 import FacilityCornerIcons from '../FacilityCornerIcons'
+import { MemoDeleteConfirmBand, MemoScrapButton } from '../MemoScrapActions'
+import MapSelectOverlay from '../MapSelectOverlay'
 import { useFacilityThumbnail } from '../../hooks/useFacilityThumbnail'
 import { buildOsmElementUrl } from '../../utils/editLinks'
 import { parseWikidataTag, wikidataUrl } from '../../utils/wikipedia'
@@ -239,46 +241,16 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   const cornerPosition = 'absolute right-1 top-1 z-20'
   // (design-fix-plus-corner) ＋/✕ボタンはカード右上角（サムネイルの上）に
   // 絶対配置する（ユーザー指示 2026-12-20: タイトル行右端だとサムネイル帯の
-  // 左に来てカード中央寄りに見える）。大きさは従来どおり 32px
-  // （card-action-btn = w-8 h-8）。距離表示はタイトル行に残す。
+  // 左に来てカード中央寄りに見える）。見た目は共通部品 MemoScrapButton
+  // （.card-action-btn = w-8 h-8・疑似要素で44pxタップ領域）に統一。
+  // 距離表示はタイトル行に残す。
   const memoToggle = !hideMemoToggle && (
-    <button
-      type="button"
-      onClick={onToggleMemo}
-      aria-label={registered ? 'スクラップブックから削除' : 'スクラップブックに追加'}
-      aria-pressed={registered}
-      className={`absolute right-1 top-1 z-30 shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}`}
-    >
-      {registered ? '✕' : '＋'}
-    </button>
+    <MemoScrapButton registered={registered} onClick={onToggleMemo} />
   )
-  // (#73 U2) 保存済みボタンの確認帯: 「スクラップブックから削除しますか？」＋2ボタン。
-  // 帯本体クリックでも確認をキャンセルする（カード選択に渡さない）。
+  // (#73 U2) 保存済みボタンの確認帯: 共通部品 MemoDeleteConfirmBand
+  // （束ねカード BarrierFreeBundleCard と統一。window.confirm 不使用）。
   const memoConfirmBand = confirmDelete && (
-    <div
-      className="mt-1.5 flex items-center justify-between gap-2 px-2 py-1.5 bg-red-50 border border-red-200 rounded-lg"
-      onClick={(e) => { e.stopPropagation(); cancelDeleteMemo() }}
-    >
-      <span className="text-xs text-red-800">スクラップブックから削除しますか？</span>
-      <div className="flex shrink-0 gap-1.5">
-        {/* (design-p4) 確認ボタンは「キャンセル左・実行右」の統一順。
-            タップ領域は44px（min-h-11）に底上げ */}
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); cancelDeleteMemo() }}
-          className="min-h-11 px-2.5 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded"
-        >
-          キャンセル
-        </button>
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); confirmRemoveMemo() }}
-          className="min-h-11 px-2.5 text-xs font-medium text-red-700 hover:text-red-900 hover:bg-red-100 rounded"
-        >
-          削除する
-        </button>
-      </div>
-    </div>
+    <MemoDeleteConfirmBand onCancel={cancelDeleteMemo} onConfirm={confirmRemoveMemo} />
   )
   const titleRow = (
     <div className="flex items-start justify-between gap-1">
@@ -588,12 +560,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         className={`relative w-full flex items-stretch ${frameClass}${onSelect ? ' cursor-pointer' : ''}`}
       >
         {onSelect && !selectionOnly && (
-          <button
-            type="button"
-            aria-label={`${name}を地図で選択`}
-            onClick={activateFacility}
-            className="pointer-events-none absolute inset-0 z-10 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
-          />
+          <MapSelectOverlay ariaLabel={`${name}を地図で選択`} onSelect={activateFacility} />
         )}
         <div inert={selectionOnly ? '' : undefined} className="flex-1 min-w-0 p-3 space-y-1">
           {content}

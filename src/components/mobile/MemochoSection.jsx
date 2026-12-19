@@ -11,6 +11,7 @@ import WorkspaceFilters from './WorkspaceFilters'
 import WorkspaceHeading from './WorkspaceHeading'
 import { genreLabelOf } from '../../utils/resultFilters'
 import MobileFacilityCard, { FacilityCardCheckbox } from './MobileFacilityCard'
+import MemochoBundleCard from './MemochoBundleCard'
 import OperationNotice, { copyPublicUrlNotice, useOperationNotice } from '../OperationNotice'
 import SyncConfirmDialog from './SyncConfirmDialog'
 import MemochoTrash from './MemochoTrash'
@@ -23,6 +24,7 @@ import { memochoKeyOf, activeItems, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/
 import { captureMapImage } from '../../utils/mapCapture'
 import { linkifySegments } from '../../utils/linkify'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
+import { bundleRegisteredWays } from '../../utils/barrierFreeBundles'
 import { RatingStarsRow } from '../ResultFilterBar'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
@@ -516,6 +518,71 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     [bookFiltered, memoFilters]
   )
 
+  // (bf-way-bundle-books) 登録済みウェイの束ね表示。近くの同じ束ねキー
+  // （highway種別＋tactile_paving）のウェイを1枚の束ねカードにまとめる。
+  // 表示時のみで、登録データ（個別ウェイ）は変更しない。2区間以上の束ねのみ
+  // 対象（1区間は従来どおりの個別カード）。展開状態は bundleKey（wayIds 結合）単位。
+  const [expandedBundles, setExpandedBundles] = useState(() => new Set())
+  const { bundleInfoByItemKey, bundleMemberItems } = useMemo(() => {
+    const info = new Map()
+    const members = new Map()
+    const bundleByWayId = new Map()
+    for (const bundle of bundleRegisteredWays(filtered)) {
+      if (bundle.segmentCount < 2) continue
+      for (const osmId of bundle.wayIds) bundleByWayId.set(osmId, bundle)
+    }
+    if (bundleByWayId.size === 0) return { bundleInfoByItemKey: info, bundleMemberItems: members }
+    for (const item of filtered) {
+      const bundle = bundleByWayId.get(memochoKeyOf(item))
+      if (!bundle) continue
+      const arr = members.get(bundle) ?? []
+      arr.push(item)
+      members.set(bundle, arr)
+    }
+    // 代表（primary）は表示順の先頭アイテム。非代表は束ねカードの展開内に描画する
+    for (const [bundle, items] of members) {
+      for (const item of items) {
+        info.set(memochoItemKey(item), { bundle, primary: items[0] === item })
+      }
+    }
+    return { bundleInfoByItemKey: info, bundleMemberItems: members }
+  }, [filtered])
+
+  // (bf-way-bundle-books) カード1枚の描画。通常カードと束ねカードの展開内の
+  // 構成ウェイで同じpropsで共用する（ハンドラは描画時解決で良い）
+  const renderMemochoCard = (item) => {
+    const itemKey = memochoItemKey(item)
+    return (
+      <MemochoCard
+        key={itemKey}
+        item={item}
+        bookName={effectiveBookFilter === 'all'
+          ? books.find((book) => book.id === (item.bookId ?? DEFAULT_BOOK_ID))?.name
+          : undefined}
+        onSelect={handleFacilitySelect}
+        draft={memoDrafts[itemKey]}
+        onDraftChange={onDraftChange}
+        onDraftCommit={onDraftCommit}
+        onSetRating={setRating}
+        // 論理削除: deletedAt を付けてごみ箱へ移動する
+        onRemove={handleRemove}
+        selected={selectedKey === itemKey}
+        // (冊子編集モード) ON のときだけカードに所属ブックの変更 UI を出す
+        books={books}
+        editMode={categoryEdit}
+        checked={checkedKeys.has(itemKey)}
+        onToggleCheck={toggleChecked}
+        // (ピースO) 削除の確認帯はセクション側で状態を管理（コンテキストメニューの
+        // 「登録削除」からも表示できるため）
+        confirmDelete={deleteConfirmKey === itemKey}
+        onConfirmDeleteShow={() => setDeleteConfirmKey(itemKey)}
+        onConfirmDeleteHide={() => setDeleteConfirmKey(null)}
+        // (ピースO) 右クリック/長押しでコンテキストメニューを開く
+        onOpenContextMenu={handleOpenContextMenu}
+      />
+    )
+  }
+
   const updateBulkSelection = (itemsToSelect) => {
     setBookChangeNotice(null)
     setCheckedKeys(new Set(itemsToSelect.map(memochoItemKey)))
@@ -617,11 +684,21 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
   const handlePinSelect = useCallback((item) => {
     const key = selectPin(item)
     if (!key) return
+    // (bf-way-bundle-books) 束ねカードの構成ウェイのピンをタップしたときは、
+    // 個別カード（非代表は展開内）ではなく束ねカードへスクロールする
+    const bundleInfo = bundleInfoByItemKey.get(key)
+    if (bundleInfo) {
+      const bundleEl = document.getElementById(`memocho-bundle-card-${bundleInfo.bundle.wayIds.join(',')}`)
+      if (bundleEl && typeof bundleEl.scrollIntoView === 'function') {
+        bundleEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+      return
+    }
     const el = document.getElementById(`memocho-card-${key}`)
     if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
-  }, [selectPin])
+  }, [selectPin, bundleInfoByItemKey])
 
   // (追加2択) スクラップブックの「今見ている場所」の中心 [経度, 緯度]。
   // メモマップの現在中心（mapCenterRef: onViewportChange で追跡。一度も開いて
@@ -1036,34 +1113,33 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               const itemKey = memochoItemKey(item)
               // (ピースO) 最大化中のカードはオーバーレイに表示するため、一覧からは除外する
               if (itemKey === maximizedKey) return null
+              // (bf-way-bundle-books) 束ね表示: 非代表の構成ウェイは束ねカードの
+              // 展開内に描画するため、ここでは非表示にする
+              const bundleInfo = bundleInfoByItemKey.get(itemKey)
+              if (bundleInfo && !bundleInfo.primary) return null
+              if (!bundleInfo) return renderMemochoCard(item)
+              // 代表ウェイ: 束ね1枚カードとして表示（展開中は構成ウェイも中に出す）
+              const bundle = bundleInfo.bundle
+              const bundleKey = bundle.wayIds.join(',')
+              const expanded = expandedBundles.has(bundleKey)
+              const memberItems = bundleMemberItems.get(bundle) ?? []
               return (
-                <MemochoCard
-                  key={itemKey}
-                  item={item}
-                  bookName={effectiveBookFilter === 'all'
-                    ? books.find((book) => book.id === (item.bookId ?? DEFAULT_BOOK_ID))?.name
-                    : undefined}
-                  onSelect={handleFacilitySelect}
-                  draft={memoDrafts[itemKey]}
-                  onDraftChange={onDraftChange}
-                  onDraftCommit={onDraftCommit}
-                  onSetRating={setRating}
-                  // 論理削除: deletedAt を付けてごみ箱へ移動する
-                  onRemove={handleRemove}
-                  selected={selectedKey === itemKey}
-                  // (冊子編集モード) ON のときだけカードに所属ブックの変更 UI を出す
-                  books={books}
-                  editMode={categoryEdit}
-                  checked={checkedKeys.has(itemKey)}
-                  onToggleCheck={toggleChecked}
-                  // (ピースO) 削除の確認帯はセクション側で状態を管理（コンテキストメニューの
-                  // 「登録削除」からも表示できるため）
-                  confirmDelete={deleteConfirmKey === itemKey}
-                  onConfirmDeleteShow={() => setDeleteConfirmKey(itemKey)}
-                  onConfirmDeleteHide={() => setDeleteConfirmKey(null)}
-                  // (ピースO) 右クリック/長押しでコンテキストメニューを開く
-                  onOpenContextMenu={handleOpenContextMenu}
-                />
+                <MemochoBundleCard
+                  key={`bundle-${bundleKey}`}
+                  cardId={`memocho-bundle-card-${bundleKey}`}
+                  bundle={bundle}
+                  expanded={expanded}
+                  onToggle={() => setExpandedBundles((prev) => {
+                    const next = new Set(prev)
+                    if (next.has(bundleKey)) next.delete(bundleKey)
+                    else next.add(bundleKey)
+                    return next
+                  })}
+                >
+                  <div className="mt-3 space-y-3">
+                    {memberItems.map((member) => renderMemochoCard(member))}
+                  </div>
+                </MemochoBundleCard>
               )
             })}
           </div>

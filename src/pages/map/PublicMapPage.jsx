@@ -53,11 +53,11 @@ import './publicMapLayout.css'
  * - PCの横長画面は左に地図、右にフィルタとカード一覧を表示する。
  *   それ以外は地図を上部に固定する。カード一覧側は独立してスクロールする。
  * - 地図のピンタップは対応するカードへスクロールして選択状態にする
- *   （スクラップブック・検索結果と同じ挙動）。リストのスクロール位置で
- *   最上部の行が選択され、地図のピンも追随する（ピースB・双方向）。
+ *   （スクラップブック・検索結果と同じ挙動）。選択はタップのみで、
+ *   リストのスクロールによる自動選択は廃止（2026-12-20 決定）。
  * - リスト行はコンパクト行（アイコン・施設名・種別・評価・メモ要約）で、
  *   選択された行だけ詳細（メモ全文・ブック・住所/電話/Web/営業時間・
- *   施設情報）を平滑に展開する（ピースB）。
+ *   施設情報）を平滑に展開する。
  * - (ピースG2) フィルタ: スクラップブック画面と同じフィルタバー（キーワード・
  *   種別詳細・Wi-Fi／電源・車椅子・★評価。ResultFilterBar 部品と
  *   memochoFilters のロジックを再利用）。状態はページローカル。
@@ -608,18 +608,14 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
   const filtersActive = isMemoFilterActive(memoFilters)
   const resetMemoFilters = () => setMemoFilters(DEFAULT_MEMO_FILTERS)
 
-  const { selection, selectedKey, selectFacility, selectPin, selectRow } = useFacilityMapSelection(filtered)
+  const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(filtered)
 
-  // (ピースB) リストスクロール連動: パネル最上部に来た行を「選択中」として選択する
+  // 選択はタップのみ（スクロールによる自動選択は廃止: 2026-12-20 決定）。
+  // rowScrollRequest はタップした行を見える位置へalignさせるための記録。
   const [collapsed, setCollapsed] = useState(false)
   const listPanelRef = useRef(null)
   const listDrag = useListDragScroll()
-  const filteredRef = useRef(filtered)
-  filteredRef.current = filtered
-  const selectedKeyRef = useRef(selectedKey)
-  selectedKeyRef.current = selectedKey
   const rowScrollRequest = useRef(null)
-  const ignoredScrollTop = useRef(null)
 
   const handlePinSelect = useCallback((item) => {
     // (最大化解除) リストが折りたたまれている／シートを下ドラッグで縮小して
@@ -689,67 +685,29 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
         if (delta !== 0) panel.scrollTop += delta
       }
     }
-    // 高さの変化で末尾のスクロール位置が補正された場合も、選択を維持する。
-    if (panel.scrollTop !== request.previousTop) ignoredScrollTop.current = panel.scrollTop
   }, [selection, selectedKey])
 
-  // (ピースB) スクロール位置から最上行を判定して選択する。
-  // 判定: パネル見口中にまだ見えている最初の行（上端から8pxの余裕を持つ）。
-  const handleListScroll = useCallback(() => {
-    const container = listPanelRef.current
-    if (!container) return
-    const ignoredPosition = ignoredScrollTop.current
-    ignoredScrollTop.current = null
-    if (ignoredPosition === container.scrollTop) return
-    const containerTop = container.getBoundingClientRect().top
-    let topItem = null
-    for (const item of filteredRef.current) {
-      const el = document.getElementById(`map-card-${memochoKeyOf(item)}`)
-      if (!el) continue
-      if (el.getBoundingClientRect().bottom - containerTop > 8) {
-        topItem = item
-        break
-      }
-    }
-    if (!topItem) return
-    const topKey = memochoKeyOf(topItem)
-    if (topKey === selectedKeyRef.current) return
-    selectRow(topItem)
-  }, [selectRow])
-
-  // スクロールリスナー（passive）。スクロールイベントはフレーム間隔で発火するため
-  // 追加のスロットルは行わず、毎回軽量な DOM 判定のみ行う。
-  useEffect(() => {
-    const el = listPanelRef.current
-    if (!el || typeof el.addEventListener !== 'function') return
-    // ホイールの慣性スクロール中も選択を維持。別の入力ならすぐに追随を再開する。
-    let wheeling = false
-    const startWheel = () => { wheeling = true }
-    const resetWheel = () => { wheeling = false }
-    const onScroll = () => {
-      if (!wheeling) handleListScroll()
-    }
-    const resetEvents = ['scrollend', 'pointerdown', 'keydown']
-    el.addEventListener('wheel', startWheel, { passive: true })
-    el.addEventListener('scroll', onScroll, { passive: true })
-    for (const event of resetEvents) el.addEventListener(event, resetWheel)
-    return () => {
-      el.removeEventListener('wheel', startWheel)
-      el.removeEventListener('scroll', onScroll)
-      for (const event of resetEvents) el.removeEventListener(event, resetWheel)
-    }
-  }, [handleListScroll])
-
-  // (ピースB) 初期表示では最上行を選択中にする（スクロール追随と同じ状態）。
-  // 同じ filtered 配列のままで行をタップして解除した場合は、またたくまに再選択しない。
-  const autoSelectedRef = useRef(null)
-  useEffect(() => {
-    if (filtered.length === 0) return
-    if (selectedKey != null) return
-    if (autoSelectedRef.current === filtered) return
-    autoSelectedRef.current = filtered
-    selectRow(filtered[0])
-  }, [filtered, selectedKey, selectRow])
+  // (公開マップ初期表示) 先頭カードが見える位置までリストをスクロールする。
+  // ユーザー指摘 2026-12-20: 表示時の最初のカードがリスト表示域の外側
+  // （スクロール位置が復元される／説明文などに押されて表示域より下など）に
+  // あると見えない。上端がリスト表示域に入る位置（上端を表示域の上端に
+  // 揃える）までスクロール量を調整する。既に見えていれば何もしない。
+  // 表示時は1回だけ実行する（その後の手動スクロールは従来どおり）。
+  const firstCardRevealedRef = useRef(false)
+  useLayoutEffect(() => {
+    if (firstCardRevealedRef.current) return
+    const panel = listPanelRef.current
+    const first = filtered[0]
+    if (!panel || !first) return
+    const row = document.getElementById(`map-card-${memochoKeyOf(first)}`)
+    if (!row) return
+    const viewport = panel.getBoundingClientRect()
+    const card = row.getBoundingClientRect()
+    firstCardRevealedRef.current = true
+    // カード上端が既にリスト表示域にあるなら調整しない
+    if (card.top >= viewport.top && card.top <= viewport.bottom) return
+    panel.scrollTop += card.top - viewport.top
+  }, [filtered])
 
   // 地図ピンを出すのは座標を持つアイテムのみ（座標無いものはカードだけ）。
   // (ピースG2) フィルタで除外されたアイテムはピンにも出ない

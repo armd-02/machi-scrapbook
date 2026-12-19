@@ -6,6 +6,7 @@ import {
   BF_NEW_ELEMENT_COLORS,
   NODE_ROLE_COLORS
 } from '../utils/barrierFreeGeoJSON'
+import { getFacilityIcon, facilityIconUrl } from '../utils/facilityIcon'
 
 /**
  * (#62) バリアフリー検索の地図凡例（第4ピース）
@@ -24,6 +25,9 @@ import {
  *
  * (2026-12-19) 凡例は折りたたみ式で、初期は閉じた状態にする
  * （ユーザー指摘: 凡例が大きく開いたままになるのは他 UI と不統一）。
+ *
+ * (2026-12-20) 凡例のトイレ項目は、種別色の点ではなく通常の施設アイコン
+ * （amenity=toilets → icons/toilet.png。他施設と同じ getFacilityIcon 解決）にする。
  *
  * - 表示条件はコンポーネント内で context（AppContext）から判定する。
  *   resultKind === 'barrier_free' かつ結果が1件以上ある場合のみ表示、
@@ -54,13 +58,18 @@ const PASSABILITY_ITEMS = [
 
 // (2026-12-17) 施設・案内の項目（点スウォッチ）。市のマップの凡例
 // （エレベーター・街角整備・音響信号）に対応する名称にする。
+// (2026-12-20) トイレは点スウォッチの代わりに通常の施設アイコンを使う
+// （useNormalIcon: getFacilityIcon({ amenity: 'toilets' }) → toilet.png）。
 const FACILITY_ITEMS = [
   { color: BF_NEW_ELEMENT_COLORS.elevator, label: 'エレベーター' },
   { color: NODE_ROLE_COLORS.signal, label: '音響信号（音・振動案内）' },
   { color: PASSABILITY_COLORS.good, label: '街角整備（低い縁石）' },
-  { color: BF_NEW_ELEMENT_COLORS.toilets, label: 'トイレ' },
+  { useNormalIcon: true, label: 'トイレ' },
   { color: BF_NEW_ELEMENT_COLORS.parking, label: '車椅子用駐車場' }
 ]
+
+// 通常アイコンの URL（amenity=toilets の施設アイコン。他施設と同じ解決経路）
+const TOILET_ICON_URL = facilityIconUrl(getFacilityIcon({ amenity: 'toilets' }))
 
 export default function BarrierFreeLegend({ twoColumns = false }) {
   const { state } = useApp()
@@ -129,11 +138,20 @@ export default function BarrierFreeLegend({ twoColumns = false }) {
           <ul className="space-y-1">
             {FACILITY_ITEMS.map((item) => (
               <li key={item.label} className="flex items-center gap-1.5 text-[11px] text-slate-600">
-                <span
-                  aria-hidden="true"
-                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-white"
-                  style={{ backgroundColor: item.color }}
-                />
+                {item.useNormalIcon ? (
+                  <img
+                    src={TOILET_ICON_URL}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border border-white"
+                    style={{ backgroundColor: item.color }}
+                  />
+                )}
                 {item.label}
               </li>
             ))}

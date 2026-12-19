@@ -303,7 +303,9 @@ function bfWayFixture(id, tags, tactile) {
       kerb: null,
       hasSound: false,
       hasVibration: false,
-      geometry: [[135.2, 34.2], [135.21, 34.2]]
+      // (bf-way-bundle) id ごとの異なる geometry を与える。全フィクチャが同じ
+      // 端点を共享すると端点一致＋束ねキー一致で意図せず1カードに束ねられてしまう
+      geometry: [[135.2 + id * 0.001, 34.2], [135.21 + id * 0.001, 34.2]]
     }
   }
 }
@@ -2188,9 +2190,9 @@ describe('MobileListTab: 施設追加の初期中心', () => {
 })
 
 
-describe('MobileListTab: 1000件超の結果では地図のピンも表示中のカードに揃える', () => {
-  it('1001件の結果でも地図へ渡るのは最初の1000件で、カードのないピンは出ない', async () => {
-    const many = Array.from({ length: 1001 }, (_, i) => ({
+describe('MobileListTab: 2000件超の結果では地図のピンも表示中のカードに揃える', () => {
+  it('2001件の結果でも地図へ渡るのは最初の2000件で、カードのないピンは出ない', async () => {
+    const many = Array.from({ length: 2001 }, (_, i) => ({
       type: 'node',
       id: 1000 + i,
       lat: 34.7 + i * 0.0001,
@@ -2202,14 +2204,14 @@ describe('MobileListTab: 1000件超の結果では地図のピンも表示中の
       { type: 'SET_RESULTS', payload: many },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
-    // カードは1000件まで＋件数注記
-    expect(screen.getByText(/最初の1,000件を表示しています（全1,001件）/)).toBeTruthy()
+    // カードは2000件まで＋件数注記
+    expect(screen.getByText(/最初の2,000件を表示しています（全2,001件）/)).toBeTruthy()
     // 地図を開き、results ソースへ渡った GeoJSON の件数がカードと一致する
     fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(() => expect(mockState.api._state.maps[0]?._sources.get('results')?._data).toBeTruthy())
     const features = mockState.api._state.maps[0]._sources.get('results')._data.features
-    expect(features).toHaveLength(1000)
-  }, 20000)
+    expect(features).toHaveLength(2000)
+  }, 30000)
 })
 
 // ===== 点字ブロックセレクト・バリアフリー要素チェックボックス（バリアフリー一覧） =====
@@ -2490,5 +2492,128 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     const card = document.getElementById('facility-card-node/1')
     fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
     expect(screen.getByText(/『非公開冊子』に保存しました。非公開の冊子なので公開マップには反映されません/)).toBeTruthy()
+  })
+})
+
+describe('MobileListTab: 歩道ウェイの束ね表示 (#bf-way-bundle)', () => {
+  // 端点がつながるウェイ群（共有端点 [135.51, 34.5]）
+  function bfChainWay(id, geometry, tags = { highway: 'footway', tactile_paving: 'yes' }, name = null) {
+    return {
+      type: 'way',
+      id,
+      name,
+      lat: geometry[0][1],
+      lon: geometry[0][0],
+      tags: name ? { ...tags, name } : tags,
+      osmId: `way/${id}`,
+      bf: {
+        kind: 'way',
+        tactile: tags.tactile_paving ?? null,
+        lengthM: 60,
+        kerb: null,
+        hasSound: false,
+        hasVibration: false,
+        geometry
+      }
+    }
+  }
+  const chainA = bfChainWay(901, [[135.5, 34.5], [135.51, 34.5]])
+  const chainB = bfChainWay(902, [[135.51, 34.5], [135.52, 34.5]], undefined, '中央通り歩道')
+  // 束ねカードのID: bundle.wayIds の順（入力順）
+  const bundleCardOf = (...wayIds) =>
+    document.getElementById(`barrier-free-bundle-card-${wayIds.join(',')}`)
+
+  beforeEach(() => {
+    localStorage.removeItem(MEMOCHO_STORAGE_KEY)
+    resetMemochoStore()
+  })
+  afterEach(() => {
+    localStorage.removeItem(MEMOCHO_STORAGE_KEY)
+    resetMemochoStore()
+  })
+
+  it('端点がつながるウェイは1枚の束ねカードになり、種別名・区間数・合計延長を出す', () => {
+    render(<Harness preActions={bfMobileActions([chainA, chainB])} />)
+
+    // 元のウェイ個別カードは出ない（1枚に束ねられる）
+    expect(cardOf('way/901')).toBeNull()
+    expect(cardOf('way/902')).toBeNull()
+    const card = bundleCardOf('way/901', 'way/902')
+    expect(card).toBeTruthy()
+    // 表示項目: 種別名・区間数・合計延長
+    expect(within(card).getByText('中央通り歩道')).toBeTruthy()
+    expect(within(card).getByText('歩道')).toBeTruthy()
+    expect(within(card).getByText('2区間')).toBeTruthy()
+    expect(within(card).getByText('合計 120 m')).toBeTruthy()
+  })
+
+  it('束ねキー（tactile_paving）が違うウェイは束ねない', () => {
+    const other = bfChainWay(903, [[135.51, 34.5], [135.52, 34.5]], { highway: 'footway', tactile_paving: 'no' })
+    render(<Harness preActions={bfMobileActions([chainA, chainB, other])} />)
+
+    const card = bundleCardOf('way/901', 'way/902')
+    expect(card).toBeTruthy()
+    // tactile_paving=no の way/903 は別グループ（単独カードのまま）
+    expect(cardOf('way/903')).toBeTruthy()
+    expect(within(card).getByText('2区間')).toBeTruthy()
+  })
+
+  it('束ねカードの＋で構成ウェイが個別に登録され、全件登録で✕に変わる', () => {
+    render(<Harness preActions={bfMobileActions([chainA, chainB])} />)
+    const card = bundleCardOf('way/901', 'way/902')
+    const button = within(card).getByRole('button', { name: 'スクラップブックに追加' })
+
+    fireEvent.click(button)
+    // 構成ウェイが個別 registered になる（冊子には個別登録。ユーザー指示）
+    const items = loadMemocho()
+    expect(items).toHaveLength(2)
+    expect(items.map((i) => i.id).sort()).toEqual([901, 902])
+    expect(items.every((i) => i.bookId === 'default')).toBe(true)
+
+    // 全ウェイ登録済みで✕（削除）ボタンに変わる
+    expect(within(bundleCardOf('way/901', 'way/902')).getByRole('button', { name: 'スクラップブックから削除' })).toBeTruthy()
+  })
+
+  it('束ねカードの削除は2段階確認帯を経る（1段目のタップでは消えない）', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
+      { ...chainA, bookId: 'default' },
+      { ...chainB, bookId: 'default' }
+    ]))
+    render(<Harness preActions={bfMobileActions([chainA, chainB])} />)
+    const card = bundleCardOf('way/901', 'way/902')
+
+    fireEvent.click(within(card).getByRole('button', { name: 'スクラップブックから削除' }))
+    // 1段目: 確認帯が出るだけでメモ帳はまだ消えない（window.confirm 不使用）
+    expect(within(card).getByRole('group', { name: 'スクラップブックからの削除確認' })).toBeTruthy()
+    expect(loadMemocho()).toHaveLength(2)
+
+    fireEvent.click(within(card).getByRole('button', { name: '削除する' }))
+    // 削除はごみ箱へ（論理削除: deletedAt が付く。アクティブな登録は0件）
+    const afterDelete = loadMemocho()
+    expect(afterDelete).toHaveLength(2)
+    expect(afterDelete.every((i) => typeof i.deletedAt === 'string' && i.deletedAt !== '')).toBe(true)
+    // 削除後は＋ボタンへ戻る
+    expect(within(bundleCardOf('way/901', 'way/902')).getByRole('button', { name: 'スクラップブックに追加' })).toBeTruthy()
+  })
+
+  it('束ねカードのタップで選択が切り替わり、再タップで解除される', () => {
+    render(<Harness preActions={bfMobileActions([chainA, chainB])} />)
+
+    const card = bundleCardOf('way/901', 'way/902')
+    // 初期: 選択枠なし
+    expect(card.className).not.toContain('ring-primary-500')
+    // カード本体タップ（オーバーレイボタン経由）で選択
+    fireEvent.click(within(card).getByRole('button', { name: /を地図で選択/ }))
+    expect(bundleCardOf('way/901', 'way/902').className).toContain('ring-primary-500')
+    // 再タップで解除
+    fireEvent.click(within(bundleCardOf('way/901', 'way/902')).getByRole('button', { name: /を地図で選択/ }))
+    expect(bundleCardOf('way/901', 'way/902').className).not.toContain('ring-primary-500')
+  })
+
+  it('1ウェイの束ね（単独）は従来どおり個別カードのまま', () => {
+    const lone = bfChainWay(904, [[135.7, 34.7], [135.71, 34.7]])
+    render(<Harness preActions={bfMobileActions([lone])} />)
+    expect(cardOf('way/904')).toBeTruthy()
+    expect(document.querySelector('[id^="barrier-free-bundle-card-"]')).toBeNull()
   })
 })

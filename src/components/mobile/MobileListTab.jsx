@@ -21,6 +21,8 @@ import AttributeCompleteness from '../AttributeCompleteness'
 import WorkspacePowerWifiSummary from '../WorkspacePowerWifiSummary'
 import { ATTRIBUTE_LABELS } from '../../utils/statistics'
 import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels, barrierFreeGroup, isFootwayWay } from '../../utils/barrierFreeResults'
+import { bundleSidewalkWays } from '../../utils/barrierFreeBundles'
+import BarrierFreeBundleCard from './BarrierFreeBundleCard'
 import { facilityName } from '../../utils/facilityLabels'
 import { kerbDetailLabel } from '../../utils/barrierFree'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
@@ -58,7 +60,7 @@ import SyncConfirmDialog from './SyncConfirmDialog'
  * - (#75) CSV/GeoJSON 保存はヘッダーのハンバーガーメニュー（HeaderMenu）へ集約
  */
 
-const MAX_CARDS = 1000
+const MAX_CARDS = 2000
 
 function scrollResultCard(list, cardId) {
   const card = list?.ownerDocument.getElementById(cardId)
@@ -810,6 +812,42 @@ function BarrierFreeMobileList() {
     for (const r of visible) g[barrierFreeGroup(r)].push(r)
     return g
   }, [visible])
+  // (bf-way-bundle) 端点が接続され束ねキー（highway種別＋tactile_paving）が同じ
+  // 歩道ウェイ（footway/path/pedestrian）を1枚のカードに束ねる。2ウェイ以上の
+  // 束ねだけ individual カードを置き換える（1ウェイの束ねは従来どおり単独カード）。
+  // 地図上は構成ウェイ全部が線のまま残り、束ねカード選択時に highlightKeys で強調する。
+  const bundles = useMemo(() => bundleSidewalkWays(visible, searchCenter), [visible, searchCenter])
+  // wayキー -> { bundle, primary }。primary は表示順で束ねの先頭のウェイ
+  //（束ねカードの描画位置と、地図のピンタップ時のスクロール先に使う）
+  const bundleInfoByKey = useMemo(() => {
+    const bundleByKey = new Map()
+    for (const b of bundles) {
+      if (b.segmentCount < 2) continue
+      for (const id of b.wayIds) bundleByKey.set(id, b)
+    }
+    const info = new Map()
+    const claimed = new Set()
+    for (const r of visible) {
+      const key = `${r.type}/${r.id}`
+      const bundle = bundleByKey.get(key)
+      if (!bundle) continue
+      const primary = !claimed.has(bundle)
+      if (primary) claimed.add(bundle)
+      info.set(key, { bundle, primary })
+    }
+    return info
+  }, [bundles, visible])
+  const wayByKey = useMemo(
+    () => new Map(visible.map((r) => [`${r.type}/${r.id}`, r])),
+    [visible]
+  )
+  // 束ねカードの選択状態（地図の線強調に使う）。ピン選択（selection）とは独立。
+  const [selectedBundleKey, setSelectedBundleKey] = useState(null)
+  const selectedBundle = useMemo(() => {
+    if (!selectedBundleKey) return null
+    return bundles.find((b) => b.segmentCount >= 2 && b.wayIds.join(',') === selectedBundleKey) ?? null
+  }, [bundles, selectedBundleKey])
+  const bundleHighlightKeys = selectedBundle ? selectedBundle.wayIds : null
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(visible, results)
   const listRef = useRef(null)
   const { search } = useSearch()
@@ -821,8 +859,15 @@ function BarrierFreeMobileList() {
   }
   const handleMarkerSelect = useCallback((result) => {
     const key = selectPin(result)
-    if (key) scrollResultCard(listRef.current, `barrier-free-card-${key}`)
-  }, [selectPin])
+    if (!key) return
+    // (bf-way-bundle) 束ねられたウェイのピンをタップしたら、そのウェイは個別カードを
+    // 持たないため束ねカードの位置へスクロールする
+    const info = bundleInfoByKey.get(key)
+    const cardId = info?.primary
+      ? `barrier-free-bundle-card-${info.bundle.wayIds.join(',')}`
+      : `barrier-free-card-${key}`
+    scrollResultCard(listRef.current, cardId)
+  }, [selectPin, bundleInfoByKey])
 
   return (
     <div className="h-full flex flex-col scrapbook-bg [container-type:size]">
@@ -836,6 +881,8 @@ function BarrierFreeMobileList() {
             showWindowControls
             selection={selection}
             onMarkerClick={handleMarkerSelect}
+            // (bf-way-bundle) 選択された束ねカードの構成ウェイを線で強調
+            highlightKeys={bundleHighlightKeys}
             // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
             center={searchCenter}
             searchArea={state.resultSearchArea}
@@ -1025,18 +1072,40 @@ function BarrierFreeMobileList() {
           <section className="space-y-2">
             <h2 className="text-sm font-semibold text-slate-700">移動時の参考・注意箇所</h2>
             <div className="card-grid">
-              {groups.reference.map((r) => (
-                <MobileFacilityCard
-                  key={`${r.type}/${r.id}`}
-                  result={r}
-                  cardId={`barrier-free-card-${r.type}/${r.id}`}
-                  showMapThumb
-                  distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
-                  selected={selectedKey === `${r.type}/${r.id}`}
-                  onSelect={selectFeature}
-                  extraBadges={barrierFreeBadges(r)}
-                />
-              ))}
+              {groups.reference.map((r) => {
+                // (bf-way-bundle) 束ねられたウェイは1枚の束ねカードに置き換える。
+                // 束ねの先頭ウェイ（primary）の位置にだけ描画し、他の構成ウェイは描画しない。
+                const info = bundleInfoByKey.get(`${r.type}/${r.id}`)
+                if (info) {
+                  if (!info.primary) return null
+                  const bundleKey = info.bundle.wayIds.join(',')
+                  const bundleWays = info.bundle.wayIds
+                    .map((id) => wayByKey.get(id))
+                    .filter(Boolean)
+                  return (
+                    <BarrierFreeBundleCard
+                      key={`bundle-${bundleKey}`}
+                      bundle={info.bundle}
+                      ways={bundleWays}
+                      cardId={`barrier-free-bundle-card-${bundleKey}`}
+                      selected={selectedBundleKey === bundleKey}
+                      onSelect={() => setSelectedBundleKey((k) => (k === bundleKey ? null : bundleKey))}
+                    />
+                  )
+                }
+                return (
+                  <MobileFacilityCard
+                    key={`${r.type}/${r.id}`}
+                    result={r}
+                    cardId={`barrier-free-card-${r.type}/${r.id}`}
+                    showMapThumb
+                    distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
+                    selected={selectedKey === `${r.type}/${r.id}`}
+                    onSelect={selectFeature}
+                    extraBadges={barrierFreeBadges(r)}
+                  />
+                )
+              })}
             </div>
           </section>
         )}

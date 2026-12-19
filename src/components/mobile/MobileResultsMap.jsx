@@ -244,6 +244,18 @@ const SELECTED_BF_NODE = {
 function selectedKeyFilter(selection) {
   return ['==', ['get', 'key'], selection?.key ?? '']
 }
+// (bf-way-bundle) 選択＋束ねのハイライトフィルタ。highlightKeys は選択と合わせて
+// 強調する feature キーの配列（束ねカードの構成ウェイ wayIds）。キーが1つなら
+// selectedKeyFilter と同じ式、複数なら 'in' 式。空なら空キーに一致させ何も強調しない。
+function selectionHighlightFilter(selection, highlightKeys) {
+  // 重複キーは除く（選択中のウェイが束ねの構成ウェイと同じキーになり得る）
+  const keys = new Set()
+  if (selection?.key) keys.add(selection.key)
+  if (Array.isArray(highlightKeys)) for (const k of highlightKeys) if (k) keys.add(k)
+  if (keys.size === 0) return ['==', ['get', 'key'], '']
+  if (keys.size === 1) return ['==', ['get', 'key'], [...keys][0]]
+  return ['in', ['get', 'key'], ['literal', [...keys]]]
+}
 
 // (冊子ポリゴン) 公開マップの冊子モード: 各冊子の凸包（Polygon）・収載施設2件の
 // 線（LineString）・1件の点（Point）をテーマ色（properties.color）で描く。
@@ -562,7 +574,7 @@ const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 
 const SEARCH_AREA_SOURCE_ID = 'result-search-area'
 
-function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, searchArea = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false, showNavigation = false, polygons = null, onPolygonClick = null }) {
+function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, searchArea = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false, showNavigation = false, polygons = null, onPolygonClick = null, highlightKeys = null }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -635,15 +647,22 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
   useEffect(() => { onPolygonClickRef.current = onPolygonClick }, [onPolygonClick])
 
   const selectionRef = useRef(selection)
+  // (bf-way-bundle) 選択と合わせて強調するキー（束ねカードの構成ウェイ）。
+  // マップ生成（load）時と選択変更 effect の両方から読むため ref も持つ。
+  const highlightKeysRef = useRef(highlightKeys)
+  // (bf-way-bundle) カメラ移動の判定に使う直前の selection。highlightKeys だけの
+  // 変化（束ねカードのタップ）ではカメラを動かさない。
+  const lastSelectionRef = useRef(selection)
   // (修正) この地図のピンタップでタップした key を記録する。選択変更の effect で、
   // その key の選択が来たときだけフォーカスを 1回スキップする（ピンタップでは
   // カメラを動かさない）。カード側からの選択はタップ key と一致しないためフォーカスする。
   const tappedKeyRef = useRef(null)
   useEffect(() => {
     selectionRef.current = selection
+    highlightKeysRef.current = highlightKeys
     if (!loadedRef.current) return
     const map = mapRef.current
-    const filter = selectedKeyFilter(selection)
+    const filter = selectionHighlightFilter(selection, highlightKeys)
     if (kind === 'barrier_free') {
       map.setFilter(SELECTED_BF_LINE.id, ['all', SELECTED_BF_LINE.filter, filter])
       map.setFilter(SELECTED_BF_NODE.id, ['all', SELECTED_BF_NODE.filter, filter])
@@ -651,6 +670,11 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
       map.setFilter(SELECTED_POI_BACKGROUND.id, filter)
       map.setFilter(SELECTED_POI_ICON.id, ['all', HAS_POI_ICON, filter])
     }
+    // (bf-way-bundle) selection オブジェクトそのものが変わったときだけカメラを動かす。
+    // highlightKeys の変化だけ（束ねカードのタップ）ではハイライトの更新のみ。
+    const selectionChanged = lastSelectionRef.current !== selection
+    lastSelectionRef.current = selection
+    if (!selectionChanged) return
     // (修正) ピンタップ由来の選択変更ではカメラを一切動かさない（easeTo / fitBounds を呼ばない）。
     // 選択状態のハイライト表示（上記 setFilter）は従来どおり行う。ResizeObserver の
     // 保留フィット等はここでは触れない。
@@ -661,7 +685,7 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     if (shouldFocusSelection(map, selection, panSelectionOnlyWhenOffscreen)) {
       focusSelection(map, selection)
     }
-  }, [kind, selection, panSelectionOnlyWhenOffscreen])
+  }, [kind, selection, panSelectionOnlyWhenOffscreen, highlightKeys])
 
   // 最新の結果をソースに反映し、結果範囲にカメラを合わせる
   // (修正) fitBounds はコンテナに実際の表示サイズがあるときだけ行う。
@@ -798,7 +822,7 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     map.on('load', () => {
       loadedRef.current = true
       onMapReady?.(map)
-      const filter = selectedKeyFilter(selectionRef.current)
+      const filter = selectionHighlightFilter(selectionRef.current, highlightKeysRef.current)
       let clickableLayers
       map.addSource(SEARCH_AREA_SOURCE_ID, { type: 'geojson', data: EMPTY_FC })
       map.addLayer({

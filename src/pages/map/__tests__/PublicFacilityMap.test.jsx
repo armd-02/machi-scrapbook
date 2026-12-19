@@ -222,3 +222,97 @@ it('冊子ポリゴンをタップすると、その冊子だけの公開マッ�
     else Object.defineProperty(window, 'location', { configurable: true, value: original })
   }
 })
+
+// ----- (bf-way-bundle-books) 施設モードでの登録済みウェイの束ね表示 -----
+
+it('施設モード: 近くの登録済みウェイは1本のピンに束ねられ、束ねカードを表示する', async () => {
+  window.history.replaceState(null, '', '/map/?userid=作者A')
+  fetchPublicBooks.mockResolvedValue([
+    { book_key: 'one', owner_display_name: '作者A', name: '歩道メモ' },
+  ])
+  fetchPublicBookMemos.mockResolvedValue([
+    { osmid: 'way/101', name: '駅前歩道', latitude: 35.7, longitude: 139.7,
+      tags: { highway: 'footway', tactile_paving: 'yes' }, book_name: '歩道メモ' },
+    { osmid: 'way/102', name: null, latitude: 35.7, longitude: 139.7005,
+      tags: { highway: 'footway', tactile_paving: 'yes' }, book_name: '歩道メモ' },
+  ])
+  render(<PublicFacilityMap />)
+
+  const map = await screen.findByTestId('results-map')
+  // 束ねられた1本のピンだけが出る（代表座標・束ね名。個別ウェイのピンは出ない）
+  expect(within(map).getAllByRole('button')).toHaveLength(1)
+  expect(within(map).getByRole('button', { name: '駅前歩道' })).toBeTruthy()
+
+  // 件数表示は従来どおり（登録件数の数。束ねは表示時のみ）
+  expect(screen.getByRole('status').textContent).toContain('該当施設 2件')
+
+  // ピンタップ → 情報パネルは束ねカード
+  fireEvent.click(within(map).getByRole('button', { name: '駅前歩道' }))
+  const info = screen.getByRole('region', { name: '施設情報' })
+  expect(within(info).getByRole('heading', { name: '駅前歩道' })).toBeTruthy()
+  expect(within(info).getByText('2区間')).toBeTruthy()
+  expect(within(info).getByText('歩道')).toBeTruthy()
+  expect(within(info).getByText('点字ブロック 有')).toBeTruthy()
+  expect(within(info).getByText('登録済みウェイ2件を表示時に束ねたカードです。登録は個別ウェイのままです。')).toBeTruthy()
+  expect(within(info).getByText('構成ウェイ（2件）')).toBeTruthy()
+
+  // 構成ウェイ一覧は OSM のウェイページへ（名前のないウェイは osmid 表記）
+  const hrefs = [...info.querySelectorAll('a')].map((a) => a.getAttribute('href'))
+  expect(hrefs).toContain('https://www.openstreetmap.org/way/101')
+  expect(hrefs).toContain('https://www.openstreetmap.org/way/102')
+  expect(within(info).getByRole('link', { name: 'way/102' })).toBeTruthy()
+
+  // 掲載冊子フッターは全構成ウェイの冊子の和集合（重複除去で1件）
+  expect(within(info).getByText('掲載されている冊子')).toBeTruthy()
+  const bookLinks = [...info.querySelectorAll('a')].filter((a) => (a.getAttribute('href') || '').startsWith('/scrapbooks/'))
+  expect(bookLinks).toHaveLength(1)
+  expect(bookLinks[0].textContent).toBe('歩道メモ（作者A）')
+
+  // 閉じるとパネルが消える
+  fireEvent.click(within(info).getByRole('button', { name: '施設情報を閉じる' }))
+  expect(screen.queryByRole('region', { name: '施設情報' })).toBeNull()
+})
+
+it('施設モード: 束ね名のないウェイの束ねは「N区間の種別」名で表示する', async () => {
+  window.history.replaceState(null, '', '/map/?userid=作者A')
+  fetchPublicBooks.mockResolvedValue([
+    { book_key: 'one', owner_display_name: '作者A', name: '歩道メモ' },
+  ])
+  fetchPublicBookMemos.mockResolvedValue([
+    { osmid: 'way/101', name: null, latitude: 35.7, longitude: 139.7,
+      tags: { highway: 'pedestrian' }, book_name: '歩道メモ' },
+    { osmid: 'way/102', name: null, latitude: 35.7, longitude: 139.7005,
+      tags: { highway: 'pedestrian' }, book_name: '歩道メモ' },
+  ])
+  render(<PublicFacilityMap />)
+
+  const map = await screen.findByTestId('results-map')
+  expect(within(map).getByRole('button', { name: '2区間の歩行者専用道路' })).toBeTruthy()
+  fireEvent.click(within(map).getByRole('button', { name: '2区間の歩行者専用道路' }))
+  const info = screen.getByRole('region', { name: '施設情報' })
+  expect(within(info).getByRole('heading', { name: '2区間の歩行者専用道路' })).toBeTruthy()
+  // 名前がないので種別バッジは出ない（束ねカードの種別バッジのみ）
+  expect(within(info).getAllByText('歩行者専用道路')).toHaveLength(1)
+})
+
+it('施設モード: 150m を超えて離れているウェイは束ねない（個別ピン・個別カード）', async () => {
+  window.history.replaceState(null, '', '/map/?userid=作者A')
+  fetchPublicBooks.mockResolvedValue([
+    { book_key: 'one', owner_display_name: '作者A', name: '歩道メモ' },
+  ])
+  fetchPublicBookMemos.mockResolvedValue([
+    { osmid: 'way/101', name: '歩道A', latitude: 35.7, longitude: 139.7,
+      tags: { highway: 'footway' }, book_name: '歩道メモ' },
+    // 経度 0.002° ≒ 222m
+    { osmid: 'way/102', name: '歩道B', latitude: 35.7, longitude: 139.702,
+      tags: { highway: 'footway' }, book_name: '歩道メモ' },
+  ])
+  render(<PublicFacilityMap />)
+
+  const map = await screen.findByTestId('results-map')
+  expect(within(map).getAllByRole('button')).toHaveLength(2)
+  fireEvent.click(within(map).getByRole('button', { name: '歩道A' }))
+  const info = screen.getByRole('region', { name: '施設情報' })
+  // 従来どおりの施設カード（束ねカードではない）
+  expect(within(info).queryByText(/表示時に束ねたカード/)).toBeNull()
+})

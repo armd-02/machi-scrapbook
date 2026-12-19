@@ -9,6 +9,8 @@ import { fetchPublicBooks, fetchPublicBookMemos } from '../../utils/scrapbookApi
 import { booksToGroups, filterBookGroups, sortBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
 import { memoToMapItem } from '../../utils/publicMapItems'
 import { memochoKeyOf } from '../../utils/memocho'
+import { bundleRegisteredWays } from '../../utils/barrierFreeBundles'
+import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { facilityTypeLabel, formatAddress } from '../../utils/facilityLabels'
 import { applyResultFilters } from '../../utils/resultFilters'
 import { bookTheme } from '../../utils/bookThemes'
@@ -109,6 +111,64 @@ export function bookletMapUrl(group) {
 // 冊子モード以外の地図に渡す空 FeatureCollection（安定参照）
 const NO_POLYGONS = { type: 'FeatureCollection', features: [] }
 
+// (bf-way-bundle-books) 点字ブロックの表示は検索結果・スクラップブックの
+// 束ねカードと同じ有/無/未記録
+function tactileBadgeOf(bundle) {
+  return bundle.tactile === 'yes'
+    ? { text: '点字ブロック 有', cls: 'bg-emerald-50 text-emerald-700' }
+    : bundle.tactile === 'no'
+      ? { text: '点字ブロック 無', cls: 'bg-red-50 text-red-600' }
+      : { text: '点字ブロック 未記録', cls: 'bg-slate-100 text-slate-600' }
+}
+
+/**
+ * (bf-way-bundle-books) 公開マップの情報パネルの束ねカード。
+ * bundleRegisteredWays が表示時に束ねた登録済みウェイを1枚のカードで示す:
+ * 束ね情報（名前・区間数・種別・点字ブロック）と構成ウェイ一覧（OSMリンク）を
+ * 表示する。登録データは個別ウェイのまま変更されない（構成ウェイ一覧と掲載冊子
+ * リンクで確認できる）。カードを閉じるのは onClose。
+ */
+function BundleInfoCard({ bundle, members = [], onClose, footer = null }) {
+  const title = bundle.name || `${bundle.segmentCount}区間の${bundle.typeLabel}`
+  const iconUrl = facilityIconUrl(getFacilityIcon({ highway: bundle.highway }))
+  const tactileBadge = tactileBadgeOf(bundle)
+  return (
+    <div className="relative w-full rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+      <div className="flex items-start justify-between gap-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <img src={iconUrl} alt="" aria-hidden="true" className="h-6 w-6 shrink-0" loading="lazy" />
+          <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{title}</h3>
+        </div>
+        <button type="button" aria-label="施設情報を閉じる" onClick={onClose}
+          className="size-11 shrink-0 rounded-full text-slate-700 hover:bg-slate-100">×</button>
+      </div>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        <span className="inline-flex items-center rounded-full bg-[#f3e8cf] text-slate-600 px-2 py-0.5 text-xs">{bundle.segmentCount}区間</span>
+        <span className="inline-flex items-center rounded-full bg-[#f3e8cf] text-slate-600 px-2 py-0.5 text-xs">{bundle.typeLabel}</span>
+        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${tactileBadge.cls}`}>{tactileBadge.text}</span>
+      </div>
+      <p className="mt-1.5 text-[11px] text-slate-500">
+        登録済みウェイ{bundle.segmentCount}件を表示時に束ねたカードです。登録は個別ウェイのままです。
+      </p>
+      <div className="mt-2 border-t border-slate-200 pt-2">
+        <h4 className="text-xs font-semibold text-slate-700">構成ウェイ（{members.length}件）</h4>
+        <ul className="mt-1 space-y-1 text-sm">
+          {members.map((member) => (
+            <li key={`${member.type}/${member.id}`}>
+              <a className="inline-block break-words py-0.5 text-[var(--book-ink)] underline"
+                href={`https://www.openstreetmap.org/${member.type}/${member.id}`}
+                target="_blank" rel="noreferrer">
+                {member.name || `${member.type}/${member.id}`}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {footer}
+    </div>
+  )
+}
+
 /**
  * 公開マップ（/map/・独立エントリ）
  *
@@ -208,7 +268,54 @@ export default function PublicFacilityMap() {
     () => (bookMode ? bookletPolygonsGeoJSON(filteredBooklets) : NO_POLYGONS),
     [bookMode, filteredBooklets]
   )
-  const mapResults = bookMode ? bookletPins : results
+  // (bf-way-bundle-books) 施設モード: 近くの同じ束ねキー（highway種別＋
+  // tactile_paving）の登録済みウェイを1本のピン・1枚のカードに束ねる
+  // （表示時のみ。登録データは変更しない）。束ねたピンは代表ウェイを基に
+  // 束ね情報のフィールド（bundle/bundleMembers）を持っており、情報パネルは
+  // BundleInfoCard で束ねカードを描画する。2区間以上の束ねのみ対象。
+  const { mapResults } = useMemo(() => {
+    if (bookMode) return { mapResults: bookletPins }
+    const bundleByWayId = new Map()
+    for (const bundle of bundleRegisteredWays(results)) {
+      if (bundle.segmentCount < 2) continue
+      for (const osmId of bundle.wayIds) bundleByWayId.set(osmId, bundle)
+    }
+    if (bundleByWayId.size === 0) return { mapResults: results }
+    const membersByBundle = new Map()
+    for (const item of results) {
+      const bundle = bundleByWayId.get(`${item.type}/${item.id}`)
+      if (!bundle) continue
+      const arr = membersByBundle.get(bundle) ?? []
+      arr.push(item)
+      membersByBundle.set(bundle, arr)
+    }
+    const done = new Set()
+    const out = []
+    for (const item of results) {
+      const bundle = bundleByWayId.get(`${item.type}/${item.id}`)
+      if (!bundle) { out.push(item); continue }
+      if (done.has(bundle)) continue
+      done.add(bundle)
+      const members = membersByBundle.get(bundle)
+      // 掲載冊子は全構成ウェイの冊子の和集合（userid+key で重複除去）
+      const books = []
+      for (const member of members) {
+        for (const book of member.books ?? []) {
+          if (!books.some((b) => b.userid === book.userid && b.key === book.key)) books.push(book)
+        }
+      }
+      out.push({
+        ...item,
+        name: bundle.name || `${bundle.segmentCount}区間の${bundle.typeLabel}`,
+        lat: bundle.representative.lat,
+        lon: bundle.representative.lon,
+        books,
+        bundle,
+        bundleMembers: members
+      })
+    }
+    return { mapResults: out }
+  }, [bookMode, bookletPins, results])
   const selectedBooklet = useMemo(
     () => filteredBooklets.find((group) => group.key === selectedBookletKey) ?? null,
     [filteredBooklets, selectedBookletKey]
@@ -217,6 +324,23 @@ export default function PublicFacilityMap() {
   const selectedThemes = new Set(selected?.books.map((book) => bookTheme(book.theme)))
   const cardTheme = data?.book ? mapTheme
     : selectedThemes.size === 1 ? selectedThemes.values().next().value : 'natural'
+  // (bf-way-bundle-books) 掲載冊子フッターは施設カード（MobileFacilityCard の
+  // footer）と束ねカード（BundleInfoCard の footer）で共用する
+  const booksFooter = selected && (
+    <div className="border-t border-[var(--book-line)] pt-2">
+    <h3 className="text-sm font-semibold text-[var(--book-ink)]">掲載されている冊子</h3>
+    <ul className="text-sm">
+      {selected.books.map((book) => (
+        <li key={JSON.stringify([book.userid, book.key])}>
+          <a className="inline-block break-words py-1 text-[var(--book-ink)] underline"
+            href={`/scrapbooks/?${new URLSearchParams({ userid: book.userid, book_key: book.key })}`}>
+            {book.book ?? '名称なし'}（{book.userid}）
+          </a>
+        </li>
+      ))}
+    </ul>
+    </div>
+  )
 
   // 冊子のピンタップ: 一覧の該当カードへスクロールして選択状態にする
   // （施設モードのピンタップ → 施設カードと同じ双方向の選択）
@@ -404,22 +528,16 @@ export default function PublicFacilityMap() {
           {selected && (
             <section aria-label="施設情報" data-book-theme={cardTheme}
               className="public-map-facility-panel absolute inset-x-1 bottom-8 z-10 max-h-[55%] max-w-md overflow-auto px-2 pb-3 pt-2">
-              <MobileFacilityCard key={memochoKeyOf(selected)} compact showMapThumb hideMemoToggle result={selected} cornerAction={
-                <button type="button" aria-label="施設情報を閉じる" onClick={() => setSelected(null)}
-                  className="size-11 shrink-0 rounded-full text-slate-700 hover:bg-slate-100">×</button>
-              } footer={<div className="border-t border-[var(--book-line)] pt-2">
-              <h3 className="text-sm font-semibold text-[var(--book-ink)]">掲載されている冊子</h3>
-              <ul className="text-sm">
-                {selected.books.map((book) => (
-                  <li key={JSON.stringify([book.userid, book.key])}>
-                    <a className="inline-block break-words py-1 text-[var(--book-ink)] underline"
-                      href={`/scrapbooks/?${new URLSearchParams({ userid: book.userid, book_key: book.key })}`}>
-                      {book.book ?? '名称なし'}（{book.userid}）
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              </div>} />
+              {/* (bf-way-bundle-books) 束ねたウェイのピンは束ねカードで表示する */}
+              {selected.bundle ? (
+                <BundleInfoCard bundle={selected.bundle} members={selected.bundleMembers}
+                  onClose={() => setSelected(null)} footer={booksFooter} />
+              ) : (
+                <MobileFacilityCard key={memochoKeyOf(selected)} compact showMapThumb hideMemoToggle result={selected} cornerAction={
+                  <button type="button" aria-label="施設情報を閉じる" onClick={() => setSelected(null)}
+                    className="size-11 shrink-0 rounded-full text-slate-700 hover:bg-slate-100">×</button>
+                } footer={booksFooter} />
+              )}
             </section>
           )}
         </main>

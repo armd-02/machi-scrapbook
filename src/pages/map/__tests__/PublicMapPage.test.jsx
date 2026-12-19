@@ -339,6 +339,8 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     // 施設アイコン（amenity=cafe → cafe.png）
     const iconImg = name.parentElement.querySelector('img')
     expect(iconImg.getAttribute('src')).toBe('/icons/cafe.png')
+    // 初期表示は非選択（スクロール自動選択廃止）なので、まず行をタップして選択する
+    fireEvent.click(name.closest('.pm-row-head'))
     // 種別ラベル（コンパクットモードでは「施設情報」セクション内に折りたたまれる）
     fireEvent.click(screen.getByRole('button', { name: /施設情報/ }))
     expect(await screen.findByText('喫茶店')).toBeTruthy()
@@ -381,6 +383,8 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     render(<PublicMapPage />)
 
     await screen.findByText('テスト珈琲店')
+    // 初期表示は非選択（スクロール自動選択廃止）。詳細の全文を見るため行をタップして選択する。
+    fireEvent.click(screen.getByText('テスト珈琲店').closest('.pm-row-head'))
     expect(screen.getByText('窓際がおすすめ')).toBeTruthy()
     expect(screen.getByText('お好み')).toBeTruthy()
     expect(screen.getByText('★★★★★')).toBeTruthy()
@@ -1150,31 +1154,7 @@ describe('公開マップ: 重ね表示では1列リスト（ピースA）', () 
   })
 })
 
-describe('公開マップ: コンパクト行＋スクロール連動の選択（ピースB）', () => {
-  // jsdom では getBoundingClientRect が全て0を返すため、テストごとに
-  // カード行の位置（top/bottom）を模倣して差し替え、後で元に戻す。
-  // （document.getElementById をspyするとテスト側の取得まで壊れるため、
-  //   実要素のメソッドを直接差し替える）
-  function stubCardRects(rects) {
-    const undo = []
-    for (const [id, r] of Object.entries(rects)) {
-      const el = document.getElementById(id)
-      if (!el) continue
-      const original = el.getBoundingClientRect.bind(el)
-      el.getBoundingClientRect = () => ({
-        top: r.top, bottom: r.bottom, left: 0, right: 100, width: 100,
-        height: r.bottom - r.top,
-      })
-      undo.push(() => { el.getBoundingClientRect = original })
-    }
-    return () => undo.forEach((f) => f())
-  }
-
-  // スクロールパネル要素の rect（上端位置）を模倣する
-  function stubPanelRect(panel, top) {
-    panel.getBoundingClientRect = () => ({ top })
-  }
-
+describe('公開マップ: コンパクト行＋タップ選択（ピースB）', () => {
   function renderTwoFacilities() {
     mockFetch({
       books: [makeBook()],
@@ -1196,41 +1176,42 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     render(<PublicMapPage />)
   }
 
-  it('初期表示は最上行が選択され、非選択行はコンパクト行（評価・メモ要約）を表示する', async () => {
+  it('初期表示はどの行も非選択で、全行がコンパクト行（評価・メモ要約）を表示する', async () => {
+    // スクロールによる自動選択は廃止（2026-12-20 決定）。選択はタップのみ。
     renderTwoFacilities()
     await screen.findByText('テスト珈琲店')
 
     const row1 = document.getElementById('map-card-node/1001')
     const row2 = document.getElementById('map-card-node/2002')
-    // 最上行がデフォルト選択（ハイライトクラス＋詳細展開）
-    expect(row1.className).toContain('facility-card--selected')
+    // 初期表示では選択行なし（ハイライトも詳細展開もない）
+    expect(row1.className).not.toContain('facility-card--selected')
     expect(row2.className).not.toContain('facility-card--selected')
-    expect(document.querySelectorAll('.pm-row-details--open')).toHaveLength(1)
-    // 「施設情報」ボタンは選択行だけ（非選択行は aria-hidden で支援技術にも出ない）
-    expect(screen.getAllByRole('button', { name: /施設情報/ })).toHaveLength(1)
+    expect(document.querySelectorAll('.pm-row-details--open')).toHaveLength(0)
+    // 「施設情報」ボタンは選択行だけ → 非選択の初期表示では1つも出ない
+    expect(screen.queryAllByRole('button', { name: /施設情報/ })).toHaveLength(0)
 
-    // コンパクト部分: 非選択行の見出しに評価が出る
+    // コンパクト部分: 評価がある行の見出しに星が出る（一行目は評価0なので星なし）
     const head2 = row2.querySelector('.pm-row-head')
     expect(within(head2).getByText('★★★★☆')).toBeTruthy()
+    const head1 = row1.querySelector('.pm-row-head')
+    expect(head1.querySelector('span[aria-label^="評価"]')).toBeNull()
     // (design-fix-type-badge-info) 種別バッジ（カード右上の琥珀色の絶対配置）は
     // 廃止。カード表面に琥珀バッジは出ず、選択行は展開内の施設情報に
     // 種別行（ラベル「種別」＋値）として出す。非選択行は展開内容が
     // DOM にあっても aria-hidden（視覚的に非表示）なので、バッジ不在を
     // クラスで確認する。
-    expect(row2.querySelector('span.bg-amber-100')).toBeNull()
     expect(row1.querySelector('span.bg-amber-100')).toBeNull()
-    const typeRow1 = within(row1).getByText('種別')
-    expect(typeRow1.parentElement.textContent).toContain('喫茶店')
-    // 非選択行の種別行は展開内容（aria-hidden）内にあり、視覚的には非表示
-    const typeRow2 = within(row2).queryByText('種別')
-    expect(typeRow2?.closest('.pm-row-details')?.getAttribute('aria-hidden')).toBe('true')
+    expect(row2.querySelector('span.bg-amber-100')).toBeNull()
+    // 種別行は全行とも展開内容（aria-hidden）内にあり、視覚的には非表示
+    for (const row of [row1, row2]) {
+      const typeRow = within(row).getByText('種別')
+      expect(typeRow.closest('.pm-row-details')?.getAttribute('aria-hidden')).toBe('true')
+    }
 
     // メモ要約は非選択行のみ（選択行は詳細に全文が出るため要約は出ない）。
     // 詳細部分にも同じメモ文があるため、要約 p（見出しの直後）に絞って取る。
+    expect(within(row1).getByText('一行目のメモ', { selector: '.pm-row-head + p' })).toBeTruthy()
     expect(within(row2).getByText('二行目のメモ', { selector: '.pm-row-head + p' })).toBeTruthy()
-    // 選択行の要約 p（見出しの直後の p）は描画されない（全文は詳細にある）
-    expect(row1.querySelector('.pm-row-head + p')).toBeNull()
-    expect(screen.getByText('一行目のメモ')).toBeTruthy()
   })
 
   it('コンパクト行をタップするとその行が選択され、地図のハイライトも追随する', async () => {
@@ -1318,7 +1299,7 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     expect(row.className).toContain('facility-card--selected')
   })
 
-  it('ホイールで先頭行が見えても選択と地図位置を維持する', async () => {
+  it('スクロールしても選択と地図位置は変わらない（スクロール自動選択なし）', async () => {
     renderTwoFacilities()
     await screen.findByText('テスト図書館')
     const panel = document.querySelector('.public-map-list-panel')
@@ -1330,43 +1311,20 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     fireEvent.click(second.querySelector('.pm-row-head'))
     const map = await getMap()
     const before = map._calls.length
+    // ホイール・スクロールはもう選択が変わらない（廃止済み）
     fireEvent.wheel(first, { deltaY: -60 })
     fireEvent.scroll(panel)
     fireEvent.scroll(panel)
     expect(second.className).toContain('facility-card--selected')
+    expect(first.className).not.toContain('facility-card--selected')
     expect(map._calls.slice(before).some(c => c.name === 'easeTo')).toBe(false)
 
-    fireEvent.pointerDown(panel)
+    // 選択を解除した状態でも、スクロールで最上行が自動選択されない
+    fireEvent.click(second.querySelector('.pm-row-head'))
+    expect(second.className).not.toContain('facility-card--selected')
     fireEvent.scroll(panel)
-    expect(first.className).toContain('facility-card--selected')
-  })
-
-  it('リストをスクロールすると最上行が選択行になり、ピンが範囲内ならカメラは動かない', async () => {
-    renderTwoFacilities()
-    await screen.findByText('テスト珈琲店')
-
-    const panel = document.querySelector('.public-map-list-panel')
-    expect(panel).toBeTruthy()
-    stubPanelRect(panel, 0)
-    const row1 = document.getElementById('map-card-node/1001')
-    const row2 = document.getElementById('map-card-node/2002')
-    const restore = stubCardRects({
-      // 一行目はパネル上端をすでに過ぎており、二行目が最上行
-      'map-card-node/1001': { top: -60, bottom: -20 },
-      'map-card-node/2002': { top: 0, bottom: 80 },
-    })
-    fireEvent.scroll(panel)
-
-    await waitFor(() => {
-      expect(row2.className).toContain('facility-card--selected')
-    })
-    expect(row1.className).not.toContain('facility-card--selected')
-
-    // 選択されたピン（34.86, 135.51）は既定の地図範囲内 → カメラは動かさない
-    const map = await getMap()
-    const easeTo = map._calls.filter((c) => c.name === 'easeTo' && c.args[0]?.center?.[0] === 135.51)
-    expect(easeTo).toHaveLength(0)
-    restore()
+    expect(first.className).not.toContain('facility-card--selected')
+    expect(second.className).not.toContain('facility-card--selected')
   })
 
   it.each([[34.86, 135.51], [35.5, 136.5]])('一覧から施設を開くとズームを維持してパンする（%s, %s）', async (latitude, longitude) => {
@@ -1391,48 +1349,6 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     await act(async () => { fireEvent.click(head) })
     expect(head.getAttribute('aria-pressed')).toBe('false')
     expect(cameraCalls().slice(before)).toEqual([{ name: 'panTo', args: [[longitude, latitude], { duration: 400 }] }])
-  })
-
-  it('スクロールで範囲外のピンが選択されると、地図がそのピンを中心へパンする', async () => {
-    mockFetch({
-      books: [makeBook()],
-      memos: [
-        makeMemo(),
-        makeMemo({
-          id: 2,
-          osmid: 'node/2002',
-          name: 'テスト図書館',
-          tags: { amenity: 'library', name: 'テスト図書館' },
-          // 既定のモック地図範囲（34.8〜34.9, 135.4〜135.6）の外
-          latitude: 35.5,
-          longitude: 136.5,
-        }),
-      ],
-    })
-    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
-    render(<PublicMapPage />)
-    await screen.findByText('テスト珈琲店')
-
-    const panel = document.querySelector('.public-map-list-panel')
-    stubPanelRect(panel, 0)
-    const row2 = document.getElementById('map-card-node/2002')
-    const restore = stubCardRects({
-      'map-card-node/1001': { top: -60, bottom: -20 },
-      'map-card-node/2002': { top: 0, bottom: 80 },
-    })
-    fireEvent.scroll(panel)
-
-    await waitFor(() => {
-      expect(row2.className).toContain('facility-card--selected')
-    })
-    const map = await getMap()
-    await waitFor(() => {
-      const pan = map._calls.find(
-        (c) => c.name === 'easeTo' && c.args[0]?.center?.[0] === 136.5 && c.args[0]?.center?.[1] === 35.5
-      )
-      expect(pan).toBeTruthy()
-    }, 3000)
-    restore()
   })
 
   it.each([
@@ -1473,11 +1389,9 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     fireEvent.click(head)
     expect(panel.scrollTop).toBe(62)
     expect(row.getBoundingClientRect().top).toBe(105)
-    fireEvent.scroll(panel)
-    expect(head.getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('ピンで見えている行は動かさず、一覧外の行だけ表示する。次の手動スクロールは追随する', async () => {
+  it('ピンで見えている行は動かさず、一覧外の行だけ表示する', async () => {
     renderTwoFacilities()
     await screen.findByText('テスト図書館')
     const map = await getMap()
@@ -1501,13 +1415,82 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     row2.getBoundingClientRect = () => ({ top: 110, bottom: 150 })
     act(clickPin)
     expect(panel.scrollTop).toBe(50)
-    fireEvent.scroll(panel)
-    expect(head.getAttribute('aria-pressed')).toBe('true')
     expect(cameraCalls()).toBe(before)
+  })
+})
 
-    panel.scrollTop = 35
-    fireEvent.scroll(panel)
-    expect(row1.className).toContain('facility-card--selected')
+describe('公開マップ: 初期表示で先頭カードが見える位置までスクロールする', () => {
+  // （ユーザー指摘 2026-12-20）表示時の先頭カードの上端がリスト表示域に入る。
+  // jsdom では getBoundingClientRect が全て0を返すため、パネルと先頭カードの
+  // 位置を Element.prototype.getBoundingClientRect の差し替えで模倣する
+  // （テスト後に元へ戻す）。調整は初期コミットのレイアウトエフェクトで
+  // 走るため、描画後の差し替えでは間に合わない。
+  function stubPanelAndFirstCard({ panelRect, firstCardTop, simulateScrollTop = null }) {
+    const original = Element.prototype.getBoundingClientRect
+    let simulated = false
+    Element.prototype.getBoundingClientRect = function () {
+      const panel = document.querySelector('.public-map-list-panel')
+      if (panel && this === panel) {
+        // リストが既にスクロールされた状態（スクロール位置の復元など）を模倣する
+        if (simulateScrollTop != null && !simulated) {
+          simulated = true
+          panel.scrollTop = simulateScrollTop
+        }
+        return panelRect
+      }
+      if (this.id === 'map-card-node/1001' && panel) {
+        const top = firstCardTop - panel.scrollTop
+        return { top, bottom: top + 80, left: 0, right: 100, width: 100, height: 80 }
+      }
+      return original.call(this)
+    }
+    return () => { Element.prototype.getBoundingClientRect = original }
+  }
+
+  function renderOneFacility() {
+    mockFetch({ books: [makeBook()], memos: [makeMemo()] })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+  }
+
+  it('初期表示で先頭カードが表示域より上にあるときは上端が見える位置までスクロールする', async () => {
+    // スクロール位置が復元された状態: scrollTop=400、先頭カードの自然上端=100 → 上端=-300
+    const restore = stubPanelAndFirstCard({
+      panelRect: { top: 0, bottom: 300, left: 0, right: 100, width: 100, height: 300 },
+      firstCardTop: 100,
+      simulateScrollTop: 400,
+    })
+    renderOneFacility()
+    await screen.findByText('テスト珈琲店')
+    const panel = document.querySelector('.public-map-list-panel')
+    // 上端(-300)が表示域の外 → 上端を表示域の上端に揃える（scrollTop=100）
+    expect(panel.scrollTop).toBe(100)
+    restore()
+  })
+
+  it('初期表示で先頭カードが表示域より下にあるときも上端が表示域に入る位置までスクロールする', async () => {
+    // 説明文などに押されて先頭カードが表示域より下: 自然上端=500 > 表示域下端=300
+    const restore = stubPanelAndFirstCard({
+      panelRect: { top: 0, bottom: 300, left: 0, right: 100, width: 100, height: 300 },
+      firstCardTop: 500,
+    })
+    renderOneFacility()
+    await screen.findByText('テスト珈琲店')
+    const panel = document.querySelector('.public-map-list-panel')
+    expect(panel.scrollTop).toBe(500)
+    restore()
+  })
+
+  it('初期表示で先頭カードが既に表示域にあるときはスクロールしない', async () => {
+    const restore = stubPanelAndFirstCard({
+      panelRect: { top: 0, bottom: 300, left: 0, right: 100, width: 100, height: 300 },
+      firstCardTop: 100,
+    })
+    renderOneFacility()
+    await screen.findByText('テスト珈琲店')
+    const panel = document.querySelector('.public-map-list-panel')
+    expect(panel.scrollTop).toBe(0)
+    restore()
   })
 })
 
