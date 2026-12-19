@@ -1739,9 +1739,11 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     await chooseUmedaArea()
     await waitFor(() => expect(getPlaceInput().value).toBe(UEDA_ROW.display_name))
     expect(nominatimCalls).toBe(1)
+    // 履歴は bbox を保存しない新形式（名前＋座標＋自治体フラグ）
     expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))[0]).toMatchObject({
-      query: '梅田', displayName: UEDA_ROW.display_name, bbox: { source: 'geocode' }
+      query: '梅田', displayName: UEDA_ROW.display_name, municipality: false
     })
+    expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))[0].center).toBeDefined()
 
     cleanup()
     renderApp()
@@ -1805,9 +1807,13 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     fireEvent.click(hankyu)
     await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄）'), { timeout: 8000 })
 
-    // 履歴の表示名にも事業者名が含まれる（bbox＝候補の範囲も保存される）
+    // 履歴の表示名にも事業者名が含まれる。保存形式は bbox 非保存の新形式
+    // （座標＋自治体フラグ）。種別表示（kind）も保存される
     const saved = JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))
-    expect(saved[0]).toMatchObject({ query: '梅田', displayName: '梅田駅（阪急電鉄）', bbox: { source: 'geocode' } })
+    expect(saved[0]).toMatchObject({
+      query: '梅田', displayName: '梅田駅（阪急電鉄）', municipality: false,
+      center: { lat: 34.7024, lon: 135.4981 }, kind: '阪急電鉄'
+    })
 
     // 事業者名付きテキストのまま「地名検索」を押しても検索を壊さない（設定済みで再geocodeしない）
     expect(geoCalls).toBe(0)
@@ -1833,6 +1839,9 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     // 履歴から選んでも座標・範囲が維持される（保存済みbboxで再確認される）
     fireEvent.click(screen.getByRole('option', { name: '梅田駅（阪急電鉄）' }))
     await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄）'), { timeout: 8000 })
+    // 履歴から選んだ場合も種別が分かる表示が入力欄の近くに変出る
+    // （保存済みの kind＝事業者名。ユーザー指摘 2026-12-19）
+    expect(screen.getByTestId('place-kind-chip').textContent).toBe('阪急電鉄')
     expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(2)
   }, IT_TIMEOUT)
 
@@ -2251,10 +2260,13 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     fireEvent.change(input, { target: { value: '梅田' } })
     await waitForSuggestOption(/梅田駅/)
 
-    // ラベル形式: 名称（種別・距離）。距離が0mなら距離表記はない
+    // ラベル形式: 名称（種別）。距離は名前と分けて右寄せの別要素で表示する
+    // （ユーザー指摘 2026-12-19）。距離が0mなら距離表記はない
     expect(screen.getByRole('option', { name: /梅田駅（駅）/ })).toBeTruthy()
-    // 地区候補（距離表記付き: 約100〜199m 程度）
-    expect(screen.getByRole('option', { name: /梅田（地区・約1\d\d?m）/ })).toBeTruthy()
+    // 地区候補: 名称部分に距離が混ざらず、距離（約100〜199m 程度）が別途出る
+    const wardOption = screen.getByRole('option', { name: /梅田（地区）/ })
+    expect(wardOption.textContent).not.toContain('地区・')
+    expect(wardOption.textContent).toMatch(/約1\d\d?m/)
 
     // 入力中に Nominatim への問い合わせは一切ない（公開 Nominatim 利用規約では
     // オートコンプリート用途の連続問い合わせが禁止のため）

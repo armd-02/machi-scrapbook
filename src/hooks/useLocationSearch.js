@@ -4,12 +4,12 @@ import { splitCompoundSearch, compoundCriteria } from '../utils/compoundSearch'
 import { useSearch } from './useSearch'
 import { buildSearchCriteria } from '../utils/searchCriteria'
 import { boundsToBbox, isValidBbox } from '../utils/searchBbox'
-import { GEOCODE_CANDIDATE_LIMIT, checkBboxSize, geocodeCandidates, isBboxTooLarge, isMunicipalityCandidate, mergeGeocodeCandidates, searchAreaFromGeocode, searchAreaAroundGeocode, sortCandidatesByDistance, viewboxAround, overpassNameSearch, displayNameWithOperator } from '../utils/geo'
+import { GEOCODE_CANDIDATE_LIMIT, checkBboxSize, geocodeCandidates, isBboxTooLarge, isMunicipalityCandidate, mergeGeocodeCandidates, searchAreaFromGeocode, searchAreaAroundGeocode, sortCandidatesByDistance, viewboxAround, overpassNameSearch, displayNameWithOperator, geocodeCandidateKindLabel } from '../utils/geo'
 import { matchNearbyCandidates } from '../utils/nearbyCandidates'
 import { loadStationFile, stationFileToCandidates, matchStationCandidates, matchStationCandidatesExact, combineSuggestCandidates, unifySuggestCandidates } from '../utils/stationCandidates'
 import { useNearbyPlaceCandidates } from './useNearbyPlaceCandidates'
 import { loadMunicipalities, matchMunicipalities, exactMatchMunicipalities, municipalityToCandidate, attachMunicipalityCenter } from '../utils/municipalities'
-import { loadPlaceHistory, rememberPlace } from '../utils/placeHistory'
+import { loadPlaceHistory, rememberPlace, historyEntryToBbox } from '../utils/placeHistory'
 import { useDraggableHeight, MAP_HEIGHT_STORAGE_KEY_MOBILE } from './useDraggableHeight'
 
 /**
@@ -44,6 +44,10 @@ export function useLocationSearch(idPrefix = 'search') {
   const [searchError, setSearchError] = useState(null)
   // 検索エリアとして設定した場所の表示名（成功フィードバック用）
   const [areaName, setAreaName] = useState(null)
+  // 確定した場所の種別表示（「駅」「自治体」等・サジェストの種別表示と同一基準）。
+  // 候補・履歴の選択で設定し、入力の編集やエリア解除と一緒にクリアする。
+  // 入力欄近くに出して、選択後も種別が分かるようにする（ユーザー指摘 2026-12-19）
+  const [selectedPlaceKind, setSelectedPlaceKind] = useState(null)
   const [confirmedPlaceLabel, setConfirmedPlaceLabel] = useState(null)
   // 「検索する」で geocode → 検索エリア設定に成功したか。true の場合、
   // 場所入力欄を緑色で表示する。入力内容の編集やエラー時は解除される
@@ -210,10 +214,11 @@ export function useLocationSearch(idPrefix = 'search') {
   // （複数候補の提示→選択→再度「地名検索」の流れで、提示がループしないように）
   const [areaSetQuery, setAreaSetQuery] = useState(null)
 
-  const confirmPlace = ({ query, displayName, bbox, remember = true, placeLabel = query || displayName }) => {
+  const confirmPlace = ({ query, displayName, bbox, remember = true, placeLabel = query || displayName, kind = null }) => {
     dispatch({ type: 'SET_BBOX', payload: bbox })
     setAreaName(displayName)
     setConfirmedPlaceLabel(placeLabel.split(/[,，]/, 1)[0].trim())
+    setSelectedPlaceKind(typeof kind === 'string' && kind.trim() !== '' ? kind.trim() : null)
     setPlaceAreaSet(true)
     setPlaceQuery(displayName)
     setAreaSetQuery(displayName)
@@ -224,7 +229,7 @@ export function useLocationSearch(idPrefix = 'search') {
     // 「現在地付近」は場所履歴に記録しない（remember: false）。押下時点に
     // 依存する範囲を履歴から再利用すると古い範囲が適用されるため
     if (remember) {
-      setPlaceHistory(rememberPlace(placeHistory, { query, displayName, bbox }))
+      setPlaceHistory(rememberPlace(placeHistory, { query, displayName, bbox, kind }))
     }
   }
 
@@ -466,6 +471,7 @@ export function useLocationSearch(idPrefix = 'search') {
     setGeocoding(true)
     setSearchError(null)
     setAreaName(null)
+    setSelectedPlaceKind(null)
     // 実行中は緑を解除。成功時のみ再度設定される（見つからなかった場合は緑にならない）
     setPlaceAreaSet(false)
     setAreaSetQuery(null)
@@ -479,7 +485,7 @@ export function useLocationSearch(idPrefix = 'search') {
         // 自治体の完全一致（この分岐は自治体専用）は従来どおり bbox
         const areaBbox = searchAreaFromGeocode(result)
         // (#xx) 代表点（bbox.center）を付ける（距離計算の基準点）
-        confirmPlace({ query: q, displayName: result.displayName, bbox: attachMunicipalityCenter({ ...areaBbox, source: 'municipality' }, result) })
+        confirmPlace({ query: q, displayName: result.displayName, bbox: attachMunicipalityCenter({ ...areaBbox, source: 'municipality' }, result), kind: geocodeCandidateKindLabel(result) })
         return
       }
       if (exact.length >= 2) {
@@ -547,7 +553,7 @@ export function useLocationSearch(idPrefix = 'search') {
       // 自治体候補は従来どおり bbox、それ以外（駅・地物など）は around 半径 1.0km
       const areaBbox = areaForCandidate(result)
       // 表示名に事業者名を含める（候補タップ経路と同じ: 履歴・テキストボックスで区別できる）
-      confirmPlace({ query: q, displayName: displayNameWithOperator(result), bbox: { ...areaBbox, source: 'geocode' } })
+      confirmPlace({ query: q, displayName: displayNameWithOperator(result), bbox: { ...areaBbox, source: 'geocode' }, kind: geocodeCandidateKindLabel(result) })
     } catch (error) {
       setSearchError(error.message || '地名検索に失敗しました')
     } finally {
@@ -625,6 +631,7 @@ export function useLocationSearch(idPrefix = 'search') {
     // （バグ修正: 場所側検索が前回の地図検索範囲を使う不具合）。
     setPlaceAreaSet(false)
     setAreaName(null)
+    setSelectedPlaceKind(null)
     setAreaSetQuery(null)
     search(criteria)
   }
@@ -638,6 +645,7 @@ export function useLocationSearch(idPrefix = 'search') {
     setPlaceQuery(value)
     setPlaceAreaSet(false)
     setAreaName(null)
+    setSelectedPlaceKind(null)
     setSearchError(null)
     setAreaSetQuery(null)
     dispatch({ type: 'SET_BBOX', payload: null })
@@ -684,6 +692,7 @@ export function useLocationSearch(idPrefix = 'search') {
     if (!isMunicipalityCandidate(candidate) && isBboxTooLarge(candidate.boundingbox)) {
       dispatch({ type: 'SET_BBOX', payload: null })
       setAreaName(null)
+      setSelectedPlaceKind(null)
       setPlaceAreaSet(false)
       setAreaSetQuery(null)
       setSearchError(tooLargeSearchError(candidate.name))
@@ -704,6 +713,8 @@ export function useLocationSearch(idPrefix = 'search') {
       // 阪急／阪神のどちらの駅か区別できるように。無ければそのまま）
       displayName: displayNameWithOperator(candidate),
       placeLabel: candidate.name || candidate.displayName,
+      // 選択後も入力欄近くに種別を出すための種別表示（サジェストと同一基準）
+      kind: geocodeCandidateKindLabel(candidate),
       // (#xx) 自治体候補（代表点あり）のときは bbox に center を付ける（距離計算の基準点）
       bbox: attachMunicipalityCenter({
         ...areaBbox,
@@ -744,6 +755,7 @@ export function useLocationSearch(idPrefix = 'search') {
       // 解除する（入力内容と検索エリアが食い合う状態を防ぐ）
       setPlaceAreaSet(false)
       setAreaName(null)
+      setSelectedPlaceKind(null)
       setAreaSetQuery(null)
       // 地名入力のサジェスト・選択待ち候補も古いものになるためクリアする
       setSuggestCandidates([])
@@ -809,7 +821,25 @@ export function useLocationSearch(idPrefix = 'search') {
   const candidatesHeading = showHistory
     ? '最近使った地名'
     : pendingCandidates ? '候補が複数あります。選んでください。' : null
-  const onPlaceSelect = showHistory ? confirmPlace : handleCandidateSelect
+  // (トップ) 履歴エントリの選択: 履歴には範囲を保存しないため、保存済みの
+  // 名前＋座標から範囲を作り直して確定する（historyEntryToBbox）。自治体は
+  // municipalities.json を名前で引き直してbboxを復元し、引けない場合は
+  // 代表点中心の around 半径1.0km、非自治体は around 半径1.0km で復元する。
+  // 確定後は rememberPlace が新形式（座標のみ）で保存し直す
+  const handleHistorySelect = (entry) => {
+    const areaBbox = historyEntryToBbox(entry, municipalities)
+    if (!areaBbox) return
+    confirmPlace({
+      query: entry.query,
+      displayName: entry.displayName,
+      placeLabel: entry.query || entry.displayName,
+      // 種別表示: 保存済みの kind（新形式）→ 自治体フラグの順にフォールバック
+      // （旧履歴には kind が無いため自治体だけ種別が分かる。ユーザー指摘 2026-12-19）
+      kind: entry.kind || (entry.municipality ? '自治体' : null),
+      bbox: areaBbox
+    })
+  }
+  const onPlaceSelect = showHistory ? handleHistorySelect : handleCandidateSelect
 
   return {
     // appState
@@ -819,6 +849,7 @@ export function useLocationSearch(idPrefix = 'search') {
     // state
     compoundChoices, placeQuery, setPlaceQuery, placeFocused, setPlaceFocused, placeHistory, setPlaceHistory,
     searchError, setSearchError, areaName, setAreaName, placeAreaSet, setPlaceAreaSet,
+    selectedPlaceKind,
     selectedTile, setSelectedTile, selectedTemplate, setSelectedTemplate,
     topAreaTab, setTopAreaTab, scrollToLocation, setScrollToLocation, locationFlash, setLocationFlash,
     suggestCandidates, setSuggestCandidates, geocoding, setGeocoding, locating, setLocating,

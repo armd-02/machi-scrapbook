@@ -13,7 +13,7 @@
  *   旧都道府県名ベースのガード（isPrefectureCandidate）を置き換える
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { geocode, geocodeCandidates, geocodeCandidateLabel, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates, splitPlaceTypeQuery, nameMatchesSplitQuery, aroundSearchArea, searchAreaAroundGeocode, searchAreaGeometry, AROUND_INITIAL_RADIUS_M, AROUND_EXPANDED_RADIUS_M, displayNameWithOperator } from '../geo'
+import { geocode, geocodeCandidates, geocodeCandidateLabel, geocodeCandidateKindLabel, geocodeCandidateDistanceText, calculateBboxAreaKm2, isBboxTooLarge, isMunicipalityCandidate, MAX_SEARCH_AREA_KM2, searchAreaFromGeocode, searchCenterOf, bboxFitZoom, sortCandidatesByDistance, buildNameSearchQuery, parseNameSearchResponse, prepareNameSearchCandidates, overpassNameSearch, mergeGeocodeCandidates, splitPlaceTypeQuery, nameMatchesSplitQuery, aroundSearchArea, searchAreaAroundGeocode, searchAreaGeometry, AROUND_INITIAL_RADIUS_M, AROUND_EXPANDED_RADIUS_M, displayNameWithOperator } from '../geo'
 import { clearCache } from '../overpass'
 
 // ---------- モックヘルパー ----------
@@ -547,6 +547,53 @@ describe('geocodeCandidateLabel（駅候補の事業者名表示）', () => {
     expect(geocodeCandidateLabel({
       name: '大阪梅田', kind: '駅', operator: '阪急電鉄', prefecture: '大阪府', city: '大阪市北区'
     })).toBe('大阪梅田（阪急電鉄・大阪府大阪市北区）')
+  })
+
+  it('includeDistance: false では距離部分を省いたラベルを返す（サジェスト行の右寄せ分離表示用）', () => {
+    expect(geocodeCandidateLabel({
+      name: '大阪梅田', kind: '駅', operator: '阪神電気鉄道', distanceKm: 0.45
+    }, { includeDistance: false })).toBe('大阪梅田（阪神電気鉄道）')
+    // 距離が無い候補は従来どおり（オプションの有無で変わらない）
+    expect(geocodeCandidateLabel({
+      name: '摂津富田', kind: '駅', prefecture: '大阪府', city: '摂津市'
+    }, { includeDistance: false })).toBe('摂津富田（駅・大阪府摂津市）')
+    // 省略時は従来どおり距離を含む（後方互換）
+    expect(geocodeCandidateLabel({
+      name: '大阪梅田', kind: '駅', operator: '阪神電気鉄道', distanceKm: 0.45
+    })).toBe('大阪梅田（阪神電気鉄道・約450m）')
+  })
+})
+
+describe('geocodeCandidateKindLabel（選択後の種別表示）', () => {
+  it('通常の候補は種別をそのまま返す（駅・自治体等）', () => {
+    expect(geocodeCandidateKindLabel({ kind: '駅' })).toBe('駅')
+    expect(geocodeCandidateKindLabel({ kind: '自治体' })).toBe('自治体')
+  })
+
+  it('駅候補で事業者名があれば geocodeCandidateLabel と同じく種別の代わりに事業者名', () => {
+    expect(geocodeCandidateKindLabel({ kind: '駅', operator: '阪急電鉄' })).toBe('阪急電鉄')
+    expect(geocodeCandidateKindLabel({ kind: '駅', tags: { operator: '阪神電気鉄道' } })).toBe('阪神電気鉄道')
+    // operator が種別「駅」以外の候補には影響しない
+    expect(geocodeCandidateKindLabel({ kind: 'バス停', operator: '南海電気鉄道' })).toBe('バス停')
+  })
+
+  it('種別が無い候補・null は空文字列', () => {
+    expect(geocodeCandidateKindLabel({})).toBe('')
+    expect(geocodeCandidateKindLabel(null)).toBe('')
+  })
+})
+
+describe('geocodeCandidateDistanceText（サジェスト行の距離分離表示）', () => {
+  it('距離がある候補は geocodeCandidateLabel と同じ書式のテキストを返す', () => {
+    expect(geocodeCandidateDistanceText({ distanceKm: 16.2 })).toBe('約16km')
+    expect(geocodeCandidateDistanceText({ distanceKm: 0.45 })).toBe('約450m')
+  })
+
+  it('距離が無い候補・0・不正値は null', () => {
+    expect(geocodeCandidateDistanceText({})).toBeNull()
+    expect(geocodeCandidateDistanceText({ distanceKm: 0 })).toBeNull()
+    expect(geocodeCandidateDistanceText({ distanceKm: -1 })).toBeNull()
+    expect(geocodeCandidateDistanceText(null)).toBeNull()
   })
 })
 

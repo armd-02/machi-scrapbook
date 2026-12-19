@@ -140,6 +140,9 @@ export function QuickTopPlaceInput({
   highlight = false,
   // (#59) 同一ブロックを複数タブで描画する際（検索タブ/その他タブ）に id を衝突させない
   compound = false,
+  // 確定した場所の種別表示（「駅」「自治体」等）。候補・履歴の選択後に
+  // 入力欄近くに残して、選択後も種別が分かるようにする（ユーザー指摘 2026-12-19）
+  placeKind = null,
   id = 'quick-place-input'
 }) {
   // 入力欄で Enter を押した場合は「地名検索」ボタンと同じ動作（ジオコード実行）
@@ -163,6 +166,16 @@ export function QuickTopPlaceInput({
       <div>
         <label htmlFor={id} className="text-sm font-semibold text-slate-700">どこあたりの場所？</label>
         {id === 'quick-place-input-search' && <span className="ml-2 text-xs font-normal text-slate-600">例：高槻駅 カフェ</span>}
+        {/* 選択後の種別表示（サジェストで出た種別を入力欄近くに残す。
+            入力の編集でフック側の状態がクリアされ、消える） */}
+        {placeKind && (
+          <span
+            data-testid="place-kind-chip"
+            className="ml-2 inline-block rounded border border-primary-200 bg-primary-50 px-1.5 py-0.5 text-xs text-primary-700"
+          >
+            {placeKind}
+          </span>
+        )}
       </div>
       <div className="relative">
         <PlaceNameInput

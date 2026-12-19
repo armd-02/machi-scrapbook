@@ -315,31 +315,58 @@ function formatDistance(km) {
  *   「大阪梅田（阪急電鉄）」「大阪梅田（阪神電気鉄道・約450m）」。
  *   事業者名は operator フィールド（stations.json 由来）または
  *   tags.operator（全国名前検索 Overpass 由来）のどちらかを取る
+ * @param {{ includeDistance?: boolean }} [options] includeDistance: false で
+ *   距離部分を省いたラベルを返す（サジェスト行で距離を右寄せ分離表示する際に使用）
  */
-export function geocodeCandidateLabel(candidate) {
+export function geocodeCandidateLabel(candidate, options = {}) {
   if (!candidate) return ''
   const name = (candidate.name && candidate.name.trim())
     ? candidate.name.trim()
     : displayNameLeadingPart(candidate.displayName)
   const prefecture = (candidate.prefecture || '').trim()
   const city = (candidate.city || '').trim()
+  // 種別表示（駅は事業者名に置き換わる）は geocodeCandidateKindLabel に任せる
+  const kindLabel = geocodeCandidateKindLabel(candidate)
+  const area = prefecture && city ? prefecture + city : (prefecture || city)
+  const parts = [kindLabel, area].filter(Boolean)
+  // 周辺候補（駅・地区・公園）は距離を表示する（仕様 §3。includeDistance: false では省く）
+  const distanceText = options.includeDistance === false
+    ? null
+    : geocodeCandidateDistanceText(candidate)
+  if (distanceText) parts.push(distanceText)
+
+  if (!parts.length) return name
+  return `${name}（${parts.join('・')}）`
+}
+
+/**
+ * 候補の種別表示ラベルを返す: 駅候補に事業者名があれば「駅」の代わりに
+ * 事業者名（geocodeCandidateLabel と同じ基準・operator フィールド or
+ * tags.operator）。種別が無い場合は空文字列。
+ * 選択後の入力欄近くの種別表示（ユーザー指摘 2026-12-19）でも使う
+ */
+export function geocodeCandidateKindLabel(candidate) {
+  if (!candidate) return ''
   const kind = (candidate.kind || '').trim()
-  // 事業者名（stations.json の operator フィールド or Overpass の tags.operator）
   const rawOperator = typeof candidate.operator === 'string'
     ? candidate.operator
     : (candidate.tags && typeof candidate.tags.operator === 'string' ? candidate.tags.operator : '')
   const operator = rawOperator.trim()
-  // 駅候補で事業者名があれば「駅」の表示を事業者名に置き換える
-  const kindLabel = kind === '駅' && operator ? operator : kind
-  const area = prefecture && city ? prefecture + city : (prefecture || city)
-  const parts = [kindLabel, area].filter(Boolean)
-  // 周辺候補（駅・地区・公園）は距離を表示する（仕様 §3）
-  if (typeof candidate.distanceKm === 'number' && candidate.distanceKm > 0) {
-    parts.push(formatDistance(candidate.distanceKm))
-  }
+  return kind === '駅' && operator ? operator : kind
+}
 
-  if (!parts.length) return name
-  return `${name}（${parts.join('・')}）`
+/**
+ * 候補の距離表示テキストを返す（「約450m」「約16km」など）。
+ * 距離を持つ候補（周辺候補・Overpass 由来）のみ。無い場合は null。
+ * サジェスト行で名前と分けて（右寄せ）表示するために使う
+ * （ユーザー指摘 2026-12-19: 名前＋種別と距離が混ざらない形にする）
+ */
+export function geocodeCandidateDistanceText(candidate) {
+  if (!candidate) return null
+  if (typeof candidate.distanceKm === 'number' && candidate.distanceKm > 0) {
+    return formatDistance(candidate.distanceKm)
+  }
+  return null
 }
 
 /**

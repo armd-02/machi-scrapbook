@@ -54,7 +54,7 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
     topAreaTab, setTopAreaTab,
     placeQuery, handlePlaceQueryChange, handleGeocodePlace, handlePlaceFocus, handlePlaceBlur,
     geocoding, searchError, stationError, placeAreaSet, unifiedSuggest, candidatesHeading, onPlaceSelect,
-    handleUseCurrentLocation, locating, locationFlash,
+    handleUseCurrentLocation, locating, locationFlash, selectedPlaceKind,
     selectedTemplate, muniCriteria, handleMuniSectionSearch,
     // タイル・検索
     handleTileSelect, handleTopSearch, handleMapAreaSearch, handleFetchAll, selectedTile,
@@ -104,6 +104,7 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
               candidates={unifiedSuggest}
               candidatesHeading={candidatesHeading}
               onCandidateSelect={onPlaceSelect}
+              placeKind={selectedPlaceKind}
               onUseCurrentLocation={handleUseCurrentLocation}
               locating={locating}
               highlight={locationFlash}

@@ -2,7 +2,7 @@
 import React from 'react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
-import { QuickTopTiles, QUICK_TILES, SEARCH_TEMPLATES, QuickSearchTemplates } from '../MobileQuickTop'
+import { QuickTopTiles, QUICK_TILES, SEARCH_TEMPLATES, QuickSearchTemplates, QuickTopPlaceInput } from '../MobileQuickTop'
 import { CATEGORY_GROUPS, getPurposeOfCategory } from '../../../data/categories'
 
 // CATEGORY_GROUPS からタイルを組み立てたとき预期される形（実装と同一のマッピング）
@@ -175,5 +175,22 @@ describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
   it('3件のサンプルをボタンとして描画する', () => {
     const { container } = render(<QuickSearchTemplates selected={null} onSearch={vi.fn()} />)
     expect(container.querySelectorAll('button')).toHaveLength(3)
+  })
+})
+
+describe('QuickTopPlaceInput: 選択後の種別表示（placeKind）', () => {
+  it('placeKind を指定すると入力欄の近く（ラベル横）に種別チップが出る', () => {
+    render(<QuickTopPlaceInput placeQuery="摂津富田" placeKind="駅" disabled />)
+    const chip = screen.getByTestId('place-kind-chip')
+    expect(chip.textContent).toBe('駅')
+    // ラベル（どこあたりの場所？）と同じ行のグループ内に置かれる
+    expect(chip.parentElement.textContent).toContain('どこあたりの場所？')
+  })
+
+  it('placeKind なし（未選択・編集後）ではチップが出ない', () => {
+    const { rerender } = render(<QuickTopPlaceInput disabled />)
+    expect(screen.queryByTestId('place-kind-chip')).toBeNull()
+    rerender(<QuickTopPlaceInput disabled placeKind="自治体" />)
+    expect(screen.getByTestId('place-kind-chip').textContent).toBe('自治体')
   })
 })
