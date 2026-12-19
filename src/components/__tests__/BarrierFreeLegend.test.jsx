@@ -15,7 +15,7 @@
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, cleanup } from '@testing-library/react'
+import { render, fireEvent, cleanup } from '@testing-library/react'
 import BarrierFreeLegend from '../BarrierFreeLegend'
 import { AppContext } from '../../context/AppContext'
 import { PASSABILITY_COLORS, PASSABILITY_GRADIENTS, NODE_ROLE_COLORS, BF_NEW_ELEMENT_COLORS } from '../../utils/barrierFreeGeoJSON'
@@ -54,8 +54,36 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+describe('開閉（2026-12-19: 初期は閉じた状態）', () => {
+  it('初期は折りたたみ（閉じ）状態で、凡例の内容は描画されない', () => {
+    const { view } = renderLegend({ results: [BF_RESULT], resultKind: 'barrier_free' })
+    const toggle = view.getByRole('button', { name: /凡例/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    // 内容の見出しは閉じているので出ていない
+    expect(view.queryByText('経路（通りやすさ・車椅子）')).toBeNull()
+    expect(view.queryByText('施設・案内')).toBeNull()
+  })
+
+  it('凡例ボタンで開閉できる', () => {
+    const { view } = renderLegend({ results: [BF_RESULT], resultKind: 'barrier_free' })
+    const toggle = view.getByRole('button', { name: /凡例/ })
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(view.getByText('経路（通りやすさ・車椅子）')).toBeTruthy()
+    expect(view.getByText('施設・案内')).toBeTruthy()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(view.queryByText('施設・案内')).toBeNull()
+  })
+})
+
 describe('内容（ラベルと色）', () => {
-  const renderBf = () => renderLegend({ results: [BF_RESULT], resultKind: 'barrier_free' })
+  // 初期は閉じた状態なので、内容テストは開いてから検証する
+  const renderBf = () => {
+    const r = renderLegend({ results: [BF_RESULT], resultKind: 'barrier_free' })
+    fireEvent.click(r.view.getByRole('button', { name: /凡例/ }))
+    return r
+  }
 
   // グループ見出しの div を見つけて、その親（グループ容器）を返す
   const groupByHeading = (view, text) => {

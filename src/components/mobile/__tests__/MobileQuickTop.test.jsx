@@ -91,41 +91,25 @@ describe('QuickTopTiles: 描画', () => {
     expect(bf.className).toContain('bg-primary-100')
   })
 
-  // (design-p4) 目的タイル選択中の「○○で検索中」表示: どの目的で検索されるかを
-  // タイル直下に常時表示し、目的の切替で表示が切り替わることを追えるようにする。
+  // 「○○で検索中」表示は廃止済み（design-fix-remove-labels）:
+  // どの目的でも出さない。選択状態はタイル自体のハイライトと aria-pressed で表現する
   it('目的タイル未選択では「○○で検索中」表示が出ない', () => {
     const { container } = render(<QuickTopTiles onTileTap={vi.fn()} onSearch={vi.fn()} />)
     expect(container.querySelector('[data-testid="purpose-searching-hint"]')).toBeNull()
   })
 
-  it('目的タイル選択中はタイル直下に「○○で検索中」が出る', () => {
-    const { container } = render(<QuickTopTiles onTileTap={vi.fn()} onSearch={vi.fn()} selectedTileId="食べる" />)
-    const hint = container.querySelector('[data-testid="purpose-searching-hint"]')
-    expect(hint).toBeTruthy()
-    expect(hint.textContent).toBe('「食べる」で検索中')
-    // タイルのグリッド直下（検索ボタンの前）に位置する
-    const grid = container.querySelector('div.grid')
-    expect(grid.parentElement.contains(hint)).toBe(true)
-    expect(grid.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('別の目的タイルに切り替えると表示の「○○」が切り替わる（選択状態も追随）', () => {
+  it('目的タイル選択中も「○○で検索中」表示は出ない（廃止）', () => {
+    const { container, rerender } = render(<QuickTopTiles onTileTap={vi.fn()} onSearch={vi.fn()} selectedTileId="食べる" />)
+    expect(container.querySelector('[data-testid="purpose-searching-hint"]')).toBeNull()
+    expect(container.textContent).not.toContain('で検索中')
+    // 別の目的に切り替わっても同様（選択状態は aria-pressed で追随する）
     const onTileTap = vi.fn()
-    const { container, rerender } = render(<QuickTopTiles onTileTap={onTileTap} onSearch={vi.fn()} selectedTileId="食べる" />)
-    expect(container.querySelector('[data-testid="purpose-searching-hint"]').textContent).toBe('「食べる」で検索中')
+    rerender(<QuickTopTiles onTileTap={onTileTap} onSearch={vi.fn()} selectedTileId="泊まる" />)
+    expect(container.querySelector('[data-testid="purpose-searching-hint"]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '泊まる' }))
     expect(onTileTap).toHaveBeenCalledWith(QUICK_TILES.find((t) => t.label === '泊まる'))
-    rerender(<QuickTopTiles onTileTap={onTileTap} onSearch={vi.fn()} selectedTileId="泊まる" />)
-    expect(container.querySelector('[data-testid="purpose-searching-hint"]').textContent).toBe('「泊まる」で検索中')
     expect(screen.getByRole('button', { name: '泊まる' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: '食べる' }).getAttribute('aria-pressed')).toBe('false')
-  })
-
-  it('LocationSearchBlock 経由でも種別サンプル選択時の目的で表示される（selectedTileId の流儀）', () => {
-    // selectedTileId は目的グループ名 or getPurposeOfCategory の結果。存在しない id の
-    // 場合はラベル解決できないため id そのものを表示する（壊れないこと）
-    render(<QuickTopTiles onTileTap={vi.fn()} onSearch={vi.fn()} selectedTileId="custom" />)
-    expect(screen.getByTestId('purpose-searching-hint').textContent).toBe('「custom」で検索中')
   })
 })
 
@@ -215,19 +199,14 @@ describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
   })
 })
 
-describe('QuickTopPlaceInput: 選択後の種別表示（placeKind）', () => {
-  it('placeKind を指定すると入力欄の近く（ラベル横）に種別チップが出る', () => {
-    render(<QuickTopPlaceInput placeQuery="摂津富田" placeKind="駅" disabled />)
-    const chip = screen.getByTestId('place-kind-chip')
-    expect(chip.textContent).toBe('駅')
-    // ラベル（どこあたりの場所？）と同じ行のグループ内に置かれる
-    expect(chip.parentElement.textContent).toContain('どこあたりの場所？')
-  })
-
-  it('placeKind なし（未選択・編集後）ではチップが出ない', () => {
-    const { rerender } = render(<QuickTopPlaceInput disabled />)
+describe('QuickTopPlaceInput: 選択後の種別表示は廃止', () => {
+  // ラベル横の種別チップ（「駅」「阪急電鉄」等）は入力欄側の表示と重複するため
+  // 廃止した（design-fix-remove-labels）。placeKind prop は削除済みで、
+  // ラベル（どこあたりの場所？）の近くに種別表示何も出ない
+  it('ラベル（どこあたりの場所？）の近くに種別チップが出ない', () => {
+    render(<QuickTopPlaceInput placeQuery="摂津富田" disabled />)
     expect(screen.queryByTestId('place-kind-chip')).toBeNull()
-    rerender(<QuickTopPlaceInput disabled placeKind="自治体" />)
-    expect(screen.getByTestId('place-kind-chip').textContent).toBe('自治体')
+    const label = screen.getByText('どこあたりの場所？')
+    expect(label.parentElement.textContent).not.toContain('駅')
   })
 })

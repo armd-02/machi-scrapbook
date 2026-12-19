@@ -15,7 +15,7 @@ import {
   buildSnsLink
 } from '../../utils/facilityLabels'
 import { parseWikipediaTag, wikipediaArticleUrl, parseWikidataTag, wikidataUrl } from '../../utils/wikipedia'
-import { wheelchairBadge } from '../../utils/accessibility'
+import { wheelchairBadge, wheelchairState } from '../../utils/accessibility'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
 import { memochoKeyOf, isLocalFacility } from '../../utils/memocho'
@@ -44,10 +44,12 @@ const SNS_SOURCES = [
   { label: 'YouTube', keys: ['contact:youtube', 'youtube'], domain: 'youtube.com' },
 ]
 
-// (作業スペース系 電源・Wi-Fi) 3状態の表示:
+// (作業スペース系 Wi-Fi) 3状態の表示（Wi-Fi 行用）:
 // - あり: 緑バッジ（登録済みの事実）
 // - なし: 赤バッジ（登録済みの事実・TONE_CLASSES の no トーンと同じ色）
 // - 未登録: バッジなしのプレーン表示（電話・Webサイトの「-」と同じく控えめ）
+// (design-fix-power-chip) 電源は右下チップ（⚡）に一本化したため、
+// 施設情報内の電源行は廃止（PowerWifiValue は Wi-Fi 用に残す）。
 function PowerWifiValue({ state, icon }) {
   if (state === 'yes') {
     return (
@@ -126,7 +128,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   const extraItems = keyInfoFor(result).items.filter(
     (it) => !BASE_KEYS.has(it.key) && it.key !== 'wheelchair'
   )
-  const wcBadge = wheelchairBadge(tags)
+  const wcBadge = ['yes', 'limited'].includes(wheelchairState(tags)) ? null : wheelchairBadge(tags)
 
   // 連絡先・関連リンク（登録がある場合のみ表示する）
   const email = tags['contact:email'] || tags.email || ''
@@ -154,8 +156,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   // タグが無い・対応表に無い場合は fallback アイコン（表示は常に保証）
   const iconUrl = facilityIconUrl(getFacilityIcon(tags))
 
-  // (作業スペース系 電源・Wi-Fi) 対象施設（cafe/library/internet_cafe/coworking）のみ
-  // 電源・Wi-Fi の3状態を表示する。対象外は行ごとに出さない。
+  // (作業スペース系 Wi-Fi) 対象施設（cafe/library/internet_cafe/coworking）のみ
+  // Wi-Fi の3状態を表示する。対象外は行ごとに出さない。
+  // (design-fix-power-chip) 電源は右下チップ（⚡・ありのみ）で表示するため
+  // ここには出さない（重複表示の削除）。
   const pwStatus = isWorkspaceFacility(tags) ? powerWifiStatus(tags) : null
 
   // スクラップブック（第2ピース）: この施設が登録済みかどうか
@@ -207,7 +211,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   // 公開マップの施設行（PublicMapRow）と同じ useFacilityThumbnail で共有する。
   // - サムネイルはメモリキャッシュのみ（localStorage には保存しない）
   // - 生成失敗はセッション内でリトライせず、画像なしの通常表示に落とす
-  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(true) // (card-compact) 施設情報は初期展開
   const { rootRef, activePhoto, thumbnail, hasThumbnail } = useFacilityThumbnail(result, {
     enabled: showMapThumb,
     mapImage,
@@ -327,15 +331,17 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     </>
   )
   const phoneRow = phone ? (
-    <a
-      href={`tel:${phone}`}
-      onClick={stopOpen}
-      /* (design-p4) カード内リンク行の高さをタップ領域44pxに底上げ */
-      className="inline-flex min-h-11 items-center gap-1 text-xs text-primary-600 underline"
-    >
-      <span className="text-slate-500">電話</span>
-      <span>📞 {phone}</span>
-    </a>
+    <p className="text-xs text-slate-600">
+      <span className="text-slate-500">電話</span>{' '}
+      <a
+        href={`tel:${phone}`}
+        onClick={stopOpen}
+        /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保し見た目は行の高さのまま */
+        className="tap-44 inline text-primary-600 underline"
+      >
+        📞 {phone}
+      </a>
+    </p>
   ) : (
     <p className="text-xs text-slate-600">
       <span className="text-slate-500">電話</span>
@@ -358,7 +364,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           target="_blank"
           rel="noopener noreferrer"
           onClick={stopOpen}
-          className="inline-flex min-h-11 items-center text-primary-600 underline whitespace-nowrap"
+          /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
+          className="tap-44 inline text-primary-600 underline whitespace-nowrap"
         >
           🌐 {link.label}
         </a>
@@ -417,15 +424,12 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           <span className="ml-1">{brandLabel}</span>
         </p>
       )}
-      {/* (作業スペース系) 電源・Wi-Fi の状態。基本4項目のあと・カテゴリ追加項目の前。
+      {/* (作業スペース系) Wi-Fi の状態。基本4項目のあと・カテゴリ追加項目の前。
           対象施設のみ表示。あり/なしはバッジ（登録済みの事実）、
-          未登録は控えめなプレーン表示（電話・Webサイトの「-」と同様） */}
+          未登録は控えめなプレーン表示（電話・Webサイトの「-」と同様）。
+          (design-fix-power-chip) 電源行は廃止: 右下チップ（⚡）に一本化した */}
       {pwStatus && (
         <p className="text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="inline-flex items-center gap-1">
-            <span className="text-slate-500">電源</span>
-            <PowerWifiValue state={pwStatus.power} icon="⚡" />
-          </span>
           <span className="inline-flex items-center gap-1">
             <span className="text-slate-500">Wi-Fi</span>
             <PowerWifiValue state={pwStatus.wifi} icon="📶" />
@@ -450,7 +454,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           <a
             href={`mailto:${email}`}
             onClick={stopOpen}
-            className="ml-1 inline-flex min-h-11 items-center gap-1 text-primary-600 underline"
+            /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
+            className="ml-1 tap-44 inline text-primary-600 underline"
           >
             ✉️ {email}
           </a>
@@ -472,7 +477,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={stopOpen}
-                className="inline-flex min-h-11 items-center gap-1 text-primary-600 underline"
+                /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
+                className="tap-44 inline text-primary-600 underline"
               >
                 <span className="text-slate-500">{s.label}</span>
                 <span>{s.display}</span>
@@ -489,7 +495,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
             target="_blank"
             rel="noopener noreferrer"
             onClick={stopOpen}
-            className="inline-flex min-h-11 items-center gap-1 text-primary-600 underline"
+            /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
+            className="tap-44 inline text-primary-600 underline"
           >
             {/* (design-p3) 装飾の絵文字📖をやめ、リンク文言のみにした */}
             Wikipediaで読む
@@ -503,7 +510,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
             target="_blank"
             rel="noopener noreferrer"
             onClick={stopOpen}
-            className="inline-flex min-h-11 items-center gap-1 text-primary-600 underline"
+            /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
+            className="tap-44 inline text-primary-600 underline"
           >
             {/* (design-p3) 装飾の絵文字📄をやめ、リンク文言のみにした */}
             Wikidataで見る
@@ -512,7 +520,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       )}
 
       {/* extraBadges が渡されている場合（バリアフリーカードなど）、内蔵の車椅子バッジは
-          出さない（extraBadges に4状態バッジを含めるため二重表示を防ぐ） */}
+          出さない（車椅子の表示は右下の設備チップ FacilityCornerIcons に統一・
+          2026-12-19） */}
       {wcBadge && !extraBadges && (
         <p className={`text-[11px] border rounded-md px-2 py-0.5 inline-block ${wcBadge.cls}`}>
           ♿ {wcBadge.text}
@@ -542,14 +551,14 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         type="button"
         aria-expanded={detailsOpen}
         onClick={() => setDetailsOpen((open) => !open)}
-        /* (design-p4) 「施設情報」開閉のタップ領域を44pxに底上げ */
-        className="flex min-h-11 items-center gap-1 text-xs font-medium text-slate-600"
+        /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
+        className="tap-44 flex items-center gap-1 text-xs font-medium text-slate-600"
       >
         <span aria-hidden="true">{detailsOpen ? '▾' : '▸'}</span>
         施設情報
       </button>
       {detailsOpen && (
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           {locationRows}
           {openingHoursRow}
           {additionalRows}
@@ -594,7 +603,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
             className="pointer-events-none absolute inset-0 z-10 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
           />
         )}
-        <div inert={selectionOnly ? '' : undefined} className={`flex-1 min-w-0 p-3 ${bare ? 'space-y-1' : 'space-y-1.5'}`}>
+        <div inert={selectionOnly ? '' : undefined} className="flex-1 min-w-0 p-3 space-y-1">
           {content}
           {footer}
         </div>
@@ -602,7 +611,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         {centeredActions}
         {selectionOnly && !hasThumbnail && <div className="flex shrink-0 items-center p-1">{cornerAction}</div>}
         {hasThumbnail && (
-          <div className={`relative w-[118px] shrink-0 self-stretch min-h-[112px]${bare ? ' memo-thumbnail' : ''}`}>
+          <div className={`relative w-[118px] shrink-0 self-stretch${bare ? ' memo-thumbnail' : ''}`}>
             {/* 画像を帯の高さいっぱいに広げる。percent 高さ（h-full）に依存させない:
                 img は置換要素なので height:100% が解決できない環境（Mobile Safari の
                 flex 伸縮後の高さ決定など）では本来の縦横比の高さに落ち込み、横長の写真で
@@ -613,14 +622,17 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
               <img key={thumbnail} src={thumbnail} alt={activePhoto ? name + 'の写真' : ''}
                 referrerPolicy="no-referrer"
                 onError={activePhoto?.nextPhoto}
-                className="w-full self-stretch object-cover" />
+                className="w-full min-w-0 self-stretch object-cover" />
             </div>
             {cornerAction && <div className={cornerPosition}>{cornerAction}</div>}
             {compact && memoToggle}
           </div>
         )}
-        {/* (card-corner-icons) 車椅子・Wi-Fi・電源の登録アイコン（カード右下） */}
-        <FacilityCornerIcons tags={tags} />
+        {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: compact は
+            電源 ⚡・Wi-Fi 📶・車椅子 ♿ を同じデザインのチップで並べる（電源・
+            Wi-Fi は登録ありの時のみ）。施設情報の開閉に関係なく常時表示される。
+            施設情報内の電源の重複表示は削除済み */}
+        <FacilityCornerIcons tags={tags} compact />
       </div>
     )
   }
@@ -629,8 +641,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     <div
       id={cardId || undefined}
       className={`relative ${bare
-        ? "w-full text-left p-3 space-y-1.5"
-        : `w-full text-left bg-white border rounded-xl p-3 shadow-sm space-y-1.5 ${
+        ? "w-full text-left p-3 space-y-1"
+        : `w-full text-left bg-white border rounded-xl p-3 shadow-sm space-y-1 ${
             selected
               ? 'border-primary-400 ring-2 ring-primary-500'
               : 'border-slate-200'}`}`}
@@ -638,8 +650,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       {content}
       {typeBadge}
       {centeredActions}
-      {/* (card-corner-icons) 車椅子・Wi-Fi・電源の登録アイコン（カード右下） */}
-      <FacilityCornerIcons tags={tags} />
+      {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: compact は
+          電源 ⚡・Wi-Fi 📶・車椅子 ♿ を並べる（電源・Wi-Fi は登録ありの時のみ）。
+          施設情報の開閉関係なく常時表示 */}
+      <FacilityCornerIcons tags={tags} compact />
     </div>
   )
 }

@@ -22,6 +22,9 @@ import {
  * 太い線で「通れる経路」として描画されるため、凡例でも太い線のスウォッチで
  * 示す。街角整備（低い縁石）は点表示の通りやすい（緑）に対応する。
  *
+ * (2026-12-19) 凡例は折りたたみ式で、初期は閉じた状態にする
+ * （ユーザー指摘: 凡例が大きく開いたままになるのは他 UI と不統一）。
+ *
  * - 表示条件はコンポーネント内で context（AppContext）から判定する。
  *   resultKind === 'barrier_free' かつ結果が1件以上ある場合のみ表示、
  *   それ以外は null（非表示）。
@@ -61,7 +64,7 @@ const FACILITY_ITEMS = [
 
 export default function BarrierFreeLegend({ twoColumns = false }) {
   const { state } = useApp()
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   const results = state.results || []
   if (state.resultKind !== 'barrier_free' || results.length === 0) return null
 

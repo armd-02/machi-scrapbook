@@ -189,17 +189,20 @@ describe('(design-p4) 44px 未満の操作を底上げ', () => {
     expect(document.querySelector('label').className).toContain('tap-44')
   })
 
-  it('「施設情報」開閉ボタンは44px（min-h-11）', () => {
+  it('「施設情報」開閉ボタンは44px（card-compact: 疑似要素 .tap-44::before で確保）', () => {
     render(<MobileFacilityCard result={COFFEE} compact />)
     const toggle = screen.getByRole('button', { name: /施設情報/ })
-    expect(toggle.className).toContain('min-h-11')
+    // 行間の見た目は詰めたまま、タップ領域44pxは疑似要素で確保する
+    expect(toggle.className).toContain('tap-44')
+    expect(toggle.className).not.toContain('min-h-11')
   })
 
-  it('カード内の外部リンク行は44px（min-h-11）', () => {
+  it('カード内の外部リンク行は44px（card-compact: 疑似要素 .tap-44::before で確保）', () => {
     render(<MobileFacilityCard result={COFFEE} />)
     const link = document.querySelector('a[href="https://cafe.example.jp"]')
     expect(link).toBeTruthy()
-    expect(link.className).toContain('min-h-11')
+    expect(link.className).toContain('tap-44')
+    expect(link.className).not.toContain('min-h-11')
   })
 
   it('ヘッダーのメニュー（ハンバーガー）ボタンは44px（w-11 h-11）', () => {

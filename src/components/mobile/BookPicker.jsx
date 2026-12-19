@@ -21,6 +21,11 @@ export function BookPickerButton({ picker, value, book, placeholder, label, them
       onClick={() => picker.setOpen(!picker.open)}
       onKeyDown={(event) => { if (event.key === 'Escape') picker.close() }}
       className="book-picker flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 text-sm font-medium">
+      {/* (design-fix-book-button) ボタン本体は中立色。冊子のテーマ色は
+          小さな丸スウォッチだけで示す（data-book-theme から CSS 変数が解決される） */}
+      {book && (
+        <span aria-hidden="true" data-book-theme={theme ?? book.theme} className="book-picker-swatch" />
+      )}
       <span className="flex-1 truncate text-left">{name}</span>
       {/* (design-p1) 公開中の冊子 selects ボタンには 🌐 ではなく「公開」の文字バッジを添える */}
       {book?.public && (

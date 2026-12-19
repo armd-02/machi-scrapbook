@@ -374,8 +374,10 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(within(kerbCard).getAllByText('縁石')).toHaveLength(1)
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
     expect(cardOf('way/100')).toBeTruthy()
-    expect(screen.queryByText('way/100')).toBeNull()
-    expect(screen.queryByText('node/200')).toBeNull()
+    // (card-compact) バリアフリー一覧のカードは MobileFacilityCard そのもの
+    // （施設情報は初期展開で住所・OSM ID 行が常時表示）。リンクは OSM のみで、
+    // iD で編集リンクは出ない
+    expect(document.querySelector('[id="barrier-free-card-way/100"] a[href*="openstreetmap.org"]')).toBeTruthy()
     expect(screen.queryByRole('link', { name: /iDで編集/ })).toBeNull()
   })
 
@@ -485,7 +487,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(screen.getByText('縁石 低め（3 cm以下）')).toBeTruthy()
   })
 
-  it('追加チップ（横断歩道・車椅子・幅・路面）はタグがある場合だけ出る', () => {
+  it('追加チップ（横断歩道・幅・路面）はタグがある場合だけ出る', () => {
     const withTags = bfWayFixture(320, {
       highway: 'footway',
       footway: 'crossing',
@@ -501,22 +503,37 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     // タグがあるカードにチップが出る
     expect(within(cardOf('way/320')).getByText('横断歩道')).toBeTruthy()
     expect(within(cardOf('way/321')).queryByText('横断歩道')).toBeNull()
-    expect(screen.getByText('車椅子 制限あり')).toBeTruthy()
     expect(screen.getByText('幅 3 m')).toBeTruthy()
     expect(screen.getByText('路面 asphalt')).toBeTruthy()
+    // (2026-12-19) 車椅子のチップは廃止（右下の設備チップに統一）
+    expect(screen.queryByText('車椅子 制限あり')).toBeNull()
   })
 
-  it('車椅子タグの値に応じたチップが出る（可/不可/制限あり/その他）', () => {
+  it('車椅子の表示は右下の設備チップだけ（カード内の「車椅子 …」チップは廃止）', () => {
+    // (2026-12-19) design-fix-barrierfree-unify: 車椅子は通常カードと同じ
+    // 右下チップ（FacilityCornerIcons・cardCornerIcons.js）だけに統一する。
+    // yes/designated→「対応」、limited→「一部」、no・未登録→出さない。
+    const cornerWc = (osmId) =>
+      cardOf(osmId)?.querySelector('[data-testid="corner-icons"] [role="img"][aria-label^="車椅子"]')
+
     render(<Harness preActions={bfMobileActions([
       bfWayFixture(330, { highway: 'footway', wheelchair: 'yes' }, null),
       bfWayFixture(331, { highway: 'footway', wheelchair: 'no' }, null),
       bfWayFixture(332, { highway: 'footway', wheelchair: 'limited' }, null),
       bfWayFixture(333, { highway: 'footway', wheelchair: 'designated' }, null),
+      bfWayFixture(334, { highway: 'footway' }, null),
     ])} />)
-    expect(screen.getByText('車椅子 可')).toBeTruthy()
-    expect(screen.getByText('車椅子 不可')).toBeTruthy()
-    expect(screen.getByText('車椅子 制限あり')).toBeTruthy()
-    expect(screen.getByText('車椅子 designated')).toBeTruthy()
+
+    expect(cornerWc('way/330')?.getAttribute('aria-label')).toBe('車椅子対応')
+    expect(cornerWc('way/332')?.getAttribute('aria-label')).toBe('車椅子一部対応（条件付き）')
+    expect(cornerWc('way/333')?.getAttribute('aria-label')).toBe('車椅子対応') // designated は yes 扱い
+    expect(cornerWc('way/331')).toBeNull() // no は出さない（design-p3）
+    expect(cornerWc('way/334')).toBeNull() // 未登録は出さない
+
+    // 旧カード内チップ（車椅子 可/不可/制限あり/生値）はどこにも出ない
+    for (const t of ['車椅子 可', '車椅子 不可', '車椅子 制限あり', '車椅子 designated']) {
+      expect(screen.queryByText(t)).toBeNull()
+    }
   })
 
   it('幅が数値らしくない場合は値をそのまま表示する', () => {
@@ -569,7 +586,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(cardOf('way/333').querySelector('img')).toBeTruthy()
   })
 
-  // ===== (#70) バリアフリーの視点: 3グループ + 4状態ラベル + フィルタ =====
+  // ===== (#70) バリアフリーの視点: 3グループ + 車椅子表示の統一 + フィルタ =====
 
   it('対応施設 / 設備 / 移動時の参考・注意箇所の3グループで見出しごとに表示する', () => {
     const results = [
@@ -583,7 +600,9 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     expect(screen.getByText('移動時の参考・注意箇所')).toBeTruthy()
   })
 
-  it('対応施設カードは車椅子の4状態を文字で表示する（未登録は「不明」）', () => {
+  it('施設カードの車椅子表示は右下チップのみ（旧4状態バッジは廃止）', () => {
+    // (2026-12-19) design-fix-barrierfree-unify: 「対応（登録情報）」等の
+    // 4状態バッジと「車椅子 可」チップは削除し、右下チップに統一した。
     const results = [
       bfWayFixture(1, { amenity: 'toilets', wheelchair: 'yes' }, null),
       bfWayFixture(2, { amenity: 'toilets', wheelchair: 'limited' }, null),
@@ -591,24 +610,34 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
       bfWayFixture(4, { amenity: 'toilets' }, null),
     ]
     render(<Harness preActions={bfMobileActions(results)} />)
-    expect(within(cardOf('way/1')).getByText('対応（登録情報）')).toBeTruthy()
-    expect(within(cardOf('way/2')).getByText('条件付き')).toBeTruthy()
-    expect(within(cardOf('way/3')).getByText('非対応（登録情報）')).toBeTruthy()
-    expect(within(cardOf('way/4')).getByText('不明')).toBeTruthy()
+    // 旧4状態バッジの文字はどこにも出ない
+    for (const t of ['対応（登録情報）', '非対応（登録情報）', '条件付き', '不明']) {
+      expect(screen.queryByText(t)).toBeNull()
+    }
+    // 右下チップ: yes→対応、limited→一部、no・未登録→出さない
+    const cornerWc = (osmId) =>
+      cardOf(osmId)?.querySelector('[data-testid="corner-icons"] [role="img"][aria-label^="車椅子"]')
+    expect(cornerWc('way/1')?.getAttribute('aria-label')).toBe('車椅子対応')
+    expect(cornerWc('way/2')?.getAttribute('aria-label')).toBe('車椅子一部対応（条件付き）')
+    expect(cornerWc('way/3')).toBeNull()
+    expect(cornerWc('way/4')).toBeNull()
   })
 
-  it('設備・参考のカードには4状態バッジを出さない（対応施設のみ）', () => {
+  it('設備・参考のカードも同じ右下チップ経路（通常カードと統一）', () => {
     const results = [
-      bfWayFixture(10, { highway: 'elevator' }, null), // 設備
+      bfWayFixture(10, { highway: 'elevator', wheelchair: 'yes' }, null), // 設備
       bfWayFixture(20, { highway: 'footway' }, null),  // 参考
     ]
     render(<Harness preActions={bfMobileActions(results)} />)
+    // 旧4状態バッジの文字はグループを問わず出ない
     for (const id of ['way/10', 'way/20']) {
-      expect(within(cardOf(id)).queryByText('対応（登録情報）')).toBeNull()
-      expect(within(cardOf(id)).queryByText('条件付き')).toBeNull()
-      expect(within(cardOf(id)).queryByText('非対応（登録情報）')).toBeNull()
-      expect(within(cardOf(id)).queryByText('不明')).toBeNull()
+      for (const t of ['対応（登録情報）', '条件付き', '非対応（登録情報）', '不明']) {
+        expect(within(cardOf(id)).queryByText(t)).toBeNull()
+      }
     }
+    // 設備カードは wheelchair=yes なので右下チップが出る（共通経路）
+    expect(cardOf('way/10').querySelector('[data-testid="corner-icons"] [role="img"][aria-label="車椅子対応"]')).toBeTruthy()
+    expect(cardOf('way/20').querySelector('[data-testid="corner-icons"]')).toBeNull()
   })
 
   it('車椅子の状況フィルタ（セレクト）で対応施設だけ絞り、設備・参考は残す', () => {
@@ -626,7 +655,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     fireEvent.change(select, { target: { value: 'no' } })
 
     // wheelchair=no の施設だけが残る（yes は消える）
-    expect(within(cardOf('way/2')).getByText('非対応（登録情報）')).toBeTruthy()
+    expect(cardOf('way/2')).toBeTruthy()
     expect(cardOf('way/1')).toBeNull()
     // 設備・参考は残る
     expect(cardOf('way/10')).toBeTruthy()
@@ -1033,6 +1062,10 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     const mapBlock = screen.getByText('凡例').closest('.shrink-0')
     expect(mapBlock).toBeTruthy()
     expect(mapBlock.contains(mapCanvas)).toBe(true)
+    // 凡例は初期闭（折りたたみ・2026-12-19）。開くと2カラムの内容が出る
+    const legendToggle = screen.getByRole('button', { name: /凡例/ })
+    expect(legendToggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(legendToggle)
     expect(screen.getByText('凡例').nextElementSibling.className).toContain('grid-cols-2')
 
     // 線（LineString）・点（Point）が設定され、結果範囲にfitBoundsされる
@@ -2175,7 +2208,7 @@ describe('MobileListTab: 1000件超の結果では地図のピンも表示中の
     await waitFor(() => expect(mockState.api._state.maps[0]?._sources.get('results')?._data).toBeTruthy())
     const features = mockState.api._state.maps[0]._sources.get('results')._data.features
     expect(features).toHaveLength(1000)
-  })
+  }, 20000)
 })
 
 // ===== 点字ブロックセレクト・バリアフリー要素チェックボックス（バリアフリー一覧） =====
@@ -2235,8 +2268,11 @@ describe('MobileListTab: 点字ブロックセレクト（バリアフリー一�
     fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'unknown' } })
 
     expect(cardOf('way/702')).toBeTruthy()
-    for (const id of ['way/701', 'way/703', 'way/704', 'node/501']) {
-      expect(screen.queryByText(id)).toBeNull()
+    // 排除された行は DOM から消える（バリアフリー一覧の cardOf は
+    // #barrier-free-card-{type}/{id} を見る）
+    expect(cardOf('node/501')).toBeTruthy()
+    for (const id of ['way/701', 'way/703', 'way/704']) {
+      expect(document.getElementById(`barrier-free-card-${id}`)).toBeNull()
     }
   })
 

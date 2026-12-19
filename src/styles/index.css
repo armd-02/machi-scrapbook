@@ -124,6 +124,7 @@ body {
    カード右上の＋/✕ボタン（.card-action-btn）と選択用チェックボックスで使う */
 .card-action-btn::before,
 .tap-44::before {
+  /* (card-compact) 行内に埋め込むリンクでも44px領域が効くよう absolute */
   content: "";
   position: absolute;
   left: 50%;
@@ -134,6 +135,16 @@ body {
 }
 .tap-44 {
   position: relative;
+}
+
+/* 44px の領域が重なる部分では、指の真下の星を優先する。 */
+.rating-star::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
 }
 
 .card-action-btn--add {
@@ -335,11 +346,21 @@ body {
   background-color: var(--book-bg);
   background-image: radial-gradient(var(--book-dot) 1.1px, transparent 1.1px);
 }
+/* (design-fix-book-button) 冊子選択ボタンは操作部品として中立色（白×スレート）。
+   テーマ色は追随させず、ボタン内の小さな丸スウォッチ（.book-picker-swatch）
+   だけで冊子のテーマを示す。 */
 .book-picker {
-  background-color: var(--book-bg);
-  border-color: var(--book-line);
-  color: var(--book-ink);
-  box-shadow: inset 4px 0 var(--book-accent);
+  background-color: #fff;
+  border-color: #e2e8f0;
+  color: #334155;
+}
+.book-picker-swatch {
+  flex-shrink: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 9999px;
+  background-color: var(--book-accent, #a76821);
+  border: 1px solid var(--book-line, #eadfc6);
 }
 .memo-section .scrap-card::before {
   border-color: color-mix(in srgb, var(--book-accent) 45%, transparent);

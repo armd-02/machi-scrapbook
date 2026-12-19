@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cornerAmenityIcons } from '../cardCornerIcons'
+import { cornerAmenityIcons, cornerAmenityChipIcons } from '../cardCornerIcons'
 
 /**
  * (card-corner-icons) 施設カード右下の設備アイコン判定（純粋関数）
@@ -68,5 +68,32 @@ describe('cornerAmenityIcons', () => {
       wheelchair: 'yes', internet_access: 'wlan', power_supply: 'yes',
     })
     expect(icons.map((it) => it.key)).toEqual(['wheelchair', 'wifi', 'power'])
+  })
+})
+
+describe('cornerAmenityChipIcons（card-compact / design-fix-power-chip: 右下に ⚡＋📶＋♿ を並べる）', () => {
+  it('車椅子＋Wi-Fi ありなら 📶（意味文字なし）を左隣に置き、右下の Wi-Fi チップは除く', () => {
+    const icons = cornerAmenityIcons({ wheelchair: 'yes', internet_access: 'wlan' })
+    const chips = cornerAmenityChipIcons(icons)
+    expect(chips.map((it) => it.key)).toEqual(['wifi', 'wheelchair'])
+    expect(chips[0]).toEqual({ key: 'wifi', icon: '📶', label: 'Wi-Fi対応', text: '', tone: 'yes' })
+    // 車椅子チップは従来どおり（意味文字付き）
+    expect(chips[1].text).toBe('対応')
+  })
+
+  it('車椅子がない場合は電源の右に Wi-Fi を置く', () => {
+    const chips = cornerAmenityChipIcons(cornerAmenityIcons({ internet_access: 'wlan', power_supply: 'yes' }))
+    expect(chips.map(it => it.key)).toEqual(['power', 'wifi'])
+    expect(chips[1].text).toBe('')
+  })
+
+  it.each([undefined, 'no'])('Wi-Fi が %s の場合は表示しない', (internet_access) => {
+    const icons = cornerAmenityIcons({ wheelchair: 'yes', internet_access })
+    expect(cornerAmenityChipIcons(icons).map(it => it.key)).toEqual(['wheelchair'])
+  })
+
+  it('電源は Wi-Fi と車椅子の左に置く', () => {
+    const icons = cornerAmenityIcons({ wheelchair: 'yes', internet_access: 'wlan', power_supply: 'yes' })
+    expect(cornerAmenityChipIcons(icons).map(it => it.key)).toEqual(['power', 'wifi', 'wheelchair'])
   })
 })

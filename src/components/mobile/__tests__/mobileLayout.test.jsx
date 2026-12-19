@@ -1839,9 +1839,8 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     // 履歴から選んでも座標・範囲が維持される（保存済みbboxで再確認される）
     fireEvent.click(screen.getByRole('option', { name: '梅田駅（阪急電鉄）' }))
     await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄）'), { timeout: 8000 })
-    // 履歴から選んだ場合も種別が分かる表示が入力欄の近くに変出る
-    // （保存済みの kind＝事業者名。ユーザー指摘 2026-12-19）
-    expect(screen.getByTestId('place-kind-chip').textContent).toBe('阪急電鉄')
+    // 種別チップは廃止済み（design-fix-remove-labels）: 選択後も入力欄の近くには出ない
+    expect(screen.queryByTestId('place-kind-chip')).toBeNull()
     expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(2)
   }, IT_TIMEOUT)
 

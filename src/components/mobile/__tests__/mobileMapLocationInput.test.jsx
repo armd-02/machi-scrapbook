@@ -545,9 +545,8 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(input.value).toBe('梅田駅')
     expect(screen.queryByText(/検索エリアに.*を設定しました/)).toBeNull()
 
-    // 選択後も種別が分かる表示を入力欄の近くに残す（ユーザー指摘 2026-12-19）:
-    // サジェストで出た種別「駅」のチップが入力欄の近くに出続ける
-    expect(screen.getByTestId('place-kind-chip').textContent).toBe('駅')
+    // 種別チップは廃止済み（design-fix-remove-labels）: 選択後も種別表示は出ない
+    expect(screen.queryByTestId('place-kind-chip')).toBeNull()
 
     // 確定場所: 「地図で検索」タブに切替するとAreaCardが確定場所を表示
     fireEvent.click(screen.getByRole('tab', { name: '地図で検索' }))
@@ -564,11 +563,6 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     const ring = searchAreaGeometry(area, { lat: 34.7, lon: 135.5, radius: area.around.radiusM }).coordinates[0]
     expect(ring).toHaveLength(65)
     expect(overlayCoords()).toEqual(ring)
-
-    // 入力を編集すると種別チップは消える（キーワードが変わったため）
-    fireEvent.click(screen.getByRole('tab', { name: '地名・施設で探す' }))
-    fireEvent.change(getLocationInput(), { target: { value: '梅田駅 京都' } })
-    expect(screen.queryByTestId('place-kind-chip')).toBeNull()
   })
 
   it('表示中のサジェストは後着データで差し替わらず、次の入力で反映される', async () => {

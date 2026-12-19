@@ -193,33 +193,7 @@ export function wheelchairState(tags) {
   return 'unknown'
 }
 
-// (#70) wheelchair タグの4状態の日本語表示ラベル
-// 色だけに頼らず文字で示すため、各状態に明確な文字ラベルを付ける。
-export const WHEELCHAIR_STATE_LABELS = {
-  yes: '対応（登録情報）',
-  limited: '条件付き',
-  no: '非対応（登録情報）',
-  unknown: '不明'
-}
-
-// (#70) wheelchair タグの4状態のバッジ色（文字と併用。色だけに頼らない）
-export const WHEELCHAIR_STATE_CLASSES = {
-  yes: 'bg-emerald-50 text-emerald-700',
-  limited: 'bg-amber-50 text-amber-700',
-  no: 'bg-red-50 text-red-600',
-  unknown: 'bg-slate-100 text-slate-500'
-}
-
-// (#70 Y4) 詳細シート用の車椅子状態ラベル。カードのバッジ（WHEELCHAIR_STATE_LABELS）より
-// 「（登録情報）」注記を省略した短い表示（フィルタ選択肢と同じ文字列）
-export const WHEELCHAIR_STATE_DETAIL_LABELS = {
-  yes: '対応',
-  limited: '条件付き',
-  no: '非対応',
-  unknown: '不明'
-}
-
-// (#70) wheelchair タグの4状態ラベルを返す（未登録 → 「不明」）
-export function wheelchairStateLabel(tags) {
-  return WHEELCHAIR_STATE_LABELS[wheelchairState(tags)]
-}
+// (#70) wheelchair タグの4状態判定は wheelchairState のまま。
+// 4状態のカード内バッジ表示（ラベル・色クラス）は廃止済み（2026-12-19）:
+// 車椅子の表示は右下の設備チップ（cardCornerIcons.js・FacilityCornerIcons）
+// に統一し、通常カードと共通の表示経路にした（design-fix-barrierfree-unify）。

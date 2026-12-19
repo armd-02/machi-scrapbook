@@ -171,19 +171,23 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     expect(osmLink.className).toContain('underline')
   })
 
-  it('折りたたまれた施設情報を開くと OSM ID が表示され、リンクでカードは選択されない', () => {
+  it('施設情報は初期展開（card-compact）で OSM ID が表示され、リンクでカードは選択されない', () => {
     const onSelect = vi.fn()
-    render(<MobileFacilityCard result={{ ...COFFEE, type: 'way' }} onSelect={onSelect} showMapThumb />)
-    expect(screen.queryByRole('link', { name: 'way/1001' })).toBeNull()
-
+    render(<MobileFacilityCard result={{ ...COFFEE, type: 'way' }} onSelect={onSelect} showMapThumb compact />)
+    // (card-compact) compact では初期展開（住所等の主要情報が見える）
     const toggle = screen.getByRole('button', { name: '施設情報' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
     // (design-p1) 開閉記号はシェブロン1系統: 閉 ▸ / 開 ▾
-    expect(toggle.textContent).toContain('▸')
-    fireEvent.click(toggle)
     expect(toggle.textContent).toContain('▾')
     const osmLink = screen.getByRole('link', { name: 'way/1001' })
     expect(osmLink.getAttribute('href')).toBe('https://www.openstreetmap.org/way/1001')
-    fireEvent.click(osmLink)
+    // 閉じてからはみえ、開き直すと出る
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('link', { name: 'way/1001' })).toBeNull()
+    expect(toggle.textContent).toContain('▸')
+    fireEvent.click(toggle)
+    expect(toggle.textContent).toContain('▾')
+    fireEvent.click(screen.getByRole('link', { name: 'way/1001' }))
     expect(onSelect).not.toHaveBeenCalled()
   })
 
@@ -316,12 +320,12 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
       tags: { name: 'テスト店舗', amenity: 'cafe', wheelchair: 'yes' }
     }
     render(<MobileFacilityCard result={r} />)
-    expect(screen.getByText('♿ 車椅子対応')).toBeTruthy()
+    expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
   })
 
   it('(#61) wheelchair=limited / no でもそれぞれのラベルでバッジが出る', () => {
     render(<MobileFacilityCard result={{ type: 'node', id: 2, tags: { amenity: 'cafe', wheelchair: 'limited' } }} />)
-    expect(screen.getByText('♿ 車椅子一部対応')).toBeTruthy()
+    expect(screen.getByRole('img', { name: '車椅子一部対応（条件付き）' })).toBeTruthy()
     cleanup()
     render(<MobileFacilityCard result={{ type: 'node', id: 3, tags: { amenity: 'cafe', wheelchair: 'no' } }} />)
     expect(screen.getByText('♿ 車椅子非対応')).toBeTruthy()
@@ -354,7 +358,7 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
     expect(screen.getByRole('link', { name: /公式サイト/ })).toBeTruthy()
     expect(screen.getByText(/24時間営業/)).toBeTruthy()
     // wheelchairはバッジとして引き続き表示
-    expect(screen.getByText(/♿ 車椅子対応/)).toBeTruthy()
+    expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
   })
 
   describe('#78 extraBadges（バリアフリーカードのバッジ群の置き場）', () => {
@@ -382,10 +386,10 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
       expect(screen.getByText('点字ブロック 有')).toBeTruthy()
     })
 
-    it('extraBadges なければ内蔵の車椅子バッジは従来どおり出る', () => {
+    it('extraBadges がなければ車椅子は右下だけに出る', () => {
       const r = { type: 'node', id: 41, lat: 34.8, lon: 135.5, tags: { name: 'テスト店舗', amenity: 'cafe', wheelchair: 'yes' } }
       render(<MobileFacilityCard result={r} />)
-      expect(screen.getByText('♿ 車椅子対応')).toBeTruthy()
+      expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
     })
 
     it('compact（onSelect）でも「🔎 詳細」ボタンは出ない（詳細シート廃止）', () => {
@@ -461,17 +465,21 @@ describe('MobileFacilityCard: 連絡先・関連リンク（メール/FAX/SNS/Wi
     expect(wd.getAttribute('target')).toBe('_blank')
   })
 
-  it('compactでは「施設情報」を展開すると表示され、展開前は出ない', () => {
+  it('compact では施設情報は初期展開（card-compact）で連絡先リンクが見える', () => {
     render(<MobileFacilityCard result={WITH_CONTACT} onSelect={() => {}} />)
-    expect(screen.queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
-    expect(screen.queryByText(/06-9999-8888/)).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+    // 初期展開: メール・FAX・SNS・Wikipedia/Wikidata が最初から見える
+    expect(screen.getByRole('button', { name: '施設情報' }).getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('link', { name: /info@example.jp/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Facebook/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /YouTube/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Wikipediaで読む/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /Wikidataで見る/ })).toBeTruthy()
+    // 閉じると隠れ、開き直すと出る
+    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+    expect(screen.queryByRole('link', { name: /Wikipediaで読む/ })).toBeNull()
+    expect(screen.queryByText(/06-9999-8888/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+    expect(screen.getByRole('link', { name: /Wikipediaで読む/ })).toBeTruthy()
   })
 
   it('未登録なら該当行は出ない（捏造しない・ラベルも行ごとに出ない）', () => {
@@ -724,7 +732,7 @@ describe('スクラップブックボタン（第2ピース）', () => {
 })
 
 describe('MobileFacilityCard: 作業スペース系 電源・Wi-Fi', () => {
-  it('対象4種（cafe/library/internet_cafe/coworking）には電源・Wi-Fi 行が表示される', () => {
+  it('対象4種（cafe/library/internet_cafe/coworking）には Wi-Fi 行が出る。電源行は出さない（design-fix-power-chip: 右下チップに一本化）', () => {
     const targets = [
       { amenity: 'cafe' },
       { amenity: 'library' },
@@ -734,7 +742,7 @@ describe('MobileFacilityCard: 作業スペース系 電源・Wi-Fi', () => {
     for (const tags of targets) {
       cleanup()
       render(<MobileFacilityCard result={{ type: 'node', id: 40, tags: { ...tags, name: 'テスト施設' } }} />)
-      expect(screen.getByText('電源')).toBeTruthy()
+      expect(screen.queryByText('電源')).toBeNull()
       expect(screen.getByText('Wi-Fi')).toBeTruthy()
     }
   })
@@ -755,27 +763,34 @@ describe('MobileFacilityCard: 作業スペース系 電源・Wi-Fi', () => {
     }
   })
 
-  it('電源: socket 系キーが no 以外ならあり（socket:count のみでも）', () => {
-    render(<MobileFacilityCard result={{ type: 'node', id: 46, tags: { amenity: 'library', name: 'E', 'socket:count': '2' } }} />)
-    const badge = screen.getByText('⚡ あり')
-    expect(badge.className).toContain('bg-emerald-50')
+  it('電源: socket 系キーが no 以外なら右下チップに「電源あり」が出る（施設情報内の電源行はない）', () => {
+    const { container } = render(<MobileFacilityCard result={{ type: 'node', id: 46, tags: { amenity: 'library', name: 'E', 'socket:count': '2' } }} compact />)
+    expect(screen.queryByText('電源')).toBeNull()
+    const chip = screen.getByRole('img', { name: '電源あり' })
+    expect(chip.className).toContain('bg-emerald-50')
+    expect(container.querySelector('[data-testid="corner-icons"]').contains(chip)).toBe(true)
   })
 
-  it('両方未登録なら「未登録」が2つ（電源・Wi-Fi それぞれ）', () => {
+  it('両方未登録でも「未登録」は Wi-Fi だけ（電源行は廃止・design-fix-power-chip）', () => {
     render(<MobileFacilityCard result={COFFEE} />)
-    expect(screen.getAllByText('未登録')).toHaveLength(2)
+    expect(screen.getAllByText('未登録')).toHaveLength(1)
+    expect(screen.getByText('Wi-Fi')).toBeTruthy()
   })
 
   it('電源・Wi-Fi は独立に判定される（片方だけ登録されたケース）', () => {
-    // wifi あり・power 未登録
-    render(<MobileFacilityCard result={{ type: 'node', id: 49, tags: { amenity: 'cafe', name: 'H', internet_access: 'wired' } }} />)
+    // wifi あり・power 未登録: Wi-Fi 行は「あり」、電源はどこにも出ない
+    const { container: c1 } = render(<MobileFacilityCard result={{ type: 'node', id: 49, tags: { amenity: 'cafe', name: 'H', internet_access: 'wired' } }} compact />)
     expect(screen.getByText('📶 あり')).toBeTruthy()
-    expect(screen.getByText('未登録')).toBeTruthy()
+    expect(screen.queryByText('未登録')).toBeNull()
+    expect(screen.queryByRole('img', { name: '電源あり' })).toBeNull()
+    expect(c1.querySelector('[data-testid="corner-icons"]')).toBeTruthy()
     cleanup()
-    // wifi なし・power あり
-    render(<MobileFacilityCard result={{ type: 'node', id: 50, tags: { amenity: 'cafe', name: 'I', internet_access: 'no', power_supply: 'yes' } }} />)
+    // wifi なし・power あり: Wi-Fi 行は「なし」、電源は右下チップだけ（行なし）
+    render(<MobileFacilityCard result={{ type: 'node', id: 50, tags: { amenity: 'cafe', name: 'I', internet_access: 'no', power_supply: 'yes' } }} compact />)
     expect(screen.getByText('📶 なし')).toBeTruthy()
-    expect(screen.getByText('⚡ あり')).toBeTruthy()
+    expect(screen.getByRole('img', { name: '電源あり' })).toBeTruthy()
+    expect(screen.queryByText('電源')).toBeNull()
+    expect(screen.queryByText('⚡ あり')).toBeNull()
   })
 
   it('既存の表示（基本項目・- の表記）は壊れない（COFFEE: 電話・Webサイト未登録で「-」2つ）', () => {
@@ -879,12 +894,16 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
         onSelect={vi.fn()} mapImage="data:image/jpeg;base64,AAAA" />)
       const photo = await screen.findByAltText('テスト珈琲店の写真')
       expect(photo.src).toBe(thumburl)
-      expect(screen.queryByText('作者')).toBeNull()
-      expect(screen.queryByText('CC BY-SA 4.0')).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+      // (card-compact) compact かつ施設情報は初期展開: 写真がある行は出典を常時表示
       expect(screen.getByRole('link', { name: '作者' }).href).toBe(descriptionurl)
       expect(screen.getByRole('link', { name: 'CC BY-SA 4.0' }).href)
         .toBe('https://creativecommons.org/licenses/by-sa/4.0/')
+      // 開閉できること（閉じると出典も隠れる）
+      fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+      expect(screen.queryByText('作者')).toBeNull()
+      expect(screen.queryByText('CC BY-SA 4.0')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+      expect(screen.getByRole('link', { name: '作者' })).toBeTruthy()
       fireEvent.error(photo)
       expect(thumbImg(container)).toBeTruthy()
       expect(screen.queryByText(/作者/)).toBeNull()
@@ -909,7 +928,7 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
         opening_hours: 'Mo-Fr 09:00-17:00',
       },
     }
-    render(<MobileFacilityCard result={result} onSelect={onSelect} showMapThumb />)
+    render(<MobileFacilityCard result={result} onSelect={onSelect} showMapThumb compact />)
     await waitFor(() => expect(mapCapture.captureMapImage).toHaveBeenCalled())
     expect(screen.getByRole('link', { name: /Instagram/ }).getAttribute('href'))
       .toBe('https://instagram.com/coffee_shop')
@@ -917,24 +936,27 @@ describe('MobileFacilityCard: 地図サムネイル（showMapThumb）', () => {
       .toBe('https://coffee.example/')
     expect(screen.getByRole('link', { name: /X\.com/ }).getAttribute('href'))
       .toBe('https://x.com/coffee_news')
-    expect(screen.getAllByRole('link')).toHaveLength(4)
-    expect(screen.queryByText('営業時間')).toBeNull()
-    // 右下の設備アイコン（♿/📶 チップ）は常時表示。車椅子テキストバッジと
-    // Wi-Fi 行（詳細内）は折りたたみ中は出ない
-    expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
-    expect(screen.queryByText('Wi-Fi')).toBeNull()
-
+    // リンクは Instagram・X・公式サイト・電話＋OSM ID（初期展開で常時表示）
+    expect(screen.getAllByRole('link')).toHaveLength(5)
+    // (card-compact) compact では施設情報は初期展開（住所・営業時間が最初から見える）
     const details = screen.getByRole('button', { name: '施設情報' })
-    expect(details.previousElementSibling.querySelector('a').getAttribute('href')).toBe('tel:06-1234-5678')
-    fireEvent.click(details)
     expect(details.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText('営業時間')).toBeTruthy()
     expect(screen.getByText('Wi-Fi')).toBeTruthy()
-    // 詳細内の車椅子バッジ＋右下チップの2か所に ♿ が出る
-    expect(screen.getAllByText(/♿/).length).toBeGreaterThanOrEqual(2)
+    // 右下の設備アイコン（♿/📶 チップ）も常時表示
+    expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
+
+    // 閉じると主要情報も隠れる（行間の折りたたみは従来どおり動作）
     fireEvent.click(details)
+    expect(details.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByText('営業時間')).toBeNull()
+    expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
     expect(onSelect).not.toHaveBeenCalled()
+    // 開き直せば出る
+    fireEvent.click(details)
+    expect(screen.getByText('営業時間')).toBeTruthy()
+    // compact の電話行（リンク）が正しい href を持つ
+    expect(document.querySelector('a[href="tel:06-1234-5678"]')).toBeTruthy()
   })
 
   it('スクラップブック追加ボタンをクリックすると登録でき、施設選択（onSelect）は呼ばれない', async () => {
@@ -1154,7 +1176,9 @@ describe('カード右下の設備アイコン（card-corner-icons）', () => {
   const withTags = (extra) => ({ type: 'node', id: 1001, name: 'テスト珈琲店', tags: { ...COFFEE.tags, ...extra } })
 
   it('wheelchair=yes と internet_access=wlan が登録されていれば右下にアイコンが並ぶ', () => {
-    const { container } = render(<MobileFacilityCard result={withTags({ wheelchair: 'yes', internet_access: 'wlan' })} />)
+    const { container } = render(<MobileFacilityCard result={withTags({ wheelchair: 'yes', internet_access: 'wlan' })} compact />)
+    expect(screen.queryAllByText(/♿/).length).toBeLessThanOrEqual(1)
+    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     const corner = container.querySelector('[data-testid="corner-icons"]')
     expect(corner).toBeTruthy()
     // 右下の絶対配置（＋ボタンは右上なのでタップ領域に影響しない）
@@ -1162,13 +1186,32 @@ describe('カード右下の設備アイコン（card-corner-icons）', () => {
     expect(corner.className).toContain('bottom-1')
     expect(corner.className).toContain('right-1')
     expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Wi-Fi対応' })).toBeTruthy()
-    // (design-p3) 色だけに頼らない: アイコンの他に意味の文字バッジを表示する
+    // (card-compact) 右下の車椅子アイコンの左隣に 📶（車椅子と同じデザイン・
+    // 意味文字なし）。施設情報を開かなくても常時表示される。
+    // 右下の Wi-Fi チップ（文字「あり」付き）は二重表示になるため出さない。
+    const wifi = screen.getByRole('img', { name: 'Wi-Fi対応' })
+    expect(wifi.textContent).toBe('📶')
+    // (design-p3) 色だけに頼らない: 車椅子はアイコシの他に意味の文字バッジを表示する
     expect(screen.getByRole('img', { name: '車椅子対応' }).textContent).toContain('対応')
-    expect(screen.getByRole('img', { name: 'Wi-Fi対応' }).textContent).toContain('あり')
-    // 並び順: 車椅子 → Wi-Fi
+    // 並び順: Wi-Fi（左隣）→ 車椅子
     expect([...corner.children].map((el) => el.getAttribute('title')))
-      .toEqual(['車椅子対応', 'Wi-Fi対応'])
+      .toEqual(['Wi-Fi対応', '車椅子対応'])
+  })
+
+  it('車椅子が無い場合は 📶 を右端に表示する', () => {
+    const { container } = render(<MobileFacilityCard result={withTags({ internet_access: 'wlan' })} compact />)
+    expect(screen.queryAllByText(/♿/).length).toBeLessThanOrEqual(1)
+    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+    const corner = container.querySelector('[data-testid="corner-icons"]')
+    expect(corner).toBeTruthy()
+    expect([...corner.children].map((el) => el.getAttribute('title'))).toEqual(['Wi-Fi対応'])
+    expect(corner.lastElementChild.textContent).toBe('📶')
+  })
+
+  it('Wi-Fi 未登録なら 📶 は出ず、車椅子チップだけになる', () => {
+    const { container } = render(<MobileFacilityCard result={withTags({ wheelchair: 'yes' })} />)
+    const corner = container.querySelector('[data-testid="corner-icons"]')
+    expect([...corner.children].map((el) => el.getAttribute('title'))).toEqual(['車椅子対応'])
   })
 
   it('wheelchair=limited は区別できる表示（条件付きの aria-label・文字「一部」）になる', () => {
@@ -1182,9 +1225,26 @@ describe('カード右下の設備アイコン（card-corner-icons）', () => {
     expect(container.querySelector('[data-testid="corner-icons"]')).toBeNull()
   })
 
-  it('power_supply=yes なら電源アイコンも同じ並びで出る', () => {
-    render(<MobileFacilityCard result={withTags({ power_supply: 'yes' })} />)
+  it('power_supply=yes なら電源アイコンも同じ並びで出る（右下・施設情報の開閉に関係なく）', () => {
+    const { container } = render(<MobileFacilityCard result={withTags({ power_supply: 'yes', internet_access: 'wlan', wheelchair: 'yes' })} compact />)
+    // (design-fix-power-chip) 右下チップに ⚡・📶・♿ が同じデザインのピルで並ぶ（左から）
+    const corner = container.querySelector('[data-testid="corner-icons"]')
+    expect([...corner.children].map((el) => el.getAttribute('title')))
+      .toEqual(['電源あり', 'Wi-Fi対応', '車椅子対応'])
     expect(screen.getByRole('img', { name: '電源あり' })).toBeTruthy()
+    // 施設情報を閉じても常時表示（車椅子行と同じ右下位置）
+    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+    expect(container.querySelector('[data-testid="corner-icons"]')).toBeTruthy()
+    expect(screen.getByRole('img', { name: '電源あり' })).toBeTruthy()
+  })
+
+  it('電源がなし・未登録なら ⚡ チップは出ない', () => {
+    const { container: c1 } = render(<MobileFacilityCard result={withTags({ power_supply: 'no' })} compact />)
+    expect(c1.querySelector('[data-testid="corner-icons"]')).toBeNull()
+    cleanup()
+    const { container: c2 } = render(<MobileFacilityCard result={withTags({ wheelchair: 'yes' })} compact />)
+    expect([...c2.querySelector('[data-testid="corner-icons"]').children].map((el) => el.getAttribute('title')))
+      .toEqual(['車椅子対応'])
   })
 
   it('未登録（タグなし）なら右下のアイコンは出ない', () => {

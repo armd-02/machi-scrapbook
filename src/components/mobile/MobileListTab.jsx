@@ -23,7 +23,6 @@ import { ATTRIBUTE_LABELS } from '../../utils/statistics'
 import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels, barrierFreeGroup, isFootwayWay } from '../../utils/barrierFreeResults'
 import { facilityName } from '../../utils/facilityLabels'
 import { kerbDetailLabel } from '../../utils/barrierFree'
-import { wheelchairState, wheelchairStateLabel, WHEELCHAIR_STATE_CLASSES } from '../../utils/accessibility'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
@@ -1056,9 +1055,13 @@ function BarrierFreeMobileList() {
  *
  * 現行 BarrierFreeCard が組み立てていたものから「種別バッジ（バリアフリー要素等のチップ）」
  * だけを除いたものを、そのままの見た目（flex flex-wrap gap-1.5 のチップ行）で返す。
- * 残すもの: 車椅子4状態バッジ（施設グループのみ、未登録時は「不明」も表示）、点字ブロックバッジ、
- * 延長、案内信号、縁石バッジ、追加チップ（車椅子 yes/no/limited、幅、路面）。
+ * 残すもの: 点字ブロックバッジ、延長、案内信号、縁石バッジ、追加チップ（幅、路面）。
  * バッジがなければ null を返す。
+ *
+ * (2026-12-19) 車椅子の表示は右下の設備チップ（FacilityCornerIcons・
+ * cardCornerIcons.js）だけに統一した。旧実装の車椅子4状態バッジ
+ * （「対応（登録情報）」等）と「車椅子 可」チップは、右下チップとの
+ * 3重表示になるため削除した（通常カードと同じ表示経路に共通化）。
  */
 function barrierFreeBadges(result) {
   const named = !!result.name
@@ -1104,40 +1107,21 @@ function barrierFreeBadges(result) {
   const kerbBadge = isKerb ? (kerbDetail ? `縁石 ${kerbDetail}` : '縁石') : null
 
   // 追加チップ: バリアフリー関連タグがある場合だけ出す
+  // （車椅子は右下の設備チップが担うため、ここには出さない・2026-12-19）
   const extraChips = []
   if (title !== '横断歩道' && (tags.footway === 'crossing' || tags.highway === 'crossing')) extraChips.push('横断歩道')
-  if (tags.wheelchair) {
-    const wc = tags.wheelchair
-    extraChips.push(
-      wc === 'yes' ? '車椅子 可'
-        : wc === 'no' ? '車椅子 不可'
-          : wc === 'limited' ? '車椅子 制限あり'
-            : `車椅子 ${wc}`
-    )
-  }
   if (tags.width) {
     const w = tags.width
     extraChips.push(Number.isFinite(Number(w)) ? `幅 ${w} m` : `幅 ${w}`)
   }
   if (tags.surface) extraChips.push(`路面 ${tags.surface}`)
 
-  // (#70) 対応施設グループのカードにだけ車椅子の4状態バッジを出す（色だけに頼らず文字で）。
-  // wheelchair タグが未登録でも「不明」を表示する（対応施設は常に表示）。
-  const group = barrierFreeGroup(result)
-  const wheelchairStateBadge = group === 'facility'
-    ? { text: wheelchairStateLabel(tags), cls: WHEELCHAIR_STATE_CLASSES[wheelchairState(tags)] }
-    : null
-
   const hasBadges = tactileBadge != null || length != null ||
-    signals.length > 0 || kerbBadge != null || extraChips.length > 0 ||
-    wheelchairStateBadge != null
+    signals.length > 0 || kerbBadge != null || extraChips.length > 0
   if (!hasBadges) return null
 
   return (
     <div className="flex flex-wrap gap-1.5">
-      {wheelchairStateBadge && (
-        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${wheelchairStateBadge.cls}`}>{wheelchairStateBadge.text}</span>
-      )}
       {tactileBadge && (
         <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs ${tactileClass}`}>{tactileBadge}</span>
       )}

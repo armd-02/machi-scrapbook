@@ -140,9 +140,6 @@ export function QuickTopPlaceInput({
   highlight = false,
   // (#59) 同一ブロックを複数タブで描画する際（検索タブ/その他タブ）に id を衝突させない
   compound = false,
-  // 確定した場所の種別表示（「駅」「自治体」等）。候補・履歴の選択後に
-  // 入力欄近くに残して、選択後も種別が分かるようにする（ユーザー指摘 2026-12-19）
-  placeKind = null,
   id = 'quick-place-input'
 }) {
   // 入力欄で Enter を押した場合は「地名検索」ボタンと同じ動作（ジオコード実行）
@@ -166,16 +163,8 @@ export function QuickTopPlaceInput({
       <div>
         <label htmlFor={id} className="text-sm font-semibold text-slate-700">どこあたりの場所？</label>
         {id === 'quick-place-input-search' && <span className="ml-2 text-xs font-normal text-slate-600">例：高槻駅 カフェ</span>}
-        {/* 選択後の種別表示（サジェストで出た種別を入力欄近くに残す。
-            入力の編集でフック側の状態がクリアされ、消える） */}
-        {placeKind && (
-          <span
-            data-testid="place-kind-chip"
-            className="ml-2 inline-block rounded border border-primary-200 bg-primary-50 px-1.5 py-0.5 text-xs text-primary-700"
-          >
-            {placeKind}
-          </span>
-        )}
+        {/* 選択後の種別表示（placeKind チップ）は廃止: 入力欄側の表示と
+            重複するため（design-fix-remove-labels） */}
       </div>
       <div className="relative">
         <PlaceNameInput
@@ -263,15 +252,8 @@ export function QuickTopTiles({
         })}
       </div>
 
-      {/* (design-p4) 目的タイル選択中は「○○で検索中」をタイル直下に表示する。
-          別の目的タイルに切り替えると前の選択（種別）が消えてこの表示が切り替わるため、
-          変化の所在（どの目的で検索されるか）を常に追える位置に固定する。 */}
-      {selectedTileId && (
-        <p className="text-xs font-medium text-primary-700" data-testid="purpose-searching-hint">
-          「{QUICK_TILES.find((t) => t.id === selectedTileId)?.label ?? selectedTileId}」で検索中
-        </p>
-      )}
-
+      {/* 「○○で検索中」表示は廃止（design-fix-remove-labels）: どの目的でも
+          出さない。選択状態はタイル自体のハイライト（aria-pressed）で表現する */}
       {children}
       {/* 「指定した場所と種別で検索」: 施設検索を実行する唯一のエントリ
           （設定済みエリア＋タイルで検索→一覧切替。ジオコードは行わない）。

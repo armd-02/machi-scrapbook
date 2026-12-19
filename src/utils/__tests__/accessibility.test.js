@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseAccessibility, wheelchairBadge, toneOf, pickLocalized, parseBarrierFreeMeasurements, wheelchairState, wheelchairStateLabel, WHEELCHAIR_STATE_CLASSES } from '../accessibility'
+import { parseAccessibility, wheelchairBadge, toneOf, pickLocalized, parseBarrierFreeMeasurements, wheelchairState } from '../accessibility'
 
 /**
  * (#61) バリアフリータグ解釈のテスト
@@ -104,22 +104,9 @@ describe('wheelchairState (#70)', () => {
     expect(wheelchairState({ amenity: 'cafe' })).toBe('unknown')
   })
 
-  it.each([
-    ['yes', '対応（登録情報）'],
-    ['limited', '条件付き'],
-    ['no', '非対応（登録情報）'],
-    ['unknown', '不明']
-  ])('wheelchairState=%s → %s', (state, label) => {
-    expect(wheelchairStateLabel({ wheelchair: state === 'unknown' ? null : state })).toBe(label)
-  })
-
-  it('WHEELCHAIR_STATE_CLASSES は各状態に色付きクラスを持つ', () => {
-    expect(Object.keys(WHEELCHAIR_STATE_CLASSES).sort()).toEqual(['limited', 'no', 'unknown', 'yes'])
-    expect(WHEELCHAIR_STATE_CLASSES.yes).toContain('emerald')
-    expect(WHEELCHAIR_STATE_CLASSES.limited).toContain('amber')
-    expect(WHEELCHAIR_STATE_CLASSES.no).toContain('red')
-    expect(WHEELCHAIR_STATE_CLASSES.unknown).toContain('slate')
-  })
+  // (2026-12-19) 車椅子の4状態カード内バッジ表示は廃止済み
+  // （design-fix-barrierfree-unify: 右下の設備チップに統一）。
+  // wheelchairState の判定自体はフィルタ（resultFilters.js）と右下チップで使うため残る。
 })
 
 describe('parseBarrierFreeMeasurements', () => {

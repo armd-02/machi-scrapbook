@@ -1,5 +1,5 @@
 import React from 'react'
-import { cornerAmenityIcons } from '../utils/cardCornerIcons'
+import { cornerAmenityIcons, cornerAmenityChipIcons } from '../utils/cardCornerIcons'
 
 /**
  * (card-corner-icons) 施設カード右下の設備チップ（車椅子 ♿ / Wi-Fi 📶 / 電源 ⚡）。
@@ -8,6 +8,11 @@ import { cornerAmenityIcons } from '../utils/cardCornerIcons'
  *   右側の写真／地図サムネイル帯やテキストと重なっても読める。
  * - pointer-events-none なのでカードのタップ（選択）を邪魔しない。
  *   ＋ボタン（カード右上）のタップ領域には影響しない。
+ * - (card-compact) Wi-Fi・電源は施設情報を閉じていても常時表示する:
+ *   右下の車椅子アイコンと同じデザインのピルで車椅子の左側に並べ、
+ *   それぞれの登録ありの場合だけ出す（cornerAmenityChipIcons・
+ *   design-fix-power-chip）。📶 は意味文字なし、♿ は「対応/一部」、
+ *   ⚡ は「あり」の意味文字付き。
  * - 判定は純粋関数 cornerAmenityIcons（utils/cardCornerIcons.js）。
  *   「あり」だけを出す方針（design-p3）: 車椅子 no・未登録、Wi-Fi・電源の
  *   なし・未登録は出さない。車椅子 limited は「一部」と分かる表示を残す。
@@ -19,8 +24,10 @@ const TONE_CHIP_CLASSES = {
   limited: 'bg-amber-50 text-amber-700 ring-amber-300',
 }
 
-export default function FacilityCornerIcons({ tags }) {
-  const icons = cornerAmenityIcons(tags)
+export default function FacilityCornerIcons({ tags, compact = false }) {
+  const icons = compact
+    ? cornerAmenityChipIcons(cornerAmenityIcons(tags))
+    : cornerAmenityIcons(tags)
   if (icons.length === 0) return null
   return (
     <div

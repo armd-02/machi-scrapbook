@@ -1338,11 +1338,12 @@ function MemochoCard({
     <div onClick={(event) => event.stopPropagation()}>
       <div className="mb-1">
         {/* 星5つの評価行（メモ欄の上）。施設カード本体のクリック領域の外。
-            (design-p3) 登録用の星はタップ領域44px（size-11・星は中央配置） */}
+            (card-compact) 見た目の星は詰めた間隔（text-sm・gap-0）に戻し、
+            タップ領域44pxは疑似要素（.tap-44::before）で確保する */}
         <div
           role="group"
           aria-label={`${item.name}の評価`}
-          className="flex items-center gap-0"
+          className="isolate flex items-center gap-0"
         >
           {[1, 2, 3, 4, 5].map((i) => (
             <button
@@ -1352,7 +1353,7 @@ function MemochoCard({
               aria-pressed={rating === i}
               // (Issue #76) bookId を渡して所属冊子のみを評価更新する
               onClick={() => onSetRating && onSetRating(key, rating === i ? 0 : i, item.bookId)}
-              className={`grid size-11 shrink-0 place-items-center text-base leading-none rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+              className={`rating-star tap-44 before:-z-10 grid w-5 shrink-0 place-items-center text-sm leading-none rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
                 i <= rating ? 'text-amber-500' : 'text-slate-500 hover:text-amber-500'
               }`}
             >

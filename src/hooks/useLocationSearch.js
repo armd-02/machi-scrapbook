@@ -44,10 +44,9 @@ export function useLocationSearch(idPrefix = 'search') {
   const [searchError, setSearchError] = useState(null)
   // 検索エリアとして設定した場所の表示名（成功フィードバック用）
   const [areaName, setAreaName] = useState(null)
-  // 確定した場所の種別表示（「駅」「自治体」等・サジェストの種別表示と同一基準）。
-  // 候補・履歴の選択で設定し、入力の編集やエリア解除と一緒にクリアする。
-  // 入力欄近くに出して、選択後も種別が分かるようにする（ユーザー指摘 2026-12-19）
-  const [selectedPlaceKind, setSelectedPlaceKind] = useState(null)
+  // 確定した場所の種別表示（selectedPlaceKind）は廃止: 「どこあたりの場所？」
+  // ラベル横の种別チップは入力欄側の表示と重複するため削除した
+  // （design-fix-remove-labels）。履歴には kind を保存する経路は残す
   const [confirmedPlaceLabel, setConfirmedPlaceLabel] = useState(null)
   // 「検索する」で geocode → 検索エリア設定に成功したか。true の場合、
   // 場所入力欄を緑色で表示する。入力内容の編集やエラー時は解除される
@@ -218,7 +217,6 @@ export function useLocationSearch(idPrefix = 'search') {
     dispatch({ type: 'SET_BBOX', payload: bbox })
     setAreaName(displayName)
     setConfirmedPlaceLabel(placeLabel.split(/[,，]/, 1)[0].trim())
-    setSelectedPlaceKind(typeof kind === 'string' && kind.trim() !== '' ? kind.trim() : null)
     setPlaceAreaSet(true)
     setPlaceQuery(displayName)
     setAreaSetQuery(displayName)
@@ -471,7 +469,6 @@ export function useLocationSearch(idPrefix = 'search') {
     setGeocoding(true)
     setSearchError(null)
     setAreaName(null)
-    setSelectedPlaceKind(null)
     // 実行中は緑を解除。成功時のみ再度設定される（見つからなかった場合は緑にならない）
     setPlaceAreaSet(false)
     setAreaSetQuery(null)
@@ -631,7 +628,6 @@ export function useLocationSearch(idPrefix = 'search') {
     // （バグ修正: 場所側検索が前回の地図検索範囲を使う不具合）。
     setPlaceAreaSet(false)
     setAreaName(null)
-    setSelectedPlaceKind(null)
     setAreaSetQuery(null)
     search(criteria)
   }
@@ -645,7 +641,6 @@ export function useLocationSearch(idPrefix = 'search') {
     setPlaceQuery(value)
     setPlaceAreaSet(false)
     setAreaName(null)
-    setSelectedPlaceKind(null)
     setSearchError(null)
     setAreaSetQuery(null)
     dispatch({ type: 'SET_BBOX', payload: null })
@@ -692,7 +687,6 @@ export function useLocationSearch(idPrefix = 'search') {
     if (!isMunicipalityCandidate(candidate) && isBboxTooLarge(candidate.boundingbox)) {
       dispatch({ type: 'SET_BBOX', payload: null })
       setAreaName(null)
-      setSelectedPlaceKind(null)
       setPlaceAreaSet(false)
       setAreaSetQuery(null)
       setSearchError(tooLargeSearchError(candidate.name))
@@ -755,7 +749,6 @@ export function useLocationSearch(idPrefix = 'search') {
       // 解除する（入力内容と検索エリアが食い合う状態を防ぐ）
       setPlaceAreaSet(false)
       setAreaName(null)
-      setSelectedPlaceKind(null)
       setAreaSetQuery(null)
       // 地名入力のサジェスト・選択待ち候補も古いものになるためクリアする
       setSuggestCandidates([])
@@ -849,7 +842,6 @@ export function useLocationSearch(idPrefix = 'search') {
     // state
     compoundChoices, placeQuery, setPlaceQuery, placeFocused, setPlaceFocused, placeHistory, setPlaceHistory,
     searchError, setSearchError, areaName, setAreaName, placeAreaSet, setPlaceAreaSet,
-    selectedPlaceKind,
     selectedTile, setSelectedTile, selectedTemplate, setSelectedTemplate,
     topAreaTab, setTopAreaTab, scrollToLocation, setScrollToLocation, locationFlash, setLocationFlash,
     suggestCandidates, setSuggestCandidates, geocoding, setGeocoding, locating, setLocating,

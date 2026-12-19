@@ -48,3 +48,17 @@ export function cornerAmenityIcons(tags) {
   }
   return icons
 }
+
+// (design-fix-power-chip) compact（施設情報を閉じていても見える右下チップ）の
+// 並び順: 左から 電源 ⚡ → Wi-Fi 📶 → 車椅子 ♿。右端は車椅子、車椅子がなければ
+// Wi-Fi が右端。Wi-Fi は意味文字なし（📶 のみ）のピル、その他は意味文字付き。
+// 電源・Wi-Fi は cornerAmenityIcons が「あり」のみ含めるため、
+// なし・未登録ではここにも入らない。
+export function cornerAmenityChipIcons(icons) {
+  const list = icons ?? []
+  return [
+    ...list.filter(it => it.key === 'power'),
+    ...list.filter(it => it.key === 'wifi').map(it => ({ ...it, text: '' })),
+    ...list.filter(it => it.key === 'wheelchair'),
+  ]
+}

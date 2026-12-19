@@ -34,7 +34,9 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
   const phone = tags.phone || tags['contact:phone'] || ''
   const websiteUrl = safeWebsite(tags)
   const openingHours = formatOpeningHoursJa(tags.opening_hours)
-  const infoItems = keyInfoFor(item).items
+  const infoItems = keyInfoFor(item).items.filter(
+    (it) => it.key !== 'address' && it.key !== 'phone' && it.key !== 'website' && it.key !== 'wheelchair'
+  )
 
   const [detailsOpen, setDetailsOpen] = useState(false)
   // 写真／地図サムネイルは選択（展開）されてから遅延取得する（全行一斉取得しない）
@@ -48,7 +50,7 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
         selected ? 'facility-card--selected' : ''
       }`}
     >
-      <div className="min-w-0 flex-1 space-y-1.5 p-3">
+      <div className="min-w-0 flex-1 space-y-1 p-3">
         {/* コンパクト見出し（常時表示）: タップでこの行を選択/解除 */}
         <div
           role="button"
@@ -169,17 +171,18 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           できない環境では置換要素が本来の縦横比の高さに落ち込み横長写真で
           余白が出るため。 */}
       {selected && hasThumbnail && (
-        <div className="relative flex min-h-[112px] w-[118px] shrink-0 self-stretch">
+        <div className="relative flex [contain:size] w-[118px] shrink-0 self-stretch">
           <img key={thumbnail} src={thumbnail}
             alt={activePhoto ? item.name + 'の写真' : ''}
             referrerPolicy="no-referrer"
             onError={activePhoto?.nextPhoto}
-            className="w-full self-stretch object-cover" />
+            className="w-full min-w-0 self-stretch object-cover" />
         </div>
       )}
-      {/* (card-corner-icons) 車椅子・Wi-Fi・電源の登録アイコン（カード右下・
-          アプリ側 MobileFacilityCard と同じ配置） */}
-      <FacilityCornerIcons tags={tags} />
+      {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: 電源 ⚡・
+          Wi-Fi 📶・車椅子 ♿ を同じデザインのチップで並べる（電源・Wi-Fi は
+          登録ありの時のみ）。施設情報を開かなくても見える */}
+      <FacilityCornerIcons tags={tags} compact />
     </div>
   )
 }

@@ -337,7 +337,9 @@ describe('MemochoSection: メモ内の URL リンク（表示モード）', () =
     ]))
     renderSection()
 
-    expect(screen.queryByRole('link')).toBeNull()
+    // OSM ID 行のリンクは除いて見る（メモ内の URL がリンク化されないことだけを見る）
+    const memoLinks = screen.getByLabelText('テスト珈琲店のメモ').querySelectorAll('a')
+    expect(memoLinks).toHaveLength(0)
     expect(screen.getByLabelText('テスト珈琲店のメモ').textContent).toBe('www.example.com')
   })
 })
@@ -420,11 +422,15 @@ describe('MemochoSection: 評価（星5つ）', () => {
     expect(screen.getAllByRole('group', { name: /の評価$/ })).toHaveLength(2)
   })
 
-  it('(design-p3) 登録用の星ボタンはタップ領域44px（size-11）', () => {
+  it('(card-compact) 登録用の星ボタンは見た目を詰めた並びで、タップ領域44pxは疑似要素で確保', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()
     for (let i = 1; i <= 5; i++) {
-      expect(star(i).className).toContain('size-11')
+      // 44px の箱（size-11）ではなく、星そのものは小さい見た目に詰める
+      expect(star(i).className).not.toContain('size-11')
+      expect(star(i).className).toContain('text-sm')
+      // タップ領域44pxは疑似要素（.tap-44::before）で確保する
+      expect(star(i).className).toContain('tap-44')
     }
   })
 })
