@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef, useId } from 'react'
+import MemoIcon from './mobile/MemoIcon'
 import { facilityTypeLabel } from '../utils/facilityLabels'
 import { cuisineLabelOf, normalizeWheelchair, normalizeCategoryFilter } from '../utils/resultFilters'
 
@@ -95,11 +96,15 @@ export const RATING_OPTIONS = [
  *
  * アイコンはアプリ内で既に使われている表現に揃える（電源=⚡・Wi-Fi=📶 は
  * WorkspacePowerWifiSummary の集計表示、料理=🍜・カテゴリ=📁 は categories.js、
- * 車椅子=♿ はバリアフリー関連、キーワード=🔍 は検索系、
- * 評価=★ は RATING_OPTIONS と同じ星、並び順=↕️ は順序）。
+ * 車椅子=♿ はバリアフリー関連、評価=★ は RATING_OPTIONS と同じ星、
+ * 並び順=↕️ は順序）。
+ * (design-p3) キーワードの 🔍 絵文字は線画の虫眼鏡（MemoIcon search）に
+ * 置き換えた。検索アイコンは下部ナビ・公開マップの検索ボタンと同じ線画
+ * 1系統で揃える（二重表現の解消）。その他の絵文字は設備属性など「色が
+ * 意味を持つ場所」の集計表現と揃えるためそのまま。
  */
 export const FILTER_META = {
-  keyword:     { icon: '🔍', heading: 'キーワード' },
+  keyword:     { icon: <MemoIcon name="search" />, heading: 'キーワード' },
   wifi:        { icon: '📶', heading: 'Wi-Fi' },
   power:       { icon: '⚡', heading: '電源' },
   wheelchair:  { icon: '♿', heading: '車椅子' },
@@ -147,27 +152,22 @@ export function FilterHeading({ icon = null, heading = null }) {
  * @param {string|null} [heading] - 見出し文言のオーバーライド。省略時は filter 由来の
  *   見出しを使う。null を渡すと見出し文言を除去する（アイコンのみ残る）。
  *   例: キーワード行はプレースホルダ（「名前・メモで絞り込む」）で意味が伝わるため
- *   見出し文言を外し、右側をフィルタクリアのシンボル用に確保する。
- * @param {boolean} [showClearAll=false] - フィルタ全クリアのシンボル（✕）を表示するか
- * @param {Function} [onClearAll] - クリアシンボルのクリックハンドラ（フィルタ全クリア）。
- *   指定するとシンボルはテキストボックス内の右端に重ねて配置する（入力文字と
- *   重ならないよう右パディング pr-10 を常に確保するため、表示・非表示で
- *   レイアウトがずれない）。
- * @param {string} [clearAllLabel='フィルタをクリア'] - クリアシンボルの aria-label と
- *   ツールチップ（title）。シンボル単体だと「キーワードだけを消す」ようにも読めるため、
- *   このラベルで「フィルタをクリア」であることを示す。
+ *   見出し文言を外し、右側をクリアシンボル用に確保する。
+ * (design-p1) 入力欄内の ✕ は「入力クリア専用」（design-p1-symbols.md）:
+ *   入力しているときだけ出て、クリックすると入力欄の文字だけ消す。
+ *   フィルタ全クリアは文字ボタン「条件をリセット」側が担う（WorkspaceFilters 等）。
  */
-export function FilterInput({ label, value, onChange, className = 'w-full', filter = null, heading = undefined, showClearAll = false, onClearAll = null, clearAllLabel = 'フィルタをクリア' }) {
+export function FilterInput({ label, value, onChange, className = 'w-full', filter = null, heading = undefined }) {
   const meta = metaOf(filter)
   const finalHeading = heading === undefined ? meta.heading : heading
-  const hasClearAll = typeof onClearAll === 'function'
+  // 入力が無いときは ✕ を出さない（消すものが無い）
+  const hasValue = typeof value === 'string' && value !== ''
   return (
     <div className={`${className} ${ROW_CLASS}`}>
       <FilterHeading icon={meta.icon} heading={finalHeading} />
       {/* クリアシンボル用: テキストボックスを relative のラッパーで包み、シンボルは
-          ボックス内の右端に重ねる。入力文字と重ならないよう hasClearAll のときは
-          右パディング（pr-10）を常に確保するため、シンボルの出し入れでレイアウトが
-          ずれない */}
+          ボックス内の右端に重ねる。入力文字と重ならないよう右パディング（pr-10）を
+          常に確保するため、シンボルの出し入れでレイアウトがずれない */}
       <div className="relative flex-1 min-w-0">
         <input
           type="text"
@@ -175,15 +175,15 @@ export function FilterInput({ label, value, onChange, className = 'w-full', filt
           onChange={onChange}
           placeholder={label}
           aria-label={label}
-          className={`w-full min-w-0 ${FIELD_CLASS} ${hasClearAll ? 'pr-10' : ''}`}
+          className={`w-full min-w-0 ${FIELD_CLASS} pr-10`}
         />
-        {hasClearAll && showClearAll && (
+        {hasValue && (
           <button
             type="button"
-            onClick={onClearAll}
-            aria-label={clearAllLabel}
-            title={clearAllLabel}
-            className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-400 flex items-center justify-center hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            onClick={() => onChange({ target: { value: '' } })}
+            aria-label="キーワードをクリア"
+            title="入力したキーワードを消します"
+            className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-500 flex items-center justify-center hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
           >
             <span aria-hidden="true" className="text-sm leading-none">✕</span>
           </button>
@@ -413,6 +413,9 @@ function ratingValueOf(n) {
  * - 状態は従来どおり単一文字列（'all' | 'gte1'..'gte4' | 'eq5'）のままなので、
  *   絞り込みロジック（matchesRating / applyResultFilters）は変更しない。
  * - 見出しは他の行と同じ統一形式（★ 評価）。
+ * - (design-p3) 星ボタンはタップ領域44px（size-11・星は中央に配置）。
+ * - (design-p3) フィルタ適用中（'all' 以外）は星だけでなく「★n以上」／
+ *   「★5のみ」の文字バッジを常時表示し、色（点灯）だけに頼らない。
  *
  * @param {string} value - 現在の評価フィルタ値（'all' = 未選択）
  * @param {(value: string) => void} onChange - 新値を渡して呼ばれる
@@ -423,11 +426,12 @@ export function RatingStarsRow({ value, onChange, filter = 'rating', className =
   const meta = metaOf(filter)
   const selected = ratingSelectedStars(value)
   return (
-    <div className={`${className} ${ROW_CLASS}`}>
+    <div className={`${className} ${ROW_CLASS} flex-wrap`}>
       <FilterHeading icon={meta.icon} heading={meta.heading} />
-      {/* 星5つの並び: カードの★評価行と同一の見た目・操作（押した星まで★・
-          同じ星を再タップで解除）。トグルのaria-pressedは現在値と一致する星だけ */}
-      <div role="group" aria-label="評価で絞る" className="flex items-center gap-0.5">
+      {/* 星5つの並び: カードの★評価行と同一の操作（押した星まで★・
+          同じ星を再タップで解除）。タップ領域は44px（design-p3）。
+          トグルのaria-pressedは現在値と一致する星だけ */}
+      <div role="group" aria-label="評価で絞る" className="flex items-center gap-0">
         {[1, 2, 3, 4, 5].map((i) => (
           <button
             key={i}
@@ -435,7 +439,7 @@ export function RatingStarsRow({ value, onChange, filter = 'rating', className =
             aria-label={i === 5 ? '★5のみで絞り込む' : `★${i}以上で絞り込む`}
             aria-pressed={value === ratingValueOf(i)}
             onClick={() => onChange(value === ratingValueOf(i) ? 'all' : ratingValueOf(i))}
-            className={`shrink-0 text-sm leading-none p-0.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+            className={`grid size-11 shrink-0 place-items-center text-base leading-none rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
               i <= selected ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'
             }`}
           >
@@ -443,6 +447,12 @@ export function RatingStarsRow({ value, onChange, filter = 'rating', className =
           </button>
         ))}
       </div>
+      {/* 適用中の条件を文字で常時表示（design-p3: 色だけに頼らない） */}
+      {value !== 'all' && (
+        <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+          {value === 'eq5' ? '★5のみ' : `★${ratingSelectedStars(value)}以上`}
+        </span>
+      )}
     </div>
   )
 }
@@ -456,10 +466,12 @@ export function RatingStarsRow({ value, onChange, filter = 'rating', className =
  *   ドロップダウンを開閉する（aria-expanded / aria-controls）。
  *   ボタンの summary は種別と同じ表記（「料理ジャンル: すべて」／
  *   「料理ジャンル: ラーメン」）。
- * - ドロップダウン内はチェックボックスの選択肢（件数付き）。
- *   1つにチェック → そのジャンルで絞り込む（他は自動で unchecked）。
- *   チェック中のものを外す → 解除（すべて）。
- * - 「すべて解除」ボタンで選択を消せる。
+ * - ドロップダウン内の選択肢は件数付き。形は選択方式で分ける
+ *   （design-p4）: 単一選択＝ラジオボタン、複数選択（multiple）＝チェックボックス。
+ *   単一モード: 1つ選ぶ → そのジャンルで絞り込む（他は自動で解除）。
+ *   複数モード: チェックの付け外しで選択集合を作る。
+ * - 解除ボタン: 複数モードは「全て解除（0件表示）」（全外し＝選択なし＝0件）、
+ *   単一モードは「すべて表示に戻す」（絞り込みなしで全件表示）。
  * - facets が空（料理タグのある結果・アイテムが無い）ときは行ごと非表示。
  * - multiple を指定すると、'' は全選択、配列は選択中の値（空配列は選択なし）。
  *
@@ -514,7 +526,11 @@ export function FacetSelect({ groups, value, onChange, label, labelOf, icon, lab
         <div id={panelId} role="group" aria-label={`${label}の選択肢`} className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">
           <div className="flex gap-2 p-2 border-b border-slate-200">
             {multiple && <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange('')}>全て選択</button>}
-            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(multiple ? [] : '')}>{multiple ? '全て解除' : 'すべて解除'}</button>
+            {/* (design-p4) 解除ボタンの文言改善: 複数選択では全チェックを外すと
+                選択なし＝0件表示になることを文言で示す。単一選択では
+                「すべて解除」が「全部消して0件」と誤読されやすいため、
+                実態（絞り込みなしで全件表示に戻る）を明示する。 */}
+            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(multiple ? [] : '')}>{multiple ? '全て解除（0件表示）' : 'すべて表示に戻す'}</button>
           </div>
           <div className="max-h-64 overflow-y-auto">
             {groups.map((group) => (
@@ -522,7 +538,10 @@ export function FacetSelect({ groups, value, onChange, label, labelOf, icon, lab
                 {group.label && <p className="border-t border-slate-100 px-3 pt-2 text-xs font-semibold text-slate-600">{group.label}</p>}
                 {group.facets?.map((f) => (
                   <label key={f.value} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
-                    <input type="checkbox" checked={selected.includes(f.value)} onChange={(event) => {
+                    {/* (design-p4) 単一選択はラジオ・複数選択はチェックボックスと形で分ける。
+                        単一モードでは同時選択1つ（他は自動解除）なので radio が形と挙動が一致する。
+                        状態の形（'' or 値 / 配列）と onChange の契約は変更しない。 */}
+                    <input type={multiple ? 'checkbox' : 'radio'} name={multiple ? undefined : panelId} checked={selected.includes(f.value)} onChange={(event) => {
                       const checked = event.target.checked
                       if (!multiple) {
                         onChange(checked ? f.value : '')
@@ -603,7 +622,8 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
         <div id={panelId} role="group" aria-label="種別の選択肢" className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">
           <div className="flex gap-2 p-2 border-b border-slate-200">
             <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(options.map(([label]) => label))}>全て選択</button>
-            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange([])}>全て解除</button>
+            {/* (design-p4) 全チェックを外すと「種別: 選択なし」＝0件表示になることを文言で示す */}
+            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange([])}>全て解除（0件表示）</button>
           </div>
           <div className="max-h-64 overflow-y-auto">
             {options.map(([label, count]) => (

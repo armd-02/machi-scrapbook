@@ -167,6 +167,8 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     const osmLink = screen.getByRole('link', { name: 'node/1001' })
     expect(osmLink.getAttribute('href')).toBe('https://www.openstreetmap.org/node/1001')
     expect(osmLink.getAttribute('target')).toBe('_blank')
+    // (design-p2) カード内リンクは下線で通常テキストと区別可能にする
+    expect(osmLink.className).toContain('underline')
   })
 
   it('折りたたまれた施設情報を開くと OSM ID が表示され、リンクでカードは選択されない', () => {
@@ -174,7 +176,11 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     render(<MobileFacilityCard result={{ ...COFFEE, type: 'way' }} onSelect={onSelect} showMapThumb />)
     expect(screen.queryByRole('link', { name: 'way/1001' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
+    const toggle = screen.getByRole('button', { name: '施設情報' })
+    // (design-p1) 開閉記号はシェブロン1系統: 閉 ▸ / 開 ▾
+    expect(toggle.textContent).toContain('▸')
+    fireEvent.click(toggle)
+    expect(toggle.textContent).toContain('▾')
     const osmLink = screen.getByRole('link', { name: 'way/1001' })
     expect(osmLink.getAttribute('href')).toBe('https://www.openstreetmap.org/way/1001')
     fireEvent.click(osmLink)
@@ -1157,19 +1163,23 @@ describe('カード右下の設備アイコン（card-corner-icons）', () => {
     expect(corner.className).toContain('right-1')
     expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
     expect(screen.getByRole('img', { name: 'Wi-Fi対応' })).toBeTruthy()
+    // (design-p3) 色だけに頼らない: アイコンの他に意味の文字バッジを表示する
+    expect(screen.getByRole('img', { name: '車椅子対応' }).textContent).toContain('対応')
+    expect(screen.getByRole('img', { name: 'Wi-Fi対応' }).textContent).toContain('あり')
     // 並び順: 車椅子 → Wi-Fi
     expect([...corner.children].map((el) => el.getAttribute('title')))
       .toEqual(['車椅子対応', 'Wi-Fi対応'])
   })
 
-  it('wheelchair=limited は区別できる表示（条件付きの aria-label）になる', () => {
+  it('wheelchair=limited は区別できる表示（条件付きの aria-label・文字「一部」）になる', () => {
     render(<MobileFacilityCard result={withTags({ wheelchair: 'limited' })} />)
-    expect(screen.getByRole('img', { name: '車椅子一部対応（条件付き）' })).toBeTruthy()
+    const chip = screen.getByRole('img', { name: '車椅子一部対応（条件付き）' })
+    expect(chip.textContent).toContain('一部')
   })
 
-  it('wheelchair=no は「非対応」と分かる表示になる', () => {
-    render(<MobileFacilityCard result={withTags({ wheelchair: 'no' })} />)
-    expect(screen.getByRole('img', { name: '車椅子非対応' })).toBeTruthy()
+  it('wheelchair=no はチップを出さない（design-p3: 「あり」だけを出す方針に統一）', () => {
+    const { container } = render(<MobileFacilityCard result={withTags({ wheelchair: 'no' })} />)
+    expect(container.querySelector('[data-testid="corner-icons"]')).toBeNull()
   })
 
   it('power_supply=yes なら電源アイコンも同じ並びで出る', () => {

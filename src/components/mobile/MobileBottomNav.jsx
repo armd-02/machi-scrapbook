@@ -10,10 +10,10 @@ import React from 'react'
  * - 非活性タブのコンポーネントはアンマウントしない（hidden）ため、
  *   検索条件・フィルタ状態はタブ切替をまたいで保持される
  *
- * PCシェル（PcShell）は「検索」「スクラップブック」「その他」の3タブのみを表示する
- * （PCでは「一覧」は「検索」ボタンで右ペインに切り替わるため「一覧」ボタンは
- * 出さない）。`tabs` prop で表示タブを絞る。MobileShell は従来どおり
- * MOBILE_TABS（4タブ）を使用する。
+ * PCシェル（PcShell）は「検索結果」「スクラップブック」「その他」の3タブのみを
+ * 表示する（PCでは左ペインの検索が常時表示のため「検索」タブは出さず、
+ * 右ペインの一覧を表す「検索結果」タブを出す）。`tabs` prop で表示タブを絞る。
+ * MobileShell は従来どおり MOBILE_TABS（4タブ）を使用する。
  */
 
 const ICONS = {
@@ -51,9 +51,10 @@ export const MOBILE_TABS = [
   { id: 'other', label: 'その他' },
 ]
 
-// PCシェル用: 「検索」ボタンは右ペインに一覧を表示する（「一覧」ボタンは出さない）
+// PCシェル用: 「検索結果」ボタンは右ペインに一覧を表示する。ラベルとアイコンは
+// モバイルの「検索結果」タブ（design-p4: ラベルと表示のずれを解消）と同じにする
 export const PC_TABS = [
-  { id: 'search', label: '検索' },
+  { id: 'search', label: '検索結果', icon: 'list' },
   { id: 'memo', label: 'スクラップブック' },
   { id: 'other', label: 'その他' },
 ]
@@ -80,10 +81,10 @@ export default function MobileBottomNav({ active, onSelect, tabs = MOBILE_TABS }
               onClick={() => onSelect(tab.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[11px] leading-none transition-colors ${
-                isActive ? 'text-primary-600' : 'text-slate-400 hover:text-slate-600'
+                isActive ? 'text-primary-600' : 'text-slate-500 hover:text-slate-600'
               }`}
             >
-              {ICONS[tab.id]}
+              {ICONS[tab.icon ?? tab.id]}
               <span>{tab.label}</span>
             </button>
           )

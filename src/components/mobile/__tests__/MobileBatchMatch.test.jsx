@@ -96,10 +96,11 @@ beforeEach(() => {
   vi.spyOn(window, 'alert').mockImplementation(() => {})
 })
 
-describe('MobileBatchMatch: CSV取込アイコン・テンプレートダウンロード', () => {
-  it('CSV取込ボタンは 📄 アイコンを表示する', () => {
+describe('MobileBatchMatch: CSV取込・テンプレートダウンロード', () => {
+  it('CSV取込ボタンは文言のみで表示される（装飾絵文字は廃止・design-p3）', () => {
     render(<Harness><MobileBatchMatch /></Harness>)
-    expect(screen.getByText(/📄 CSV取込/)).toBeTruthy()
+    expect(screen.getByText(/CSV取込/)).toBeTruthy()
+    expect(screen.queryByText(/📄/)).toBeNull()
     expect(screen.queryByText(/📁/)).toBeNull()
   })
 

@@ -13,7 +13,7 @@ import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
 import { CMM_LAST_SYNC_KEY } from '../../../hooks/useCmmSync'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
-import { resetUnsyncedState } from '../../../utils/unsyncedFlag'
+import { resetUnsyncedState, markUnsynced } from '../../../utils/unsyncedFlag'
 import { AppContext } from '../../../context/AppContext'
 import { appReducer, createInitialState } from '../../../state/appReducer'
 
@@ -178,12 +178,59 @@ describe('バーの表示', () => {
     expect(Array.from(bookSelect().parentElement.children)).toEqual([bookSelect(), addBookButton(), share, sync])
     expect(screen.queryByText('未同期')).toBeNull()
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
-    expect(share.textContent).toBe('')
+    // (design-p1) アイコンのみのボタンに短い文字ラベルが添えられる
+    expect(share.textContent).toBe('共有')
     expect(share.querySelector('svg')).toBeTruthy()
+    expect(addBookButton().textContent).toBe('追加')
+    expect(sync.textContent).toBe('反映')
     fireEvent.click(share)
     expect(screen.getByRole('heading', { name: '共有・公開設定' })).toBeTruthy()
     expect(screen.getByText('未同期')).toBeTruthy()
     expect(screen.getByText('公開冊子がありません')).toBeTruthy()
+  })
+})
+
+describe('公開表示と共有/同期ラベル（design-p1）', () => {
+  it('操作行のボタンには短い文字ラベル（追加・共有・反映）とアイコンが出る', () => {
+    seedMemos([makeItem()])
+    renderSection()
+    expect(addBookButton().textContent).toBe('追加')
+    expect(screen.getByRole('button', { name: '共有' }).textContent).toBe('共有')
+    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
+    expect(sync.textContent).toBe('反映')
+    expect(addBookButton().querySelector('svg')).toBeTruthy()
+    expect(sync.querySelector('svg')).toBeTruthy()
+  })
+
+  it('選択中の冊子が公開中ならセレクトボタンに「公開」バッジが出る（🌐は使わない）', () => {
+    seedBooks([{ id: 'pub', name: 'カフェ', public: true }])
+    seedMemos([makeItem({ bookId: 'pub' })])
+    localStorage.setItem(BOOK_FILTER_KEY, 'pub')
+    renderSection()
+    const sel = bookSelect()
+    expect(sel.textContent).toContain('カフェ')
+    expect(sel.textContent).toContain('公開')
+    expect(sel.textContent).not.toContain('🌐')
+  })
+
+  it('非公開の冊子ならセレクトボタンに「公開」バッジが出ない', () => {
+    seedBooks([{ id: 'secret', name: 'ヒミツの冊子' }])
+    seedMemos([makeItem({ bookId: 'secret' })])
+    localStorage.setItem(BOOK_FILTER_KEY, 'secret')
+    renderSection()
+    const sel = bookSelect()
+    expect(sel.textContent).toContain('ヒミツの冊子')
+    expect(sel.textContent).not.toContain('公開')
+  })
+
+  it('未同期のときは同期ボタンに「未同期」の文字バッジが出る', () => {
+    seedBooks([{ id: 'default', name: 'デフォルト', public: true }])
+    seedMemos([makeItem({ bookId: 'default' })])
+    markUnsynced()
+    renderSection()
+    const sync = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
+    const badge = sync.querySelector('.memo-unsynced-badge')
+    expect(badge?.textContent).toBe('未同期')
   })
 })
 
@@ -274,7 +321,7 @@ describe('ブック絞り込み', () => {
     expect(screen.queryByRole('heading', { name: 'ちゅうでん公園' })).toBeNull()
   })
 
-  it('「フィルタをクリア」（✕）はブック選択も「すべて」に戻す', () => {
+  it('「条件をリセット」はブック選択も「すべて」に戻す', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ' }])
     seedMemos([
       makeItem({ bookId: 'sb_cafe' }),
@@ -284,8 +331,9 @@ describe('ブック絞り込み', () => {
 
     selectBook('sb_cafe')
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
-    // ブック選択だけでも「絞り込み中」なのでクリアシンボルが出る
-    fireEvent.click(screen.getByRole('button', { name: 'フィルタをクリア' }))
+    // ブック選択だけでも「絞り込み中」なので「条件をリセット」が出る（design-p1:
+    // 全クリアは文字ボタンに一本化）
+    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
 
     expect(screen.getByText('2件')).toBeTruthy()
     expect(bookSelect().value).toBe('all')
@@ -983,10 +1031,10 @@ describe('冊子バーの操作行と注記行', () => {
 
     const select = bookSelect()
     const sync = screen.getByRole('button', { name: '公開地図へ反映' })
-    // 同期ボタンは操作行（冊子セレクトと同じ行）の既存ボタンと同じ見た目（w-11 の memo-tool）
+    // 同期ボタンは操作行（冊子セレクトと同じ行）の既存ボタンと同じ見た目（w-12 の memo-tool）
     expect(select.parentElement.contains(sync)).toBe(true)
     expect(sync.classList.contains('memo-tool')).toBe(true)
-    expect(sync.classList.contains('w-11')).toBe(true)
+    expect(sync.classList.contains('w-12')).toBe(true)
     expect(sync.querySelector('svg')).toBeTruthy()
     const copy = screen.getByRole('button', { name: '公開マップのURLをコピー' })
     const open = screen.getByRole('button', { name: '自分の公開マップを開く' })

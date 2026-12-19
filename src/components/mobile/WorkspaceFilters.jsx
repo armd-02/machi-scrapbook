@@ -17,8 +17,6 @@ export default function WorkspaceFilters({
           filter="keyword"
           heading={null}
           className="flex-[1_1_14rem]"
-          showClearAll={filtersActive}
-          onClearAll={onClearAll}
         />
         <WifiPowerRow
           className="flex-[1_1_16rem]"
@@ -67,6 +65,16 @@ export default function WorkspaceFilters({
           <option value="desc">名前逆順</option>
         </FilterSelect>
         {children}
+        {/* (design-p1) フィルタ全クリアは文字ボタンに一本化（✕は入力クリア専用） */}
+        {filtersActive && (
+          <button
+            type="button"
+            onClick={onClearAll}
+            className="shrink-0 min-h-[44px] px-3 text-sm text-slate-500 bg-[#fffdf7] border border-slate-200 rounded-lg hover:bg-slate-100 focus-visible:outline-primary-500"
+          >
+            条件をリセット
+          </button>
+        )}
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import MobileResultsMap from './MobileResultsMap'
+import MemoIcon from './MemoIcon'
 import { boundsToBbox } from '../../utils/searchBbox'
 
 /**
@@ -161,7 +162,7 @@ export default function CollapsibleResultsMap({
             aria-expanded={visible}
             className="flex-1 min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-sm font-medium text-slate-700"
           >
-            <span>🗺️ {title}</span>
+            <span className="flex items-center gap-1.5"><MemoIcon name="map" />{title}</span>
             <span className="shrink-0 text-xs text-slate-500">{visible ? '地図を隠す' : '地図を表示'}</span>
           </button>
         )}

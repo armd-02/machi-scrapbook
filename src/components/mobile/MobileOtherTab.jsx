@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import MobileBatchMatch from './MobileBatchMatch'
 import AboutPanel from '../AboutPanel'
+import MemoIcon from './MemoIcon'
 import AchievementsSection from './AchievementsSection'
 import { useLocationSearch } from '../../hooks/useLocationSearch'
 import LocationSearchBlock from './LocationSearchBlock'
@@ -52,8 +53,10 @@ const SUBTABS = [
 // 両シェル共用のこのタブに置き、サブタブより上（常に常設）に出す。
 // (2026-12-18 入口廃止) 公開スクラップブック（/scrapbooks/）の入口は
 // 廃止し、公開スクラップマップ（/map/）1枚にする
+// (design-p3) icon は絵文字ではなく線画アイコン（MemoIcon）の名前。
+// 地図の絵文字🗺️と線画地図アイコンの二重表現をやめ、線画1系統に揃える
 const PUBLIC_LINKS = [
-  { href: '/map/', label: '公開スクラップマップ', icon: '🗺️' },
+  { href: '/map/', label: '公開スクラップマップ', icon: 'map' },
 ]
 
 export default function MobileOtherTab() {
@@ -69,7 +72,7 @@ export default function MobileOtherTab() {
           上に常設する。(2026-12-18 入口廃止) 公開スクラップマップ1枚の
           大きなカード（横幅いっぱい・アイコン上・ラベル下）にする */}
       <div className="px-3 pt-3" data-testid="other-public-links">
-        <p className="px-1 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-400">公開ページ</p>
+        <p className="px-1 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-500">公開ページ</p>
         <div className="grid grid-cols-1 gap-2">
           {PUBLIC_LINKS.map((link) => (
             <a
@@ -77,7 +80,7 @@ export default function MobileOtherTab() {
               href={link.href}
               className="min-h-24 flex flex-col items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2 py-3 text-center shadow-sm hover:bg-slate-50"
             >
-              <span aria-hidden="true" className="text-2xl leading-none">{link.icon}</span>
+              <MemoIcon name={link.icon} className="w-7 h-7" />
               <span className="text-[13px] font-bold leading-snug text-slate-700">{link.label}</span>
             </a>
           ))}

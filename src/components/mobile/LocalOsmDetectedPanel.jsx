@@ -108,7 +108,7 @@ export default function LocalOsmDetectedPanel({ results }) {
               type="button"
               aria-label="閉じる"
               onClick={() => handleDismiss(item.id)}
-              className="text-slate-400 px-1 focus-visible:outline-primary-500"
+              className="text-slate-500 px-1 focus-visible:outline-primary-500"
             >
               ✕
             </button>

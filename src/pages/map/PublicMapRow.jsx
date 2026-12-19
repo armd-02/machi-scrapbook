@@ -66,7 +66,8 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className="h-6 w-6 shrink-0" />
           <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{item.name}</h3>
           {rating > 0 && (
-            <span className="shrink-0 text-xs leading-6 text-amber-500" aria-label={`評価 ${rating} / 5`}>
+            /* (design-p3) 表示専用の星は小さく淡く（登録・フィルタ用の44px星とは別格） */
+            <span className="shrink-0 text-[10px] leading-6 text-amber-400" aria-label={`評価 ${rating} / 5`}>
               {'★'.repeat(rating)}
               {'☆'.repeat(5 - rating)}
             </span>
@@ -85,41 +86,41 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
             <div className="space-y-1">
               {memo !== '' && (
                 <p className="whitespace-pre-line break-words text-xs text-slate-600">
-                  <span className="text-slate-400">メモ</span>
+                  <span className="text-slate-500">メモ</span>
                   <span className="ml-1">{memo}</span>
                 </p>
               )}
               {item.book && (
                 <p className="break-words text-xs text-slate-600">
-                  <span className="text-slate-400">ブック</span>
+                  <span className="text-slate-500">ブック</span>
                   <span className="ml-1">{item.book}</span>
                 </p>
               )}
               {address && (
                 <p className="break-words text-xs text-slate-600">
-                  <span className="text-slate-400">住所</span>
+                  <span className="text-slate-500">住所</span>
                   <span className="ml-1">📍 {address}</span>
                 </p>
               )}
               {phone && (
                 <p className="text-xs text-slate-600">
-                  <a href={`tel:${phone}`} className="text-primary-600">
-                    <span className="text-slate-400">電話</span>
+                  <a href={`tel:${phone}`} className="text-primary-600 underline">
+                    <span className="text-slate-500">電話</span>
                     <span> 📞 {phone}</span>
                   </a>
                 </p>
               )}
               {websiteUrl && (
                 <p className="text-xs text-slate-600">
-                  <a href={websiteUrl} target="_blank" rel="noreferrer" className="break-all text-primary-600">
-                    <span className="text-slate-400">Web</span>
+                  <a href={websiteUrl} target="_blank" rel="noreferrer" className="break-all text-primary-600 underline">
+                    <span className="text-slate-500">Web</span>
                     <span> 🌐 {websiteUrl}</span>
                   </a>
                 </p>
               )}
               {openingHours && (
                 <p className="whitespace-pre-line break-words text-xs text-slate-600">
-                  <span className="text-slate-400">営業時間</span>
+                  <span className="text-slate-500">営業時間</span>
                   <span className="ml-1">{openingHours}</span>
                 </p>
               )}
@@ -129,7 +130,7 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
                 onClick={() => setDetailsOpen((open) => !open)}
                 className="flex min-h-7 items-center gap-1 text-xs font-medium text-slate-600"
               >
-                <span aria-hidden="true">{detailsOpen ? '▼' : '▶'}</span>
+                <span aria-hidden="true">{detailsOpen ? '▾' : '▸'}</span>
                 施設情報
               </button>
               {detailsOpen && infoItems.length > 0 && (

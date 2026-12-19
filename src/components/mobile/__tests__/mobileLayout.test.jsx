@@ -543,14 +543,14 @@ describe('(#59) レイアウト切替（ビューポート幅ベース）', () =
     expect(other).toBeTruthy()
     expect(other.hasAttribute('hidden')).toBe(true)
 
-    // 下部ナビ（3タブ: 検索/スクラップブック/その他）は左ペインの列内に常時表示。activeは右ペインの内容（スクラップブック）に従う
+    // 下部ナビ（3タブ: 検索結果/スクラップブック/その他）は左ペインの列内に常時表示。activeは右ペインの内容（スクラップブック）に従う
     const nav = screen.getByRole('navigation', { name: 'モバイルナビゲーション' })
     expect(left.contains(nav)).toBe(true)
-    for (const label of ['検索', 'スクラップブック', 'その他']) {
+    for (const label of ['検索結果', 'スクラップブック', 'その他']) {
       expect(within(nav).getByRole('button', { name: label })).toBeTruthy()
     }
-    // 「一覧」ボタンは出ない
-    expect(within(nav).queryByRole('button', { name: '検索結果' })).toBeNull()
+    // 旧「検索」ラベル（右ペインの一覧表示とずれていた）は出ない（design-p4）
+    expect(within(nav).queryByRole('button', { name: '検索' })).toBeNull()
     expect(tabIsCurrent('スクラップブック')).toBe(true)
 
     // 左ペイン: 一般向けトップ表示（目的タイル＋検索ボタンが在席）
@@ -2541,7 +2541,7 @@ describe('ヘッダーのハンバーガーメニュー', () => {
     }
 
     const searchMenu = openMenu()
-    expect(searchMenu.getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
+    expect(searchMenu.getByRole('menuitem', { name: /^CSVで保存/ }).disabled).toBe(true)
     expect(searchMenu.getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
     expect(searchMenu.getAllByRole('menuitem')).toHaveLength(2)
 

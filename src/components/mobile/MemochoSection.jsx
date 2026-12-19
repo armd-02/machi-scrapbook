@@ -77,9 +77,9 @@ import CmmSyncResultPanel from '../CmmSyncResultPanel'
  *     （カードの★評価行と同じ見た目・操作: 星nを押すと★N以上、同じ星を再タップで解除）
  *   - 並び順（sortDir）: 施設名で並び替え（none | asc | desc）。既定 'none' は
  *     登録順のまま。絞り込み結果（リストとメモマップのピン）に効く
- *   - 絞り込み中は見出しの件数が「全n件中 m件を表示」になり、キーワード行の入力欄の
- *     右側に全条件を一括解除するシンボル（✕・aria-label「フィルタをクリア」）が出る
- *     （右側の固定幅スロットは常時確保されるため、表示・非表示でレイアウトがずれない）
+ *   - 絞り込み中は見出しの件数が「全n件中 m件を表示」になり、フィルタ行の右側に
+ *     全条件を一括解除する文字ボタン「条件をリセット」が出る（design-p1:
+ *     入力欄内の✕は入力クリア専用・全クリアは文字ボタンに一本化）
  *
  * - スクラップブックバー（(スクラップブック) ピース2）: メモマップの上（スクロールしない
  *   固定領域）にブックの切り替え・管理バー（ScrapbookBar）を置く。
@@ -524,7 +524,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
   // いずれかの条件が有効なら「絞り込み中」（純粋関数 isMemoFilterActive＋ブック選択）
   const filtersActive = isMemoFilterActive(memoFilters) || effectiveBookFilter !== 'all'
 
-  // 「フィルタをクリア」: 従来のフィルタ条件＋ブック選択（「すべて」）をまとめてリセット
+  // 「条件をリセット」: 従来のフィルタ条件＋ブック選択（「すべて」）をまとめてリセット
   const resetMemoFilters = () => {
     setMemoFilters(DEFAULT_MEMO_FILTERS)
     selectBook('all')
@@ -745,7 +745,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               type="button"
               aria-label="閉じる"
               onClick={dismissMigrationBanner}
-              className="text-slate-400 px-1 shrink-0 focus-visible:outline-primary-500"
+              className="text-slate-500 px-1 shrink-0 focus-visible:outline-primary-500"
             >
               ✕
             </button>
@@ -983,7 +983,8 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
                 onClick={handleAddBySearch}
                 className="flex w-full min-h-11 items-center gap-2 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-primary-500"
               >
-                <span aria-hidden="true">🔍</span>検索して追加
+                {/* (design-p3) 絵文字をやめ、線画アイコン（MemoIcon）に統一 */}
+                <MemoIcon name="search" />検索して追加
               </button>
               <button
                 type="button"
@@ -991,7 +992,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
                 onClick={handleAddManual}
                 className="flex w-full min-h-11 items-center gap-2 border-t border-slate-100 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-primary-500"
               >
-                <span aria-hidden="true">✏️</span>手動で追加
+                <MemoIcon name="pencil" />手動で追加
               </button>
             </div>
           )}
@@ -1018,14 +1019,14 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
             {EMPTY_TEXT}
           </p>
         ) : filtered.length === 0 ? (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-2">
-            <p className="text-sm text-amber-800">現在の絞り込み条件に一致するアイテムはありません。</p>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center space-y-2">
+            <p className="text-sm text-slate-700">現在の絞り込み条件に一致するアイテムはありません。</p>
             <button
               type="button"
               onClick={resetMemoFilters}
-              className="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg"
+              className="min-h-[44px] px-4 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium rounded-lg"
             >
-              フィルタをリセット
+              条件をリセット
             </button>
           </div>
         ) : (
@@ -1336,11 +1337,12 @@ function MemochoCard({
   const cardFooter = (
     <div onClick={(event) => event.stopPropagation()}>
       <div className="mb-1">
-        {/* 星5つの評価行（メモ欄の上）。施設カード本体のクリック領域の外 */}
+        {/* 星5つの評価行（メモ欄の上）。施設カード本体のクリック領域の外。
+            (design-p3) 登録用の星はタップ領域44px（size-11・星は中央配置） */}
         <div
           role="group"
           aria-label={`${item.name}の評価`}
-          className="flex items-center gap-0.5"
+          className="flex items-center gap-0"
         >
           {[1, 2, 3, 4, 5].map((i) => (
             <button
@@ -1350,7 +1352,7 @@ function MemochoCard({
               aria-pressed={rating === i}
               // (Issue #76) bookId を渡して所属冊子のみを評価更新する
               onClick={() => onSetRating && onSetRating(key, rating === i ? 0 : i, item.bookId)}
-              className={`shrink-0 text-base leading-none size-6 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+              className={`grid size-11 shrink-0 place-items-center text-base leading-none rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
                 i <= rating ? 'text-amber-500' : 'text-slate-500 hover:text-amber-500'
               }`}
             >
@@ -1409,6 +1411,15 @@ function MemochoCard({
           <span className="flex-1 min-w-0 text-[11px] leading-tight text-red-700">
             削除しますか？（ごみ箱へ移動します）
           </span>
+          {/* (design-p4) 確認ボタンは「キャンセル左・実行右」の統一順。
+              タップ領域は44px（min-h-11）に底上げ */}
+          <button
+            type="button"
+            onClick={() => onConfirmDeleteHide && onConfirmDeleteHide()}
+            className="shrink-0 min-h-11 px-2.5 text-[11px] font-medium text-slate-600 hover:bg-red-100 rounded"
+          >
+            キャンセル
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -1416,16 +1427,9 @@ function MemochoCard({
               // (Issue #76) bookId を渡して所属冊子のみを削除する
               onRemove && onRemove(key, item.bookId)
             }}
-            className="shrink-0 min-h-[28px] px-2 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+            className="shrink-0 min-h-11 px-2.5 text-[11px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
           >
             削除
-          </button>
-          <button
-            type="button"
-            onClick={() => onConfirmDeleteHide && onConfirmDeleteHide()}
-            className="shrink-0 min-h-[28px] px-2 text-[11px] text-slate-600 hover:bg-red-100 rounded"
-          >
-            キャンセル
           </button>
         </div>
       )}
@@ -1463,7 +1467,9 @@ function MemochoCard({
             }}
             className="card-action-btn card-action-btn--delete"
           >
-            <MemoIcon name="trash" />
+            {/* (design-p1) 「外す」操作は検索結果・スクラップブックとも✕に統一
+                （ごみ箱アイコンは削除専用に留める） */}
+            <span aria-hidden="true" className="text-sm leading-none">✕</span>
           </button>
         ))}
         footer={cardFooter}
@@ -1602,11 +1608,13 @@ function ScrapbookBar({
         <div className={`relative flex items-center gap-2 ${pickerOpen ? 'z-30' : ''}`}>
           <BookPickerButton picker={picker} value={bookFilter} book={selected}
             placeholder="すべての冊子" label="スクラップブック" />
-          <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white"
+          {/* (design-p1) アイコンのみのボタンには短い文字ラベルを添える（追加／共有／反映） */}
+          <button type="button" className="memo-tool w-12 flex-col rounded-lg border border-slate-200 bg-white"
             aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加" onClick={() => { setPickerOpen(false); setCreating(true) }}>
             <MemoIcon name="bookAdd" />
+            <span className="memo-tool-label">追加</span>
           </button>
-          <button type="button" className="memo-tool w-11 rounded-lg border border-slate-200 bg-white"
+          <button type="button" className="memo-tool w-12 flex-col rounded-lg border border-slate-200 bg-white"
             aria-label="共有" title="共有"
             aria-expanded={shareOpen && !pickerOpen}
             onClick={() => {
@@ -1615,12 +1623,15 @@ function ScrapbookBar({
               setOpenPanel(shareOpen && !pickerOpen ? null : 'share')
             }}>
             <MemoIcon name="share" />
+            <span className="memo-tool-label">共有</span>
           </button>
+          {/* (design-p4) 操作列の並びは画面間で固定: [冊子選択][追加][共有][反映]。
+              同期（反映）ボタンは常に操作行の最後（右端）。一覧タブ（MobileListTab）も同じ並び。
           {/* (sync-button-scrapbook) 手動同期（公開地図へ反映）ボタン。共有・公開設定パネル内に
               置いていたものを操作行へ移動した（ユーザー指示 2026-12-16）。同期は全公開冊子が
               対象のため冊子ごとのパネルではなく全体側に一本化する。公開冊子が無い場合は
               無効化、同期中は二重押しできないようにする（既存の同期中状態を共有） */}
-          <button type="button" className="memo-tool relative w-11 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
+          <button type="button" className="memo-tool relative w-12 flex-col rounded-lg border border-slate-200 bg-white disabled:opacity-40"
             onClick={onSyncClick}
             disabled={!hasPublicBook || syncing}
             aria-label={syncLabel}
@@ -1630,10 +1641,11 @@ function ScrapbookBar({
             ) : (
               <MemoIcon name="sync" />
             )}
-            {/* (unsynced-indicator) 未同期の変更があることを表す小さな Dot。
-                絶対配置なのでボタンサイズ・配置は変わらない */}
+            <span className="memo-tool-label">{syncing ? '反映中' : '反映'}</span>
+            {/* (design-p1) 未同期の変更があることを表す「未同期」バッジ。
+                従来の Dot の代わりに文字でも分かる表示にする */}
             {showUnsynced && (
-              <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-primary-600" />
+              <span className="memo-unsynced-badge rounded-full bg-primary-600 px-1 text-white">未同期</span>
             )}
           </button>
           {pickerOpen && (
@@ -1694,7 +1706,7 @@ function ScrapbookBar({
                   onClick={handleCopyClick}
                   aria-label="公開マップのURLをコピー"
                   title="公開マップのURLをコピー"
-                  className="memo-tool px-2 rounded-md hover:bg-amber-100 disabled:opacity-50"
+                  className="memo-tool px-2 rounded-md hover:bg-primary-100 disabled:opacity-50"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -1716,7 +1728,7 @@ function ScrapbookBar({
                   onClick={handleOpenPublicMapClick}
                   aria-label="自分の公開マップを開く"
                   title="自分の公開マップを開く"
-                  className="memo-tool px-2 rounded-md hover:bg-amber-100 disabled:opacity-50"
+                  className="memo-tool px-2 rounded-md hover:bg-primary-100 disabled:opacity-50"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -1781,7 +1793,7 @@ function ScrapbookBar({
                     最終: {formatLastSyncAt(lastSyncAt)}
                   </span>
                 ) : (
-                  <span className="shrink-0 text-[11px] text-slate-400 whitespace-nowrap">未同期</span>
+                  <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">未同期</span>
                 )}
               </div>
             )}

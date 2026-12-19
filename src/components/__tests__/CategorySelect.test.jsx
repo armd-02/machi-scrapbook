@@ -35,7 +35,7 @@ describe('CategorySelect', () => {
     render(<Harness initial={null} />)
     const button = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(button)
-    fireEvent.click(screen.getByRole('button', { name: '全て解除' }))
+    fireEvent.click(screen.getByRole('button', { name: '全て解除（0件表示）' }))
     const checks = within(screen.getByRole('group', { name: '種別の選択肢' })).getAllByRole('checkbox')
     expect(checks.every((c) => !c.checked)).toBe(true)
     expect(screen.getByRole('status').textContent).toBe('')

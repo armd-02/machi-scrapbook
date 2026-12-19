@@ -7,8 +7,8 @@
  *
  * 検証内容:
  * - 未同期フラグが立っている＋公開冊子があるとき、aria-label / title に
- *   「未同期の変更があります」が付き、ボタン内に小さな Dot が出る
- * - 公開冊子が無いとき、表示しない（aria-label / title / Dot とも従来どおり）
+ *   「未同期の変更があります」が付き、ボタン内に「未同期」の文字バッジが出る
+ * - 公開冊子が無いとき、表示しない（aria-label / title / バッジとも従来どおり）
  * - 未同期フラグが無ければ表示しない（aria-label / title は「公開地図へ反映」）
  * - ボタンの無効化条件（公開冊子なし）は不変
  */
@@ -79,8 +79,8 @@ function ListHarness({ preActions }) {
   )
 }
 
-// 未同期 Dot（同期ボタン内の絶対配置の小さな円）を探す
-const unsyncedDot = (button) => button.querySelector('span[aria-hidden="true"].rounded-full')
+// 未同期バッジ（同期ボタン内の「未同期」文字 pill）を探す
+const unsyncedBadge = (button) => button.querySelector('.memo-unsynced-badge')
 
 beforeEach(() => {
   localStorage.clear()
@@ -100,7 +100,7 @@ afterEach(() => {
 })
 
 describe('スクラップブック画面の同期ボタン（unsynced-indicator）', () => {
-  it('未同期フラグあり＋公開冊子ありで、Dot と「未同期の変更があります」の aria-label / title が出る', () => {
+  it('未同期フラグあり＋公開冊子ありで、「未同期」バッジと「未同期の変更があります」の aria-label / title が出る', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'default', name: 'デフォルト', public: true },
     ]))
@@ -111,10 +111,10 @@ describe('スクラップブック画面の同期ボタン（unsynced-indicator�
     const sync = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
     expect(sync.disabled).toBe(false)
     expect(sync.getAttribute('title')).toBe('未同期の変更があります。公開地図へ反映')
-    expect(unsyncedDot(sync)).toBeTruthy()
+    expect(unsyncedBadge(sync)).toBeTruthy()
   })
 
-  it('未同期フラグが無ければ表示しない（aria-label / title / Dot とも従来どおり）', () => {
+  it('未同期フラグが無ければ表示しない（aria-label / title / バッジとも従来どおり）', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'default', name: 'デフォルト', public: true },
     ]))
@@ -124,7 +124,7 @@ describe('スクラップブック画面の同期ボタン（unsynced-indicator�
     const sync = screen.getByRole('button', { name: '公開地図へ反映' })
     expect(sync.disabled).toBe(false)
     expect(sync.getAttribute('title')).toBe('公開地図へ反映')
-    expect(unsyncedDot(sync)).toBeNull()
+    expect(unsyncedBadge(sync)).toBeNull()
   })
 
   it('公開冊子が無いとき、未同期フラグが立っていても表示しない（無効化条件は不変）', () => {
@@ -137,13 +137,13 @@ describe('スクラップブック画面の同期ボタン（unsynced-indicator�
 
     const sync = screen.getByRole('button', { name: '公開地図へ反映' })
     expect(sync.disabled).toBe(true)
-    expect(unsyncedDot(sync)).toBeNull()
+    expect(unsyncedBadge(sync)).toBeNull()
     expect(screen.queryByRole('button', { name: /未同期の変更/ })).toBeNull()
   })
 })
 
 describe('検索結果タブの同期ボタン（unsynced-indicator）', () => {
-  it('未同期フラグあり＋公開冊子ありで、Dot と「未同期の変更があります」の aria-label / title が出る', () => {
+  it('未同期フラグあり＋公開冊子ありで、「未同期」バッジと「未同期の変更があります」の aria-label / title が出る', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'pub', name: '公開冊子', public: true },
     ]))
@@ -153,7 +153,7 @@ describe('検索結果タブの同期ボタン（unsynced-indicator）', () => {
     const sync = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
     expect(sync.disabled).toBe(false)
     expect(sync.getAttribute('title')).toBe('未同期の変更があります。公開地図へ反映')
-    expect(unsyncedDot(sync)).toBeTruthy()
+    expect(unsyncedBadge(sync)).toBeTruthy()
   })
 
   it('未同期フラグが無ければ表示しない（aria-label / title は「公開地図へ反映」）', () => {
@@ -165,7 +165,7 @@ describe('検索結果タブの同期ボタン（unsynced-indicator）', () => {
     const sync = screen.getByRole('button', { name: '公開地図へ反映' })
     expect(sync.disabled).toBe(false)
     expect(sync.getAttribute('title')).toBe('公開地図へ反映')
-    expect(unsyncedDot(sync)).toBeNull()
+    expect(unsyncedBadge(sync)).toBeNull()
   })
 
   it('公開冊子が無いとき、未同期フラグが立っていても表示しない（無効化条件は不変）', () => {
@@ -178,10 +178,10 @@ describe('検索結果タブの同期ボタン（unsynced-indicator）', () => {
     const sync = screen.getByRole('button', { name: '公開地図へ反映' })
     expect(sync.disabled).toBe(true)
     expect(sync.getAttribute('title')).toBe('公開冊子がありません')
-    expect(unsyncedDot(sync)).toBeNull()
+    expect(unsyncedBadge(sync)).toBeNull()
   })
 
-  it('フラグを下ろすと（同期成功相当于）Dot と aria-label が消える', () => {
+  it('フラグを下ろすと（同期成功を再現）「未同期」バッジと aria-label が消える', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'pub', name: '公開冊子', public: true },
     ]))

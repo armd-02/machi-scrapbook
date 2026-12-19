@@ -58,7 +58,7 @@ function PowerWifiValue({ state, icon }) {
   }
   if (state === 'no') {
     return (
-      <span className="text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200 rounded-md px-2 py-0.5">
+      <span className="text-[11px] font-medium bg-red-50 text-red-700 border border-red-200 rounded-md px-2 py-0.5">
         {icon} なし
       </span>
     )
@@ -69,7 +69,7 @@ function PowerWifiValue({ state, icon }) {
 export function FacilityCardCheckbox({ label, checked, onChange }) {
   return (
     <label onClick={(event) => event.stopPropagation()}
-      className="shrink-0 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
+      className="tap-44 shrink-0 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
       <input type="checkbox" checked={checked} onChange={onChange} aria-label={label}
         className="w-4 h-4 accent-primary-600" />
     </label>
@@ -244,24 +244,26 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   // 帯本体クリックでも確認をキャンセルする（カード選択に渡さない）。
   const memoConfirmBand = confirmDelete && (
     <div
-      className="mt-1.5 flex items-center justify-between gap-2 px-2 py-1.5 bg-rose-50 border border-rose-200 rounded-lg"
+      className="mt-1.5 flex items-center justify-between gap-2 px-2 py-1.5 bg-red-50 border border-red-200 rounded-lg"
       onClick={(e) => { e.stopPropagation(); cancelDeleteMemo() }}
     >
-      <span className="text-xs text-rose-800">スクラップブックから削除しますか？</span>
+      <span className="text-xs text-red-800">スクラップブックから削除しますか？</span>
       <div className="flex shrink-0 gap-1.5">
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); confirmRemoveMemo() }}
-          className="text-xs font-medium text-rose-700 hover:text-rose-900 hover:bg-rose-100 rounded px-2 py-0.5"
-        >
-          削除する
-        </button>
+        {/* (design-p4) 確認ボタンは「キャンセル左・実行右」の統一順。
+            タップ領域は44px（min-h-11）に底上げ */}
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); cancelDeleteMemo() }}
-          className="text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded px-2 py-0.5"
+          className="min-h-11 px-2.5 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded"
         >
           キャンセル
+        </button>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); confirmRemoveMemo() }}
+          className="min-h-11 px-2.5 text-xs font-medium text-red-700 hover:text-red-900 hover:bg-red-100 rounded"
+        >
+          削除する
         </button>
       </div>
     </div>
@@ -312,13 +314,13 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     <>
       {!compact && (
         <p className="text-xs text-slate-600 break-words">
-          <span className="text-slate-400">種別</span>
+          <span className="text-slate-500">種別</span>
           <span className="ml-1">{typeLabel}</span>
         </p>
       )}
       {address && (
         <p className="text-xs text-slate-600 break-words">
-          <span className="text-slate-400">住所</span>
+          <span className="text-slate-500">住所</span>
           <span className="ml-1">📍 {address}</span>
         </p>
       )}
@@ -328,26 +330,27 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     <a
       href={`tel:${phone}`}
       onClick={stopOpen}
-      className="inline-flex items-center gap-1 text-xs text-primary-600"
+      /* (design-p4) カード内リンク行の高さをタップ領域44pxに底上げ */
+      className="inline-flex min-h-11 items-center gap-1 text-xs text-primary-600 underline"
     >
-      <span className="text-slate-400">電話</span>
+      <span className="text-slate-500">電話</span>
       <span>📞 {phone}</span>
     </a>
   ) : (
     <p className="text-xs text-slate-600">
-      <span className="text-slate-400">電話</span>
+      <span className="text-slate-500">電話</span>
       <span className="ml-1">-</span>
     </p>
   )
   const openingHoursRow = openingHours && (
     <p className="flex items-start gap-1 text-xs text-slate-600">
-      <span className="shrink-0 text-slate-400">営業時間</span>
+      <span className="shrink-0 text-slate-500">営業時間</span>
       <span className="min-w-0 whitespace-pre-line break-words">🕐 {openingHours}</span>
     </p>
   )
   const contactRow = contactLinks.length > 0 ? (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-      {!compact && <span className="text-slate-400">Webサイト</span>}
+      {!compact && <span className="text-slate-500">Webサイト</span>}
       {contactLinks.map(link => (
         <a
           key={link.label}
@@ -355,7 +358,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           target="_blank"
           rel="noopener noreferrer"
           onClick={stopOpen}
-          className="inline-flex items-center text-primary-600 whitespace-nowrap"
+          className="inline-flex min-h-11 items-center text-primary-600 underline whitespace-nowrap"
         >
           🌐 {link.label}
         </a>
@@ -363,20 +366,20 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     </div>
   ) : (
     <p className="text-xs text-slate-600">
-      <span className="text-slate-400">{compact ? 'Web' : 'Webサイト'}</span>{' '}
+      <span className="text-slate-500">{compact ? 'Web' : 'Webサイト'}</span>{' '}
       <span>-</span>
     </p>
   )
   const photoCredit = <FacilityPhotoCredit photo={activePhoto} onLinkClick={stopOpen} />
   const osmIdRow = /^(node|way|relation)\/[1-9]\d*$/.test(osmId) ? (
     <p className="text-xs text-slate-600">
-      <span className="text-slate-400">OpenStreetMap ID</span>
+      <span className="text-slate-500">OpenStreetMap ID</span>
       <a
         href={buildOsmElementUrl(result)}
         target="_blank"
         rel="noopener noreferrer"
         onClick={stopOpen}
-        className="ml-1 text-primary-600 break-all"
+        className="ml-1 text-primary-600 break-all underline"
       >
         {osmId}
       </a>
@@ -386,31 +389,31 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     <>
       {levelsLabel && (
         <p className="text-xs text-slate-600">
-          <span className="text-slate-400">階数</span>
+          <span className="text-slate-500">階数</span>
           <span className="ml-1">{levelsLabel}</span>
         </p>
       )}
       {feeLabel && (
         <p className="text-xs text-slate-600">
-          <span className="text-slate-400">料金</span>
+          <span className="text-slate-500">料金</span>
           <span className="ml-1">{feeLabel}</span>
         </p>
       )}
       {capacityInfo && (
         <p className="text-xs text-slate-600">
-          <span className="text-slate-400">{capacityInfo.label}</span>
+          <span className="text-slate-500">{capacityInfo.label}</span>
           <span className="ml-1">{capacityInfo.text}</span>
         </p>
       )}
       {smokingLabel && (
         <p className="text-xs text-slate-600">
-          <span className="text-slate-400">喫煙</span>
+          <span className="text-slate-500">喫煙</span>
           <span className="ml-1">{smokingLabel}</span>
         </p>
       )}
       {brandLabel && (
         <p className="text-xs text-slate-600">
-          <span className="text-slate-400">ブランド</span>
+          <span className="text-slate-500">ブランド</span>
           <span className="ml-1">{brandLabel}</span>
         </p>
       )}
@@ -420,11 +423,11 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       {pwStatus && (
         <p className="text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="inline-flex items-center gap-1">
-            <span className="text-slate-400">電源</span>
+            <span className="text-slate-500">電源</span>
             <PowerWifiValue state={pwStatus.power} icon="⚡" />
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="text-slate-400">Wi-Fi</span>
+            <span className="text-slate-500">Wi-Fi</span>
             <PowerWifiValue state={pwStatus.wifi} icon="📶" />
           </span>
         </p>
@@ -443,11 +446,11 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       {/* メール・FAX（登録がある場合のみ） */}
       {email && (
         <p className="text-xs text-slate-600 break-all">
-          <span className="text-slate-400">メール</span>
+          <span className="text-slate-500">メール</span>
           <a
             href={`mailto:${email}`}
             onClick={stopOpen}
-            className="ml-1 inline-flex items-center gap-1 text-primary-600"
+            className="ml-1 inline-flex min-h-11 items-center gap-1 text-primary-600 underline"
           >
             ✉️ {email}
           </a>
@@ -455,7 +458,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       )}
       {fax && (
         <p className="text-xs text-slate-600 break-all">
-          <span className="text-slate-400">FAX</span>
+          <span className="text-slate-500">FAX</span>
           <span className="ml-1">📠 {fax}</span>
         </p>
       )}
@@ -469,9 +472,9 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={stopOpen}
-                className="inline-flex items-center gap-1 text-primary-600"
+                className="inline-flex min-h-11 items-center gap-1 text-primary-600 underline"
               >
-                <span className="text-slate-400">{s.label}</span>
+                <span className="text-slate-500">{s.label}</span>
                 <span>{s.display}</span>
               </a>
             </li>
@@ -486,9 +489,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
             target="_blank"
             rel="noopener noreferrer"
             onClick={stopOpen}
-            className="inline-flex items-center gap-1 text-primary-600"
+            className="inline-flex min-h-11 items-center gap-1 text-primary-600 underline"
           >
-            📖 Wikipediaで読む
+            {/* (design-p3) 装飾の絵文字📖をやめ、リンク文言のみにした */}
+            Wikipediaで読む
           </a>
         </p>
       )}
@@ -499,9 +503,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
             target="_blank"
             rel="noopener noreferrer"
             onClick={stopOpen}
-            className="inline-flex items-center gap-1 text-primary-600"
+            className="inline-flex min-h-11 items-center gap-1 text-primary-600 underline"
           >
-            📄 Wikidataで見る
+            {/* (design-p3) 装飾の絵文字📄をやめ、リンク文言のみにした */}
+            Wikidataで見る
           </a>
         </p>
       )}
@@ -537,9 +542,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         type="button"
         aria-expanded={detailsOpen}
         onClick={() => setDetailsOpen((open) => !open)}
-        className="flex min-h-7 items-center gap-1 text-xs font-medium text-slate-600"
+        /* (design-p4) 「施設情報」開閉のタップ領域を44pxに底上げ */
+        className="flex min-h-11 items-center gap-1 text-xs font-medium text-slate-600"
       >
-        <span aria-hidden="true">{detailsOpen ? '▼' : '▶'}</span>
+        <span aria-hidden="true">{detailsOpen ? '▾' : '▸'}</span>
         施設情報
       </button>
       {detailsOpen && (

@@ -72,7 +72,10 @@ describe('CollapsibleResultsMap: このエリアで再検索 (onResearchArea)', 
     )
     expect(screen.queryByRole('button', { name: 'このエリアで再検索' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    // (design-p3) 見出しの絵文字🗺️は廃止: 線画の地図アイコン（svg）＋タイトル表示
+    const toggle = screen.getByRole('button', { name: /地図を表示/ })
+    expect(toggle.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+    fireEvent.click(toggle)
     expect(screen.getByRole('button', { name: 'このエリアで再検索' })).toBeTruthy()
   })
 
@@ -172,7 +175,7 @@ describe('CollapsibleResultsMap: ピンタップでの最大化解除・見出�
     expect(screen.getByRole('button', { name: '地図を最大化' })).toBeTruthy()
   })
 
-  it('表示中のパネルに「🗺️」見出しが出ない（非最大化・最大化とも。ボタンは残る）', () => {
+  it('表示中のパネルに旧絵文字見出し（🗺️ 検索結果マップ）が出ない（見出しは線画アイコン＋文言に改修済み。ボタンは残る）', () => {
     render(<Provider><CollapsibleResultsMap results={[poiA]} initiallyOpen showWindowControls /></Provider>)
     expect(screen.queryByText('🗺️ 検索結果マップ')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '地図を最大化' }))

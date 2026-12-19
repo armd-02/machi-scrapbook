@@ -70,7 +70,7 @@ describe('wheelchairBadge', () => {
 
   it.each([
     ['yes', '車椅子対応', 'emerald'],
-    ['no', '車椅子非対応', 'rose'],
+    ['no', '車椅子非対応', 'red'],
     ['limited', '車椅子一部対応', 'amber'],
     ['designated', '車椅子専用スペースあり', 'sky']
   ])('wheelchair=%s → %s', (value, text, color) => {
@@ -117,7 +117,7 @@ describe('wheelchairState (#70)', () => {
     expect(Object.keys(WHEELCHAIR_STATE_CLASSES).sort()).toEqual(['limited', 'no', 'unknown', 'yes'])
     expect(WHEELCHAIR_STATE_CLASSES.yes).toContain('emerald')
     expect(WHEELCHAIR_STATE_CLASSES.limited).toContain('amber')
-    expect(WHEELCHAIR_STATE_CLASSES.no).toContain('rose')
+    expect(WHEELCHAIR_STATE_CLASSES.no).toContain('red')
     expect(WHEELCHAIR_STATE_CLASSES.unknown).toContain('slate')
   })
 })

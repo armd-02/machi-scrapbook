@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react'
-import MemoIcon from './mobile/MemoIcon'
 import OperationNotice from './OperationNotice'
 import { useApp } from '../context/AppContext'
 import { useMemocho } from '../hooks/useMemocho'
@@ -36,6 +35,10 @@ import { loadSubmissionLinks, restoreSubmissionLinks } from '../utils/guildSubmi
  *   - 登録施設を全件削除     wipeAll でアクティブ＋ごみ箱の全件を完全削除。2段階確認（window.confirm 不使用）
  *
  * 表示中の画面に対応する操作だけを表示する。全消去は区切り線と赤字で分離する。
+ *
+ * (design-p3) メニュー項目は全項目アイコンなしで揃える。旧来の 📄（CSV）と
+ * 🗑（ごみ箱）・地図アイコン（GeoJSON）は線画アイコンの二重表現になるため
+ * 撤去済み（✕/✓/⚠️ のステータスメッセージは「色が意味を持つ場所」なので残す）。
  *
  * ODbL表記・自治体モードのファイル名prefix は旧ExportBarから引き継ぐ。
  * 保存件数表記（「3件を保存します」／フィルタ時は「全20件中、3件を保存します」）は
@@ -266,7 +269,8 @@ export default function HeaderMenu({ mode }) {
         aria-label="メニュー"
         aria-expanded={menuOpen}
         onClick={toggleMenu}
-        className="w-9 h-9 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+        /* (design-p4) ヘッダーボタンはタップ領域44px（w-11 h-11）に底上げ */
+        className="w-11 h-11 flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
       >
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false">
           <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
@@ -281,7 +285,7 @@ export default function HeaderMenu({ mode }) {
         >
           {mode === 'search' ? (
             <>
-              <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">検索結果</p>
+              <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-500">検索結果</p>
               <button
                 type="button"
                 role="menuitem"
@@ -290,8 +294,8 @@ export default function HeaderMenu({ mode }) {
                 className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
                 title="一覧をCSVとして保存します（Excelで開けます・UTF-8 BOM付き）"
               >
-                <span>📄 CSVで保存</span>
-                <span className="text-[11px] text-slate-400">{countText}</span>
+                <span>CSVで保存</span>
+                <span className="text-[11px] text-slate-500">{countText}</span>
               </button>
               <button
                 type="button"
@@ -301,18 +305,18 @@ export default function HeaderMenu({ mode }) {
                 className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
                 title="GeoJSONとして保存（QGIS等の地図ツール向け）"
               >
-                <span className="inline-flex items-center gap-1"><MemoIcon name="map" />GeoJSONで保存</span>
-                <span className="text-[11px] text-slate-400">{countText}</span>
+                <span>GeoJSONで保存</span>
+                <span className="text-[11px] text-slate-500">{countText}</span>
               </button>
               {hasResults && (
-                <p className="px-3 pb-1.5 text-[10px] text-slate-400">
+                <p className="px-3 pb-1.5 text-[10px] text-slate-500">
                   ODbL / © OpenStreetMap contributors
                 </p>
               )}
             </>
           ) : (
             <>
-              <p aria-hidden="true" className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">スクラップブック</p>
+              <p aria-hidden="true" className="px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-slate-500">スクラップブック</p>
               <button
                 type="button"
                 role="menuitem"
@@ -322,7 +326,7 @@ export default function HeaderMenu({ mode }) {
                 title="スクラップブックをJSONファイルとして書き出します（再読み込み用）"
               >
                 <span>バックアップを保存（JSON）</span>
-                <span className="text-[11px] text-slate-400">{items.length}件（ごみ箱を含む）</span>
+                <span className="text-[11px] text-slate-500">{items.length}件（ごみ箱を含む）</span>
               </button>
               <button
                 type="button"
@@ -333,7 +337,7 @@ export default function HeaderMenu({ mode }) {
                 title="スクラップブックをCSVとして書き出します（末尾に memo/rating 列を追加・ごみ箱のアイテムは除外）"
               >
                 <span>登録施設をCSVで保存</span>
-                <span className="text-[11px] text-slate-400">{active.length}件</span>
+                <span className="text-[11px] text-slate-500">{active.length}件</span>
               </button>
               <button
                 type="button"
@@ -343,7 +347,7 @@ export default function HeaderMenu({ mode }) {
                 title="スクラップブックのJSONファイルを読み込んで合流します"
               >
                 <span>バックアップを読み込む</span>
-                <span className="text-[11px] text-slate-400">JSONファイルを選択</span>
+                <span className="text-[11px] text-slate-500">JSONファイルを選択</span>
               </button>
               <button
                 type="button"
@@ -354,7 +358,7 @@ export default function HeaderMenu({ mode }) {
                 title="自分の公開冊子を サーバーから復元します（読み取り専用。サーバーへの書き込みなし）"
               >
                 <span>公開冊子を復元</span>
-                <span className="text-[11px] text-slate-400">{cmmRestore.restoring ? '復元中…' : 'サーバーから読み込み'}</span>
+                <span className="text-[11px] text-slate-500">{cmmRestore.restoring ? '復元中…' : 'サーバーから読み込み'}</span>
               </button>
               <button
                 type="button"
@@ -363,8 +367,8 @@ export default function HeaderMenu({ mode }) {
                 className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
                 title="ごみ箱（論理削除されたアイテム）を表示・復元します"
               >
-                <span>🗑 ごみ箱</span>
-                <span className="text-[11px] text-slate-400">{trashCount}件</span>
+                <span>ごみ箱</span>
+                <span className="text-[11px] text-slate-500">{trashCount}件</span>
               </button>
               <div className="border-t border-slate-200" />
               <button

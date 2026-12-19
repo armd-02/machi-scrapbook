@@ -6,7 +6,7 @@
   z-index: 0;
 }
 
-/* 全面表示では地図パネルの見出し行（🗺️ 公開マップ）は不要 */
+/* 全面表示では地図パネルの見出し行（地図タイトル）は不要 */
 .public-map-pane--full .results-map-panel > div:first-child {
   display: none;
 }

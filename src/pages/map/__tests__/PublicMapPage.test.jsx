@@ -702,9 +702,19 @@ describe('探索モード（userid なし）', () => {
       expect((await screen.findByRole('alert')).textContent).toContain('読み込めませんでした')
       expect(screen.queryByText(emptyMessage)).toBeNull()
     }
-    expect(screen.queryByRole('button', { name: 'フィルタをリセット' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '条件をリセット' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '← 一覧に戻る' }))
     expect(await screen.findByText(BOOK)).toBeTruthy()
+  })
+
+  it('点灯しないナビ（PublicDiscoveryNav）を出さない（design-p1: books タブ廃止の残骸）', async () => {
+    // /map/ はどのナビタブにも対応しないため、現在は現在地をヘッダータイトルで示す。
+    // 旧く current="memo"/"books" の残骸ナビが点灯しない状態で出ないことを固定する
+    mockFetch({ books: [makeBook()], memos: [makeMemo()] })
+    setUrl('/map/')
+    render(<PublicMapPage />)
+    await screen.findByText(BOOK)
+    expect(screen.queryByLabelText('スクラップブックと公開ページ')).toBeNull()
   })
 
   it('全公開冊子がカードで一覧表示され、件数と所有者が出る', async () => {
@@ -750,7 +760,9 @@ describe('探索モード（userid なし）', () => {
     })
     expect(await screen.findByText('該当する冊子はありません。')).toBeTruthy()
     expect(screen.getByText('施設名やメモは冊子を開いてから検索できます。')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
+    // フィルタバーのリセットボタンと0件案内のリセットボタンが出る（design-p1）。
+    // どちらも同じリセット処理なのでどちらでもよい
+    fireEvent.click(screen.getAllByRole('button', { name: '条件をリセット' })[0])
     expect(await screen.findByText('カフェ集')).toBeTruthy()
     expect(screen.getByText('公開中の全2冊子（収録施設 合計5件）')).toBeTruthy()
   })
@@ -944,6 +956,17 @@ describe('エラー', () => {
     })
   })
 
+  it('再取得ボタンは赤ではなく中立色（design-p2: 赤は破壊とエラーのみ）', async () => {
+    mockFetch({ status: 404, errorBody: { error: 'ユーザーが見つかりません' } })
+    setUrl('/map/?userid=u1')
+    render(<PublicMapPage />)
+
+    await screen.findByRole('alert')
+    const btn = screen.getByRole('button', { name: '再取得する' })
+    expect(btn.className).not.toContain('bg-red')
+    expect(btn.className).toContain('bg-white')
+  })
+
   it('詳細表示での取得失敗も role="alert" で表示される', async () => {
     mockFetch({
       status: 404,
@@ -1064,7 +1087,8 @@ describe('ピースG2: フィルタ・スクラップブック追加', () => {
     expect(await screen.findByText('現在の絞り込み条件に一致するアイテムはありません。')).toBeTruthy()
     expect(screen.queryByText('テスト珈琲店')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'フィルタをリセット' }))
+    // design-p1: 全クリアは文字ボタン「条件をリセット」（フィルタバーと0件案内の2箇所）
+    fireEvent.click(screen.getAllByRole('button', { name: '条件をリセット' })[0])
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     expect(screen.getByText('1件')).toBeTruthy()
   })
@@ -1276,8 +1300,14 @@ describe('公開マップ: コンパクト行＋スクロール連動の選択�
     await screen.findByText('テスト珈琲店')
     const row = document.getElementById('map-card-node/2002')
     fireEvent.click(row.querySelector('.pm-row-head'))
-    fireEvent.click(screen.getByRole('button', { name: '施設リストを折りたたむ' }))
+    // (design-p1) 開閉記号はシェブロン1系統（▸/▾）。展開中は▾
+    const collapseBtn = screen.getByRole('button', { name: '施設リストを折りたたむ' })
+    expect(collapseBtn.textContent).toContain('▾')
+    fireEvent.click(collapseBtn)
     expect(document.querySelector('.pm-window').dataset.collapsed).toBe('true')
+    // 折りたたみ後はボタンが「施設リストを開く」に変わり、記号は▸になる
+    const expandBtn = screen.getByRole('button', { name: '施設リストを開く' })
+    expect(expandBtn.textContent).toContain('▸')
     fireEvent.click(screen.getByRole('button', { name: '施設リストの位置を戻す' }))
     expect(document.querySelector('.pm-window').dataset.collapsed).toBe('false')
     expect(row.className).toContain('facility-card--selected')
@@ -1723,7 +1753,7 @@ it('公開冊子の詳細を一括選択・解除し、複数の項目で絞り�
   fireEvent.click(screen.getByRole('button', { name: /絞り込み/ }))
   fireEvent.click(screen.getByRole('button', { name: '詳細で絞り込む' }))
   const group = within(screen.getByRole('group', { name: '詳細の選択肢' }))
-  fireEvent.click(group.getByRole('button', { name: '全て解除' }))
+  fireEvent.click(group.getByRole('button', { name: '全て解除（0件表示）' }))
   expect(screen.queryByText('ラーメン店')).toBeNull()
   fireEvent.click(group.getByRole('checkbox', { name: 'ラーメン（1件）' }))
   expect(screen.getByText('ラーメン店')).toBeTruthy()
@@ -1773,6 +1803,10 @@ describe('探索モード: 評価（public-map-index-ui）', () => {
     expect(screen.getByText('未評価')).toBeTruthy()
     // 星ボタンは各カードに5つずつ（aria-label で識別できる）
     expect(screen.getAllByRole('button', { name: '☆5つ星で評価' })).toHaveLength(2)
+    // (design-p3) 登録用の星はタップ領域44px（size-11）
+    for (let n = 1; n <= 5; n++) {
+      expect(screen.getAllByRole('button', { name: `☆${n}つ星で評価` })[0].className).toContain('size-11')
+    }
   })
 
   it('探索モードの books.php には匿名評価トークン（rater_token）を付けて取得する', async () => {

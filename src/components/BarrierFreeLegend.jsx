@@ -74,7 +74,7 @@ export default function BarrierFreeLegend({ twoColumns = false }) {
         className="mb-1 flex w-full items-center justify-between text-xs font-semibold text-slate-700"
       >
         凡例
-        <span aria-hidden="true" className="text-slate-400">{open ? '▲' : '▼'}</span>
+        <span aria-hidden="true" className="text-slate-500">{open ? '▾' : '▸'}</span>
       </button>
       {open && (
       <div className={`space-y-2 ${twoColumns ? 'grid grid-flow-col grid-cols-2 gap-x-3' : ''}`}>
@@ -91,7 +91,7 @@ export default function BarrierFreeLegend({ twoColumns = false }) {
               />
               <div>
                 {ROUTE_ITEM.label}
-                <div className="text-slate-400">{ROUTE_ITEM.note}</div>
+                <div className="text-slate-500">{ROUTE_ITEM.note}</div>
               </div>
             </li>
             {PASSABILITY_ITEMS.map((item) => (
@@ -115,7 +115,7 @@ export default function BarrierFreeLegend({ twoColumns = false }) {
               />
               <div>
                 スロープ
-                <div className="text-slate-400">濃い方が高い位置</div>
+                <div className="text-slate-500">濃い方が高い位置</div>
               </div>
             </li>
           </ul>

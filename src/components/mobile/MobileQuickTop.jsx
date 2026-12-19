@@ -263,6 +263,15 @@ export function QuickTopTiles({
         })}
       </div>
 
+      {/* (design-p4) 目的タイル選択中は「○○で検索中」をタイル直下に表示する。
+          別の目的タイルに切り替えると前の選択（種別）が消えてこの表示が切り替わるため、
+          変化の所在（どの目的で検索されるか）を常に追える位置に固定する。 */}
+      {selectedTileId && (
+        <p className="text-xs font-medium text-primary-700" data-testid="purpose-searching-hint">
+          「{QUICK_TILES.find((t) => t.id === selectedTileId)?.label ?? selectedTileId}」で検索中
+        </p>
+      )}
+
       {children}
       {/* 「指定した場所と種別で検索」: 施設検索を実行する唯一のエントリ
           （設定済みエリア＋タイルで検索→一覧切替。ジオコードは行わない）。
@@ -334,7 +343,7 @@ export function QuickSearchTemplates({ selected, onSearch, disabled }) {
             disabled={disabled}
             aria-pressed={selected?.id === template.id}
             onClick={() => onSearch(template)}
-            className="flex min-h-[44px] items-center gap-3 scrap-paper p-3 text-left hover:bg-amber-50 aria-pressed:border-amber-600 aria-pressed:bg-amber-100 disabled:opacity-50"
+            className="flex min-h-[44px] items-center gap-3 scrap-paper p-3 text-left hover:bg-primary-100 aria-pressed:border-primary-600 aria-pressed:bg-primary-100 disabled:opacity-50"
           >
             <span className="text-xl" aria-hidden="true">{template.icon}</span>
             <span>

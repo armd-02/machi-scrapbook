@@ -1,6 +1,21 @@
 @import "tailwindcss";
 
 /*
+ * === 色の役割表（design-p2-7）===
+ * UI 全体で色の役割を次のように固定する。新規部品の追加時もこの表に従うこと。
+ *
+ * - primary（茶・--color-primary-*）: 主要操作（CTA）と選択中状態。
+ *     選択チップ・選択タイル・主要ボタンは必ず primary 系を使う。
+ * - amber: 評価（星★）と種別バッジのみ。選択・リセット・CTA には使わない。
+ * - 緑（emerald/green）: 成功フィードバックと「あり」（対応・完了）状態のみ。
+ *     追加・保存などの操作ボタンには使わない（primary か中立色へ）。
+ * - 赤（red のみ・rose は廃止）: 破壊的操作（削除）とエラーのみ。
+ *     データの再取得などの再試行ボタンは中立色（slate/白背景）にする。
+ * - 青（blue）: リンクと地図の機能色（ピン・検索範囲矩形・バリアフリー点）。
+ *     カード内のリンクは下線（underline）か青で、通常テキストと区別可能にする。
+ * - slate: 小さい文字（text-xs 以下）は text-slate-500 以上を下限とする
+ *     （slate-300/400 の薄文字は使わない。星の未選択グリフなどは例外）。
+ *
  * primary パレット: 茶色〜琥珀色の暖色系（スクラップブック調のクリーム紙地＋茶色文字に合わせる）。
  * 白文字とのコントラスト: 600（#9c5d1e）≈ 4.9:1、700 以上 ≈ 7:1 で WCAG AA（通常テキスト）を満たす。
  * 500（フォーカスリング等UI部品）≈ 3.6:1 で非テキストAA（3:1）を満たす。
@@ -100,6 +115,25 @@ body {
   display: grid;
   place-items: center;
   border-radius: 9999px;
+  /* (design-p4) 見た目は32pxのまま、タップ領域だけ44pxに底上げする
+     （疑似要素で命中領域を広げる。レイアウトには影響しない） */
+  position: relative;
+}
+
+/* (design-p4) 見た目を変えずにタップ領域を44×44に広げる共通クラス。
+   カード右上の＋/✕ボタン（.card-action-btn）と選択用チェックボックスで使う */
+.card-action-btn::before,
+.tap-44::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+.tap-44 {
+  position: relative;
 }
 
 .card-action-btn--add {
@@ -410,6 +444,11 @@ body {
   font-size: 0.875rem;
   font-weight: 500;
 }
+/* (design-p1) 操作行のアイコンボタンに添える短い文字ラベルと未同期バッジ。
+   .memo-tool はレイヤ外でユーティリティより優先度が高いため、
+   フォントサイズはここで上書きする */
+.memo-tool .memo-tool-label { font-size: 0.625rem; line-height: 1.2; }
+.memo-unsynced-badge { font-size: 0.5625rem; line-height: 1.5; }
 .memo-tool[aria-expanded="true"], .memo-tool[aria-pressed="true"] {
   background-color: #fef3c7;
   border-color: #d6ae65;

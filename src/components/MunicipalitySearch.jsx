@@ -271,7 +271,7 @@ export default function MunicipalitySearch({ variant = 'pc', locationOnly = fals
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white text-left flex items-center justify-between"
           >
             <span className="font-medium text-slate-800">{selectedPrefName}</span>
-            <span className="text-xs text-slate-400">変更 ▾</span>
+            <span className="text-xs text-slate-500">変更 ▾</span>
           </button>
         )}
         {/* 従来のセレクトは視覚的に隠したまま残す（キーボード・スクリーンリーダーのフォールバック） */}
@@ -318,7 +318,7 @@ export default function MunicipalitySearch({ variant = 'pc', locationOnly = fals
                 className="absolute z-10 mt-1 w-full max-h-60 overflow-auto bg-white border border-slate-300 rounded-lg shadow-sm py-1"
               >
                 {candidates.length === 0 ? (
-                  <li className="px-3 py-2 text-sm text-slate-400">該当する市区町村がありません</li>
+                  <li className="px-3 py-2 text-sm text-slate-500">該当する市区町村がありません</li>
                 ) : (
                   candidates.map((m, i) => (
                     <li key={m.code}>
@@ -357,7 +357,7 @@ export default function MunicipalitySearch({ variant = 'pc', locationOnly = fals
               onPurposeChange={(p) => updateMunicipalitySearch('purpose', p || '')}
             />
             {category && (
-              <p className="mt-1.5 text-[11px] text-slate-400">
+              <p className="mt-1.5 text-[11px] text-slate-500">
                 ※ 掲載は OpenStreetMap（OSM）の登録情報です。すべての施設が登録されているとは限りません。
               </p>
             )}
@@ -402,7 +402,7 @@ export default function MunicipalitySearch({ variant = 'pc', locationOnly = fals
           <p className="text-xs text-slate-600">
             📍 {selectedMun.displayName || selectedMun.name}とその周辺（BBOX）
           </p>
-          <p className="text-xs text-slate-400 font-mono mt-1">
+          <p className="text-xs text-slate-500 font-mono mt-1">
             {selectedMun.bbox.south.toFixed(4)}, {selectedMun.bbox.west.toFixed(4)}
             〜{selectedMun.bbox.north.toFixed(4)}, {selectedMun.bbox.east.toFixed(4)}
           </p>

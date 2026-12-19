@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import MemoIcon from './mobile/MemoIcon'
 import { useApp } from '../context/AppContext'
 
 /**
@@ -38,7 +39,9 @@ function AboutPanel() {
           href="/manual/"
           className="flex-1 flex items-center justify-center min-h-[44px] px-3 text-sm font-semibold rounded-lg border border-primary-200 bg-white text-primary-700 hover:bg-primary-50"
         >
-          📖 使い方マニュアル
+          {/* (design-p3) 絵文字📖をやめた。隣接する「プライバシーポリシー」が
+              アイコン無しのため、ボタン組はアイコン無しで揃える */}
+          使い方マニュアル
         </a>
         <a
           href="/privacy/"
@@ -86,7 +89,8 @@ function AboutPanel() {
               </div>
               
               <div className="bg-blue-50 border border-blue-200 rounded p-2.5">
-                <p className="font-medium text-blue-800 mb-1">🔍 「見つからない」の意味</p>
+                {/* (design-p3) 検索の絵文字🔍をやめ、線画アイコン（MemoIcon search）に統一 */}
+                <p className="font-medium text-blue-800 mb-1 flex items-center gap-1"><MemoIcon name="search" />「見つからない」の意味</p>
                 <p className="text-[11px]">
                   検索結果が0件でも、<b>OpenStreetMapに未登録とは限りません</b>。
                   以下の可能性があります：

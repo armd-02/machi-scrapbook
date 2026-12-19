@@ -30,9 +30,9 @@
  *   同じ星を再タップで解除）。
  *   状態はスクラップブックローカル（resultFilters とは無関係、アンマウントで初期化・
  *   保存データに影響しない）。絞り込み中は件数が「全M件中、N件を表示」になり、
- *   キーワード行の入力欄の右側に「フィルタをクリア」シンボル（✕）が出て、クリックで
- *   全条件を一括解除できる（右側の固定幅スロットは常時確保されるため表示・非表示で
- *   レイアウトがずれない）。絞り込みで0件ならリセット案内が出る
+ *   「条件をリセット」文字ボタンが出て、クリックで全条件を一括解除できる（design-p1:
+ *   入力欄内の✕は入力クリア専用・全クリアは文字ボタンに一本化）。
+ *   絞り込みで0件ならリセット案内が出る
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -419,6 +419,14 @@ describe('MemochoSection: 評価（星5つ）', () => {
     // aria-label（「…の評価」）でスコープを絞って数える
     expect(screen.getAllByRole('group', { name: /の評価$/ })).toHaveLength(2)
   })
+
+  it('(design-p3) 登録用の星ボタンはタップ領域44px（size-11）', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
+    renderSection()
+    for (let i = 1; i <= 5; i++) {
+      expect(star(i).className).toContain('size-11')
+    }
+  })
 })
 
 describe('MemochoSection: 地図サムネイル', () => {
@@ -460,12 +468,13 @@ describe('MemochoSection: カードのごみ箱ボタン（2段階確認・論�
     // スクラップブック内では「登録済み」トグルは出ない
     expect(screen.queryByRole('button', { name: /登録済み/ })).toBeNull()
 
-    // 1回目のごみ箱タップ: 確認帯のみ表示。ストアは変わらない
+    // 1回目のタップ: 確認帯のみ表示。ストアは変わらない
     const deleteBtn = screen.getByRole('button', { name: 'テスト珈琲店をスクラップブックから削除' })
     // 見た目は施設カードの「登録済み」ボタンと同一（共通クラス card-action-btn--delete、index.css に定義）
     expect(deleteBtn.className).toContain('card-action-btn')
     expect(deleteBtn.className).toContain('card-action-btn--delete')
-    expect(deleteBtn.querySelector('svg')).toBeTruthy()
+    // (design-p1) 「外す」操作の記号は✕（ごみ箱アイコンは完全削除専用に留める）
+    expect(deleteBtn.textContent).toContain('✕')
     fireEvent.click(deleteBtn)
     expect(screen.getByText(/削除しますか？/)).toBeTruthy()
     expect(screen.getByText(/ごみ箱へ移動します/)).toBeTruthy()
@@ -615,7 +624,7 @@ const cuisineHeader = () => screen.queryByRole('button', { name: 'ジャンル�
 const cuisineGroup = () => screen.queryByRole('group', { name: 'ジャンルの選択肢' })
 // 選択肢のチェックボックス（件数付きラベル）
 const cuisineCheck = (name) => within(cuisineGroup()).getByRole('checkbox', { name })
-const clearCuisines = () => fireEvent.click(within(cuisineGroup()).getByRole('button', { name: '全て解除' }))
+const clearCuisines = () => fireEvent.click(within(cuisineGroup()).getByRole('button', { name: '全て解除（0件表示）' }))
 const selectAllCuisines = () => fireEvent.click(within(cuisineGroup()).getByRole('button', { name: '全て選択' }))
 const keywordInput = () => screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
 
@@ -667,9 +676,9 @@ describe('MemochoSection: フィルタバー', () => {
     expect(cuisineCheck('ラーメン（2件）').checked).toBe(true)
     expect(cuisineCheck('寿司（1件）').checked).toBe(true)
 
-    // フィルタ未適用: 全6件表示・件数は「6件」・クリアシンボルは非表示（スロットは確保済み）
+    // フィルタ未適用: 全6件表示・件数は「6件」・リセットボタンは非表示
     expect(screen.getByText('6件')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '条件をリセット' })).toBeNull()
     for (const name of ['カフェA', 'カフェB', 'ラーメンC', 'ラーメンE', '寿司D', 'みらい公園']) {
       expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
     }
@@ -887,6 +896,32 @@ describe('MemochoSection: フィルタバー', () => {
     expect(screen.getByText('全6件中、4件を表示')).toBeTruthy()
   })
 
+  it('(design-p3) 評価フィルタの星はタップ領域44px・適用中は「★n以上」の文字バッジを常時表示', () => {
+    seedFilterItems()
+    renderSection()
+    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
+
+    // 星5つのタップ領域は44px（size-11）
+    for (let n = 1; n <= 5; n++) {
+      expect(ratingStar(n).className).toContain('size-11')
+    }
+    // 未適用のときは文字バッジは出ない（星ボタン5つのみ）
+    expect(within(ratingGroup().parentElement).queryByText('★3以上')).toBeNull()
+
+    // ★3 を押す → 行内に「★3以上」の文字バッジが出る（色だけに頼らない）
+    fireEvent.click(ratingStar(3))
+    expect(within(ratingGroup().parentElement).getByText('★3以上')).toBeTruthy()
+
+    // ★5 に切り替える → バッジは「★5のみ」になる
+    fireEvent.click(ratingStar(5))
+    expect(within(ratingGroup().parentElement).getByText('★5のみ')).toBeTruthy()
+    expect(within(ratingGroup().parentElement).queryByText('★5以上')).toBeNull()
+
+    // 同じ星（★5）でもう一度押して解除 → バッジは消える
+    fireEvent.click(ratingStar(5))
+    expect(within(ratingGroup().parentElement).queryByText('★5のみ')).toBeNull()
+  })
+
   it('キーワード: 名前を対象に部分一致する（大小文字無視）', () => {
     seedFilterItems()
     renderSection()
@@ -957,7 +992,7 @@ describe('MemochoSection: フィルタバー', () => {
     expect(screen.getByText('全6件中、1件を表示')).toBeTruthy()
   })
 
-  it('絞り込み結果が0件のときは案内文と「フィルタをリセット」が出る、リセットで全件に戻る', () => {
+  it('絞り込み結果が0件のときは案内文と「条件をリセット」が出る、リセットで全件に戻る', () => {
     seedFilterItems()
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
@@ -971,7 +1006,14 @@ describe('MemochoSection: フィルタバー', () => {
       expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
     }
 
-    fireEvent.click(screen.getByRole('button', { name: 'フィルタをリセット' }))
+    // (design-p2) リセットは中立色: amber（評価・種別バッジ専用）を使わない
+    for (const btn of screen.getAllByRole('button', { name: '条件をリセット' })) {
+      expect(btn.className).not.toContain('amber')
+    }
+
+    // design-p1: 全クリアは文字ボタン「条件をリセット」（フィルタバーと0件案内の2箇所）。
+    // どちらも同じリセット処理なのでどちらでもよい
+    fireEvent.click(screen.getAllByRole('button', { name: '条件をリセット' })[0])
     expect(screen.getByText('6件')).toBeTruthy()
     expect(wcCheck().checked).toBe(false)
     // 星ボタンは全て解除（「すべて」に戻る）
@@ -981,13 +1023,13 @@ describe('MemochoSection: フィルタバー', () => {
     expect(screen.getByRole('heading', { name: 'カフェA（デフォルト）' })).toBeTruthy()
   })
 
-  it('絞り込み中はキーワード行の右側に「フィルタをクリア」シンボル（✕）が出て、クリックで全5条件が一括解除される', () => {
+  it('絞り込み中は「条件をリセット」文字ボタンが出て、クリックで全5条件が一括解除される（design-p1）', () => {
     seedFilterItems()
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
-    // 絞り込みしていないときはクリアシンボルが出ない（スロット幅は確保済み）
-    expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
+    // 絞り込みしていないときはリセットボタンが出ない
+    expect(screen.queryByRole('button', { name: '条件をリセット' })).toBeNull()
 
     // 全5条件（キーワード・WiFi・車椅子・料理・評価）を同時に適用する
     fireEvent.change(keywordInput(), { target: { value: 'ラーメン' } })
@@ -1005,16 +1047,10 @@ describe('MemochoSection: フィルタバー', () => {
     }
     expect(screen.getByText('全6件中、1件を表示')).toBeTruthy()
 
-    // クリアシンボルが出て、クリックで全条件が一度に解除される
-    const clearBtn = screen.getByRole('button', { name: 'フィルタをクリア' })
-    expect(clearBtn).toBeTruthy()
-    // シンボルはテキストボックス内の右端に重ねて配置され、
-    // ツールチップ（title）と aria-label で「フィルタをクリア」であることを示す
-    const kwInput = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
-    expect(clearBtn.parentElement).toBe(kwInput.parentElement)
-    expect(kwInput.className).toContain('pr-10')
-    expect(clearBtn.title).toBe('フィルタをクリア')
-    fireEvent.click(clearBtn)
+    // 全クリアは文字ボタン「条件をリセット」（✕は入力クリア専用）
+    const resetBtn = screen.getByRole('button', { name: '条件をリセット' })
+    expect(resetBtn).toBeTruthy()
+    fireEvent.click(resetBtn)
 
     // キーワードが空になり、全条件（チップ・星）が解除され、全件が表示される
     expect(keywordInput().value).toBe('')
@@ -1029,21 +1065,26 @@ describe('MemochoSection: フィルタバー', () => {
     for (const name of ['カフェA', 'カフェB', 'ラーメンC', 'ラーメンE', '寿司D', 'みらい公園']) {
       expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
     }
-    expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '条件をリセット' })).toBeNull()
   })
 
-  it('キーワード行にフィルタを適用するとクリアボタンが出る（未使用時は出ない）', () => {
+  it('キーワードを入力すると入力欄の✕（キーワードをクリア）が出て、クリックで入力だけ消える', () => {
     seedFilterItems()
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     const kw = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
-    // フィルタ未使用: クリアボタンは出ない
-    expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
+    // 入力が無いとき: 入力欄の✕は出ない（design-p1: 消すものが無い）
+    expect(screen.queryByRole('button', { name: 'キーワードをクリア' })).toBeNull()
 
-    // フィルタを1つ適用 → クリアボタンが出る
+    // 入力が有るとき: ✕が出て、クリックで入力だけ消える
     fireEvent.change(kw, { target: { value: 'ラーメン' } })
-    expect(screen.getByRole('button', { name: 'フィルタをクリア' })).toBeTruthy()
+    const clearBtn = screen.getByRole('button', { name: 'キーワードをクリア' })
+    expect(clearBtn.parentElement).toBe(kw.parentElement)
+    expect(clearBtn.title).toBe('入力したキーワードを消します')
+    fireEvent.click(clearBtn)
+    expect(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).value).toBe('')
+    expect(screen.queryByRole('button', { name: 'キーワードをクリア' })).toBeNull()
   })
 
   it('ジャンルを持つ施設がなければ、ジャンル欄に選択肢がないと表示する', () => {
@@ -1710,7 +1751,7 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     fireEvent.click(toggle)
     expect(screen.getByRole('combobox', { name: '並び順' }).value).toBe('asc')
     expect(keywordInput().value).toBe('カフェ')
-    fireEvent.click(screen.getByRole('button', { name: 'フィルタをクリア' }))
+    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
     expect(screen.queryByText('キーワード「カフェ」・Wi-Fi・★3以上')).toBeNull()
   })
 })

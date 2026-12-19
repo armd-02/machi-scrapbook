@@ -118,7 +118,7 @@ export default function MemochoTrash({ items, onRestore, onRemove, onEmptyTrash,
                   <div className="flex items-start gap-2">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold break-words">{item.name}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
+                      <p className="text-[11px] text-slate-500 mt-0.5">
                         削除日時: {formatDeletedAt(item.deletedAt)}
                       </p>
                     </div>
@@ -127,19 +127,20 @@ export default function MemochoTrash({ items, onRestore, onRemove, onEmptyTrash,
                       <div className="shrink-0 flex flex-col items-end gap-1">
                         <span className="text-[11px] text-red-700">完全に削除しますか？（取り消せません）</span>
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveNow(item)}
-                            className="min-h-[44px] px-3 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg"
-                          >
-                            削除
-                          </button>
+                          {/* (design-p4) 確認ボタンは「キャンセル左・実行右」の統一順 */}
                           <button
                             type="button"
                             onClick={() => setConfirmRemove(null)}
                             className="min-h-[44px] px-3 text-xs text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50"
                           >
                             キャンセル
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveNow(item)}
+                            className="min-h-[44px] px-3 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg"
+                          >
+                            削除
                           </button>
                         </div>
                       </div>

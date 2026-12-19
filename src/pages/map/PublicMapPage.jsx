@@ -26,7 +26,6 @@ import { PublicMapRow } from './PublicMapRow'
 import { booksToGroups, filterBookGroups, sortBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
 import useListDragScroll from './useListDragScroll'
 import FacilityListHandle from './FacilityListHandle'
-import PublicDiscoveryNav from './PublicDiscoveryNav'
 import ScrapbookHeaderLayout from '../../components/ScrapbookHeaderLayout'
 import './publicMapLayout.css'
 
@@ -360,7 +359,9 @@ export default function PublicMapPage() {
               </a>
             )
           }
-          navigation={<PublicDiscoveryNav current="books" inHeader />}
+          // (design-p1) 旧「公開スクラップブック」タブは廃止済みで、/scrapbooks/ は
+          // どのタブにも対応しない。点灯しないナビを出さず、現在地はヘッダーの
+          // タイトル（まちの公開スクラップブック）で示す
           actions={
               <PublicMapMenu
                 ownerUserid={ownerUserid}
@@ -405,7 +406,7 @@ export default function PublicMapPage() {
               <button
                 type="button"
                 onClick={() => setRefreshKey((k) => k + 1)}
-                className="min-h-[44px] px-4 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg"
+                className="min-h-[44px] px-4 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium rounded-lg"
               >
                 再取得する
               </button>
@@ -419,7 +420,7 @@ export default function PublicMapPage() {
           <div className="flex-1 overflow-y-auto min-h-0 px-3 py-6">
             <div className="space-y-2 text-sm text-slate-500">
               <p>公開データが見つかりませんでした。</p>
-              <p className="text-xs text-slate-400">この範囲に公開されているスクラップブックはありません。</p>
+              <p className="text-xs text-slate-500">この範囲に公開されているスクラップブックはありません。</p>
             </div>
           </div>
         ) : selectedBook ? (
@@ -844,7 +845,7 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
             onClick={() => setFiltersOpen((open) => !open)}
             className="flex items-center gap-2 min-h-10 flex-1 min-w-0 text-left text-sm font-medium text-slate-700"
           >
-            <svg aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" /></svg>
+            <svg aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" /></svg>
             <span className="shrink-0">絞り込み <span aria-hidden="true">{filtersOpen ? '▾' : '▸'}</span></span>
             {filterSummary && <span className="min-w-0 truncate text-xs font-normal text-slate-500">{filterSummary}</span>}
           </button>
@@ -869,8 +870,6 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
             filter="keyword"
             heading={null}
             className="flex-[1_1_14rem]"
-            showClearAll={filtersActive}
-            onClearAll={resetMemoFilters}
           />
           <WifiPowerRow
             className="flex-[1_1_16rem]"
@@ -906,6 +905,16 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
             value={memoFilters.cuisine || ''}
             onChange={(v) => setMemoFilters((prev) => ({ ...prev, cuisine: v }))}
           />
+          {/* (design-p1) フィルタ全クリアは文字ボタンに一本化（✕は入力クリア専用） */}
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={resetMemoFilters}
+              className="shrink-0 min-h-[44px] px-3 text-sm text-slate-500 bg-[#fffdf7] border border-slate-200 rounded-lg hover:bg-primary-100 focus-visible:outline-primary-500"
+            >
+              条件をリセット
+            </button>
+          )}
           </div>
           </>}
         </div>}
@@ -915,14 +924,14 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
         {listItems.length === 0 ? (
           <p className="text-sm text-slate-600">この冊子にはまだ公開されている施設がありません</p>
         ) : filtered.length === 0 ? (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-2">
-            <p className="text-sm text-amber-800">現在の絞り込み条件に一致するアイテムはありません。</p>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center space-y-2">
+            <p className="text-sm text-slate-700">現在の絞り込み条件に一致するアイテムはありません。</p>
             <button
               type="button"
               onClick={resetMemoFilters}
-              className="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg"
+              className="min-h-[44px] px-4 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium rounded-lg"
             >
-              フィルタをリセット
+              条件をリセット
             </button>
           </div>
         ) : (
@@ -982,8 +991,6 @@ function ExploreBookList({
             onChange={(e) => onKeywordChange(e.target.value)}
             filter="keyword"
             heading={null}
-            showClearAll={filtersActive}
-            onClearAll={onResetFilters}
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1005,6 +1012,16 @@ function ExploreBookList({
             checked={ratedOnly}
             onChange={onRatedOnlyChange}
           />
+          {/* (design-p1) フィルタ全クリアは文字ボタンに一本化（✕は入力クリア専用） */}
+          {filtersActive && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="shrink-0 min-h-[44px] px-3 text-sm text-slate-500 bg-[#fffdf7] border border-slate-200 rounded-lg hover:bg-primary-100 focus-visible:outline-primary-500"
+            >
+              条件をリセット
+            </button>
+          )}
         </div>
       </div>
 
@@ -1020,13 +1037,13 @@ function ExploreBookList({
       </p>
 
       {filteredGroups.length === 0 ? (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center space-y-2">
-          <p className="text-sm text-amber-800">該当する冊子はありません。</p>
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center space-y-2">
+          <p className="text-sm text-slate-700">該当する冊子はありません。</p>
           <p className="text-sm text-slate-600">施設名やメモは冊子を開いてから検索できます。</p>
           <button
             type="button"
             onClick={onResetFilters}
-            className="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg"
+            className="min-h-[44px] px-4 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium rounded-lg"
           >
             条件をリセット
           </button>
@@ -1154,14 +1171,14 @@ export function ExploreBookCard({ group, onRate, onSelect, ratingSubmitting = fa
               </a>
             ) : <span>不明</span>}
           </span>
-          <span className="block text-xs text-slate-400">
-            <span className="text-slate-400">最終更新</span>
+          <span className="block text-xs text-slate-500">
+            <span className="text-slate-500">最終更新</span>
             <span className="ml-1">{formatUpdatedAt(group.lastUpdatedAt)}</span>
           </span>
         </div>
       </div>
       {/* 評価行（平均☆と件数＋ ☆1〜5 の登録ボタン） */}
-      <div className="flex items-center gap-2 px-3 py-1.5 border-t border-amber-200/80 bg-white/60">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-t border-amber-200/80 bg-white/60">
         <span className="text-xs text-slate-500 shrink-0">
           {group.ratingCount > 0 && group.ratingAvg != null
             ? <>☆{formatRatingAverage(group.ratingAvg)}（{group.ratingCount.toLocaleString()}件）</>
@@ -1181,6 +1198,7 @@ export function ExploreBookCard({ group, onRate, onSelect, ratingSubmitting = fa
  * 冊子カードの評価ボタン（☆1〜5）。押した星まで★（塗り）で、自分の評価は
  * aria-pressed で示す。同じ星を再タップしても変更として登録される
  * （サーバーは同一評価者の再評価を上書き・解除は不支持）。
+ * (design-p3) 登録用の星はタップ領域44px（size-11・星は中央配置）。
  */
 function BookRatingStars({ myRating, disabled, onRate }) {
   return (
@@ -1193,7 +1211,7 @@ function BookRatingStars({ myRating, disabled, onRate }) {
           aria-label={`☆${n}つ星で評価`}
           aria-pressed={myRating === n}
           onClick={() => onRate(n)}
-          className={`min-h-[32px] min-w-[28px] text-base leading-none p-0.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+          className={`grid size-11 place-items-center text-base leading-none rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${
             myRating != null && n <= myRating ? 'text-amber-500' : 'text-slate-300 hover:text-amber-400'
           }`}
         >
@@ -1269,6 +1287,8 @@ export function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
   // 項目は1行表示（長いユーザー名でも改行しない）。メニュー全体は
   // 内容に合わせる幅（w-max）＋はみ出す場合は横スクロールで対応する
   const itemClass = 'w-full min-h-[44px] px-3 py-2 flex flex-col items-start gap-0.5 text-left text-sm whitespace-nowrap text-slate-700 transition-colors hover:bg-slate-50'
+  // (design-p3) メニュー項目は全項目アイコンなしで揃える（📋📔📖 の絵文字は
+  // 一部項目だけの旧来の混在表示。ヘッダーの ☰ メニューと同じ方針にする）
 
   return (
     <div ref={rootRef} className="relative shrink-0">
@@ -1292,7 +1312,7 @@ export function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
         >
           {(ownerUserid || canCopy) && (
             <>
-              <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400">この公開スクラップマップ</p>
+              <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-500">この公開スクラップブック</p>
               {ownerUserid && (
                 <a
                   role="menuitem"
@@ -1311,17 +1331,17 @@ export function PublicMapMenu({ ownerUserid, canCopy, onRequestCopy }) {
                   className={itemClass}
                   title="このマップを自分のスクラップブックにコピーして開きます（自分のマップはコピーできません）"
                 >
-                  📋 自分のスクラップブックへコピーする
+                  自分のスクラップブックへコピーする
                 </button>
               )}
             </>
           )}
-          <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-400 border-t border-slate-100 mt-0.5">まちのスクラップブック</p>
+          <p aria-hidden="true" className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-slate-500 border-t border-slate-100 mt-0.5">まちのスクラップブック</p>
           <a role="menuitem" href={import.meta.env.BASE_URL} onClick={closeMenu} className={itemClass}>
-            📔 まちのスクラップブックを開く
+            まちのスクラップブックを開く
           </a>
           <a role="menuitem" href="/manual/" onClick={closeMenu} className={itemClass}>
-            📖 使い方マニュアル
+            使い方マニュアル
           </a>
           <a role="menuitem" href="/privacy/" onClick={closeMenu} className={itemClass}>
             プライバシーポリシー

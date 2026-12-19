@@ -87,8 +87,45 @@ describe('QuickTopTiles: 描画', () => {
     const bf = screen.getByRole('button', { name: 'バリアフリー' })
     expect(bf.getAttribute('aria-pressed')).toBe('true')
     // 選択中はプライマリの枠線・背景になる
-    expect(bf.className).toContain('border-amber-600')
-    expect(bf.className).toContain('bg-amber-100')
+    expect(bf.className).toContain('border-primary-600')
+    expect(bf.className).toContain('bg-primary-100')
+  })
+
+  // (design-p4) 目的タイル選択中の「○○で検索中」表示: どの目的で検索されるかを
+  // タイル直下に常時表示し、目的の切替で表示が切り替わることを追えるようにする。
+  it('目的タイル未選択では「○○で検索中」表示が出ない', () => {
+    const { container } = render(<QuickTopTiles onTileTap={vi.fn()} onSearch={vi.fn()} />)
+    expect(container.querySelector('[data-testid="purpose-searching-hint"]')).toBeNull()
+  })
+
+  it('目的タイル選択中はタイル直下に「○○で検索中」が出る', () => {
+    const { container } = render(<QuickTopTiles onTileTap={vi.fn()} onSearch={vi.fn()} selectedTileId="食べる" />)
+    const hint = container.querySelector('[data-testid="purpose-searching-hint"]')
+    expect(hint).toBeTruthy()
+    expect(hint.textContent).toBe('「食べる」で検索中')
+    // タイルのグリッド直下（検索ボタンの前）に位置する
+    const grid = container.querySelector('div.grid')
+    expect(grid.parentElement.contains(hint)).toBe(true)
+    expect(grid.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('別の目的タイルに切り替えると表示の「○○」が切り替わる（選択状態も追随）', () => {
+    const onTileTap = vi.fn()
+    const { container, rerender } = render(<QuickTopTiles onTileTap={onTileTap} onSearch={vi.fn()} selectedTileId="食べる" />)
+    expect(container.querySelector('[data-testid="purpose-searching-hint"]').textContent).toBe('「食べる」で検索中')
+    fireEvent.click(screen.getByRole('button', { name: '泊まる' }))
+    expect(onTileTap).toHaveBeenCalledWith(QUICK_TILES.find((t) => t.label === '泊まる'))
+    rerender(<QuickTopTiles onTileTap={onTileTap} onSearch={vi.fn()} selectedTileId="泊まる" />)
+    expect(container.querySelector('[data-testid="purpose-searching-hint"]').textContent).toBe('「泊まる」で検索中')
+    expect(screen.getByRole('button', { name: '泊まる' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: '食べる' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('LocationSearchBlock 経由でも種別サンプル選択時の目的で表示される（selectedTileId の流儀）', () => {
+    // selectedTileId は目的グループ名 or getPurposeOfCategory の結果。存在しない id の
+    // 場合はラベル解決できないため id そのものを表示する（壊れないこと）
+    render(<QuickTopTiles onTileTap={vi.fn()} onSearch={vi.fn()} selectedTileId="custom" />)
+    expect(screen.getByTestId('purpose-searching-hint').textContent).toBe('「custom」で検索中')
   })
 })
 

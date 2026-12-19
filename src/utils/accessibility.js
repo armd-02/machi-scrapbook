@@ -19,7 +19,7 @@
 
 const TONE_CLASSES = {
   yes: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-  no: 'text-rose-700 bg-rose-50 border-rose-200',
+  no: 'text-red-700 bg-red-50 border-red-200',
   limited: 'text-amber-700 bg-amber-50 border-amber-200',
   designated: 'text-sky-700 bg-sky-50 border-sky-200',
   unknown: 'text-slate-600 bg-slate-50 border-slate-200'
@@ -206,7 +206,7 @@ export const WHEELCHAIR_STATE_LABELS = {
 export const WHEELCHAIR_STATE_CLASSES = {
   yes: 'bg-emerald-50 text-emerald-700',
   limited: 'bg-amber-50 text-amber-700',
-  no: 'bg-rose-50 text-rose-600',
+  no: 'bg-red-50 text-red-600',
   unknown: 'bg-slate-100 text-slate-500'
 }
 

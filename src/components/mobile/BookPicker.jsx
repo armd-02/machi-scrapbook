@@ -22,8 +22,11 @@ export function BookPickerButton({ picker, value, book, placeholder, label, them
       onKeyDown={(event) => { if (event.key === 'Escape') picker.close() }}
       className="book-picker flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 text-sm font-medium">
       <span className="flex-1 truncate text-left">{name}</span>
-      {book?.public && <span aria-label="公開">🌐</span>}
-      <span aria-hidden="true">{picker.open ? '▴' : '▾'}</span>
+      {/* (design-p1) 公開中の冊子 selects ボタンには 🌐 ではなく「公開」の文字バッジを添える */}
+      {book?.public && (
+        <span className="shrink-0 rounded-full bg-primary-600 px-1.5 py-px text-[10px] font-bold leading-4 text-white">公開</span>
+      )}
+      <span aria-hidden="true">{picker.open ? '▾' : '▸'}</span>
     </button>
   )
 }
@@ -32,7 +35,19 @@ export function BookPickerList({ picker, books, value, onSelect, onEdit, onCreat
   const renderBook = (book, name) => {
     const active = book.id === value
     return (
-      <div key={book.id} className={`flex border-b border-slate-200/70 last:border-b-0 ${active ? 'bg-amber-50' : ''}`}>
+      <div key={book.id} className={`flex border-b border-slate-200/70 last:border-b-0 ${active ? 'bg-primary-100' : ''}`}>
+        <button type="button" value={book.id} aria-pressed={active}
+          className="flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-primary-100"
+          onClick={() => {
+            onSelect(book.id)
+            picker.close()
+          }}>
+          <span aria-hidden="true" className="w-4">{active && '✓'}</span>
+          <span className="flex-1 break-all">{name}</span>
+          {book.public && <span><span aria-hidden="true">🌐</span><span className="sr-only">（公開）</span></span>}
+        </button>
+        {/* (design-p4) 編集ボタンは行末（右端）へ。操作列の並びを画面間で固定し、
+            選択（行本体のタップ）を邪魔しない。『すべての冊子』行は幅合わせのスペーサー */}
         {onEdit && (book.id === 'all' ? <span className="w-11 shrink-0" /> : (
           <button type="button" className="memo-tool min-h-11 w-11 shrink-0 self-stretch hover:bg-slate-100"
             aria-label={`「${book.name}」を編集`}
@@ -43,16 +58,6 @@ export function BookPickerList({ picker, books, value, onSelect, onEdit, onCreat
             <MemoIcon name="pencil" />
           </button>
         ))}
-        <button type="button" value={book.id} aria-pressed={active}
-          className="flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-amber-50"
-          onClick={() => {
-            onSelect(book.id)
-            picker.close()
-          }}>
-          <span aria-hidden="true" className="w-4">{active && '✓'}</span>
-          <span className="flex-1 break-all">{name}</span>
-          {book.public && <span><span aria-hidden="true">🌐</span><span className="sr-only">（公開）</span></span>}
-        </button>
       </div>
     )
   }
@@ -62,7 +67,7 @@ export function BookPickerList({ picker, books, value, onSelect, onEdit, onCreat
       onKeyDown={(event) => { if (event.key === 'Escape') picker.close() }}>
       {onCreate && (
         <button type="button" onClick={onCreate}
-          className="flex min-h-11 w-full items-center gap-2 rounded-t-lg border-b border-slate-200 px-3 text-sm font-medium text-primary-700 hover:bg-amber-50">
+          className="flex min-h-11 w-full items-center gap-2 rounded-t-lg border-b border-slate-200 px-3 text-sm font-medium text-primary-700 hover:bg-primary-100">
           <MemoIcon name="bookAdd" />
           新しい冊子を作成
         </button>

@@ -280,8 +280,9 @@ describe('自治体検索 E2E（トップ画面「都道府県で探す」セク
     await waitFor(() => {
       expect(sectionSearchBtn(sec).disabled).toBe(false)
     }, { timeout: 5000 })
-    // 検索成功で「一覧」タブへ自動切替されるため、検索タブに戻ってカテゴリを変更
-    clickTab('検索')
+    // 検索成功で「検索結果」タブ（右ペイン一覧）へ自動切替されるため、
+    // 「検索結果」タブに戻ってカテゴリを変更
+    clickTab('検索結果')
 
     // 2回目: カテゴリを「レストラン」に変えて再検索
     const sec2 = muniSection()

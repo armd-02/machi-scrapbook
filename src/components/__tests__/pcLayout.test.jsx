@@ -13,7 +13,7 @@ import { clearCache } from '../../utils/overpass'
  * (#72) PCレイアウト（幅 >= 1024px）: 2ペインレイアウトのテスト
  *
  * - 左ペイン（幅600px）: 縦 flex 列。上に「検索」（MobileSearchTab: 常にトップ表示）、
- *   下に下フッター（「検索」「スクラップブック」「その他」の3タブ。「一覧」ボタンは出さない）
+ *   下に下フッター（「検索結果」「スクラップブック」「その他」の3タブ。「一覧」ボタンは出さない）
  * - 右ペイン（残り幅）: 「一覧」（MobileListTab）／「スクラップブック」（MemochoSection）／
  *   「その他」（MobileOtherTab）の3種類。非表示は hidden で保持（アンマウントしない）
  * - ヘッダー・ステータスは全幅で常時表示。フッターは左ペインの列内に収まる
@@ -124,7 +124,7 @@ async function runMapSearch() {
   fireEvent.click(screen.getByRole('tab', { name: '地図で検索' }))
   fireEvent.click(screen.getByRole('button', { name: 'この範囲で検索' }))
   await waitFor(() => expect(overpassCalls.length).toBeGreaterThanOrEqual(1), { timeout: 5000 })
-  await waitFor(() => expect(tabIsCurrent('検索')).toBe(true), { timeout: 5000 })
+  await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 5000 })
 }
 
 // 右ペインの一覧でカテゴリ=カフェの検索結果（1件: テスト珈琲店）が表示されるのを待つ
@@ -192,12 +192,12 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     expect(getLeftPane().hasAttribute('hidden')).toBe(false)
     expect(within(getLeftPane()).getByRole('button', { name: 'この範囲で検索' })).toBeTruthy()
 
-    // フッターの active が「検索」へ（右ペインが一覧）
-    expect(tabIsCurrent('検索')).toBe(true)
+    // フッターの active が「検索結果」へ（右ペインが一覧）
+    expect(tabIsCurrent('検索結果')).toBe(true)
     expect(tabIsCurrent('スクラップブック')).toBe(false)
   }, IT_TIMEOUT)
 
-  it('フッター「検索」「スクラップブック」で右ペインの内容が切替され、一覧フィルタ状態は保持される', async () => {
+  it('フッター「検索結果」「スクラップブック」で右ペインの内容が切替され、一覧フィルタ状態は保持される', async () => {
     renderApp()
     await runMapSearch()
     await expectRightListVisible()
@@ -218,21 +218,21 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
       expect(within(getRightPane()).getByText('まだ登録がありません。施設のカードや詳細の「スクラップブックに追加」から登録できます。')).toBeTruthy()
     })
     expect(tabIsCurrent('スクラップブック')).toBe(true)
-    expect(tabIsCurrent('検索')).toBe(false)
+    expect(tabIsCurrent('検索結果')).toBe(false)
     // 一覧パネルはアンマウントされず hidden 属性で保持されている
     expect(document.querySelector('[data-testid="pc-right-list"]')).toBeTruthy()
     expect(document.querySelector('[data-testid="pc-right-list"]').hasAttribute('hidden')).toBe(true)
 
-    // フッター「検索」→ 右ペインが一覧へ戻り、フィルタ状態が保持される
-    clickTab('検索')
+    // フッター「検索結果」→ 右ペインが一覧へ戻り、フィルタ状態が保持される
+    clickTab('検索結果')
     await waitFor(() => {
       expect(within(getRightPane()).getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
     })
     expect(within(getRightPane()).getByPlaceholderText('名前・メモで絞り込む').value).toBe('珈琲')
-    expect(tabIsCurrent('検索')).toBe(true)
+    expect(tabIsCurrent('検索結果')).toBe(true)
   }, IT_TIMEOUT)
 
-  it('フッター「その他」: 右ペインに「その他」が表示され、左ペイン（検索＋フッター）は常時表示。フッター「検索」で右ペインの一覧へ', async () => {
+  it('フッター「その他」: 右ペインに「その他」が表示され、左ペイン（検索＋フッター）は常時表示。フッター「検索結果」で右ペインの一覧へ', async () => {
     renderApp()
     await runMapSearch()
     await expectRightListVisible()
@@ -252,8 +252,8 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     // ※byRole系クエリはhiddenサブツリーを除外するため、テキスト照合で確認する
     expect(within(getLeftPane()).queryByText(/まちを探す。集める。共有する。/)).toBeTruthy()
 
-    // フッター「検索」→ 右ペインが一覧へ（内容は直前のまま＝一覧）
-    clickTab('検索')
+    // フッター「検索結果」→ 右ペインが一覧へ（内容は直前のまま＝一覧）
+    clickTab('検索結果')
     await waitFor(() => {
       expect(getOtherPane().hasAttribute('hidden')).toBe(true)
     })
@@ -261,7 +261,7 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     expect(getRightPane().hasAttribute('hidden')).toBe(false)
     // 右ペインは一覧のまま（結果カードが在席）
     expect(within(getRightPane()).getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
-    expect(tabIsCurrent('検索')).toBe(true)
+    expect(tabIsCurrent('検索結果')).toBe(true)
     expect(tabIsCurrent('その他')).toBe(false)
 
     // 地図インスタンスは同一（マウント維持）。左ペインは常時表示のため
@@ -270,22 +270,24 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     expect(mapBefore._calls.some((c) => c.name === 'resize')).toBe(false)
   }, IT_TIMEOUT)
 
-  it('ヘッダーのタイトルボタン: 左ペインが一般トップ表示に戻る（右ペインの内容はそのまま）', async () => {
+  it('ヘッダーのタイトルボタン: 一般トップ（右ペイン＝スクラップブック）へ戻り、左ペインの検索はそのまま', async () => {
     renderApp()
     await runMapSearch()
     await expectRightListVisible()
 
-    // トップ表示・一覧表示の状態からタイトルボタンをクリック
+    // 一覧表示の状態からタイトルボタンをクリック
     fireEvent.click(screen.getByRole('button', { name: 'トップ画面に戻る' }))
 
-    // 左ペイン: 一般トップへ戻る
+    // 右ペイン: 一般トップ（メモ帳＝PCの既定のトップ表示）へ戻る
     await waitFor(() => {
-      expect(within(getLeftPane()).getByText('まちを探す。集める。共有する。')).toBeTruthy()
+      expect(document.querySelector('[data-testid="pc-right-memo"]').hasAttribute('hidden')).toBe(false)
     })
-    // 右ペイン: 一覧のまま（内容は保持）。右ペインが「一覧」ため
-    // フッターの active は「検索」
-    expect(within(getRightPane()).getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
-    expect(tabIsCurrent('検索')).toBe(true)
+    // フッターの active は「スクラップブック」（右ペインがトップ）
+    expect(tabIsCurrent('スクラップブック')).toBe(true)
+    expect(tabIsCurrent('検索結果')).toBe(false)
+    // 左ペイン: 検索（トップ表示）は常時表示のまま
+    expect(getLeftPane().hasAttribute('hidden')).toBe(false)
+    expect(within(getLeftPane()).getByText('まちを探す。集める。共有する。')).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('左ペインの地図は地物を表示せず、クリックしても詳細シートが開かない', async () => {
@@ -375,8 +377,8 @@ describe('PC「その他」タブ機能（2ペインレイアウト下）', () =
     expect(within(other).getByRole('button', { name: /地図用CSV/ })).toBeTruthy()
     expect(within(other).getByRole('button', { name: '照合CSV' })).toBeTruthy()
 
-    // フッター「検索」で2ペインレイアウトへ復帰でき、下フッターは常時表示される
-    clickTab('検索')
+    // フッター「検索結果」で2ペインレイアウトへ復帰でき、下フッターは常時表示される
+    clickTab('検索結果')
     await waitFor(() => {
       expect(getLeftPane().hasAttribute('hidden')).toBe(false)
     })
@@ -387,7 +389,7 @@ describe('PC「その他」タブ機能（2ペインレイアウト下）', () =
 describe('ヘッダーのハンバーガーメニュー', () => {
   it('画面を切り替えると、その画面の操作だけを表示する', () => {
     renderApp()
-    clickTab('検索')
+    clickTab('検索結果')
     const header = within(document.querySelector('header'))
     const openMenu = () => {
       fireEvent.click(header.getByRole('button', { name: 'メニュー' }))
@@ -395,7 +397,7 @@ describe('ヘッダーのハンバーガーメニュー', () => {
     }
 
     const searchMenu = openMenu()
-    expect(searchMenu.getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
+    expect(searchMenu.getByRole('menuitem', { name: /^CSVで保存/ }).disabled).toBe(true)
     expect(searchMenu.getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
     expect(searchMenu.getAllByRole('menuitem')).toHaveLength(2)
 

@@ -76,7 +76,7 @@ export default function BookCopyDialog({
                 <li key={`${f.type}/${f.id}`} className="text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium text-slate-800">{f.name}</span>
-                    {f.rating > 0 && <span className="shrink-0 text-amber-500" aria-label={`評価 ${f.rating}点`}>{'★'.repeat(f.rating)}</span>}
+                    {f.rating > 0 && <span className="shrink-0 text-[10px] text-amber-400" aria-label={`評価 ${f.rating}点`}>{'★'.repeat(f.rating)}</span>}
                   </div>
                   <p className="mt-0.5 flex items-center gap-1.5">
                     <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">

@@ -110,7 +110,7 @@ function FilterToggleButton({ open, active, summary, onToggle }) {
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className="flex min-h-11 w-full items-center gap-2 rounded-b-md border-t border-[#eadfc6] px-3 text-left text-sm font-semibold text-slate-700 hover:bg-amber-50 aria-expanded:bg-[#faf2df] focus-visible:outline-primary-500"
+      className="flex min-h-11 w-full items-center gap-2 rounded-b-md border-t border-[#eadfc6] px-3 text-left text-sm font-semibold text-slate-700 hover:bg-primary-100 aria-expanded:bg-[#faf2df] focus-visible:outline-primary-500"
     >
       <MemoIcon name="filter" />
       <span className="shrink-0">絞り込み</span>
@@ -119,7 +119,7 @@ function FilterToggleButton({ open, active, summary, onToggle }) {
           {summary || '絞り込み中'}
         </span>
       )}
-      <span className="ml-auto shrink-0"><MemoIcon name={open ? 'up' : 'down'} /></span>
+      <span className="ml-auto shrink-0" aria-hidden="true">{open ? '▾' : '▸'}</span>
     </button>
   )
 }
@@ -426,10 +426,10 @@ function PoiMobileList() {
         <WorkspaceHeading title={resultTitle}>
           {hasResults ? (
             <button type="button" aria-expanded={summaryExpanded}
-              className="inline-flex min-h-5 items-center gap-1 rounded hover:bg-amber-50 focus-visible:outline-primary-500"
+              className="inline-flex min-h-5 items-center gap-1 rounded hover:bg-primary-100 focus-visible:outline-primary-500"
               onClick={() => setSummaryExpanded((expanded) => !expanded)}>
               <span>{resultCount}</span>
-              <MemoIcon name={summaryExpanded ? 'up' : 'down'} />
+              <span aria-hidden="true">{summaryExpanded ? '▾' : '▸'}</span>
             </button>
           ) : resultCount}
         </WorkspaceHeading>
@@ -516,22 +516,23 @@ function PoiMobileList() {
             <div className="flex flex-wrap items-center gap-2 p-3">
               {bulkDeleteConfirm ? (
                 <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="一括削除の確認">
-                  <span className="text-xs font-bold text-rose-700">
+                  <span className="text-xs font-bold text-red-700">
                     選択した施設のうち{registeredCount}件を『{targetBookName}』から削除しますか？
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleBulkRemove}
-                    className="min-h-11 rounded-lg border border-rose-600 bg-rose-600 px-2.5 text-xs font-bold text-white hover:bg-rose-700 focus-visible:outline-primary-500"
-                  >
-                    削除する
-                  </button>
+                  {/* (design-p4) 確認ボタンは「キャンセル左・実行右」の統一順 */}
                   <button
                     type="button"
                     onClick={() => setBulkDeleteConfirm(false)}
                     className="min-h-11 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-[#faf3e3] focus-visible:outline-primary-500"
                   >
                     キャンセル
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBulkRemove}
+                    className="min-h-11 rounded-lg border border-red-600 bg-red-600 px-2.5 text-xs font-bold text-white hover:bg-red-700 focus-visible:outline-primary-500"
+                  >
+                    削除する
                   </button>
                 </div>
               ) : (
@@ -565,7 +566,7 @@ function PoiMobileList() {
                         setBulkDeleteConfirm(true)
                       }}
                       disabled={registeredCount === 0}
-                      className="min-h-11 flex-1 whitespace-nowrap rounded-lg border border-rose-300 bg-white px-2 text-xs font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="min-h-11 flex-1 whitespace-nowrap rounded-lg border border-red-300 bg-white px-2 text-xs font-bold text-red-600 hover:bg-red-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       選択を冊子から削除
                     </button>
@@ -580,15 +581,20 @@ function PoiMobileList() {
         <div ref={registrationPickerRef} className={`scrap-paper relative mx-3 mt-2 flex shrink-0 items-center gap-2 p-2 ${bookPicker.open ? "z-30" : ""}`}>
           <span className="shrink-0 text-sm font-medium">登録冊子</span>
           {registrationBookButton}
-          <button type="button" className="memo-tool w-11 shrink-0 rounded-lg border border-slate-200 bg-white"
+          {/* (design-p1) アイコンのみのボタンには短い文字ラベルを添える（追加／反映） */}
+          <button type="button" className="memo-tool w-12 shrink-0 flex-col rounded-lg border border-slate-200 bg-white"
             aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加"
             onClick={() => { bookPicker.close(); setCreatingBook(true) }}>
             <MemoIcon name="bookAdd" />
+            <span className="memo-tool-label">追加</span>
           </button>
+          {/* (design-p4) 操作列の並びは画面間で固定: [冊子選択][追加][反映]。
+              同期（反映）ボタンは常に操作行の最後（右端）。スクラップブック画面
+              （MemochoSection）の操作行と同じ並び。
           {/* (registration-sync-flow-review) 手動同期（公開地図へ反映）ボタン。スクラップブック
               画面の操作行と同じ見た目・同じ表記。同期は全公開冊子が対象。公開冊子が無い
               ときは無効化し、title で理由を出す */}
-          <button type="button" className="memo-tool relative w-11 shrink-0 rounded-lg border border-slate-200 bg-white disabled:opacity-40"
+          <button type="button" className="memo-tool relative w-12 shrink-0 flex-col rounded-lg border border-slate-200 bg-white disabled:opacity-40"
             onClick={handleSyncClick}
             disabled={!hasPublicBook || cmmSync.syncing}
             aria-label={cmmSync.syncing ? '公開地図へ反映中'
@@ -600,10 +606,11 @@ function PoiMobileList() {
             ) : (
               <MemoIcon name="sync" />
             )}
-            {/* (unsynced-indicator) 未同期の変更があることを表す小さな Dot。
-                絶対配置なのでボタンサイズ・配置は変わらない */}
+            <span className="memo-tool-label">{cmmSync.syncing ? '反映中' : '反映'}</span>
+            {/* (design-p1) 未同期の変更があることを表す「未同期」バッジ。
+                従来の Dot の代わりに文字でも分かる表示にする */}
             {hasPublicBook && unsynced && (
-              <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-primary-600" />
+              <span className="memo-unsynced-badge rounded-full bg-primary-600 px-1 text-white">未同期</span>
             )}
           </button>
           {registrationBookList}
@@ -645,7 +652,7 @@ function PoiMobileList() {
             <p className="text-sm text-slate-500">
               見つかりませんでした。
             </p>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               OpenStreetMapに未登録である可能性、または表記の違いで一致しない可能性があります。
             </p>
           </div>
@@ -665,14 +672,14 @@ function PoiMobileList() {
         )}
 
         {hasResults && filtered.length === 0 && (
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-center space-y-2">
-            <p className="text-sm text-amber-800">現在の絞り込み条件に一致する施設はありません。</p>
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center space-y-2">
+            <p className="text-sm text-slate-700">現在の絞り込み条件に一致する施設はありません。</p>
             <button
               type="button"
               onClick={resetFilters}
-              className="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg"
+              className="min-h-[44px] px-4 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium rounded-lg"
             >
-              フィルタをリセット
+              条件をリセット
             </button>
           </div>
         )}
@@ -871,16 +878,14 @@ function BarrierFreeMobileList() {
             />
             {filtersOpen && (
             <div className="border-t border-[#eadfc6] p-3 space-y-2">
-              {/* キーワード行: 見出し文言は除去し、フィルタ全クリアシンボル（✕）はボックス内の右端に出る
-                  （POI一覧と同様） */}
+              {/* キーワード行: 見出し文言は除去し、入力クリア専用の✕はボックス内の右端に出る
+                  （POI一覧と同様）。フィルタ全クリアは下の「条件をリセット」ボタンが担う */}
               <FilterInput
                 label={KEYWORD_LABEL}
                 value={resultFilters.nameFilter}
                 onChange={(e) => setFilters({ nameFilter: e.target.value })}
                 filter="keyword"
                 heading={null}
-                showClearAll={filtersActive}
-                onClearAll={resetFilters}
               />
               <div className="flex gap-2">
                 <FilterSelect
@@ -899,10 +904,10 @@ function BarrierFreeMobileList() {
                   onClick={resetFilters}
                   className="shrink-0 min-h-[44px] px-3 text-sm text-slate-500 bg-[#fffdf7] border border-slate-200 rounded-lg"
                 >
-                  リセット
+                  条件をリセット
                 </button>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 OpenStreetMapに登録済みのデータのみ。点字ブロックは登録情報（tactile_paving）を表示します。
               </p>
               {/* 縁石の高さ（バリアフリー一覧専用）: bf を持つ結果のうち
@@ -963,14 +968,14 @@ function BarrierFreeMobileList() {
         )}
 
         {hasResults && filtered.length === 0 && (
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-center space-y-2">
-            <p className="text-sm text-amber-800">現在の絞り込み条件に一致する要素はありません。</p>
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center space-y-2">
+            <p className="text-sm text-slate-700">現在の絞り込み条件に一致する要素はありません。</p>
             <button
               type="button"
               onClick={resetFilters}
-              className="min-h-[44px] px-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg"
+              className="min-h-[44px] px-4 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium rounded-lg"
             >
-              フィルタをリセット
+              条件をリセット
             </button>
           </div>
         )}
@@ -1083,14 +1088,14 @@ function barrierFreeBadges(result) {
       tactileClass = 'bg-emerald-50 text-emerald-700'
     } else if (tactile === '無') {
       tactileBadge = '点字ブロック 無'
-      tactileClass = 'bg-rose-50 text-rose-600'
+      tactileClass = 'bg-red-50 text-red-600'
     } else {
       tactileBadge = '点字ブロック 未記録'
-      tactileClass = 'bg-rose-50 text-rose-400'
+      tactileClass = 'bg-slate-100 text-slate-600'
     }
   } else if (kind !== 'way' && tactile != null) {
     tactileBadge = `点字ブロック ${tactile}`
-    tactileClass = tactile === '有' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
+    tactileClass = tactile === '有' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'
   }
 
   const kerbValue = result.bf?.kerb ?? tags.kerb ?? null

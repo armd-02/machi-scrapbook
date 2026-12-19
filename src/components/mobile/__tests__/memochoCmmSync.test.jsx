@@ -422,8 +422,8 @@ describe('同期実行', () => {
     expect(btn).toBeTruthy()
     expect(btn.disabled).toBe(true)
     expect(btn.getAttribute('aria-label')).toBe('公開地図へ反映中')
-    // 操作行のアイコンボタンは同期中にスピナー表示になる（テキストは持たない）
-    expect(btn.textContent).toBe('')
+    // 操作行のボタンは同期中にスピナー表示＋「反映中」ラベルになる（design-p1）
+    expect(btn.textContent).toBe('反映中')
     expect(btn.querySelector('.animate-spin')).toBeTruthy()
 
     // 引数検証: 認証情報・メモ・ブックが渡る

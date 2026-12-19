@@ -108,15 +108,15 @@ export default function AchievementsSection() {
           >
             <span
               aria-hidden="true"
-              className="flex-none w-9 h-9 rounded-full border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 flex items-center justify-center text-base font-bold"
+              className="flex-none w-9 h-9 rounded-full border-2 border-dashed border-slate-300 bg-slate-50 text-slate-500 flex items-center justify-center text-base font-bold"
             >
               ✓
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-slate-500">{def.name}</p>
-              <p className="text-xs text-slate-400">{def.description}</p>
+              <p className="text-xs text-slate-500">{def.description}</p>
             </div>
-            <span className="flex-none text-[11px] text-slate-400">未解放</span>
+            <span className="flex-none text-[11px] text-slate-500">未解放</span>
           </li>
         ))}
       </ul>

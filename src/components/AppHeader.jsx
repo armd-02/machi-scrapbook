@@ -27,7 +27,8 @@ export default function AppHeader({ onGoTop, menuMode = 'search' }) {
             type="button"
             onClick={onGoTop}
             aria-label="トップ画面に戻る"
-            className="flex items-center gap-2.5"
+            /* (design-p4) タイトルボタンのタップ領域を44pxに底上げ */
+            className="flex min-h-11 items-center gap-2.5"
           >
             <AppIcon className="w-9 h-9" />
             <span className="scrapbook-title text-xl font-bold">まちのスクラップブック</span>

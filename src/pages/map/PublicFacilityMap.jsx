@@ -133,6 +133,8 @@ export default function PublicFacilityMap() {
   const bookMode = !owner && !bookKey
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  // キーワード入力の表示用値（入力された大文字小文字のまま保つ）。適用値は
+  // keyword（小文字化済み）で、入力の変化に即反映する（送信ボタンなし）
   const [query, setQuery] = useState('')
   const [keyword, setKeyword] = useState('')
   const [categories, setCategories] = useState(null)
@@ -282,15 +284,35 @@ export default function PublicFacilityMap() {
             <PublicMapMenu ownerUserid={owner} />
           </>}
         />
+        {/* 件数表示の場所は固定: ヘッダーの直後に常時表示し、検索パネルの
+            開閉で動かない位置にする（design-p4）。読み込み中・エラーも同じ行 */}
+        <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-x-3 px-3 py-1.5 text-xs text-slate-700">
+          {bookKey && <>
+            <span>{data?.book?.book ?? '指定の冊子'}</span>
+            <a href="/map/" className="text-blue-800 underline">絞り込み解除</a>
+          </>}
+          {!!data?.failures && <span role="alert">一部の冊子を読み込めませんでした。</span>}
+          <span role="status">{error || (!data ? '読み込み中…' : bookMode ? (
+            !booklets ? '読み込み中…' : filteredBooklets.length
+              ? `公開中の全${booklets.groups.length.toLocaleString()}冊子のうち、該当する冊子 ${filteredBooklets.length.toLocaleString()}冊（収載施設 合計${totalExplorationItems(booklets.groups).toLocaleString()}件）`
+              : '該当する冊子がありません'
+          ) : (
+            results.length ? `該当施設 ${results.length.toLocaleString()}件` : '該当する施設がありません'
+          ))}</span>
+        </div>
+        {/* 検索パネル（開閉式）: キーワードは入力に即反映（design-p4: 公開マップの
+            反映方式を即時に統一。/scrapbooks/ の探索一覧と同じ）。送信ボタンは
+            持たせない。地名への移動はアクションなので従来どおり送信方式のまま */}
         <div id="public-map-search" hidden={!searchOpen} className="relative z-20 shrink-0 border-b border-slate-200 bg-white px-3 pt-2">
-          <form className="mb-2 flex flex-wrap items-center gap-2" onSubmit={(event) => {
-            event.preventDefault()
-            setSelected(null)
-            setSelectedBookletKey(null)
-            setKeyword(query.trim().toLowerCase())
-          }}>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
             <input className="min-h-11 w-64 max-w-full rounded-lg border px-3" aria-label={bookMode ? '冊子名・キーワード' : '施設名・キーワード'}
-              placeholder={bookMode ? '冊子名・キーワード' : '施設名・キーワード'} value={query} onChange={(event) => setQuery(event.target.value)} />
+              placeholder={bookMode ? '冊子名・キーワード' : '施設名・キーワード'} value={query} onChange={(event) => {
+                const value = event.target.value
+                setQuery(value)
+                setSelected(null)
+                setSelectedBookletKey(null)
+                setKeyword(value.trim().toLowerCase())
+              }} />
             {bookMode ? (
               <>
                 {/* 冊子モード: 冊子の一覧と同じ並び順・「評価済みのみ」（CategorySelect は
@@ -312,8 +334,7 @@ export default function PublicFacilityMap() {
                 heading={null}
               />
             )}
-            <button className="min-h-11 rounded-lg bg-primary-700 px-3 text-white">{bookMode ? '冊子を検索' : '施設を検索'}</button>
-          </form>
+          </div>
           <form className="mb-2 flex flex-wrap items-center gap-2" onSubmit={findPlace}>
             <input className="min-h-11 w-64 max-w-full rounded-lg border px-3" aria-label="地名・駅名"
               placeholder="地名・駅名" value={place} onChange={(event) => setPlace(event.target.value)} />
@@ -322,20 +343,6 @@ export default function PublicFacilityMap() {
             </button>
           </form>
           {placeMessage && <p role="status" className="pb-2 text-sm">{placeMessage}</p>}
-        </div>
-        <div className="flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-x-3 px-3 py-1.5 text-xs text-slate-700">
-          {bookKey && <>
-            <span>{data?.book?.book ?? '指定の冊子'}</span>
-            <a href="/map/" className="text-blue-800 underline">絞り込み解除</a>
-          </>}
-          {!!data?.failures && <span role="alert">一部の冊子を読み込めませんでした。</span>}
-          <span role="status">{error || (!data ? '読み込み中…' : bookMode ? (
-            !booklets ? '読み込み中…' : filteredBooklets.length
-              ? `公開中の全${booklets.groups.length.toLocaleString()}冊子のうち、該当する冊子 ${filteredBooklets.length.toLocaleString()}冊（収載施設 合計${totalExplorationItems(booklets.groups).toLocaleString()}件）`
-              : '該当する冊子がありません'
-          ) : (
-            results.length ? `該当施設 ${results.length.toLocaleString()}件` : '該当する施設がありません'
-          ))}</span>
         </div>
         <main className="relative min-h-0 flex-1">
           {data ? (

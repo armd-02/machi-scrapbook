@@ -71,7 +71,8 @@ it('userid 付きの公開マップでは施設単位のピンを従来どおり
   fireEvent.change(screen.getByRole('textbox', { name: '施設名・キーワード' }), {
     target: { value: '該当なし' },
   })
-  fireEvent.click(screen.getByRole('button', { name: '施設を検索' }))
+  // 反映方式は即時（design-p4）: 送信ボタンは無く、入力でそのまま絞り込まれる
+  expect(screen.queryByRole('button', { name: '施設を検索' })).toBeNull()
   expect(screen.queryByRole('region', { name: '施設情報' })).toBeNull()
   expect(screen.getByText('該当する施設がありません')).toBeTruthy()
 })
@@ -116,15 +117,45 @@ it('引数なしの公開マップでは施設ではなく冊子をピンとカ�
   expect(selectedCard?.className).toContain('ring-2')
   expect(scrollSpy).toHaveBeenCalled()
 
-  // 検索パネルには冊子の絞り込み（キーワード・並び順・評価済みのみ）が出る
+  // 検索パネルには冊子の絞り込み（キーワード・並び順・評価済みのみ）が出る。
+  // キーワードは送信ボタンなしで入力の即反映（design-p4: 即時に統一）
   fireEvent.click(screen.getByRole('button', { name: '検索' }))
   expect(screen.getByRole('combobox', { name: '並び順' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '冊子を検索' })).toBeNull()
   fireEvent.change(screen.getByRole('textbox', { name: '冊子名・キーワード' }), {
     target: { value: '喫茶' },
   })
-  fireEvent.click(screen.getByRole('button', { name: '冊子を検索' }))
   expect(within(list).getByRole('button', { name: /喫茶店/ })).toBeTruthy()
   expect(within(list).queryByRole('button', { name: /お気に入り/ })).toBeNull()
+})
+
+it('件数表示はヘッダー直下に固定され、検索パネルの開閉で場所が動かない', async () => {
+  window.history.replaceState(null, '', '/map/?userid=作者A')
+  fetchPublicBooks.mockResolvedValue([
+    { book_key: 'one', owner_display_name: '作者A', name: '喫茶店' },
+  ])
+  fetchPublicBookMemos.mockResolvedValue([
+    { osmid: 'node/1', name: 'テストカフェ', latitude: 34.7, longitude: 135.5 },
+  ])
+  render(<PublicFacilityMap />)
+  await screen.findByTestId('results-map')
+
+  // 件数行（role=status の span を包む div）は検索パネルより前の位置に固定
+  const countRow = screen.getByRole('status').closest('div')
+  const panel = document.getElementById('public-map-search')
+  const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(countRow.textContent).toContain('該当施設 1件')
+  expect(isBefore(countRow, panel)).toBe(true)
+  expect(panel.hasAttribute('hidden')).toBe(true)
+
+  // 検索パネルを開いても閉じても、件数行の位置（パネルより前）と内容は不変
+  fireEvent.click(screen.getByRole('button', { name: '検索' }))
+  expect(panel.hasAttribute('hidden')).toBe(false)
+  expect(isBefore(countRow, panel)).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: '検索' }))
+  expect(panel.hasAttribute('hidden')).toBe(true)
+  expect(isBefore(countRow, panel)).toBe(true)
+  expect(countRow.textContent).toContain('該当施設 1件')
 })
 
 it('冊子の詳細リンクは既存の /scrapbooks/ 直接詳細モードと同じ形式になる', () => {

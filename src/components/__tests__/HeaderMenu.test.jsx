@@ -121,12 +121,13 @@ describe('HeaderMenu: メニューの開閉', () => {
     expect(screen.queryByRole('menuitem')).toBeNull()
   })
 
-  it('検索画面では検索結果の保存だけを表示し、GeoJSONに地図アイコンがある', () => {
+  it('検索画面では検索結果の保存だけを表示する（メニュー項目はアイコン無しで統一）', () => {
     render(<Harness><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     expect(screen.getByRole('button', { name: 'メニュー' }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /GeoJSONで保存/ }).querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^CSVで保存/ })).toBeTruthy()
+    // (design-p3) GeoJSON の絵文字地図アイコン（svg）も廃止: 項目はアイコン無し
+    expect(screen.getByRole('menuitem', { name: /GeoJSONで保存/ }).querySelector('svg[aria-hidden="true"]')).toBeNull()
     expect(screen.getAllByRole('menuitem')).toHaveLength(2)
   })
 
@@ -138,7 +139,7 @@ describe('HeaderMenu: メニューの開閉', () => {
     expect(screen.getByRole('menuitem', { name: /登録施設をCSVで保存/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /バックアップを読み込む/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /公開冊子を復元/ })).toBeTruthy()
-    expect(screen.getByRole('menuitem', { name: /^🗑 ごみ箱/ })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: /^ごみ箱/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /登録施設を全件削除/ })).toBeTruthy()
   })
 
@@ -166,7 +167,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
   it('CSVクリックで downloadCSV がフィルタ済み結果・fetchMeta・既定prefixで呼ばれる', () => {
     render(<Harness preActions={[SET_RESULTS, SET_FETCH_META]}><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^CSVで保存/ }))
     expect(exportUtils.downloadCSV).toHaveBeenCalledTimes(1)
     expect(exportUtils.downloadCSV).toHaveBeenCalledWith(RESULTS, FETCH_META, 'osm-results')
     expect(exportUtils.downloadGeoJSON).not.toHaveBeenCalled()
@@ -193,7 +194,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
     render(<Harness preActions={actions}><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
     // 出力も絞り込み後の1件のみ
-    fireEvent.click(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^CSVで保存/ }))
     const [passedResults] = exportUtils.downloadCSV.mock.calls[0]
     expect(passedResults).toHaveLength(1)
     expect(passedResults[0].name).toBe('カフェA')
@@ -202,7 +203,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
   it('結果が無いときは保存系が disabled になり、クリックでも出力されない', () => {
     render(<Harness><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const csvBtn = screen.getByRole('menuitem', { name: /^📄 CSVで保存/ })
+    const csvBtn = screen.getByRole('menuitem', { name: /^CSVで保存/ })
     const geoBtn = screen.getByRole('menuitem', { name: /GeoJSONで保存/ })
     expect(csvBtn.disabled).toBe(true)
     expect(geoBtn.disabled).toBe(true)
@@ -221,7 +222,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
     ]
     render(<Harness preActions={actions}><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    expect(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }).disabled).toBe(true)
+    expect(screen.getByRole('menuitem', { name: /^CSVで保存/ }).disabled).toBe(true)
     expect(screen.getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
     // 件数表記は「全2件中、0件を保存します」
     expect(screen.getAllByText('全2件中、0件を保存します')).toHaveLength(2)
@@ -239,7 +240,7 @@ describe('HeaderMenu: 一覧の保存（CSV / GeoJSON）', () => {
     ]
     render(<Harness preActions={actions}><HeaderMenu mode="search" /></Harness>)
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /^📄 CSVで保存/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^CSVで保存/ }))
     expect(exportUtils.downloadCSV).toHaveBeenCalledWith(RESULTS, FETCH_META, 'osm-高槻市')
   })
 
@@ -588,7 +589,7 @@ describe('HeaderMenu: ごみ箱（論理削除）', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
-    const trashBtn = screen.getByRole('menuitem', { name: /^🗑 ごみ箱/ })
+    const trashBtn = screen.getByRole('menuitem', { name: /^ごみ箱/ })
     // 件数表記はごみ箱の件数を反映する
     expect(trashBtn.textContent).toContain('1件')
 

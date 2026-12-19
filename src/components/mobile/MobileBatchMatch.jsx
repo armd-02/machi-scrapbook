@@ -163,7 +163,8 @@ export default function MobileBatchMatch() {
         />
         <div className="flex gap-2 mt-2">
           <label className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 px-3 bg-slate-100 text-slate-600 text-sm rounded-lg font-medium">
-            📄 CSV取込
+            {/* (design-p3) 装飾の絵文字📄をやめ、ラベルのテキストのみにした */}
+            CSV取込
             <input type="file" accept=".csv,.txt" onChange={handleFileUpload} className="hidden" />
           </label>
           <button
@@ -179,7 +180,8 @@ export default function MobileBatchMatch() {
             onClick={handleDownloadTemplate}
             className="text-xs px-2 py-1 text-slate-500 border border-slate-200 rounded-lg bg-white"
           >
-            📄 テンプレートをダウンロード
+            {/* (design-p3) 装飾の絵文字📄をやめた */}
+            テンプレートをダウンロード
           </button>
         </div>
       </section>
@@ -214,7 +216,7 @@ export default function MobileBatchMatch() {
           <div className="flex gap-2">
             <button
               onClick={handleDownloadLocations}
-              className="flex-1 min-h-[44px] px-3 bg-emerald-600 text-white text-sm rounded-lg font-medium"
+              className="flex-1 min-h-[44px] px-3 bg-primary-600 hover:bg-primary-700 text-white text-sm rounded-lg font-medium"
             >
               ⬇ 地図用CSV（確定 {summary.confirmed} 件）
             </button>
@@ -225,7 +227,7 @@ export default function MobileBatchMatch() {
               照合CSV
             </button>
           </div>
-          <p className="text-[10px] text-slate-400">
+          <p className="text-[10px] text-slate-500">
             地図用CSVは確定済みの候補だけに座標を付与します（未確認・候補なしは空欄）。
           </p>
         </section>
@@ -238,11 +240,11 @@ export default function MobileBatchMatch() {
         </div>
         <div className="max-h-44 overflow-y-auto px-1">
           {!matchResults ? (
-            <p className="px-2 py-3 text-xs text-slate-400 text-center">
+            <p className="px-2 py-3 text-xs text-slate-500 text-center">
               照合を実行すると、入力した店名がリストされます
             </p>
           ) : filteredResults.length === 0 ? (
-            <p className="px-2 py-3 text-xs text-slate-400 text-center">条件に一致する施設がありません</p>
+            <p className="px-2 py-3 text-xs text-slate-500 text-center">条件に一致する施設がありません</p>
           ) : (
             <ul>
               {filteredResults.map(r => (
@@ -262,12 +264,12 @@ export default function MobileBatchMatch() {
                       {r.confirmed ? '✓ 確認済' : r.matchType === 'none' ? '× 候補なし' : '… 要確認'}
                     </span>
                     <span className="text-sm text-slate-700 truncate flex-1">{r.inputName}</span>
-                    <span className="text-[10px] text-slate-400 shrink-0">#{r.index}</span>
+                    <span className="text-[10px] text-slate-500 shrink-0">#{r.index}</span>
                   </button>
                   {r.matched && activeIndex === r.index && (
                     <p className="px-2.5 pb-2 text-[11px] text-slate-500 truncate">
                       → {r.matched.name || r.matched.matchedValue}
-                      <span className="text-slate-400 ml-1 font-mono">{r.matched.type}/{r.matched.id}</span>
+                      <span className="text-slate-500 ml-1 font-mono">{r.matched.type}/{r.matched.id}</span>
                     </p>
                   )}
                 </li>
@@ -284,7 +286,7 @@ export default function MobileBatchMatch() {
         </div>
         <div className="px-3 pb-3">
           {!activeRow ? (
-            <p className="py-3 text-xs text-slate-400 text-center">
+            <p className="py-3 text-xs text-slate-500 text-center">
               上の施設リストから対象をタップしてください
             </p>
           ) : activeRow.matchType === 'none' ? (
@@ -304,7 +306,7 @@ export default function MobileBatchMatch() {
                   <div
                     key={ci}
                     className={`border rounded-xl p-3 ${
-                      isSelected ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white'
+                      isSelected ? 'border-primary-300 bg-primary-50' : 'border-slate-200 bg-white'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -319,7 +321,7 @@ export default function MobileBatchMatch() {
                         {c.result.name || c.match.value}
                       </span>
                       {c.match.distance != null && (
-                        <span className="text-[10px] text-slate-400">d={c.match.distance}</span>
+                        <span className="text-[10px] text-slate-500">d={c.match.distance}</span>
                       )}
                     </div>
                     <div className="flex items-center gap-2 mt-1.5">
@@ -332,7 +334,7 @@ export default function MobileBatchMatch() {
                         {c.result.type}/{c.result.id}
                       </a>
                       {c.result.lat != null && (
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-slate-500">
                           {c.result.lat.toFixed(5)}, {c.result.lon.toFixed(5)}
                         </span>
                       )}
@@ -347,7 +349,8 @@ export default function MobileBatchMatch() {
                             : 'bg-white border-slate-200 text-slate-600'
                         }`}
                       >
-                        📍 地図で確認
+                        {/* (design-p3) 装飾の絵文字📍をやめた */}
+                        地図で確認
                       </button>
                       {isSelected ? (
                         <button

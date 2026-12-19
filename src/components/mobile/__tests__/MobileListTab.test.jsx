@@ -2,7 +2,7 @@
 /**
  * (#44) MobileListTab:
  * - 種別ドロップダウンの操作は表示フィルタ（resultFilters.catFilter）にdispatchされる
- * - 「フィルタをリセット」で検索フォームのカテゴリ・目的も一緒に解除される
+ * - 「条件をリセット」で検索フォームのカテゴリ・目的も一緒に解除される
  * - 公式サイトがあればカードに🌐アイコン行が表示される
  */
 import React from 'react'
@@ -18,7 +18,7 @@ import { resetRegistrationBookStore, REGISTRATION_BOOK_STORAGE_KEY } from '../..
 import { MEMOCHO_STORAGE_KEY, loadMemocho } from '../../../utils/memocho'
 import * as memocho from '../../../utils/memocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
-import { resetUnsyncedState } from '../../../utils/unsyncedFlag'
+import { resetUnsyncedState, markUnsynced } from '../../../utils/unsyncedFlag'
 
 // 実際のOverpass正規化と同様に tags.name → 顶层name にコピーする
 // MapLibre GLはWebGLが必要でjsdomでは初期化できないためモジュール全体をモックする。
@@ -104,7 +104,7 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
     expect(screen.getByRole('button', { name: '種別で絞り込む' }).textContent).toContain('公園')
   })
 
-  it('「フィルタをリセット」で検索フォームのカテゴリ・目的も解除される', async () => {
+  it('「条件をリセット」で検索フォームのカテゴリ・目的も解除される', async () => {
     const log = []
     render(<Harness
       preActions={[
@@ -119,7 +119,7 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
 
     // 条件に一致する施設なし → リセットボタン表示
     expect(screen.getByText(/現在の絞り込み条件に一致する施設はありません/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'フィルタをリセット' }))
+    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
 
     expect(log.some(a => a.type === 'SET_SIMPLE_SEARCH' && a.payload.category === '' && a.payload.purpose === '')).toBe(true)
     expect(log.some(a => a.type === 'SET_RESULT_FILTERS' && a.payload.nameFilter === '' && a.payload.catFilter === null && a.payload.purposeFilter === '')).toBe(true)
@@ -533,7 +533,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     render(<Harness preActions={bfMobileActions()} log={log} />)
     openFilters()
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'node' } })
-    fireEvent.click(screen.getByRole('button', { name: 'リセット' }))
+    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
     // SET_SIMPLE_SEARCH / SET_MUNICIPALITY_SEARCH へのdispatchは無い（検索条件は不変）
     expect(log.some((a) => a.type === 'SET_SIMPLE_SEARCH')).toBe(false)
@@ -835,7 +835,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     fireEvent.click(screen.getByRole('checkbox', { name: 'Wi-Fi' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '車椅子' }))
     fireEvent.click(cuisineHeader())
-    fireEvent.click(within(cuisinePanel()).getByRole('button', { name: '全て解除' }))
+    fireEvent.click(within(cuisinePanel()).getByRole('button', { name: '全て解除（0件表示）' }))
     fireEvent.click(cuisineCheck('coffee（1件）'))
     fireEvent.click(mapTab)
     await waitFor(() => {
@@ -1190,7 +1190,7 @@ describe('MobileListTab: ジャンルセレクト（POI一覧）', () => {
     ]} />)
     openFilters()
     fireEvent.click(cuisineHeader())
-    fireEvent.click(within(cuisinePanel()).getByRole('button', { name: '全て解除' }))
+    fireEvent.click(within(cuisinePanel()).getByRole('button', { name: '全て解除（0件表示）' }))
     fireEvent.click(cuisineCheck('ラーメン（1件）'))
     fireEvent.click(cuisineCheck('野球（1件）'))
     expect(screen.getByText(/4件中、2件を表示/)).toBeTruthy()
@@ -1230,9 +1230,9 @@ describe('MobileListTab: ジャンルセレクト（POI一覧）', () => {
     expect(header.getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('「フィルタをリセット」でジャンルの絞り込みも解除される', async () => {
+  it('「条件をリセット」でジャンルの絞り込みも解除される', async () => {
     const log = []
-    // cuisine=italian で全件除外される結果セット（0件 → 「フィルタをリセット」ボタン表示）
+    // cuisine=italian で全件除外される結果セット（0件 → 「条件をリセット」ボタン表示）
     render(<Harness
       preActions={[
         { type: 'SET_RESULTS', payload: CUISINE_RESULTS },
@@ -1243,7 +1243,7 @@ describe('MobileListTab: ジャンルセレクト（POI一覧）', () => {
     />)
 
     expect(screen.getByText(/現在の絞り込み条件に一致する施設はありません/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'フィルタをリセット' }))
+    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
 
     expect(log.some((a) => a.type === 'SET_RESULT_FILTERS' && a.payload.genres === null)).toBe(true)
     await waitFor(() => {
@@ -1354,7 +1354,7 @@ describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧�
     fireEvent.change(screen.getByRole('combobox', { name: '縁石の高さ' }), { target: { value: 'flat' } })
     expect(cardOf('way/506')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'リセット' }))
+    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
     expect(log.some((a) => a.type === 'SET_RESULT_FILTERS' && a.payload.kerbHeight === 'any')).toBe(true)
     await waitFor(() => {
       expect(cardOf('way/506')).toBeTruthy()
@@ -1589,7 +1589,7 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
     ]} />)
     openFilters()
 
-    // キーワード入力行: 見出し（🔍アイコンのみ・文言は除去）＋入力が同じ flex 行。
+    // キーワード入力行: 見出し（線画の虫眼鏡アイコンのみ・文言は除去）＋入力が同じ flex 行。
     // 入力は relative のラッパーで包まれ、フィルタクリアシンボルはボックス内右端に出る
     const kw = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
     expect(kw.parentElement.className).toContain('relative')
@@ -1598,7 +1598,8 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
     expect(kwRow.className).toContain('min-h-[44px]')
     const kwHeading = kw.parentElement.previousElementSibling
     expect(kwHeading).toBeTruthy()
-    expect(kwHeading.textContent).toContain('🔍')
+    // (design-p3) 🔍 絵文字は廃止: 線画アイコン（MemoIcon search の svg）が表示される
+    expect(kwHeading.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
     expect(kwHeading.textContent).not.toContain('キーワード')
     // 入力文字と重ならないよう右パディングが入力欄に確保される
     expect(kw.className).toContain('pr-10')
@@ -1624,7 +1625,7 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
     expect(screen.queryByRole('combobox', { name: '属性の欠落で絞る' })).toBeNull()
 
     const type = screen.getByRole('combobox', { name: '要素種別で絞り込む' })
-    const reset = screen.getByRole('button', { name: 'リセット' })
+    const reset = screen.getByRole('button', { name: '条件をリセット' })
     // 種別セレクト行とリセットは同じ flex 行（1行に横並び）。
     // リセットの直前の子が種別セレクト行（row）なら、両者は同じ flex 行の隣り合う子
     const typeRow = type.parentElement // FilterSelect の row（見出し＋セレクト）
@@ -1636,51 +1637,47 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
   })
 })
 
-describe('MobileListTab: キーワード行のフィルタクリアシンボル（✕）', () => {
-  it('フィルタ適用中: キーワード行の右側にシンボル（✕・aria-label「フィルタをクリア」）が出て、クリックで全フィルタがリセットされる', () => {
-    const log = []
+describe('MobileListTab: キーワード入力のクリア✕と「条件をリセット」', () => {
+  it('キーワードを入力すると入力欄の右側に✕（aria-label「キーワードをクリア」）が出て、クリックで入力だけ消える', () => {
     render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
       { type: 'SET_STATUS', payload: 'success' },
-    ]} log={log} />)
+    ]} />)
     openFilters()
 
-    // キーワードフィルタを適用（ラーメンI に一致）→ シンボルが出る
-    fireEvent.change(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }), { target: { value: 'ラーメン' } })
-    const clearBtn = screen.getByRole('button', { name: 'フィルタをクリア' })
-    expect(clearBtn).toBeTruthy()
-    // シンボルはテキストボックス内の右端に重ねて配置・ツールチップと aria-label で
-    // 「フィルタをクリア」であることを示す（入力と重ならないよう pr-10 を確保）
+    // 入力が無いときは✕を出さない（消すものが無い。design-p1）
     const kwInput = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
-    expect(clearBtn.parentElement).toBe(kwInput.parentElement)
+    expect(screen.queryByRole('button', { name: 'キーワードをクリア' })).toBeNull()
+    // 入力文字と重ならないよう右パディング（pr-10）は常に確保済み
     expect(kwInput.className).toContain('pr-10')
-    expect(clearBtn.title).toBe('フィルタをクリア')
 
-    // クリック → 全フィルタが一度にリセットされる
+    // キーワードを入力 → ✕が出る（入力欄内の右端・ツールチップ付き）
+    fireEvent.change(kwInput, { target: { value: 'ラーメン' } })
+    const clearBtn = screen.getByRole('button', { name: 'キーワードをクリア' })
+    expect(clearBtn).toBeTruthy()
+    // ✕はテキストボックス内の右端に重ねて配置・ツールチップと aria-label で
+    // 「入力したキーワードを消す」操作であることを示す
+    expect(clearBtn.parentElement).toBe(kwInput.parentElement)
+    expect(clearBtn.title).toBe('入力したキーワードを消します')
+
+    // クリック → 入力だけ消える（✕は消え、入力が空になる）
     fireEvent.click(clearBtn)
     expect(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).value).toBe('')
-    expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
-    // リセットで dispatch された SET_RESULT_FILTERS は既定値（nameFilter 空・wifi all）
-    const setActs = log.filter((a) => a.type === 'SET_RESULT_FILTERS')
-    const last = setActs[setActs.length - 1]
-    expect(last.payload.nameFilter).toBe('')
-    expect(last.payload.wifi).toBe('all')
+    expect(screen.queryByRole('button', { name: 'キーワードをクリア' })).toBeNull()
   })
 
-  it('バリアフリー一覧: キーワード行の右側にもシンボルが出る（カテゴリ・目的は検索条件なので集計しない）', () => {
+  it('キーワード入力が空なら✕は出ず、他の絞り込みは「条件をリセット」文字ボタンで解除する（design-p1）', () => {
     render(<Harness preActions={bfMobileActions()} />)
     openFilters()
 
-    // 絞り込みなし: シンボルは出ない・入力欄の右パディングは確保済み
-    expect(screen.queryByRole('button', { name: 'フィルタをクリア' })).toBeNull()
-    expect(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }).className).toContain('pr-10')
+    // 絞り込みなし: 入力欄の✕は出ない
+    expect(screen.queryByRole('button', { name: 'キーワードをクリア' })).toBeNull()
 
-    // 要素種別で絞り込む（way: 歩道1件が残る）→ シンボルが出る
+    // 要素種別で絞り込む（way: 歩道1件が残る）→ 入力は空なので✕は出ず、
+    // 全クリアは「条件をリセット」文字ボタンが担う
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'way' } })
-    const clearBtn = screen.getByRole('button', { name: 'フィルタをクリア' })
-    expect(clearBtn).toBeTruthy()
-    const kwInput = screen.getByRole('textbox', { name: '名前・メモで絞り込む' })
-    expect(clearBtn.parentElement).toBe(kwInput.parentElement)
+    expect(screen.queryByRole('button', { name: 'キーワードをクリア' })).toBeNull()
+    expect(screen.getByRole('button', { name: '条件をリセット' })).toBeTruthy()
   })
 })
 
@@ -2250,7 +2247,7 @@ describe('MobileListTab: 点字ブロックセレクト（バリアフリー一�
 
     fireEvent.change(screen.getByRole('combobox', { name: '点字ブロック' }), { target: { value: 'yes' } })
 
-    fireEvent.click(screen.getByRole('button', { name: 'リセット' }))
+    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
     expect(log.some((a) => a.type === 'SET_RESULT_FILTERS' && a.payload.tactile === 'all')).toBe(true)
     await waitFor(() => {
       expect(screen.getByText(/5件中、5件を表示/)).toBeTruthy()
@@ -2290,7 +2287,7 @@ describe('MobileListTab: バリアフリー要素があるものだけチェッ�
     openFilters()
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'バリアフリー要素があるものだけ' }))
-    fireEvent.click(screen.getByRole('button', { name: 'リセット' }))
+    fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
     expect(log.some((a) => a.type === 'SET_RESULT_FILTERS' && a.payload.bfOnly === false)).toBe(true)
   })
 })
@@ -2338,6 +2335,38 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     resetMemochoStore()
     resetScrapbooksStore()
     resetUnsyncedState()
+  })
+
+  // (design-p1) 共有／同期／冊子追加のアイコンボタンに短い文字ラベル、
+  // 未同期は文字バッジ、公開冊子のセレクトボタンには「公開」バッジ
+  it('登録冊子行のアイコンボタンに文字ラベル（追加・反映）が出る', () => {
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+      { id: 'pub', name: '公開冊子', public: true },
+    ]))
+    render(<Harness preActions={preActions} />)
+    expect(screen.getByRole('button', { name: '冊子を追加' }).textContent).toBe('追加')
+    expect(screen.getByRole('button', { name: '公開地図へ反映' }).textContent).toBe('反映')
+  })
+
+  it('未同期のとき、同期ボタンに「未同期」の文字バッジが出る', () => {
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+      { id: 'pub', name: '公開冊子', public: true },
+    ]))
+    markUnsynced()
+    render(<Harness preActions={preActions} />)
+    const syncButton = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
+    expect(syncButton.querySelector('.memo-unsynced-badge')?.textContent).toBe('未同期')
+  })
+
+  it('公開中の冊子を登録冊子にすると、セレクトボタンに「公開」バッジが出る', () => {
+    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
+      { id: 'pub', name: '公開冊子', public: true },
+    ]))
+    localStorage.setItem(REGISTRATION_BOOK_STORAGE_KEY, 'pub')
+    render(<Harness preActions={preActions} />)
+    const picker = screen.getByRole('button', { name: '登録冊子：公開冊子' })
+    expect(picker.textContent).toContain('公開')
+    expect(picker.textContent).not.toContain('🌐')
   })
 
   it('登録冊子行に同期ボタン（公開地図へ反映）があり、公開冊子があれば有効', () => {
