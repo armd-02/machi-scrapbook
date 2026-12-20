@@ -1214,6 +1214,35 @@ describe('公開マップ: コンパクト行＋タップ選択（ピースB）'
     expect(within(row2).getByText('二行目のメモ', { selector: '.pm-row-head + p' })).toBeTruthy()
   })
 
+  it('施設名見出しに選択枠（フォーカスリング）は無く、行全体の選択表示は維持される（public-map-row-icon-frame）', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+
+    const row1 = document.getElementById('map-card-node/1001')
+    const head1 = row1.querySelector('.pm-row-head')
+    // 見出し自身にフォーカスリング用のクラスを付けない（タップで施設名に枠が出ない）
+    expect(head1.className).not.toContain('focus:ring')
+    expect(head1.className).not.toContain('ring-primary')
+    expect(head1.className).not.toContain('focus:outline-none')
+    // 行全体の選択表示（facility-card--selected）は従来どおり選択で付く
+    fireEvent.click(head1)
+    expect(row1.className).toContain('facility-card--selected')
+  })
+
+  it('公開マップ行の施設アイコンは 20px（h-5 w-5）で表示する（public-map-row-icon-frame）', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+
+    const head1 = document.getElementById('map-card-node/1001').querySelector('.pm-row-head')
+    const iconImg = head1.querySelector('img')
+    expect(iconImg.className).toContain('h-5')
+    expect(iconImg.className).toContain('w-5')
+    expect(iconImg.className).not.toContain('h-6')
+    expect(iconImg.className).not.toContain('w-6')
+    // 余白トリミングの scale は他画面と同じ共有クラスのまま
+    expect(iconImg.className).toContain('scale-[1.0667]')
+  })
+
   it('コンパクト行をタップするとその行が選択され、地図のハイライトも追随する', async () => {
     renderTwoFacilities()
     await screen.findByText('テスト珈琲店')
