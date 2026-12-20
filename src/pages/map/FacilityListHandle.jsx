@@ -1,4 +1,5 @@
 import React, { useRef } from 'react'
+import MapDragHandle from '../../components/MapDragHandle'
 
 const desktop = () => window.matchMedia('(min-width: 1024px)').matches
 
@@ -57,7 +58,7 @@ export default function FacilityListHandle({ count, collapsed, setCollapsed }) {
 
   return (
     <div ref={panelRef} className="pm-toolbar">
-      <div
+      <MapDragHandle
         className="pm-grip" role="group" tabIndex={0}
         aria-label="施設リストの移動（ドラッグまたは矢印キー）"
         title="ドラッグまたは矢印キーで移動"
@@ -67,11 +68,8 @@ export default function FacilityListHandle({ count, collapsed, setCollapsed }) {
         onLostPointerCapture={() => { drag.current = null }}
         onKeyDown={keyDown}
       >
-        <svg aria-hidden="true" width="16" height="20" viewBox="0 0 16 20" fill="currentColor">
-          <path stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeDasharray="0 6" d="M5 4v13M11 4v13" />
-        </svg>
         施設リスト <span className="text-xs font-normal">{count}</span>
-      </div>
+      </MapDragHandle>
       <button type="button" onClick={reset} title="最初の位置と大きさに戻す" aria-label="施設リストの位置を戻す">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />

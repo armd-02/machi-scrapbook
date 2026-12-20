@@ -1,0 +1,420 @@
+import React from 'react'
+import {
+  formatAddress,
+  formatBuildingLevels,
+  formatFee,
+  formatCapacity,
+  formatLevel,
+  formatSmoking,
+  formatBrand,
+  facilityLinks,
+  facilityTypeLabel,
+  buildSnsLink
+} from '../utils/facilityLabels'
+import { wheelchairBadge, wheelchairState } from '../utils/accessibility'
+import { keyInfoFor } from '../utils/categoryProfiles'
+import { formatOpeningHoursJa } from '../utils/openingHours'
+import { memochoKeyOf } from '../utils/memocho'
+import { powerWifiStatus, isWorkspaceFacility } from '../utils/powerWifi'
+import { buildOsmElementUrl } from '../utils/editLinks'
+import { parseWikidataTag, wikidataUrl } from '../utils/wikipedia'
+import FacilityPhotoCredit from './FacilityPhotoCredit'
+import { FacilityCorrectionReport } from './FacilityCorrectionReport'
+
+/**
+ * 施設情報の共通表示ブロック（facility-info-unify）
+ *
+ * アプリ側の施設カード（MobileFacilityCard）と公開マップの施設行
+ * （PublicMapRow）で、施設情報の表示要素とコードを統一するための共通部品。
+ * 表示行の定義はここ一份で、両者は同じ並び順・同じ書式になる。
+ *
+ * 行の並び（上から）:
+ *   種別 → 住所 → 電話 → 営業時間 → Webサイト
+ *   → 階数・料金・収容・喫煙・ブランド（登録があるものだけ）
+ *   → Wi-Fi（作業スペース系のみ）→ カテゴリ追加項目（keyInfoFor）
+ *   → メール・FAX → SNS（Facebook/YouTube）→ 車椅子バッジ
+ *   → Wikidata → OpenStreetMap ID → 写真の出典
+ *   → 情報の間違いを報告（FacilityCorrectionReport・ギルド匿名受付）
+ *
+ * 電話・Webサイト行の扱い（phoneWebsite）:
+ *   - 'hidden'（既定）: 行を出さない。カード表面の連絡先行
+ *     （FacilityContactRows）や公開マップの施設行と重複するため。
+ *   - 'always': 常時行を表示する。登録があればリンク（電話は tel:、
+ *     Webサイトは外部リンク）、未登録ならリンクにせず「-」と表記する。
+ *     Webサイト行のラベルは webLabel（既定「Webサイト」）。
+ *     ただし (official-site-chip) 公式サイトのリンクはカード右下の
+ *     「公式」チップ（FacilityCornerIcons の site prop）に移ったため、
+ *     Webサイト行には載せない。SNSリンクがなく公式サイトのみ
+ *     （または未登録）の場合は行を隠す（「-」は公式サイトが無いときだけ）。
+ *
+ * カテゴリプロファイル（keyInfoFor）の項目のうち、基本4項目
+ * （address/phone/opening_hours/website）と車椅子は上記の固定行で
+ * 表示するため、追加項目から除外して二重表示を防ぐ。
+ */
+
+// 基本4項目（住所・電話・営業時間・Webサイト）。
+// カテゴリプロファイル（keyInfoFor）の項目のうちこれらと重なるものは
+// 基本行で表示するため、追加行から除外して二重表示を防ぐ。
+const BASE_KEYS = new Set(['address', 'phone', 'opening_hours', 'website'])
+
+// SNSリンク定義（タグキー → 表示ラベル・URL組み立て用のドメイン）。
+// Webサイト欄（facilityLinks）がカバーする Instagram / X.com は除く:
+// 連絡先行（FacilityContactRows）の 🌐 リンクとして既に表示されるため
+// 二重表示になる。
+const SNS_SOURCES = [
+  { label: 'Facebook', keys: ['contact:facebook', 'facebook'], domain: 'facebook.com' },
+  { label: 'YouTube', keys: ['contact:youtube', 'youtube'], domain: 'youtube.com' },
+]
+
+// (作業スペース系 Wi-Fi) 3状態の表示（Wi-Fi 行用）:
+// - あり: 緑バッジ（登録済みの事実）
+// - なし: 赤バッジ（登録済みの事実・TONE_CLASSES の no トーンと同じ色）
+// - 未登録: バッジなしのプレーン表示（電話・Webサイトの「-」と同じく控えめ）
+// (design-fix-power-chip) 電源は右下チップ（⚡）に一本化したため、
+// 施設情報内の電源行は廃止（PowerWifiValue は Wi-Fi 用に残す）。
+export function PowerWifiValue({ state, icon }) {
+  if (state === 'yes') {
+    return (
+      <span className="text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-0.5">
+        {icon} あり
+      </span>
+    )
+  }
+  if (state === 'no') {
+    return (
+      <span className="text-[11px] font-medium bg-red-50 text-red-700 border border-red-200 rounded-md px-2 py-0.5">
+        {icon} なし
+      </span>
+    )
+  }
+  return <span>未登録</span>
+}
+
+// (facility-info-button-look)「施設情報」開閉ボタン（ユーザー指摘 2026-12-20:
+// タップできるか分かりにくい → 枠・背景のあるチップ風の見た目にする）。
+// 色は役割表どおり primary 系: 閉＝薄い茶背景＋茶枠（primary-50/200/700）、
+// 開＝選択チップと同じ primary-600 の塗り＋白文字で開閉状態を区別する
+// （ResultFilterBar の CHIP_SELECTED/CHIP_UNSELECTED と同じ流儀）。
+const TOGGLE_CHIP_BASE =
+  'inline-flex min-h-11 items-center gap-1 self-start rounded-full border px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
+const TOGGLE_CHIP_CLOSED =
+  'border-primary-200 bg-primary-50 text-primary-700 hover:bg-primary-100'
+const TOGGLE_CHIP_OPEN = 'border-primary-600 bg-primary-600 text-white'
+
+/**
+ * 「施設情報」開閉ボタン（アプリ側カード・公開マップの施設行で共通）。
+ * タップ領域は実高さ44px（min-h-11）で確保する
+ * （ユーザー指摘 2026-12-20: 疑似要素 .tap-44::before ではタップしづらかった）。
+ */
+export function FacilityInfoToggle({ open, onToggle }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className={`${TOGGLE_CHIP_BASE} ${open ? TOGGLE_CHIP_OPEN : TOGGLE_CHIP_CLOSED}`}
+    >
+      <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+      施設情報
+    </button>
+  )
+}
+
+/**
+ * 施設行の「表面」に出す連絡先行（カード表面・公開マップの施設行で共通）。
+ * 電話（登録がある場合）と SNS の 🌐 リンクを、
+ * 「施設情報」の開閉に関係なく常時表示する。何も登録がなければ何も出さない。
+ * (official-site-chip) 公式サイトのリンクは右下の「公式」チップ
+ * （FacilityCornerIcons の site prop）が担うため、ここには出さない。
+ */
+export function FacilityContactRows({ result, onLinkClick }) {
+  const tags = result.tags || {}
+  const phone = tags.phone || tags['contact:phone']
+  const contactLinks = facilityLinks(tags).filter((l) => l.label !== '公式サイト')
+  if (!phone && contactLinks.length === 0) return null
+  return (
+    <>
+      {phone && (
+        <p className="text-xs text-slate-600">
+          <span className="text-slate-500">電話</span>{' '}
+          <a
+            href={`tel:${phone}`}
+            onClick={onLinkClick}
+            /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保し見た目は行の高さのまま */
+            className="tap-44 inline text-primary-600 underline"
+          >
+            📞 {phone}
+          </a>
+        </p>
+      )}
+      {contactLinks.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          {contactLinks.map(link => (
+            <a
+              key={link.label}
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onLinkClick}
+              className="tap-44 inline text-primary-600 underline whitespace-nowrap"
+            >
+              🌐 {link.label}
+            </a>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
+ * 施設情報の共通ブロック（全行の定義はここ一份）。
+ *
+ * @param {object} result 施設（{ type, id, tags, ... }）
+ * @param {(e: React.MouseEvent) => void} [onLinkClick] リンククリックの伝播止め
+ * @param {'hidden'|'always'} [phoneWebsite] 電話・Webサイト行の扱い（上記参照）
+ * @param {string} [webLabel] phoneWebsite='always' 時の Webサイト行ラベル
+ * @param {boolean} [hideWheelchairBadge] 内蔵の車椅子バッジを出さない
+ *   （extraBadges を渡す側＝車椅子の表示を右下の設備チップに統一する場合）
+ * @param {object|null} [photo] 写真の出典（FacilityPhotoCredit）。未指定なら出典行なし
+ */
+export function FacilityInfoRows({ result, onLinkClick, phoneWebsite = 'hidden', webLabel = 'Webサイト', hideWheelchairBadge = false, photo }) {
+  const tags = result.tags || {}
+  const typeLabel = facilityTypeLabel(result)
+  const address = formatAddress(tags)
+  const phone = tags.phone || tags['contact:phone']
+  const contactLinks = facilityLinks(tags)
+  // (official-site-chip) 公式サイトのリンクは右下の「公式」チップ
+  // （FacilityCornerIcons の site prop）が担うため、Webサイト行には載せない。
+  const siteLink = contactLinks.find((l) => l.label === '公式サイト') ?? null
+  const webLinks = contactLinks.filter((l) => l.label !== '公式サイト')
+  const openingHours = formatOpeningHoursJa(tags.opening_hours, { multiline: true }) || ''
+  // 建物の階数（building:levels 等が登録されている場合だけ行を表示する）
+  const levelsLabel = formatBuildingLevels(tags)
+  // 追加の施設情報（登録されているタグから整形し、ある項目だけ行を表示する）
+  const feeLabel = formatFee(tags)
+  const capacityInfo = formatCapacity(tags)
+  const smokingLabel = formatSmoking(tags)
+  const brandLabel = formatBrand(result)
+  // カテゴリプロファイルの追加項目（基本4項目・wheelchair は除外）
+  const extraItems = keyInfoFor(result).items.filter(
+    (it) => !BASE_KEYS.has(it.key) && it.key !== 'wheelchair'
+  )
+  // 連絡先（登録がある場合のみ表示する）
+  const email = tags['contact:email'] || tags.email || ''
+  const fax = tags['contact:fax'] || tags.fax || ''
+  // SNS（Facebook / YouTube）。Webサイト欄（contactLinks）に同じサービスが
+  // 含まれる場合は重複を避けて出さない。
+  const shownServices = new Set(contactLinks.map((l) => (l.label === 'X.com' ? 'X' : l.label)))
+  const snsLinks = SNS_SOURCES.filter((s) => !shownServices.has(s.label)).flatMap((source) => {
+    for (const key of source.keys) {
+      const value = tags[key]
+      if (typeof value !== 'string') continue
+      const link = buildSnsLink(source, value)
+      if (link && !contactLinks.some((l) => l.url === link.url)) return [link]
+    }
+    return []
+  })
+  // (作業スペース系 Wi-Fi) 対象施設（cafe/library/internet_cafe/coworking）のみ
+  // Wi-Fi の3状態を表示する。対象外は行ごとに出さない。
+  const pwStatus = isWorkspaceFacility(tags) ? powerWifiStatus(tags) : null
+  // 車椅子バッジ（yes/limited は右下の設備チップに出るため内蔵バッジは出さない）
+  const wcBadge = ['yes', 'limited'].includes(wheelchairState(tags)) ? null : wheelchairBadge(tags)
+  // Wikidata Q番号のリンク行（OpenStreetMap ID の上に表示する）
+  const wikidataQid = parseWikidataTag(tags.wikidata)
+  const osmId = memochoKeyOf(result)
+
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-slate-600 break-words">
+        <span className="text-slate-500">種別</span>
+        <span className="ml-1">{typeLabel}</span>
+      </p>
+      {address && (
+        <p className="text-xs text-slate-600 break-words">
+          <span className="text-slate-500">住所</span>
+          <span className="ml-1">📍 {address}</span>
+        </p>
+      )}
+      {phoneWebsite === 'always' && (
+        phone ? (
+          <p className="text-xs text-slate-600">
+            <span className="text-slate-500">電話</span>{' '}
+            <a
+              href={`tel:${phone}`}
+              onClick={onLinkClick}
+              className="tap-44 inline text-primary-600 underline"
+            >
+              📞 {phone}
+            </a>
+          </p>
+        ) : (
+          <p className="text-xs text-slate-600">
+            <span className="text-slate-500">電話</span>
+            <span className="ml-1">-</span>
+          </p>
+        )
+      )}
+      {openingHours && (
+        <p className="flex items-start gap-1 text-xs text-slate-600">
+          <span className="shrink-0 text-slate-500">営業時間</span>
+          <span className="min-w-0 whitespace-pre-line break-words">🕐 {openingHours}</span>
+        </p>
+      )}
+      {phoneWebsite === 'always' && (webLinks.length > 0 || !siteLink) && (
+        webLinks.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span className="text-slate-500">{webLabel}</span>
+            {webLinks.map(link => (
+              <a
+                key={link.label}
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={onLinkClick}
+                className="tap-44 inline text-primary-600 underline whitespace-nowrap"
+              >
+                🌐 {link.label}
+              </a>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-600">
+            <span className="text-slate-500">{webLabel}</span>{' '}
+            <span>-</span>
+          </p>
+        )
+      )}
+      {levelsLabel && (
+        <p className="text-xs text-slate-600">
+          <span className="text-slate-500">階数</span>
+          <span className="ml-1">{levelsLabel}</span>
+        </p>
+      )}
+      {feeLabel && (
+        <p className="text-xs text-slate-600">
+          <span className="text-slate-500">料金</span>
+          <span className="ml-1">{feeLabel}</span>
+        </p>
+      )}
+      {capacityInfo && (
+        <p className="text-xs text-slate-600">
+          <span className="text-slate-500">{capacityInfo.label}</span>
+          <span className="ml-1">{capacityInfo.text}</span>
+        </p>
+      )}
+      {smokingLabel && (
+        <p className="text-xs text-slate-600">
+          <span className="text-slate-500">喫煙</span>
+          <span className="ml-1">{smokingLabel}</span>
+        </p>
+      )}
+      {brandLabel && (
+        <p className="text-xs text-slate-600">
+          <span className="text-slate-500">ブランド</span>
+          <span className="ml-1">{brandLabel}</span>
+        </p>
+      )}
+      {/* (作業スペース系) Wi-Fi の状態。基本4項目のあと・カテゴリ追加項目の前。
+          対象施設のみ表示。あり/なしはバッジ（登録済みの事実）、
+          未登録は控えめなプレーン表示（電話・Webサイトの「-」と同様）。 */}
+      {pwStatus && (
+        <p className="text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1">
+            <span className="text-slate-500">Wi-Fi</span>
+            <PowerWifiValue state={pwStatus.wifi} icon="📶" />
+          </span>
+        </p>
+      )}
+      {/* カテゴリ別の追加項目（基本4項目と重ならないもの） */}
+      {extraItems.length > 0 && (
+        <ul className="space-y-1">
+          {extraItems.map((it) => (
+            <li key={it.key} className="text-xs text-slate-600 break-words">
+              {it.text}
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* メール・FAX（登録がある場合のみ） */}
+      {email && (
+        <p className="text-xs text-slate-600 break-all">
+          <span className="text-slate-500">メール</span>
+          <a
+            href={`mailto:${email}`}
+            onClick={onLinkClick}
+            className="ml-1 tap-44 inline text-primary-600 underline"
+          >
+            ✉️ {email}
+          </a>
+        </p>
+      )}
+      {fax && (
+        <p className="text-xs text-slate-600 break-all">
+          <span className="text-slate-500">FAX</span>
+          <span className="ml-1">📠 {fax}</span>
+        </p>
+      )}
+      {/* SNSリンク（タグがある場合のみ。Webサイト欄と重複しないもの） */}
+      {snsLinks.length > 0 && (
+        <ul className="space-y-1">
+          {snsLinks.map((s) => (
+            <li key={s.label} className="text-xs break-words">
+              <a
+                href={s.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={onLinkClick}
+                className="tap-44 inline text-primary-600 underline"
+              >
+                <span className="text-slate-500">{s.label}</span>
+                <span>{s.display}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* Wikipedia リンクは右下の設備チップ列の「Wiki」文字チップ
+          （FacilityCornerIcons wiki prop）で表示する（design-fix-wiki-chip-row）。 */}
+      {/* extraBadges が渡されている場合（バリアフリーカードなど）、内蔵の車椅子
+          バッジは出さない（車椅子の表示は右下の設備チップに統一・2026-12-19） */}
+      {wcBadge && !hideWheelchairBadge && (
+        <p className={`text-[11px] border rounded-md px-2 py-0.5 inline-block ${wcBadge.cls}`}>
+          ♿ {wcBadge.text}
+        </p>
+      )}
+      {wikidataQid && (
+        <p className="text-xs text-slate-600">
+          <span className="text-slate-500">Wikidata</span>
+          <a
+            href={wikidataUrl(wikidataQid)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onLinkClick}
+            className="ml-1 text-primary-600 underline"
+          >
+            {wikidataQid}
+          </a>
+        </p>
+      )}
+      {/^(node|way|relation)\/[1-9]\d*$/.test(osmId) && (
+        <p className="text-xs text-slate-600">
+          <span className="text-slate-500">OpenStreetMap ID</span>
+          <a
+            href={buildOsmElementUrl(result)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onLinkClick}
+            className="ml-1 text-primary-600 break-all underline"
+          >
+            {osmId}
+          </a>
+        </p>
+      )}
+      {/* 写真の出典（photo が未指定なら出さない。null なら FacilityPhotoCredit が何も出さない） */}
+      {photo !== undefined && <FacilityPhotoCredit photo={photo} onLinkClick={onLinkClick} />}
+      {/* 情報の間違いを報告（ギルド匿名受付。カード・公開マップ行の両方から使える） */}
+      <FacilityCorrectionReport result={result} />
+    </div>
+  )
+}

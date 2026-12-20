@@ -1741,7 +1741,7 @@ function ScrapbookBar({
               </div>
             )}
             {shareOpen && hasPublicBook && (!selected || selected.public) && (
-              <div className="grid gap-1">
+              <div className="grid grid-cols-2 gap-2">
                 {/* (sync-button-scrapbook) 同期ボタン（公開地図へ反映）は操作行へ移動済み。
                     公開マップのURLコピー・公開マップを開くなど冊子固有のものはここに残す */}
                 <button
@@ -1749,7 +1749,7 @@ function ScrapbookBar({
                   onClick={handleCopyClick}
                   aria-label="公開マップのURLをコピー"
                   title="公開マップのURLをコピー"
-                  className="memo-tool px-2 rounded-md hover:bg-primary-100 disabled:opacity-50"
+                  className="memo-tool min-h-11 justify-center px-2 rounded-lg border border-primary-200 bg-primary-50 hover:bg-primary-100 disabled:opacity-50"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -1771,7 +1771,7 @@ function ScrapbookBar({
                   onClick={handleOpenPublicMapClick}
                   aria-label="自分の公開マップを開く"
                   title="自分の公開マップを開く"
-                  className="memo-tool px-2 rounded-md hover:bg-primary-100 disabled:opacity-50"
+                  className="memo-tool min-h-11 justify-center px-2 rounded-lg border border-primary-200 bg-primary-50 hover:bg-primary-100 disabled:opacity-50"
                 >
                   <svg
                     viewBox="0 0 24 24"
@@ -1855,7 +1855,6 @@ function ScrapbookBar({
                   公開を取り下げる
                 </button>
               </div>
-            )}
             )}
           </div>
         )}

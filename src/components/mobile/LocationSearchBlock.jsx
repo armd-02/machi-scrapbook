@@ -1,3 +1,4 @@
+import MapDragHandle from '../MapDragHandle'
 import React from 'react'
 import MunicipalitySearch from '../MunicipalitySearch'
 import MapView from '../MapView'
@@ -151,13 +152,7 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
                 のときのみ表示。それ以外はnullで何も描画されない） */}
             <BarrierFreeLegend />
             {/* 高さドラッグハンドル（PC版と同一のフック） */}
-            <div
-              {...mapHeight.handleProps}
-              className="h-7 bg-primary-50 border-t border-[#eadfc6] flex items-center justify-center"
-            >
-              {/* 見た目のバーは細く（4px）・茶系の薄色。タップ領域は外枠 h-7 のまま */}
-              <span className="w-8 h-1 rounded-full bg-primary-300" />
-            </div>
+            <MapDragHandle {...mapHeight.handleProps} />
           </div>
         </div>
       </div>

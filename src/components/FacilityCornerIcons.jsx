@@ -1,5 +1,5 @@
 import React from 'react'
-import { cornerAmenityIcons, cornerAmenityChipIcons, cornerWikiChip } from '../utils/cardCornerIcons'
+import { cornerAmenityIcons, cornerAmenityChipIcons, cornerWikiChip, cornerSiteChip } from '../utils/cardCornerIcons'
 
 /**
  * (card-corner-icons) 施設カード右下の設備チップ（車椅子 ♿ / Wi-Fi マーク / 電源 ⚡）。
@@ -34,6 +34,11 @@ import { cornerAmenityIcons, cornerAmenityChipIcons, cornerWikiChip } from '../u
  *   Wiki チップは Wikipedia 記事へのリンク（href・target=_blank）で、
  *   クリックは伝播を止めてカード選択（onSelect）を発火しない。
  *   旧: 写真右下に縦積みする W アイコンボタン（FacilityWikiIcons・削除済み）。
+ * - (official-site-chip) site prop が true かつ公式サイト（SNSドメインでない
+ *   website / official_website / contact:website）があるときは、チップ列の
+ *   末尾に 🌐＋「公式」のリンクチップを追加する。タップで公式サイトを開く
+ *   （Wiki チップと同じく pointer-events-auto・クリックの伝播止め）。
+ *   カード本文の「公式サイト」リンク行は削除済みで、チップが唯一の導線。
  */
 const TONE_CHIP_CLASSES = {
   yes: 'bg-emerald-50 text-emerald-700 ring-emerald-300',
@@ -68,13 +73,17 @@ function WifiGlyph() {
  * @param {boolean} [props.wiki] true かつ tags.wikipedia があるとき
  *   「Wiki」文字チップ（Wikipedia 記事へのリンク）を列末尾に追加する
  *   （design-fix-wiki-chip-row）
+ * @param {boolean} [props.site] true かつ公式サイトタグがあるとき
+ *   🌐＋「公式」リンクチップ（公式サイトへのリンク）を列末尾に追加する
+ *   （official-site-chip）
  */
-export default function FacilityCornerIcons({ tags, compact = false, wiki = false }) {
+export default function FacilityCornerIcons({ tags, compact = false, wiki = false, site = false }) {
   const icons = compact
     ? cornerAmenityChipIcons(cornerAmenityIcons(tags))
     : cornerAmenityIcons(tags)
   const wikiChip = wiki ? cornerWikiChip(tags) : null
-  if (icons.length === 0 && !wikiChip) return null
+  const siteChip = site ? cornerSiteChip(tags) : null
+  if (icons.length === 0 && !wikiChip && !siteChip) return null
   return (
     <div
       className="pointer-events-none absolute bottom-1 right-1 z-10 flex max-w-[114px] flex-wrap items-center justify-end gap-1"
@@ -105,9 +114,29 @@ export default function FacilityCornerIcons({ tags, compact = false, wiki = fals
           aria-label={wikiChip.label}
           title={wikiChip.label}
           onClick={(e) => e.stopPropagation()}
-          className="pointer-events-auto inline-flex h-5 items-center rounded-full bg-white/95 px-1.5 text-[10px] font-semibold leading-none text-slate-800 shadow-sm ring-1 ring-slate-300 hover:bg-white"
+          className="pointer-events-auto inline-flex h-5 items-center gap-0.5 rounded-full bg-white/95 px-1.5 text-[10px] font-semibold leading-none text-slate-800 shadow-sm ring-1 ring-slate-300 hover:bg-white"
         >
+          <svg aria-hidden="true" width="13" height="12" viewBox="0 0 16 14" fill="none">
+            <path d="M1 2h4M6 2h4m2 0h3M2 2l4 10 2-5m-1-5 4 10 3-10"
+              stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+          </svg>
           {wikiChip.text}
+        </a>
+      )}
+      {/* (official-site-chip) 🌐＋「公式」リンクチップ（列末尾）。公式サイトを
+          開くリンク。カード本文の「公式サイト」行は削除済みで重複しない。 */}
+      {siteChip && (
+        <a
+          href={siteChip.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={siteChip.label}
+          title={siteChip.label}
+          onClick={(e) => e.stopPropagation()}
+          className="pointer-events-auto inline-flex h-5 items-center gap-0.5 rounded-full bg-white/95 pl-1 pr-1.5 text-[10px] font-semibold leading-none text-slate-800 shadow-sm ring-1 ring-slate-300 hover:bg-white"
+        >
+          <span aria-hidden="true" className="inline-flex items-center text-[11px]">🌐</span>
+          {siteChip.text}
         </a>
       )}
     </div>

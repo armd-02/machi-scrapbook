@@ -3,7 +3,7 @@
  * (#44) MobileListTab:
  * - 種別ドロップダウンの操作は表示フィルタ（resultFilters.catFilter）にdispatchされる
  * - 「条件をリセット」で検索フォームのカテゴリ・目的も一緒に解除される
- * - 公式サイトがあればカードに🌐アイコン行が表示される
+ * - 公式サイトがあればカード右下に🌐＋「公式」チップが表示される（official-site-chip）
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -162,12 +162,14 @@ describe('MobileListTab: カード距離表示の基準点（自治体の代表�
 })
 
 describe('MobileListTab: 公式サイトアイコン', () => {
-  it('websiteタグがある施設カードに🌐アイコン行が表示される', () => {
+  it('(official-site-chip) websiteタグがある施設カードの右下に🌐＋「公式」チップが出る', () => {
     const log = []
     render(<Harness preActions={[{ type: 'SET_RESULTS', payload: [cafeWithWeb, park] }, { type: 'SET_STATUS', payload: 'success' }]} log={log} />)
-    expect(screen.getByText(/公式サイト/)).toBeTruthy()
+    // 本文の「公式サイト」リンク行は廃止済みで、チップが唯一の導線
+    expect(screen.queryByText(/公式サイト/)).toBeNull()
+    expect(screen.getByRole('link', { name: '公式サイトを開く' })).toBeTruthy()
     // parkカードには出ない
-    expect(screen.getAllByText(/公式サイト/)).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: '公式サイトを開く' })).toHaveLength(1)
   })
 })
 

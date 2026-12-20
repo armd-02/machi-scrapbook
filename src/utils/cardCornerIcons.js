@@ -31,6 +31,7 @@
 import { wheelchairState } from './accessibility'
 import { powerWifiStatus } from './powerWifi'
 import { parseWikipediaTag, wikipediaArticleUrl } from './wikipedia'
+import { facilityLinks } from './facilityLabels'
 
 /**
  * @param {object|null|undefined} tags OSM タグ
@@ -98,5 +99,27 @@ export function cornerWikiChip(tags) {
     text: 'Wiki',
     label: 'Wikipediaで読む',
     href: wikipediaArticleUrl(ref),
+  }
+}
+
+/**
+ * (official-site-chip) 公式サイトの「公式」チップ（右下チップ列の末尾に置く用）。
+ * facilityLinks の「公式サイト」項目（SNSドメインでない website /
+ * official_website / contact:website）があるときだけ
+ * { key: 'site', text: '公式', label, href } を返し、ないときは null。
+ * チップのタップで公式サイトを開く（カード本文の「公式サイト」リンク行は
+ * 削除済みで、ここが公式サイトへの唯一の導線になる）。
+ *
+ * @param {object|null|undefined} tags OSM タグ
+ * @returns {{key: string, text: string, label: string, href: string}|null}
+ */
+export function cornerSiteChip(tags) {
+  const link = (facilityLinks(tags) || []).find((it) => it.label === '公式サイト')
+  if (!link) return null
+  return {
+    key: 'site',
+    text: '公式',
+    label: '公式サイトを開く',
+    href: link.url,
   }
 }

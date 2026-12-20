@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import FacilityPhotoCredit from '../../components/FacilityPhotoCredit'
 import { useFacilityThumbnail } from '../../hooks/useFacilityThumbnail'
 import { memochoKeyOf } from '../../utils/memocho'
-import { facilityName, facilityTypeLabel, formatAddress, safeWebsite } from '../../utils/facilityLabels'
+import { facilityName } from '../../utils/facilityLabels'
 import { getFacilityIcon, facilityIconUrl, FACILITY_ICON_IMG_CLASS } from '../../utils/facilityIcon'
-import { keyInfoFor } from '../../utils/categoryProfiles'
-import { formatOpeningHoursJa } from '../../utils/openingHours'
+// (facility-info-unify) 施設情報の表示要素・コードは共通部品に統一
+// （アプリ側の施設カード MobileFacilityCard と同じ FacilityInfoRows を使用）
+import { FacilityInfoRows, FacilityInfoToggle, FacilityContactRows } from '../../components/FacilityInfoRows'
 import FacilityCornerIcons from '../../components/FacilityCornerIcons'
 
 /**
@@ -18,6 +18,10 @@ import FacilityCornerIcons from '../../components/FacilityCornerIcons'
  *   - タイトルはアイコン＋text-base の太字（改行可）。余白は p-3
  *   - 種別は施設情報の展開内に表示する（カード表面の種別バッジは
  *     サムネイルや距離と被るため削除済み・design-fix-type-badge-info）
+ *   - 施設情報は共通部品 FacilityInfoRows（アプリ側の施設カードと同一の
+ *     定義・並び順）を「施設情報」開閉内に表示する
+ *   - 連絡先行（電話 tel: / Webサイト 🌐 リンク）は開閉に関係なく常時表示
+ *     （アプリ側の compact カードと同じ）
  *   - 写真／地図サムネイルはカード右側の固定幅（118px・全高）の帯
  *     （アプリ側の showMapThumb レイアウトと同じ位置・サイズ感）
  * 写真の取得経路もアプリ側と同じ useFacilityThumbnail
@@ -30,15 +34,7 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
   const tags = item.tags || {}
   const rating = Number.isInteger(item.rating) ? item.rating : 0
   const memo = item.memo || ''
-  const typeLabel = facilityTypeLabel(item)
   const iconUrl = facilityIconUrl(getFacilityIcon(tags))
-  const address = formatAddress(tags)
-  const phone = tags.phone || tags['contact:phone'] || ''
-  const websiteUrl = safeWebsite(tags)
-  const openingHours = formatOpeningHoursJa(tags.opening_hours)
-  const infoItems = keyInfoFor(item).items.filter(
-    (it) => it.key !== 'address' && it.key !== 'phone' && it.key !== 'website' && it.key !== 'wheelchair'
-  )
 
   const [detailsOpen, setDetailsOpen] = useState(false)
   // 写真／地図サムネイルは選択（展開）されてから遅延取得する（全行一斉取得しない）
@@ -90,15 +86,6 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
         >
           <div className="min-h-0 overflow-hidden">
             <div className="space-y-1">
-              {/* (design-fix-type-badge-info) 種別行: カード右上の種別バッジは
-                  廃止し、展開内の施設情報に表示する（アプリ側の
-                  MobileFacilityCard と同じ「ラベル＋値」の書式） */}
-              {typeLabel && (
-                <p className="break-words text-xs text-slate-600">
-                  <span className="text-slate-500">種別</span>
-                  <span className="ml-1">{typeLabel}</span>
-                </p>
-              )}
               {memo !== '' && (
                 <p className="whitespace-pre-line break-words text-xs text-slate-600">
                   <span className="text-slate-500">メモ</span>
@@ -111,62 +98,22 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
                   <span className="ml-1">{item.book}</span>
                 </p>
               )}
-              {address && (
-                <p className="break-words text-xs text-slate-600">
-                  <span className="text-slate-500">住所</span>
-                  <span className="ml-1">📍 {address}</span>
-                </p>
+              {/* (facility-info-unify) 連絡先行: 電話・Webサイト 🌐 リンクは
+                  「施設情報」の開閉に関係なく常時表示（アプリ側の compact
+                  カードと同じ）。施設情報は開閉内の FacilityInfoRows に統一
+                  （種別・住所・営業時間・カテゴリ項目・Wikidata・OSM ID・
+                  写真出典など。アプリ側の施設カードと同一の定義） */}
+              <FacilityContactRows result={item} />
+              <FacilityInfoToggle
+                open={detailsOpen}
+                onToggle={() => setDetailsOpen((open) => !open)}
+              />
+              {/* (public-map-info-open) 「施設情報」はタップでのみ開閉する。
+                  開くとアプリ側カードと同じ全項目の施設情報が表示される
+                  （種別行は常にあるため、空セクションになることはない） */}
+              {detailsOpen && (
+                <FacilityInfoRows result={item} photo={activePhoto} />
               )}
-              {phone && (
-                <p className="text-xs text-slate-600">
-                  <a href={`tel:${phone}`} className="text-primary-600 underline">
-                    <span className="text-slate-500">電話</span>
-                    <span> 📞 {phone}</span>
-                  </a>
-                </p>
-              )}
-              {websiteUrl && (
-                <p className="text-xs text-slate-600">
-                  <a href={websiteUrl} target="_blank" rel="noreferrer" className="break-all text-primary-600 underline">
-                    <span className="text-slate-500">Web</span>
-                    <span> 🌐 {websiteUrl}</span>
-                  </a>
-                </p>
-              )}
-              {openingHours && (
-                <p className="whitespace-pre-line break-words text-xs text-slate-600">
-                  <span className="text-slate-500">営業時間</span>
-                  <span className="ml-1">{openingHours}</span>
-                </p>
-              )}
-              <button
-                type="button"
-                aria-expanded={detailsOpen}
-                onClick={() => setDetailsOpen((open) => !open)}
-                className="flex min-h-7 items-center gap-1 text-xs font-medium text-slate-600"
-              >
-                <span aria-hidden="true">{detailsOpen ? '▾' : '▸'}</span>
-                施設情報
-              </button>
-              {detailsOpen && infoItems.length > 0 && (
-                <ul className="space-y-1">
-                  {infoItems.map((it) => (
-                    <li key={it.key} className="break-words text-xs text-slate-600">
-                      {it.text}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {/* (public-map-info-open) 追加情報が0件でも「施設情報」を開いた
-                  時に案内を出し、押しても何も起きない状態をなくす。住所・電話・
-                  Web・車椅子は展開内の固定行既出のため infoItems から除外して
-                  おり（fa50d87）、その情報がしかない施設では0件になりがち
-                  （実データ17件中13件が該当）。 */}
-              {detailsOpen && infoItems.length === 0 && (
-                <p className="text-xs text-slate-500">追加情報が登録されていません</p>
-              )}
-              {/* 写真の出典（アプリ側カードと同じ FacilityPhotoCredit・写真があるときだけ） */}
-              {selected && <FacilityPhotoCredit photo={activePhoto} />}
               {/* 追加・削除ボタンは置かない（実機指示 2026-12-12） */}
             </div>
           </div>
@@ -190,8 +137,9 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
       {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: 電源 ⚡・
           Wi-Fi マーク（design-fix-wifi-icon: SVG・design-fix-chip-labels:
           有りが「有」／無りが「無」・未記録は非表示）・車椅子 ♿ を同じデザインの
-          チップで並べる。施設情報を開かなくても見える */}
-      <FacilityCornerIcons tags={tags} compact />
+          チップで並べる。施設情報を開かなくても見える。
+          (official-site-chip) 🌐＋「公式」リンクチップも同じ列末尾に並べる */}
+      <FacilityCornerIcons tags={tags} compact site />
     </div>
   )
 }

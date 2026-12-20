@@ -2,8 +2,9 @@
 /**
  * (design-p4) タップ領域と配置統一のテスト
  *
- * - 44px 未満の操作の底上げ: 確認帯のボタン（min-h-11）、「施設情報」開閉、
- *   カード内リンク行、選択チェックボックス（tap-44 で命中領域44×44）、
+ * - 44px 未満の操作の底上げ: 確認帯のボタン（min-h-11）、「施設情報」開閉
+ *   （min-h-11・tap-target-info）、カード内リンク行、選択チェックボックス
+ *   （tap-44 で命中領域44×44）、
  *   ヘッダーボタン（メニュー w-11 h-11・タイトル min-h-11）、
  *   カード右上の＋/✕ボタン（card-action-btn: 見た目は32pxの円・
  *   疑似要素で命中領域44×44。design-fix-plus-mobile）
@@ -192,17 +193,26 @@ describe('(design-p4) 44px 未満の操作を底上げ', () => {
     expect(document.querySelector('label').className).toContain('tap-44')
   })
 
-  it('「施設情報」開閉ボタンは44px（card-compact: 疑似要素 .tap-44::before で確保）', () => {
+  it('「施設情報」開閉ボタンは44px（tap-target-info: 実高さ min-h-11 で確保）', () => {
     render(<MobileFacilityCard result={COFFEE} compact />)
     const toggle = screen.getByRole('button', { name: /施設情報/ })
-    // 行間の見た目は詰めたまま、タップ領域44pxは疑似要素で確保する
-    expect(toggle.className).toContain('tap-44')
-    expect(toggle.className).not.toContain('min-h-11')
+    // ユーザー指摘 2026-12-20: 疑似要素（.tap-44::before・中央44×44のみ）では
+    // タップしづらかったため、上下余白で稼ぐ実高さ44pxに変更。見た目は
+    // 従来どおり（text-xs・枠/背景なし）でカードデザインに馴染ませる
+    expect(toggle.className).toContain('min-h-11')
   })
 
   it('カード内の外部リンク行は44px（card-compact: 疑似要素 .tap-44::before で確保）', () => {
-    render(<MobileFacilityCard result={COFFEE} />)
-    const link = document.querySelector('a[href="https://cafe.example.jp"]')
+    // (official-site-chip) 公式サイトのリンクはカード右下の「公式」チップ
+    // （Wiki チップと同じく写真上の小さなチップ・tap-44 なし）に移ったため、
+    // tap-44 の対象は連絡先行行（SNSリンクなど）で検証する。
+    const withSns = {
+      type: 'node', id: 1001, lat: 34.85, lon: 135.5,
+      name: 'テスト珈琲店',
+      tags: { amenity: 'cafe', website: 'https://cafe.example.jp', 'contact:instagram': '@cafe' },
+    }
+    render(<MobileFacilityCard result={withSns} />)
+    const link = document.querySelector('a[href*="instagram.com"]')
     expect(link).toBeTruthy()
     expect(link.className).toContain('tap-44')
     expect(link.className).not.toContain('min-h-11')

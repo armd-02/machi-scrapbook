@@ -166,7 +166,7 @@ const IT_TIMEOUT = 15000
 
 describe('(top) 「場所の指定」セクション（モバイル検索タブトップ表示）', () => {
   it('並び順: 説明 → 「場所の指定」セクション（地名入力を含む）→ 地図 → 目的タイル', () => {
-    const { container } = renderApp()
+    renderApp()
 
     // a が b より文書順で先である（DOCUMENT_POSITION_FOLLOWING ビット）
     const precedes = (a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
@@ -175,9 +175,8 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
     const muniSec = getSection()
     // (#161) 場所入力（「どこで探すか」）は「地名・施設で探す」タブの中身としてセクション内に含まれる
     const placeSec = screen.getByRole('region', { name: 'どこで探すか' })
-    // 地図ブロック: 高さドラッグハンドル（モバイルトップ画面で唯一の h-7・bg-primary-50・border-t 組み合わせ）の親要素
-    const handle = container.querySelector('div[class*="h-7"][class*="bg-primary-50"][class*="border-t"]')
-    expect(handle).toBeTruthy()
+    const handle = screen.getByRole('separator', { hidden: true })
+    expect(handle.getAttribute('aria-label')).toBe('地図の高さ')
     const mapBlock = handle.parentElement
     const tilesSec = screen.getByRole('region', { name: '目的から探す' })
 

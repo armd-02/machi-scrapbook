@@ -3,72 +3,23 @@ import {
   facilityAliases,
   facilityName,
   formatAddress,
-  formatBuildingLevels,
-  formatFee,
-  formatCapacity,
   formatLevel,
-  formatSmoking,
-  formatBrand,
-  safeWebsite,
-  facilityLinks,
-  facilityTypeLabel,
-  buildSnsLink
+  safeWebsite
 } from '../../utils/facilityLabels'
-import { wheelchairBadge, wheelchairState } from '../../utils/accessibility'
-import { keyInfoFor } from '../../utils/categoryProfiles'
-import { formatOpeningHoursJa } from '../../utils/openingHours'
 import { memochoKeyOf, isLocalFacility } from '../../utils/memocho'
 import { useMemocho, isLastSaveOk } from '../../hooks/useMemocho'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
-import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
 import { getFacilityIcon, facilityIconUrl, FACILITY_ICON_IMG_CLASS } from '../../utils/facilityIcon'
-import FacilityPhotoCredit from '../FacilityPhotoCredit'
 import FacilityCornerIcons from '../FacilityCornerIcons'
 import { MemoDeleteConfirmBand, MemoScrapButton } from '../MemoScrapActions'
 import MapSelectOverlay from '../MapSelectOverlay'
 import { useFacilityThumbnail } from '../../hooks/useFacilityThumbnail'
-import { buildOsmElementUrl } from '../../utils/editLinks'
-import { parseWikidataTag, wikidataUrl } from '../../utils/wikipedia'
+// (facility-info-unify) 施設情報の表示要素・コードは共通部品に統一
+// （公開マップの施設行 PublicMapRow と同じ FacilityInfoRows を使用）
+import { FacilityInfoRows, FacilityInfoToggle, FacilityContactRows } from '../FacilityInfoRows'
 
 // テスト・他コンポーネントの互換のために再エクスポート
 export { facilityName, formatAddress, safeWebsite }
-
-// 基本4項目（住所・電話・営業時間・Webサイト）。
-// カテゴリプロファイル（keyInfoFor）の項目のうちこれらと重なるものは
-// 基本行で表示するため、追加行から除外して二重表示を防ぐ。
-const BASE_KEYS = new Set(['address', 'phone', 'opening_hours', 'website'])
-
-// SNSリンク定義（タグキー → 表示ラベル・URL組み立て用のドメイン）。
-// Webサイト欄（facilityLinks）がカバーする Instagram / X.com は除く:
-// contactRow の 🌐 リンクとして既に表示されるため二重表示になる。
-const SNS_SOURCES = [
-  { label: 'Facebook', keys: ['contact:facebook', 'facebook'], domain: 'facebook.com' },
-  { label: 'YouTube', keys: ['contact:youtube', 'youtube'], domain: 'youtube.com' },
-]
-
-// (作業スペース系 Wi-Fi) 3状態の表示（Wi-Fi 行用）:
-// - あり: 緑バッジ（登録済みの事実）
-// - なし: 赤バッジ（登録済みの事実・TONE_CLASSES の no トーンと同じ色）
-// - 未登録: バッジなしのプレーン表示（電話・Webサイトの「-」と同じく控えめ）
-// (design-fix-power-chip) 電源は右下チップ（⚡）に一本化したため、
-// 施設情報内の電源行は廃止（PowerWifiValue は Wi-Fi 用に残す）。
-function PowerWifiValue({ state, icon }) {
-  if (state === 'yes') {
-    return (
-      <span className="text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-2 py-0.5">
-        {icon} あり
-      </span>
-    )
-  }
-  if (state === 'no') {
-    return (
-      <span className="text-[11px] font-medium bg-red-50 text-red-700 border border-red-200 rounded-md px-2 py-0.5">
-        {icon} なし
-      </span>
-    )
-  }
-  return <span>未登録</span>
-}
 
 export function FacilityCardCheckbox({ label, checked, onChange }) {
   return (
@@ -83,29 +34,28 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
 /**
  * モバイル施設カード（電話帳型）
  *
- * 構成: 施設名（大きめ・太字）を先頭に、その下に
- * ラベル付きの情報行を並べる。
- *   - 基本項目: 種別・住所・電話・営業時間・Webサイト
- *     - 種別は情報行として表示（facilityTypeLabel は常に値を返す）。
- *       書式は電話等の情報行と同じ（グレーのラベル＋値）。
- *       compact では「施設情報」の展開内に表示する（カード表面の
- *       種別バッジは削除済み・design-fix-type-badge-info）。
- *     - 電話・Webサイトは常時行を表示。登録があれば従来どおりリンク
- *       （電話は tel:、Webサイトは外部リンク target=_blank）、
- *       未登録ならリンクにせず「-」と表記する。
- *     - 住所・営業時間は従来どおり登録がある場合だけ行を表示する。
- *     - 個別にタップできるようにカードは button ではなく div。
- *       施設名行（role=button）と地図サムネイルを個別に操作できる。
- *   - カテゴリ別の追加情報（keyInfoFor のプロファイル項目）のうち、
- *     基本4項目と重ならないものは基本項目の下に続けて表示。
- *   - 連絡先: メール・FAX・SNS（Facebook/YouTube）はタグが登録されている
- *     場合のみ表示。SNSはWebサイト欄（facilityLinks）と重複させない。
+ * 構成: 施設名（大きめ・太字）を先頭に、その下にラベル付きの情報行を
+ * 並べる。施設情報の表示要素・コードは共通部品 FacilityInfoRows に統一
+ * してある（公開マップの施設行 PublicMapRow と同じ定義・同じ並び順）。
+ *   - compact: カード表面に連絡先行（FacilityContactRows: 電話・🌐リンク）
+ *     と「施設情報」開閉ボタン（FacilityInfoToggle）だけを出し、
+ *     開閉内有全行（FacilityInfoRows）。電話・Webサイト行は表面と重複
+ *     するため開閉内では出さない（phoneWebsite='hidden'）。
+ *   - 非 compact: 開閉なしで全行。電話・Webサイト行は常時表示し、
+ *     登録があればリンク（電話は tel:、Webサイトは外部リンク
+ *     target=_blank）、未登録ならリンクにせず「-」と表記する
+ *     （phoneWebsite='always'）。
+ *   - 個別にタップできるようにカードは button ではなく div。
+ *     施設名行（role=button）と地図サムネイルを個別に操作できる。
  *   - (design-fix-wiki-chip-row) Wikipedia リンクは右下の設備チップ列の
  *     「Wiki」文字チップ（FacilityCornerIcons wiki prop）で、施設情報の内には
  *     表示しない。（旧: 縦積みアイコンボタン FacilityWikiIcons・削除済み）
- *   - (design-fix-wikidata-info) Wikidata は施設情報展開内の
- *     「Wikidata Q〜」行（OpenStreetMap ID の上・リンク）で表示する。
+ *   - (official-site-chip) 公式サイトも同様に右下のチップ列の 🌐＋「公式」
+ *     リンクチップ（FacilityCornerIcons site prop）で表示する。カード本文の
+ *     「公式サイト」リンク行は削除済み（重複しない）。
  *   - 車椅子バッジ・欠落フィルタ時の「未登録」表示は従来どおり。
+ *     extraBadges 指定時（バリアフリーカードなど）は内蔵バッジを出さず、
+ *     右下の設備チップ（FacilityCornerIcons）に統一する。
  *
  * onSelect があればカード全体で施設を選択する。
  * OSM ID は施設情報の末尾に表示し、OpenStreetMap の地物ページへリンクする。
@@ -119,40 +69,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const aliases = facilityAliases(result)
-  const typeLabel = facilityTypeLabel(result)
-  const address = formatAddress(tags)
-  const phone = tags.phone || tags['contact:phone']
-  const contactLinks = facilityLinks(tags)
-  const openingHours = formatOpeningHoursJa(tags.opening_hours, { multiline: true }) || ''
-  // 建物の階数（building:levels 等が登録されている場合だけ行を表示する）
-  const levelsLabel = formatBuildingLevels(tags)
-  // 追加の施設情報（登録されているタグから整形し、ある項目だけ行を表示する）
+  // 建物の階数（building:levels 等が登録されている場合だけタイトルに付記する）
   const levelLabel = formatLevel(tags)
-  const feeLabel = formatFee(tags)
-  const capacityInfo = formatCapacity(tags)
-  const smokingLabel = formatSmoking(tags)
-  const brandLabel = formatBrand(result)
-  // (A3) カテゴリプロファイルの追加項目（基本4項目・wheelchair は除外）
-  const extraItems = keyInfoFor(result).items.filter(
-    (it) => !BASE_KEYS.has(it.key) && it.key !== 'wheelchair'
-  )
-  const wcBadge = ['yes', 'limited'].includes(wheelchairState(tags)) ? null : wheelchairBadge(tags)
-
-  // 連絡先・関連リンク（登録がある場合のみ表示する）
-  const email = tags['contact:email'] || tags.email || ''
-  const fax = tags['contact:fax'] || tags.fax || ''
-  // SNS（Facebook / YouTube）。Webサイト欄（contactLinks）に同じサービスが
-  // 含まれる場合は重複を避けて出さない。
-  const shownServices = new Set(contactLinks.map((l) => (l.label === 'X.com' ? 'X' : l.label)))
-  const snsLinks = SNS_SOURCES.filter((s) => !shownServices.has(s.label)).flatMap((source) => {
-    for (const key of source.keys) {
-      const value = tags[key]
-      if (typeof value !== 'string') continue
-      const link = buildSnsLink(source, value)
-      if (link && !contactLinks.some((l) => l.url === link.url)) return [link]
-    }
-    return []
-  })
 
   // (#77 P1-3) ローカル施設（手動追加）の区別表示。OSM 地物には出さない
   const isLocal = isLocalFacility(result)
@@ -160,12 +78,6 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   // 施設アイコン（コミュニティマップメーカー由来の対応表で判定。詳細は facilityIcon.js）
   // タグが無い・対応表に無い場合は fallback アイコン（表示は常に保証）
   const iconUrl = facilityIconUrl(getFacilityIcon(tags))
-
-  // (作業スペース系 Wi-Fi) 対象施設（cafe/library/internet_cafe/coworking）のみ
-  // Wi-Fi の3状態を表示する。対象外は行ごとに出さない。
-  // (design-fix-power-chip) 電源は右下チップ（⚡・ありのみ）で表示するため
-  // ここには出さない（重複表示の削除）。
-  const pwStatus = isWorkspaceFacility(tags) ? powerWifiStatus(tags) : null
 
   // スクラップブック（第2ピース）: この施設が登録済みかどうか
   const { has, toggle } = useMemocho()
@@ -252,6 +164,23 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   const memoConfirmBand = confirmDelete && (
     <MemoDeleteConfirmBand onCancel={cancelDeleteMemo} onConfirm={confirmRemoveMemo} />
   )
+  // (facility-info-unify) 施設情報の表示要素は共通部品 FacilityInfoRows に
+  // 一本化した（公開マップの施設行 PublicMapRow と同じ定義・同じ並び順）。
+  // - compact: カード表面に連絡先行（FacilityContactRows: 電話・🌐リンク）、
+  //   「施設情報」開閉内有全行（FacilityInfoRows・電話/Webサイト行は表面と
+  //   重複するため phoneWebsite='hidden'）
+  // - 非 compact: 開閉なしで全行。電話・Webサイト行は常時表示
+  //   （未登録なら「-」・phoneWebsite='always'）
+  // - 車椅子バッジは extraBadges 指定時（バリアフリーカードなど）は出さない
+  //   （車椅子の表示は右下の設備チップ FacilityCornerIcons に統一）
+  const infoRows = (
+    <FacilityInfoRows
+      result={result}
+      onLinkClick={stopOpen}
+      hideWheelchairBadge={Boolean(extraBadges)}
+      photo={activePhoto}
+    />
+  )
   const titleRow = (
     <div className="flex items-start justify-between gap-1">
       <div
@@ -296,254 +225,29 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       {cornerAction}
     </div>
   ) : null
-  // (design-fix-type-badge-info) 種別行: compact では施設情報の展開内
-  // （locationRows の描画位置）に表示する。カード表面の種別バッジは
-  // サムネイルや距離と被るため廃止した（非 compact は従来どおり常時表示）。
-  const locationRows = (
-    <>
-      <p className="text-xs text-slate-600 break-words">
-        <span className="text-slate-500">種別</span>
-        <span className="ml-1">{typeLabel}</span>
-      </p>
-      {address && (
-        <p className="text-xs text-slate-600 break-words">
-          <span className="text-slate-500">住所</span>
-          <span className="ml-1">📍 {address}</span>
-        </p>
-      )}
-    </>
-  )
-  const phoneRow = phone ? (
-    <p className="text-xs text-slate-600">
-      <span className="text-slate-500">電話</span>{' '}
-      <a
-        href={`tel:${phone}`}
-        onClick={stopOpen}
-        /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保し見た目は行の高さのまま */
-        className="tap-44 inline text-primary-600 underline"
-      >
-        📞 {phone}
-      </a>
-    </p>
-  ) : (
-    <p className="text-xs text-slate-600">
-      <span className="text-slate-500">電話</span>
-      <span className="ml-1">-</span>
-    </p>
-  )
-  const openingHoursRow = openingHours && (
-    <p className="flex items-start gap-1 text-xs text-slate-600">
-      <span className="shrink-0 text-slate-500">営業時間</span>
-      <span className="min-w-0 whitespace-pre-line break-words">🕐 {openingHours}</span>
-    </p>
-  )
-  const contactRow = contactLinks.length > 0 ? (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-      {!compact && <span className="text-slate-500">Webサイト</span>}
-      {contactLinks.map(link => (
-        <a
-          key={link.label}
-          href={link.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={stopOpen}
-          /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
-          className="tap-44 inline text-primary-600 underline whitespace-nowrap"
-        >
-          🌐 {link.label}
-        </a>
-      ))}
-    </div>
-  ) : (
-    <p className="text-xs text-slate-600">
-      <span className="text-slate-500">{compact ? 'Web' : 'Webサイト'}</span>{' '}
-      <span>-</span>
-    </p>
-  )
-  const photoCredit = <FacilityPhotoCredit photo={activePhoto} onLinkClick={stopOpen} />
-  const osmIdRow = /^(node|way|relation)\/[1-9]\d*$/.test(osmId) ? (
-    <p className="text-xs text-slate-600">
-      <span className="text-slate-500">OpenStreetMap ID</span>
-      <a
-        href={buildOsmElementUrl(result)}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={stopOpen}
-        className="ml-1 text-primary-600 break-all underline"
-      >
-        {osmId}
-      </a>
-    </p>
-  ) : null
-  /* (design-fix-wikidata-info) Wikidata Q番号のリンク行。
-     施設情報展開内で OpenStreetMap ID の上に表示する。 */
-  const wikidataQid = parseWikidataTag(tags.wikidata)
-  const wikidataRow = wikidataQid ? (
-    <p className="text-xs text-slate-600">
-      <span className="text-slate-500">Wikidata</span>
-      <a
-        href={wikidataUrl(wikidataQid)}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={stopOpen}
-        className="ml-1 text-primary-600 underline"
-      >
-        {wikidataQid}
-      </a>
-    </p>
-  ) : null
-  const additionalRows = (
-    <>
-      {levelsLabel && (
-        <p className="text-xs text-slate-600">
-          <span className="text-slate-500">階数</span>
-          <span className="ml-1">{levelsLabel}</span>
-        </p>
-      )}
-      {feeLabel && (
-        <p className="text-xs text-slate-600">
-          <span className="text-slate-500">料金</span>
-          <span className="ml-1">{feeLabel}</span>
-        </p>
-      )}
-      {capacityInfo && (
-        <p className="text-xs text-slate-600">
-          <span className="text-slate-500">{capacityInfo.label}</span>
-          <span className="ml-1">{capacityInfo.text}</span>
-        </p>
-      )}
-      {smokingLabel && (
-        <p className="text-xs text-slate-600">
-          <span className="text-slate-500">喫煙</span>
-          <span className="ml-1">{smokingLabel}</span>
-        </p>
-      )}
-      {brandLabel && (
-        <p className="text-xs text-slate-600">
-          <span className="text-slate-500">ブランド</span>
-          <span className="ml-1">{brandLabel}</span>
-        </p>
-      )}
-      {/* (作業スペース系) Wi-Fi の状態。基本4項目のあと・カテゴリ追加項目の前。
-          対象施設のみ表示。あり/なしはバッジ（登録済みの事実）、
-          未登録は控えめなプレーン表示（電話・Webサイトの「-」と同様）。
-          (design-fix-power-chip) 電源行は廃止: 右下チップ（⚡）に一本化した */}
-      {pwStatus && (
-        <p className="text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="inline-flex items-center gap-1">
-            <span className="text-slate-500">Wi-Fi</span>
-            <PowerWifiValue state={pwStatus.wifi} icon="📶" />
-          </span>
-        </p>
-      )}
-      {/* (A3) カテゴリ別の追加項目（基本4項目と重ならないもの） */}
-      {extraItems.length > 0 && (
-        <ul className="space-y-1">
-          {extraItems.map((it) => (
-            <li key={it.key} className="text-xs text-slate-600 break-words">
-              {it.text}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {/* メール・FAX（登録がある場合のみ） */}
-      {email && (
-        <p className="text-xs text-slate-600 break-all">
-          <span className="text-slate-500">メール</span>
-          <a
-            href={`mailto:${email}`}
-            onClick={stopOpen}
-            /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
-            className="ml-1 tap-44 inline text-primary-600 underline"
-          >
-            ✉️ {email}
-          </a>
-        </p>
-      )}
-      {fax && (
-        <p className="text-xs text-slate-600 break-all">
-          <span className="text-slate-500">FAX</span>
-          <span className="ml-1">📠 {fax}</span>
-        </p>
-      )}
-      {/* SNSリンク（タグがある場合のみ。Webサイト欄と重複しないもの） */}
-      {snsLinks.length > 0 && (
-        <ul className="space-y-1">
-          {snsLinks.map((s) => (
-            <li key={s.label} className="text-xs break-words">
-              <a
-                href={s.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={stopOpen}
-                /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
-                className="tap-44 inline text-primary-600 underline"
-              >
-                <span className="text-slate-500">{s.label}</span>
-                <span>{s.display}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {/* Wikipedia リンクは (design-fix-wiki-chip-row) 右下の設備チップ列の
-          「Wiki」文字チップ（FacilityCornerIcons wiki prop）。Wikidata は
-          (design-fix-wikidata-info) OpenStreetMap ID の上のリンク行
-          （wikidataRow）で表示する。 */}
-
-      {/* extraBadges が渡されている場合（バリアフリーカードなど）、内蔵の車椅子バッジは
-          出さない（車椅子の表示は右下の設備チップ FacilityCornerIcons に統一・
-          2026-12-19） */}
-      {wcBadge && !extraBadges && (
-        <p className={`text-[11px] border rounded-md px-2 py-0.5 inline-block ${wcBadge.cls}`}>
-          ♿ {wcBadge.text}
-        </p>
-      )}
-
-    </>
-  )
+  // (facility-info-unify) compact: 表面は連絡先行のみ＋開閉ボタン。
+  // 非 compact: 開閉なしで全行（電話・Webサイト行は未登録なら「-」）。
   const content = compact ? (
     <>
       {titleRow}
       {extraBadges}
       {memoConfirmBand}
-      {contactLinks.length > 0 && contactRow}
-      {phone && <div>{phoneRow}</div>}
-      <button
-        type="button"
-        aria-expanded={detailsOpen}
-        onClick={() => setDetailsOpen((open) => !open)}
-        /* (card-compact) 行間は詰める: タップ領域44pxは疑似要素で確保 */
-        className="tap-44 flex items-center gap-1 text-xs font-medium text-slate-600"
-      >
-        <span aria-hidden="true">{detailsOpen ? '▾' : '▸'}</span>
-        施設情報
-      </button>
-      {detailsOpen && (
-        <div className="space-y-1">
-          {locationRows}
-          {openingHoursRow}
-          {additionalRows}
-          {wikidataRow}
-          {osmIdRow}
-          {photoCredit}
-        </div>
-      )}
+      <FacilityContactRows result={result} onLinkClick={stopOpen} />
+      <FacilityInfoToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
+      {detailsOpen && infoRows}
     </>
   ) : (
     <>
       {titleRow}
       {extraBadges}
       {memoConfirmBand}
-      {locationRows}
-      {phoneRow}
-      {openingHoursRow}
-      {contactRow}
-      {additionalRows}
-      {wikidataRow}
-      {osmIdRow}
-      {photoCredit}
+      <FacilityInfoRows
+        result={result}
+        onLinkClick={stopOpen}
+        phoneWebsite="always"
+        hideWheelchairBadge={Boolean(extraBadges)}
+        photo={activePhoto}
+      />
     </>
   )
 
@@ -594,8 +298,9 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
             施設情報の開閉に関係なく常時表示される。
             施設情報内の電源の重複表示は削除済み。
             (design-fix-wiki-chip-row) wiki prop で「Wiki」文字チップを
-            車椅子チップの隣（列末尾）に横並びで追加する */}
-        <FacilityCornerIcons tags={tags} compact wiki />
+            車椅子チップの隣（列末尾）に横並びで追加する。
+            (official-site-chip) site prop で🌐＋「公式」リンクチップを列末尾に追加する */}
+        <FacilityCornerIcons tags={tags} compact wiki site />
       </div>
     )
   }
@@ -619,8 +324,9 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           有りが「有」／無りが「無」）・車椅子 ♿ を並べる。
           施設情報の開閉関係なく常時表示。
           (design-fix-wiki-chip-row) wiki prop で「Wiki」文字チップを
-          車椅子チップの隣（列末尾）に横並びで追加する */}
-      <FacilityCornerIcons tags={tags} compact wiki />
+          車椅子チップの隣（列末尾）に横並びで追加する。
+          (official-site-chip) site prop で🌐＋「公式」リンクチップを列末尾に追加する */}
+      <FacilityCornerIcons tags={tags} compact wiki site />
     </div>
   )
 }

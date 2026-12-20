@@ -72,7 +72,7 @@ describe('MobileResultsMap: 高さドラッグハンドル', () => {
     expect(mapContainer.style.height).toBe('200px')
 
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 200 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 200 })
       fireEvent.pointerMove(handle, { clientY: 300 }) // 100px下（下方向ドラッグで増大）
       fireEvent.pointerUp(handle)
     })
@@ -91,7 +91,7 @@ describe('MobileResultsMap: 高さドラッグハンドル', () => {
     const handle = handleOf(view)
 
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 200 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 200 })
       fireEvent.pointerMove(handle, { clientY: 300 })
       fireEvent.pointerUp(handle)
     })
@@ -109,7 +109,7 @@ describe('MobileResultsMap: 高さドラッグハンドル', () => {
 
     // 上限: 200 + 400 = 600 → 480 に丸めクランプ（下方向ドラッグで増大）
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 100 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 100 })
       fireEvent.pointerMove(handle, { clientY: 500 })
       fireEvent.pointerUp(handle)
     })
@@ -126,7 +126,7 @@ describe('MobileResultsMap: 高さドラッグハンドル', () => {
 
     // 下限: 200 - 200 = 0 → 160 に丸めクランプ（上方向ドラッグで減少）
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 300 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 300 })
       fireEvent.pointerMove(handle, { clientY: 100 })
       fireEvent.pointerUp(handle)
     })
@@ -154,7 +154,7 @@ describe('MobileResultsMap: 高さドラッグハンドル', () => {
     expect(handle).toBeTruthy()
 
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 400 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 400 })
       fireEvent.pointerMove(handle, { clientY: 360 }) // 40px上（上方向ドラッグで減少）→ 320-40 = 280
       fireEvent.pointerUp(handle)
     })
@@ -216,7 +216,7 @@ describe('MobileResultsMap: 高さ設定の kind 別分離（修正）', () => {
 
     const handle = handleOf(view)
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 200 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 200 })
       fireEvent.pointerMove(handle, { clientY: 300 }) // 100px下 → 200+100 = 300
       fireEvent.pointerUp(handle)
     })

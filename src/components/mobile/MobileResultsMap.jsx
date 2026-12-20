@@ -1,3 +1,4 @@
+import MapDragHandle from '../MapDragHandle'
 import { facilityName, hasFacilityName } from '../../utils/facilityLabels'
 import { withMapFallback } from '../MapFallback'
 import React, { useCallback, useEffect, useRef } from 'react'
@@ -1037,13 +1038,7 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
       />
       {/* 高さドラッグハンドル（検索タブの地図と同一のフック・見た目）。最大化時は隠す */}
       {!fillHeight && (
-        <div
-          {...mapHeight.handleProps}
-          className="results-map-height-handle h-7 bg-primary-50 border-t border-[#eadfc6] flex items-center justify-center"
-        >
-          {/* 見た目のバーは細く（4px）・茶系の薄色。タップ領域は外枠 h-7 のまま */}
-          <span className="w-8 h-1 rounded-full bg-primary-300" />
-        </div>
+        <MapDragHandle {...mapHeight.handleProps} />
       )}
     </div>
   )

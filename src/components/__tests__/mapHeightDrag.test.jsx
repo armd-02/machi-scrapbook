@@ -99,6 +99,19 @@ describe('PC幅（>=1024px・matches=false）: 共通コンポーネントの地
     expect(handle.previousElementSibling).toBe(mapContainer)
   })
 
+  it('上下の矢印キーで地図の高さを変更できる', () => {
+    const view = renderInContext(
+      <MobileSearchTab view="form" onViewResults={vi.fn()} />,
+      mapState()
+    )
+    const handle = view.getByRole('separator', { hidden: true })
+    expect(handle.tabIndex).toBe(0)
+    fireEvent.keyDown(handle, { key: 'ArrowDown' })
+    expect(mapContainerOf(view).style.height).toBe('272px')
+    fireEvent.keyDown(handle, { key: 'ArrowUp' })
+    expect(mapContainerOf(view).style.height).toBe('240px')
+  })
+
   it('ハンドルをドラッグすると地図コンテナの高さがインラインstyleで上書きされる', () => {
     const view = renderInContext(
       <MobileSearchTab view="form" onViewResults={vi.fn()} />,
@@ -110,7 +123,7 @@ describe('PC幅（>=1024px・matches=false）: 共通コンポーネントの地
     expect(mapContainer.style.height).toBe('240px')
 
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 300 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 300 })
       fireEvent.pointerMove(handle, { clientY: 400 }) // 100px下（ハンドル＝地図下端なので増大）
       fireEvent.pointerUp(handle)
     })
@@ -137,7 +150,7 @@ describe('PC幅（>=1024px・matches=false）: 共通コンポーネントの地
     // （高さの増加量がドラッグ量より小さいことで、固定値なしにクランプを確認）
     const downDelta = 500 - 259
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 259 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 259 })
       fireEvent.pointerMove(handle, { clientY: 500 })
       fireEvent.pointerUp(handle)
     })
@@ -148,7 +161,7 @@ describe('PC幅（>=1024px・matches=false）: 共通コンポーネントの地
     // 下限方向: 大きく上方向ドラッグ。全移動では下限を下回るはずだが、境界で止まる
     const upDelta = 421 - 100
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 421 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 421 })
       fireEvent.pointerMove(handle, { clientY: 100 })
       fireEvent.pointerUp(handle)
     })
@@ -188,7 +201,7 @@ describe('モバイル幅（<1024px・matches=true）: MobileSearchTab・地図�
     expect(mapContainer.style.height).toBe('240px')
 
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 200 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 200 })
       fireEvent.pointerMove(handle, { clientY: 300 }) // 100px下（ハンドル＝地図下端なので増大）
       fireEvent.pointerUp(handle)
     })
@@ -214,7 +227,7 @@ describe('モバイル幅（<1024px・matches=true）: MobileSearchTab・地図�
     // （高さの増加量がドラッグ量より小さいことで、固定値なしにクランプを確認）
     const downDelta = 500 - 259
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 259 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 259 })
       fireEvent.pointerMove(handle, { clientY: 500 })
       fireEvent.pointerUp(handle)
     })
@@ -225,7 +238,7 @@ describe('モバイル幅（<1024px・matches=true）: MobileSearchTab・地図�
     // 下限方向: 大きく上方向ドラッグ。全移動では下限を下回るはずだが、境界で止まる
     const upDelta = 421 - 100
     act(() => {
-      fireEvent.pointerDown(handle, { clientY: 421 })
+      fireEvent.pointerDown(handle, { isPrimary: true, clientY: 421 })
       fireEvent.pointerMove(handle, { clientY: 100 })
       fireEvent.pointerUp(handle)
     })

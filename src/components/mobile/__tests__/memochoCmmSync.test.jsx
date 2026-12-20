@@ -313,7 +313,7 @@ describe('公開地図へ反映の認証', () => {
     // 確認なしで同期を実行（セッション有効なのでログインはしない）
     await waitFor(() => expect(syncMemos).toHaveBeenCalledWith(expect.objectContaining({ session })))
     expect(startCmmOsmLogin).not.toHaveBeenCalled()
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByRole('dialog', { name: '同期結果' })).toBeTruthy()
   })
 
   it('認証を開始できない場合に同期ボタンの近くにエラーを表示する', async () => {

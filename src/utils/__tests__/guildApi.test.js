@@ -158,6 +158,122 @@ describe('submitLocalFacilityIntake（Issue #77 第2段階: 匿名受付）', ()
   })
 })
 
+describe('submitFacilityCorrectionIntake（情報の間違い報告: ギルド匿名受付）', () => {
+  const osmFacility = { type: 'node', id: 123456, lat: 34.8, lon: 135.5, tags: { name: 'テスト喫茶店', amenity: 'cafe' } }
+  const correction = { kind: 'opening_hours', detail: '営業時間は火〜日の 10:00〜18:00 のはずです' }
+
+  it('パラメータを正しく組み立てて GET する（external_id は {type}/{id}、報告内容は source_info）', async () => {
+    respond({ submission_id: 321 }, 201)
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, correction)).toEqual({ submission_id: 321 })
+    const expected = new URLSearchParams({
+      source_app: 'machi-scrapbook',
+      external_id: 'node/123456',
+      latitude: '34.8',
+      longitude: '135.5',
+      name: 'テスト喫茶店',
+      tags: JSON.stringify({ name: 'テスト喫茶店', amenity: 'cafe' }),
+      source_info: [
+        'まちのスクラップブックから送信された施設情報の間違い報告',
+        '間違っている内容の種類: 営業時間',
+        '報告内容:',
+        '営業時間は火〜日の 10:00〜18:00 のはずです',
+      ].join('\n'),
+      publish_consent: '1',
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${api.GUILD_API_BASE}/submissions/intake?${expected}`,
+      { method: 'GET', credentials: 'omit', cache: 'no-store' },
+    )
+  })
+
+  it.each([
+    ['node', 1], ['way', 2], ['relation', 3],
+  ])('OSM 地物（%s/%i）も送れる（external_id に型とIDを含む）', async (type, id) => {
+    respond({ submission_id: 1 }, 201)
+    expect(await api.submitFacilityCorrectionIntake({ type, id, tags: { name: 'x' }, lat: 1, lon: 1 }, correction)).toEqual({ submission_id: 1 })
+    expect(fetchMock.mock.calls[0][0]).toContain(`external_id=${encodeURIComponent(`${type}/${id}`)}`)
+  })
+
+  it('ローカル施設は external_id が local/<uuid> になる', async () => {
+    respond({ submission_id: 2 }, 201)
+    expect(await api.submitFacilityCorrectionIntake({ type: 'local', id: 'uuid-1234', name: 'x', lat: 1, lon: 1 }, correction)).toEqual({ submission_id: 2 })
+    expect(fetchMock.mock.calls[0][0]).toContain(`external_id=${encodeURIComponent('local/uuid-1234')}`)
+  })
+
+  it.each([200, 201])('状態 %i で submission_id を返す', async (status) => {
+    respond({ submission_id: 7 }, status)
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, correction)).toEqual({ submission_id: 7 })
+  })
+
+  it.each([400, 403, 500])('失敗（%i）は null を返す', async (status) => {
+    respond({ error: 'bad' }, status)
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, correction)).toBeNull()
+  })
+
+  it('ネットワーク失敗・不正な応答は null を返す', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, correction)).toBeNull()
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 201, headers: new Headers(), json: async () => ({}) })
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, correction)).toBeNull()
+  })
+
+  it('tags が無い・配列のの場合は空オブジェクトとして送る', async () => {
+    respond({ submission_id: 1 }, 201)
+    expect(await api.submitFacilityCorrectionIntake({ type: 'node', id: 1, tags: null, lat: 1, lon: 1, name: 'x' }, correction)).toEqual({ submission_id: 1 })
+    expect(fetchMock.mock.calls[0][0]).toContain(`tags=${encodeURIComponent('{}')}`)
+  })
+
+  it('施設名が解決できない施設は送らない（fetch は呼ばれない）', async () => {
+    expect(await api.submitFacilityCorrectionIntake({ type: 'node', id: 1, lat: 1, lon: 1, tags: {} }, correction)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('不正な施設（null・文字列・不正な型/ID）は送らない', async () => {
+    expect(await api.submitFacilityCorrectionIntake(null, correction)).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake('node/123', correction)).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake({ type: 'node', id: 'x', name: 'x', lat: 1, lon: 1 }, correction)).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake({ type: 'node', id: 1.5, name: 'x', lat: 1, lon: 1 }, correction)).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake({ type: 'unknown', id: 1, name: 'x', lat: 1, lon: 1 }, correction)).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake({ type: 'local', id: '', name: 'x', lat: 1, lon: 1 }, correction)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('lat/lon が有限数値でない場合は送らない', async () => {
+    expect(await api.submitFacilityCorrectionIntake({ ...osmFacility, lat: NaN }, correction)).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake({ ...osmFacility, lon: undefined }, correction)).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake({ ...osmFacility, lat: '34.8' }, correction)).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('不正な報告（null・不正な kind・空・上限超の detail）は送らない', async () => {
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, null)).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, { kind: 'nope', detail: 'x' })).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, { kind: 'name' })).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, { kind: 'name', detail: '   ' })).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, { kind: 'name', detail: 123 })).toBeNull()
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, { kind: 'name', detail: 'あ'.repeat(api.FACILITY_CORRECTION_DETAIL_MAX + 1) })).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('detail の前後の空白はtrimmed して source_info に含める', async () => {
+    respond({ submission_id: 1 }, 201)
+    expect(await api.submitFacilityCorrectionIntake(osmFacility, { kind: 'phone', detail: '  03-1234-5678  ' })).toEqual({ submission_id: 1 })
+    const sourceInfo = new URL(fetchMock.mock.calls[0][0]).searchParams.get('source_info')
+    expect(sourceInfo).toContain('間違っている内容の種類: 電話')
+    expect(sourceInfo).toContain('報告内容:\n03-1234-5678')
+  })
+
+  it('種類は6種すべて送れる（ラベルが source_info に入る）', async () => {
+    expect(api.FACILITY_CORRECTION_KINDS.map((k) => k.value)).toEqual(['name', 'address', 'opening_hours', 'phone', 'closed', 'other'])
+    for (const k of api.FACILITY_CORRECTION_KINDS) {
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 201, headers: new Headers(), json: async () => ({ submission_id: 1 }) })
+      expect(await api.submitFacilityCorrectionIntake(osmFacility, { kind: k.value, detail: 'x' })).toEqual({ submission_id: 1 })
+      const sourceInfo = new URL(fetchMock.mock.calls[fetchMock.mock.calls.length - 1][0]).searchParams.get('source_info')
+      expect(sourceInfo).toContain(`間違っている内容の種類: ${k.label}`)
+    }
+  })
+})
+
 describe('validateSubmissionPayload', () => {
   it('accepts a valid payload', () => expect(api.validateSubmissionPayload(valid())).toEqual([]))
   it('accepts inclusive limits', () => {

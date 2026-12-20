@@ -45,7 +45,7 @@ describe('useDraggableHeight', () => {
   it('上方向ドラッグで高さが小さくなる（520 → 420）', () => {
     const view = render(<TestMap />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerMove(handle, { clientY: 400 }) // 100px上
     expect(view.getByTestId('container').style.height).toBe('420px')
     fireEvent.pointerUp(handle)
@@ -54,7 +54,7 @@ describe('useDraggableHeight', () => {
   it('下方向ドラッグで高さが大きくなる（520 → 620）', () => {
     const view = render(<TestMap />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 100 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 100 })
     fireEvent.pointerMove(handle, { clientY: 200 }) // 100px下
     expect(view.getByTestId('container').style.height).toBe('620px')
     fireEvent.pointerUp(handle)
@@ -63,7 +63,7 @@ describe('useDraggableHeight', () => {
   it('CSSで高さを制限しているときは、描画された高さからドラッグする', () => {
     const view = render(<TestMap over={{ getRenderedHeight: () => 340 }} />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerMove(handle, { clientY: 450 })
     fireEvent.pointerUp(handle)
     expect(view.getByTestId('container').style.height).toBe('290px')
@@ -72,7 +72,7 @@ describe('useDraggableHeight', () => {
   it('maxHeight を超えるドラッグは上限値にクランプされる', () => {
     const view = render(<TestMap />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 100 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 100 })
     fireEvent.pointerMove(handle, { clientY: 700 }) // 520+600=1120 → 900
     expect(view.getByTestId('container').style.height).toBe('900px')
     fireEvent.pointerUp(handle)
@@ -81,7 +81,7 @@ describe('useDraggableHeight', () => {
   it('minHeight を下回るドラッグは下限値にクランプされる', () => {
     const view = render(<TestMap />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 700 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 700 })
     fireEvent.pointerMove(handle, { clientY: 100 }) // 520-600=-80 → 200
     expect(view.getByTestId('container').style.height).toBe('200px')
     fireEvent.pointerUp(handle)
@@ -90,7 +90,7 @@ describe('useDraggableHeight', () => {
   it('ドラッグ終了後のpointermoveは高さに影響しない', () => {
     const view = render(<TestMap />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerMove(handle, { clientY: 400 })
     fireEvent.pointerUp(handle)
     fireEvent.pointerMove(handle, { clientY: 100 })
@@ -101,11 +101,11 @@ describe('useDraggableHeight', () => {
     const view = render(<TestMap />)
     const handle = view.getByTestId('handle')
     // 1回目: 520 → 420（100px上）
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerMove(handle, { clientY: 400 })
     fireEvent.pointerUp(handle)
     // 2回目: 420から100px上 → 320
-    fireEvent.pointerDown(handle, { clientY: 400 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 400 })
     fireEvent.pointerMove(handle, { clientY: 300 })
     expect(view.getByTestId('container').style.height).toBe('320px')
     fireEvent.pointerUp(handle)
@@ -139,7 +139,7 @@ describe('localStorage永続化', () => {
   it('ドラッグ終了時に高さをlocalStorageに保存する', () => {
     const view = render(<TestMap over={{ storageKey: KEY }} />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerMove(handle, { clientY: 400 })
     fireEvent.pointerUp(handle)
     expect(localStorage.getItem(KEY)).toBe('420')
@@ -149,7 +149,7 @@ describe('localStorage永続化', () => {
     const onResize = vi.fn()
     const view = render(<TestMap over={{ onResize, storageKey: KEY }} />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerUp(handle)
     expect(onResize).not.toHaveBeenCalled()
     expect(localStorage.getItem(KEY)).toBeNull()
@@ -160,7 +160,7 @@ describe('localStorage永続化', () => {
   it('storageKey未指定ならlocalStorageに保存しない', () => {
     const view = render(<TestMap />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerMove(handle, { clientY: 400 })
     fireEvent.pointerUp(handle)
     expect(localStorage.getItem(KEY)).toBeNull()
@@ -172,7 +172,7 @@ describe('onResize（地図描画の追随）', () => {
     const onResize = vi.fn()
     const view = render(<TestMap over={{ onResize }} />)
     const handle = view.getByTestId('handle')
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerMove(handle, { clientY: 400 })
     fireEvent.pointerUp(handle)
     expect(onResize).toHaveBeenLastCalledWith(420)
@@ -189,7 +189,7 @@ describe('onResize（地図描画の追随）', () => {
     const handle = view.getByTestId('handle')
 
     // 最初のmoveは呼ばれる（510）。100ms以内の2回目はスロットリング
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerMove(handle, { clientY: 490 })
     fireEvent.pointerMove(handle, { clientY: 480 })
     expect(onResize).toHaveBeenCalledTimes(1)
@@ -216,7 +216,7 @@ describe('onResize（地図描画の追随）', () => {
     const view = render(<TestMap over={{ onResize, storageKey: key }} />)
     const handle = view.getByTestId('handle')
     // 下方向（大きくする方向）にドラッグ → 上限900で頭打ち（不変）
-    fireEvent.pointerDown(handle, { clientY: 500 })
+    fireEvent.pointerDown(handle, { isPrimary: true, clientY: 500 })
     fireEvent.pointerMove(handle, { clientY: 600 })
     expect(view.getByTestId('container').style.height).toBe('900px')
     fireEvent.pointerUp(handle)

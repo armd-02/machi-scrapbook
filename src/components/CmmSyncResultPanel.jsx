@@ -58,7 +58,8 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
   ) : null
 
   return (
-    <div className="space-y-1.5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="同期結果">
+      <div className="w-full max-w-sm space-y-1.5 rounded-xl bg-white p-4 shadow-xl">
       {errors.length === 0 ? (
         <OperationNotice kind="success" onDismiss={onClose} dismissLabel="同期結果を閉じる">
           <div className="space-y-1">
@@ -117,6 +118,7 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
           {notice.message}
         </OperationNotice>
       )}
+      </div>
     </div>
   )
 }

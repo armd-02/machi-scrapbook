@@ -1,0 +1,23 @@
+.map-drag-handle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-height: 44px;
+  color: var(--book-ink, #664622);
+  background: var(--book-bg, #faf2df);
+  padding-left: 12px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  outline-offset: -3px;
+}
+
+.map-drag-handle:hover { background: #f4e5c5; }
+
+@media (min-width: 1024px) {
+  .pm-grip { cursor: grab; }
+  .pm-grip:active { cursor: grabbing; }
+}

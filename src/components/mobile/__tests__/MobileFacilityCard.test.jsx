@@ -27,7 +27,9 @@ vi.mock('../../../utils/mapCapture', async (importOriginal) => {
  * - カテゴリ別追加項目（keyInfoFor）は基本4項目と重ならないものだけ表示
  * - OSM生データ（node/way、amenity=cafe、OSM ID）はカードの主表示にしない
  * - 住所・営業時間は未登録なら行ごとに出さない（捏造しない）
- * - 電話・Webサイトは常時行を表示。未登録なら「-」（リンクにはしない）
+ * - 電話は常時行を表示。未登録なら「-」（リンクにはしない）
+ *   (official-site-chip) Webサイト行は SNS リンク用で、公式サイトのみ
+ *   （または未登録）の場合は行を出さない。公式サイトは右下の「公式」チップ。
  * - 詳細シートは廃止済み（onOpen なし）。 onSelect があればカードタップで選択する
  */
 
@@ -220,7 +222,11 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     render(<MobileFacilityCard result={full} />)
     expect(screen.getByText('公園')).toBeTruthy()
     expect(screen.getByText(/06-1234-5678/)).toBeTruthy()
-    expect(screen.getByText(/公式サイト/)).toBeTruthy()
+    // (official-site-chip) 公式サイトのリンク行は廃止済みで、
+    // 右下のチップ列の 🌐＋「公式」チップが公式サイトへの導線になる
+    const siteChip = screen.getByRole('link', { name: /公式サイトを開く/ })
+    expect(siteChip.getAttribute('href')).toBe('https://park.example.jp')
+    expect(screen.queryByText(/公式サイト/)).toBeNull()
     expect(screen.getByText(/9:00〜17:00/)).toBeTruthy()
   })
 
@@ -292,6 +298,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
         name: 'みらい公園', leisure: 'park',
         phone: '06-1234-5678',
         website: 'https://park.example.jp',
+        'contact:instagram': '@park',
         opening_hours: '09:00-17:00',
         'addr:city': '高槻市',
       },
@@ -301,7 +308,11 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     expect(screen.getByText('住所')).toBeTruthy()
     expect(screen.getByText('電話')).toBeTruthy()
     expect(screen.getByText('営業時間')).toBeTruthy()
+    // (official-site-chip) Webサイト行には SNS リンクだけが載る
+    // （公式サイトは右下の「公式」チップが担うため行には出ない）
     expect(screen.getByText('Webサイト')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Instagram/ })).toBeTruthy()
+    expect(screen.queryByText(/公式サイト/)).toBeNull()
     // 行の順序: 住所 < 電話 < 営業時間 < Webサイト
     const rows = ['住所', '電話', '営業時間', 'Webサイト'].map((label) => screen.getByText(label))
     expect(rows[0].compareDocumentPosition(rows[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -309,7 +320,17 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     expect(rows[2].compareDocumentPosition(rows[3]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('電話はtel:リンク、Webサイトはtarget=_blankの外部リンクとして個別にタップできる', () => {
+  it('(official-site-chip) 公式サイトのみで SNS が無ければ Webサイト行は出ない（行全体が「公式」チップに置換）', () => {
+    const full = {
+      type: 'way', id: 80, lat: 34.8, lon: 135.5,
+      tags: { name: 'みらい公園', leisure: 'park', website: 'https://park.example.jp' },
+    }
+    render(<MobileFacilityCard result={full} />)
+    expect(screen.queryByText('Webサイト')).toBeNull()
+    expect(screen.getByRole('link', { name: /公式サイトを開く/ })).toBeTruthy()
+  })
+
+  it('電話はtel:リンク、公式サイトは右下の「公式」チップ（target=_blank）として個別にタップできる', () => {
     const full = {
       type: 'way', id: 79, lat: 34.8, lon: 135.5,
       tags: {
@@ -321,6 +342,7 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     render(<MobileFacilityCard result={full} />)
     const phoneLink = screen.getByRole('link', { name: /06-1234-5678/ })
     expect(phoneLink.getAttribute('href')).toBe('tel:06-1234-5678')
+    // (official-site-chip) 公式サイトは「公式」チップのリンクになる
     const webLink = screen.getByRole('link', { name: /公式サイト/ })
     expect(webLink.getAttribute('href')).toBe('https://park.example.jp')
     expect(webLink.getAttribute('target')).toBe('_blank')
@@ -439,7 +461,8 @@ describe('MobileFacilityCard: カテゴリ別追加項目 (A3)', () => {
     // 基本項目の値もそれぞれ1回だけ表示（追加行で二重表示されていない）
     expect(screen.getAllByText(/06-1111-2222/)).toHaveLength(1)
     expect(screen.getAllByText(/8:00〜20:00/)).toHaveLength(1)
-    expect(screen.getAllByText(/公式サイト/)).toHaveLength(1)
+    // (official-site-chip) 公式サイトは「公式」チップが1つだけ（本文のリンク行は廃止）
+    expect(screen.getAllByRole('link', { name: /公式サイト/ })).toHaveLength(1)
     expect(screen.getAllByText(/大阪市/)).toHaveLength(1)
   })
 })

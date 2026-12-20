@@ -75,9 +75,9 @@ export function useDraggableHeight({ defaultHeight, minHeight = 160, maxHeight =
   const lastResizeAtRef = useRef(0)
 
   const onPointerDown = (e) => {
-    if (e.button != null && e.button !== 0) return
+    if (dragRef.current || e.isPrimary === false || (e.button != null && e.button !== 0)) return
     e.preventDefault()
-    dragRef.current = { startY: e.clientY, startHeight: getRenderedHeight?.() || height }
+    dragRef.current = { id: e.pointerId, startY: e.clientY, startHeight: getRenderedHeight?.() || height }
     // 前回ドラッグの高さが残ったまま終了処理に渡ると、タップ（移動なし）でも
     // 保存・地図resizeが発生するため、ドラッグ開始時にリセットする
     lastHeightRef.current = null
@@ -86,7 +86,7 @@ export function useDraggableHeight({ defaultHeight, minHeight = 160, maxHeight =
 
   const onPointerMove = (e) => {
     const drag = dragRef.current
-    if (!drag) return
+    if (!drag || drag.id !== e.pointerId) return
     // ハンドル（地図の下端）はポインタと同方向に動く: 下ドラッグで大きく、上ドラッグで小さく
     const next = clamp(Math.round(drag.startHeight + (e.clientY - drag.startY)), minHeight, maxHeight)
     // 高さが変わらなければ（クランプで頭打ち・微小移動など）何も更新しない。
@@ -105,8 +105,8 @@ export function useDraggableHeight({ defaultHeight, minHeight = 160, maxHeight =
   }
 
   const endDrag = (e) => {
+    if (!dragRef.current || dragRef.current.id !== e.pointerId) return
     dragRef.current = null
-    e.currentTarget?.releasePointerCapture?.(e.pointerId)
     // lastHeightRef がある＝このドラッグ中に高さが変更された、という意味。
     // （onPointerDown でリセットし、onPointerMove は変更時のみ更新するため）
     if (storageKey && lastHeightRef.current != null) {
@@ -119,15 +119,31 @@ export function useDraggableHeight({ defaultHeight, minHeight = 160, maxHeight =
     }
   }
 
+  const onKeyDown = (e) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    e.preventDefault()
+    const current = getRenderedHeight?.() || height
+    const next = clamp(current + (e.key === 'ArrowUp' ? -32 : 32), minHeight, maxHeight)
+    if (next === current) return
+    setHeight(next)
+    if (storageKey) writeStored(storageKey, next)
+    onResize?.(next)
+  }
+
   const handleProps = {
     role: 'separator',
     'aria-orientation': 'horizontal',
-    title: 'ドラッグで高さを変更',
-    style: { touchAction: 'none', cursor: 'row-resize' },
+    'aria-label': '地図の高さ',
+    'aria-valuemin': minHeight,
+    'aria-valuemax': maxHeight,
+    'aria-valuenow': height,
+    title: 'ドラッグまたは上下の矢印キーで高さを変更',
     onPointerDown,
     onPointerMove,
     onPointerUp: endDrag,
     onPointerCancel: endDrag,
+    onLostPointerCapture: endDrag,
+    onKeyDown,
   }
 
   // height は常に数値なので、containerStyle は常に明示的な px 高さを持つ

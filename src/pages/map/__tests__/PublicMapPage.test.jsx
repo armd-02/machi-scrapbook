@@ -1205,15 +1205,13 @@ describe('公開マップ: コンパクト行＋タップ選択（ピースB）'
     expect(head1.querySelector('span[aria-label^="評価"]')).toBeNull()
     // (design-fix-type-badge-info) 種別バッジ（カード右上の琥珀色の絶対配置）は
     // 廃止。カード表面に琥珀バッジは出ず、選択行は展開内の施設情報に
-    // 種別行（ラベル「種別」＋値）として出す。非選択行は展開内容が
-    // DOM にあっても aria-hidden（視覚的に非表示）なので、バッジ不在を
-    // クラスで確認する。
+    // 種別行（ラベル「種別」＋値）として出す。
     expect(row1.querySelector('span.bg-amber-100')).toBeNull()
     expect(row2.querySelector('span.bg-amber-100')).toBeNull()
-    // 種別行は全行とも展開内容（aria-hidden）内にあり、視覚的には非表示
+    // (facility-info-unify) 種別行は「施設情報」開閉内（FacilityInfoRows）に
+    // あり、開くまで DOM に存在しない。初期表示では種別行は出ない。
     for (const row of [row1, row2]) {
-      const typeRow = within(row).getByText('種別')
-      expect(typeRow.closest('.pm-row-details')?.getAttribute('aria-hidden')).toBe('true')
+      expect(within(row).queryByText('種別')).toBeNull()
     }
 
     // メモ要約は非選択行のみ（選択行は詳細に全文が出るため要約は出ない）。
@@ -1520,6 +1518,19 @@ describe('公開マップ: 施設情報の開閉（回帰・public-map-info-open
     expect(row2.className).not.toContain('facility-card--selected')
   })
 
+  it('「施設情報」ボタンはタップ領域44px（tap-target-info: 実高さ min-h-11）', async () => {
+    // ユーザー指摘 2026-12-20: 開閉タップ領域を44pxに広げる（アプリ側の
+    // MobileFacilityCard と同じ基準・上下余白で稼ぐ）
+    renderFacilities()
+    await screen.findByText('テスト珈琲店')
+    const row2 = document.getElementById('map-card-node/2002')
+    fireEvent.click(row2.querySelector('.pm-row-head'))
+    await waitFor(() => {
+      expect(row2.className).toContain('facility-card--selected')
+    })
+    expect(infoButton('map-card-node/2002').className).toContain('min-h-11')
+  })
+
   it('選択済み行でも「施設情報」を開閉できる', async () => {
     renderFacilities()
     await screen.findByText('テスト珈琲店')
@@ -1545,10 +1556,10 @@ describe('公開マップ: 施設情報の開閉（回帰・public-map-info-open
     })
   })
 
-  it('回帰: 追加情報0件の施設でも「施設情報」を押すと案内が開く', async () => {
-    // 住所・電話・Web・営業時間は展開内の固定行既出で infoItems から除外
-    // されるため、その情報しか登録されていない施設では追加情報が0件になる
-    // （実データ17件中13件が該当）。0件のときも開いたこと分かる案内を出す。
+  it('回帰: 追加情報0件の施設でも「施設情報」を開くと施設情報が表示される', async () => {
+    // (facility-info-unify) 施設情報は共通部品 FacilityInfoRows に統一した。
+    // 開くと種別・住所などの全項目のブロックが出るため、旧来の「追加情報が
+    // 登録されていません」の案内文は不要になった（種別行は常に値が出る）。
     renderFacilities()
     await screen.findByText('テスト珈琲店')
     const row1 = document.getElementById('map-card-node/1001')
@@ -1560,17 +1571,21 @@ describe('公開マップ: 施設情報の開閉（回帰・public-map-info-open
     const btn = infoButton('map-card-node/1001')
     fireEvent.click(btn)
     expect(btn.getAttribute('aria-expanded')).toBe('true')
-    expect(await within(row1).findByText('追加情報が登録されていません')).toBeTruthy()
+    // 開くと施設情報ブロック（種別行）が出る。旧来の案内文は出さない
+    expect(await within(row1).findByText('種別')).toBeTruthy()
+    expect(within(row1).queryByText('追加情報が登録されていません')).toBeNull()
 
-    // 閉じると案内も消える
+    // 閉じると施設情報も消える
     fireEvent.click(infoButton('map-card-node/1001'))
     expect(infoButton('map-card-node/1001').getAttribute('aria-expanded')).toBe('false')
     await waitFor(() => {
-      expect(within(row1).queryByText('追加情報が登録されていません')).toBeNull()
+      expect(within(row1).queryByText('種別')).toBeNull()
     })
   })
 
-  it('追加情報がある行には「追加情報が登録されていません」を出さない', async () => {
+  it('追加情報がある行には種別の他に追加項目も表示される', async () => {
+    // (facility-info-unify) 共通ブロックではカテゴリ追加項目（🍴）が
+    // 種別・基本項目の下に続けて表示される
     renderFacilities()
     await screen.findByText('テスト珈琲店')
     const row2 = document.getElementById('map-card-node/2002')
@@ -1581,7 +1596,7 @@ describe('公開マップ: 施設情報の開閉（回帰・public-map-info-open
     })
     fireEvent.click(infoButton('map-card-node/2002'))
     expect(await within(row2).findByText('🍴 soba')).toBeTruthy()
-    expect(within(row2).queryByText('追加情報が登録されていません')).toBeNull()
+    expect(within(row2).getByText('種別')).toBeTruthy()
   })
 })
 

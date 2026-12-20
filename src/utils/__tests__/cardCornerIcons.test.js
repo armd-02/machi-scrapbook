@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { cornerAmenityIcons, cornerAmenityChipIcons, cornerWikiChip } from '../cardCornerIcons'
+import { cornerAmenityIcons, cornerAmenityChipIcons, cornerWikiChip, cornerSiteChip } from '../cardCornerIcons'
 
 /**
  * (card-corner-icons) 施設カード右下の設備アイコン判定（純粋関数）
@@ -137,5 +137,34 @@ describe('cornerWikiChip（design-fix-wiki-chip-row: 「Wiki」文字チップ�
     ['空白のみ', { wikipedia: '   ' }],
   ])('wikipedia タグの%sはチップを出さない（null を返す）', (_label, tags) => {
     expect(cornerWikiChip(tags)).toBeNull()
+  })
+})
+
+// (official-site-chip) 公式サイトの「公式」チップ（カード右下のチップ列末尾に
+// 置き、タップで公式サイトを開く用。カード本文の「公式サイト」リンク行は
+// 削除済みで、チップが公式サイトへの唯一の導線）
+describe('cornerSiteChip（official-site-chip: 🌐＋「公式」リンクチップ）', () => {
+  it('website タグがあれば「公式」チップ（公式サイトURLつき）を返す', () => {
+    expect(cornerSiteChip({ website: 'https://cafe.example.jp' })).toEqual({
+      key: 'site',
+      text: '公式',
+      label: '公式サイトを開く',
+      href: 'https://cafe.example.jp',
+    })
+  })
+
+  it('official_website / contact:website タグでも公式サイトとしてチップが出る（facilityLinks と同じ優先順位）', () => {
+    expect(cornerSiteChip({ official_website: 'http://example.jp' }).href).toBe('http://example.jp')
+    expect(cornerSiteChip({ 'contact:website': 'https://cafe.example/' }).href).toBe('https://cafe.example/')
+  })
+
+  it.each([
+    ['未登録', {}],
+    ['null タグ', null],
+    ['undefined タグ', undefined],
+    ['http で始まらない値', { website: 'example.com' }],
+    ['Instagram ドメイン（SNSとして扱い公式サイトではない）', { website: 'https://www.instagram.com/cafe/' }],
+  ])('website タグの%sはチップを出さない（null を返す）', (_label, tags) => {
+    expect(cornerSiteChip(tags)).toBeNull()
   })
 })

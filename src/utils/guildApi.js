@@ -74,6 +74,39 @@ function facilityName(facility) {
   return null
 }
 
+/** 匿名受付（GET /submissions/intake）へパラメーターを送る共通処理。
+ * 認証・Cookie・CSRF は不要（credentials: 'omit'、cache: 'no-store'）。
+ * 成功時は応答の submission_id、失敗時（ネットワーク・4xx・5xx・不正な応答）は null。
+ *
+ * @param {URLSearchParams} params
+ * @returns {Promise<{submission_id: number}|null>
+ */
+async function sendIntake(params) {
+  let response
+  try {
+    response = await fetch(`${GUILD_API_BASE}/submissions/intake?${params}`, {
+      method: 'GET',
+      credentials: 'omit',
+      cache: 'no-store',
+    })
+  } catch {
+    return null
+  }
+  if (!response.ok) return null
+  try {
+    const data = await response.json()
+    if (
+      data != null && typeof data === 'object' &&
+      typeof data.submission_id === 'number' && Number.isFinite(data.submission_id)
+    ) {
+      return { submission_id: data.submission_id }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
 /**
  * ローカル施設をギルドの匿名受付（GET /submissions/intake）へ送信する。
  *
@@ -108,29 +141,80 @@ export async function submitLocalFacilityIntake(facility) {
     source_info: GUILD_INTAKE_SOURCE_INFO,
     publish_consent: '1',
   })
-  let response
-  try {
-    response = await fetch(`${GUILD_API_BASE}/submissions/intake?${params}`, {
-      method: 'GET',
-      credentials: 'omit',
-      cache: 'no-store',
-    })
-  } catch {
+  return sendIntake(params)
+}
+
+/** 情報の間違い報告で選べる「間違っている内容の種類」（値 → 日本語ラベル） */
+export const FACILITY_CORRECTION_KINDS = [
+  { value: 'name', label: '名前' },
+  { value: 'address', label: '住所' },
+  { value: 'opening_hours', label: '営業時間' },
+  { value: 'phone', label: '電話' },
+  { value: 'closed', label: '閉店・移転' },
+  { value: 'other', label: 'その他' },
+]
+
+// 報告内容の自由記述の上限（source_info 全体が2000文字以内になるよう余裕を持たせる）
+export const FACILITY_CORRECTION_DETAIL_MAX = 1500
+
+/**
+ * 施設情報の間違い報告をギルドの匿名受付（GET /submissions/intake）へ送信する。
+ * 未ログインでも送れる（既存の submitLocalFacilityIntake と同じ受付仕様）。
+ *
+ * - パラメーターは既存受付の仕様に合わせる:
+ *     source_app（'machi-scrapbook'）、external_id（'node/123' 等の
+ *     {type}/{id} キー＝OSMの型とID、ローカル施設は 'local/<uuid>'）、
+ *     latitude / longitude、name（施設名）、tags（施設のタグを JSON 文字列化）、
+ *     source_info（報告の内容を含む文）、publish_consent（'1'）
+ * - 報告内容（種類のラベル＋自由記述）は source_info に含める
+ *   （既存受付が source_info に情報源の説明を書くのと同じ使い方）
+ * - 施設名・座標・種類・報告内容が揃わない場合は送らない（null を返す）
+ * - 成功時は応答の submission_id を返す。失敗時は null
+ *
+ * @param {{type: 'node'|'way'|'relation'|'local', id: string|number, name?: string, lat: number, lon: number, tags?: object}} facility
+ * @param {{kind: string, detail: string}} correction 間違っている内容の種類と正しい情報の自由記述
+ * @returns {Promise<{submission_id: number}|null>}
+ */
+export async function submitFacilityCorrectionIntake(facility, correction) {
+  if (facility == null || typeof facility !== 'object') return null
+  if (facility.type === 'local') {
+    if (typeof facility.id !== 'string' || facility.id === '') return null
+  } else if (!['node', 'way', 'relation'].includes(facility.type)) {
+    return null
+  } else if (!Number.isInteger(facility.id)) {
     return null
   }
-  if (!response.ok) return null
-  try {
-    const data = await response.json()
-    if (
-      data != null && typeof data === 'object' &&
-      typeof data.submission_id === 'number' && Number.isFinite(data.submission_id)
-    ) {
-      return { submission_id: data.submission_id }
-    }
-    return null
-  } catch {
-    return null
-  }
+  const name = facilityName(facility)
+  if (!name) return null
+  if (typeof facility.lat !== 'number' || !Number.isFinite(facility.lat)) return null
+  if (typeof facility.lon !== 'number' || !Number.isFinite(facility.lon)) return null
+  if (correction == null || typeof correction !== 'object') return null
+  const kind = FACILITY_CORRECTION_KINDS.find((k) => k.value === correction.kind)
+  if (!kind) return null
+  const detail = correction.detail
+  if (typeof detail !== 'string') return null
+  const trimmed = detail.trim()
+  if (trimmed === '' || trimmed.length > FACILITY_CORRECTION_DETAIL_MAX) return null
+  const tags = facility.tags && typeof facility.tags === 'object' && !Array.isArray(facility.tags)
+    ? facility.tags
+    : {}
+  const sourceInfo = [
+    'まちのスクラップブックから送信された施設情報の間違い報告',
+    `間違っている内容の種類: ${kind.label}`,
+    '報告内容:',
+    trimmed,
+  ].join('\n')
+  const params = new URLSearchParams({
+    source_app: 'machi-scrapbook',
+    external_id: `${facility.type}/${facility.id}`,
+    latitude: String(facility.lat),
+    longitude: String(facility.lon),
+    name,
+    tags: JSON.stringify(tags),
+    source_info: sourceInfo,
+    publish_consent: '1',
+  })
+  return sendIntake(params)
 }
 
 /**

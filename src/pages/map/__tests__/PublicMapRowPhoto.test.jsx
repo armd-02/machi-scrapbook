@@ -125,7 +125,8 @@ describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設�
       const { container } = renderRow({ tags })
       const photo = await screen.findByAltText('テスト寺院の写真')
       expect(photo.src).toBe('https://thumb.wikimedia.org/photo.jpg')
-      // 出典・ライセンス（アプリ側カードと同じ表示）
+      // 出典・ライセンスは「施設情報」展開内に表示する（アプリ側カードと同じ）
+      fireEvent.click(screen.getByRole('button', { name: /施設情報/ }))
       const author = screen.getByRole('link', { name: '作者' })
       expect(author.href).toBe('https://commons.wikimedia.org/wiki/File:Photo.jpg')
       expect(screen.getByRole('link', { name: 'CC BY-SA 4.0' }).href)
@@ -151,7 +152,8 @@ describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設�
       expect(thumb.src).toBe('data:image/jpeg;base64,QUJD')
       expect(mapCapture.captureMapImage).toHaveBeenCalled()
       expect(photoImg(container)).toBeNull()
-      // 出典表示のない地図サムネイル（alt 無し）
+      // 出典表示のない地図サムネイル（alt 無し・開閉内でも出典行は出ない）
+      fireEvent.click(screen.getByRole('button', { name: /施設情報/ }))
       expect(screen.queryByText('写真')).toBeNull()
     } finally {
       request.mockRestore()
