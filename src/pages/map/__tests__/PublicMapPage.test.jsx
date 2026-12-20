@@ -220,6 +220,14 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     await waitFor(() => {
       expect(map._lastGeoJSON.data.features).toHaveLength(2)
     }, 3000)
+    // (公開マップのクラスタ表示) 重なり基準のクラスタが有効（clusterRadius 44・
+    // clusterMaxZoom 14）。クラスタ円＋件数ラベルのレイヤも追加される
+    const src = map._sources.get('results')
+    expect(src.cluster).toBe(true)
+    expect(src.clusterRadius).toBe(44)
+    expect(src.clusterMaxZoom).toBe(14)
+    expect(map._layers.map((l) => l.id)).toContain('poi-cluster')
+    expect(map._layers.map((l) => l.id)).toContain('poi-cluster-count')
     const cafe = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/1001')
     expect(cafe.properties.icon).toBe('cafe.png')
     const library = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/2002')
@@ -368,7 +376,7 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     }, 3000)
 
     // ピン（poi-icon レイヤ）をクリック
-    map.fire('click', 'poi-icon', { features: [{ properties: { key: 'node/2002' } }] })
+    map.fire('click', 'poi-icon', { features: [{ layer: { id: 'poi-icon' }, properties: { key: 'node/2002' } }] })
     await waitFor(() => {
       expect(document.getElementById('map-card-node/2002').className).toContain('facility-card--selected')
     })
@@ -1433,7 +1441,7 @@ describe('公開マップ: コンパクト行＋タップ選択（ピースB）'
     const head = row2.querySelector('.pm-row-head')
     head.getBoundingClientRect = () => ({ top: 40, bottom: 65 })
     row2.getBoundingClientRect = () => ({ top: 40, bottom: 130 })
-    const clickPin = () => map.fire('click', 'poi-icon', { features: [{ properties: { key: 'node/2002' } }] })
+    const clickPin = () => map.fire('click', 'poi-icon', { features: [{ layer: { id: 'poi-icon' }, properties: { key: 'node/2002' } }] })
     const cameraCalls = () => map._calls.filter(({ name }) => ['easeTo', 'fitBounds', 'flyTo', 'panTo'].includes(name)).length
     const before = cameraCalls()
 
@@ -2133,7 +2141,10 @@ describe('公開マップ: 最大化中のピンタップでシートを戻し�
 
   async function clickPin(key = 'node/2002') {
     const map = await getMap()
-    act(() => map.fire('click', 'poi-icon', { features: [{ properties: { key } }] }))
+    // 実 MapLibre のイベントでは feature に layer が含まれる。クラスタ化有効
+    // 後のハンドラが layer.id でクラスタ判定するため含める（クラスタでなければ
+    // 通常ピンと同じく選択される）
+    act(() => map.fire('click', 'poi-icon', { features: [{ layer: { id: 'poi-icon' }, properties: { key } }] }))
   }
 
   it('リスト折りたたみ（最大化）中にピンをタップすると解除され、該当カードが選択される', async () => {

@@ -250,3 +250,49 @@ describe('CollapsibleResultsMap: 公開マップ初期表示（fitInitialResults
     expect(map._options.bounds).toBeUndefined()
   })
 })
+
+describe('CollapsibleResultsMap: 公開マップのクラスタ表示（clusterPoi prop）', () => {
+  beforeEach(() => {
+    if (mockState.api) mockState.api.resetState()
+  })
+  afterEach(() => cleanup())
+
+  it('clusterPoi を渡すと results ソースが重なり基準でクラスタ化される（clusterRadius 44・clusterMaxZoom 14）', async () => {
+    render(
+      <Provider>
+        <CollapsibleResultsMap results={[poiA]} initiallyOpen clusterPoi />
+      </Provider>
+    )
+    // ソース／レイヤは地図の load 後（非同期）に追加される
+    await waitFor(() => {
+      expect(mockState.api._state.maps[0]._sources.get('results')).toBeTruthy()
+    })
+    const map = mockState.api._state.maps[0]
+    const src = map._sources.get('results')
+    expect(src.cluster).toBe(true)
+    expect(src.clusterRadius).toBe(44)
+    expect(src.clusterMaxZoom).toBe(14)
+    // クラスタ円＋件数ラベルのレイヤが追加され、通常ピンレイヤには
+    // クラスタポイント除外フィルタが付く
+    const ids = map._layers.map((l) => l.id)
+    expect(ids).toContain('poi-cluster')
+    expect(ids).toContain('poi-cluster-count')
+    const icon = map._layers.find((l) => l.id === 'poi-icon')
+    expect(icon.filter).toEqual(['all', ['!', ['has', 'point_count']], ['!=', ['get', 'icon'], '']])
+  })
+
+  it('clusterPoi を渡さないと（検索結果・メモ帳等は従来どおり）クラスタ無効のまま', async () => {
+    render(
+      <Provider>
+        <CollapsibleResultsMap results={[poiA]} initiallyOpen />
+      </Provider>
+    )
+    await waitFor(() => {
+      expect(mockState.api._state.maps[0]._sources.get('results')).toBeTruthy()
+    })
+    const map = mockState.api._state.maps[0]
+    const src = map._sources.get('results')
+    expect(src.cluster).toBeFalsy()
+    expect(map._layers.map((l) => l.id)).not.toContain('poi-cluster')
+  })
+})
