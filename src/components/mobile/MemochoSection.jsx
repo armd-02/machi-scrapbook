@@ -532,9 +532,6 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
       <MemochoCard
         key={itemKey}
         item={item}
-        bookName={effectiveBookFilter === 'all'
-          ? books.find((book) => book.id === (item.bookId ?? DEFAULT_BOOK_ID))?.name
-          : undefined}
         onSelect={handleFacilitySelect}
         draft={memoDrafts[itemKey]}
         onDraftChange={onDraftChange}
@@ -1285,7 +1282,7 @@ function MemochoCard({
   item, onSelect, draft, onDraftChange, onDraftCommit, onSetRating, onRemove,
   selected = false, books = [], editMode = false, checked = false, onToggleCheck = null,
   maximized = false, confirmDelete = false, onConfirmDeleteShow, onConfirmDeleteHide,
-  onOpenContextMenu, bookName,
+  onOpenContextMenu,
 }) {
   const key = memochoKeyOf(item)
   // (Issue #76) 複合キー（bookId + type/id）。DOM id・編集ドラフト・コンテキストメニュー
@@ -1489,7 +1486,6 @@ function MemochoCard({
         showMapThumb
         mapImage={item.mapImage ?? null}
         result={item}
-        bookName={bookName}
         onSelect={editMode ? () => onToggleCheck(itemKey) : onSelect}
         selectionOnly={editMode}
         cornerAction={!confirmDelete && (editMode ? books.length > 0 && (

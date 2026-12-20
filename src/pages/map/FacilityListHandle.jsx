@@ -58,6 +58,8 @@ export default function FacilityListHandle({ count, collapsed, setCollapsed }) {
 
   return (
     <div ref={panelRef} className="pm-toolbar">
+      {/* (drag-handle-cmm-height) ハンドルはCMM風の薄い帯（可见部分=gripのみ）。
+          タイトルとボタンは下の行（.pm-toolbar-row）に置く */}
       <MapDragHandle
         className="pm-grip" role="group" tabIndex={0}
         aria-label="施設リストの移動（ドラッグまたは矢印キー）"
@@ -67,19 +69,22 @@ export default function FacilityListHandle({ count, collapsed, setCollapsed }) {
         onPointerCancel={() => { drag.current = null }}
         onLostPointerCapture={() => { drag.current = null }}
         onKeyDown={keyDown}
-      >
-        施設リスト <span className="text-xs font-normal">{count}</span>
-      </MapDragHandle>
-      <button type="button" onClick={reset} title="最初の位置と大きさに戻す" aria-label="施設リストの位置を戻す">
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />
-        </svg>
-      </button>
-      <button type="button" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}
-        aria-controls="pm-facilities" aria-label={collapsed ? '施設リストを開く' : '施設リストを折りたたむ'}>
-        {/* (design-p1) 開閉記号はシェブロン1系統（▸/▾）。旧＋/−は廃止 */}
-        <span aria-hidden="true" className="text-sm leading-none">{collapsed ? '▸' : '▾'}</span>
-      </button>
+      />
+      <div className="pm-toolbar-row">
+        <span className="pm-toolbar-title">
+          施設リスト <span className="text-xs font-normal">{count}</span>
+        </span>
+        <button type="button" onClick={reset} title="最初の位置と大きさに戻す" aria-label="施設リストの位置を戻す">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" />
+          </svg>
+        </button>
+        <button type="button" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}
+          aria-controls="pm-facilities" aria-label={collapsed ? '施設リストを開く' : '施設リストを折りたたむ'}>
+          {/* (design-p1) 開閉記号はシェブロン1系統（▸/▾）。旧＋/−は廃止 */}
+          <span aria-hidden="true" className="text-sm leading-none">{collapsed ? '▸' : '▾'}</span>
+        </button>
+      </div>
     </div>
   )
 }

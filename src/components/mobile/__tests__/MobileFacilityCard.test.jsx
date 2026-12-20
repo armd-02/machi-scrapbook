@@ -641,10 +641,14 @@ describe('MobileFacilityCard: Wikipedia「Wiki」チップとWikidataリンク�
       expect(links.every((l) => l.getAttribute('target') === '_blank')).toBe(true)
       // W アイコンではなく「Wiki」文字チップ
       expect(links.map((l) => l.textContent)).toEqual(['Wiki'])
-      // Wiki チップは車椅子チップの隣（列末尾）に置かれる
+      // Wiki チップは設備チップの列末尾に置かれる
+      // (facility-info-button-smaller) compact では「施設情報」開閉ボタンが
+      // チップ列の最末尾（右端）に並ぶため、その1つ前が Wiki チップ
       const children = [...chips.children]
-      expect(children[children.length - 1]).toBe(links[0])
-      expect(children[children.length - 2].getAttribute('aria-label')).toBe('車椅子対応')
+      expect(children[children.length - 1].getAttribute('aria-expanded')).toBe('false')
+      expect(children[children.length - 2]).toBe(links[0])
+      // Wiki チップの1つ前は車椅子チップ（設備チップの並びは従来どおり）
+      expect(children[children.length - 3].getAttribute('aria-label')).toBe('車椅子対応')
       // (design-fix-chip-labels) 車椅子チップと同じピル型デザイン
       expect(links.every((l) => l.className.includes('rounded-full'))).toBe(true)
       expect(links.every((l) => l.className.includes('h-5'))).toBe(true)
@@ -1432,7 +1436,9 @@ describe('カード右下の設備アイコン（card-corner-icons）', () => {
     // (design-p3) 色だけに頼らない: 車椅子はアイコシの他に意味の文字バッジを表示する
     expect(screen.getByRole('img', { name: '車椅子対応' }).textContent).toContain('対応')
     // 並び順: Wi-Fi（左隣）→ 車椅子
-    expect([...corner.children].map((el) => el.getAttribute('title')))
+    // (facility-info-button-smaller) 列末尾には「施設情報」開閉ボタンも並ぶため、
+    // チップ（BUTTON 以外）だけを見て順序を検証する
+    expect([...corner.children].filter((el) => el.tagName !== 'BUTTON').map((el) => el.getAttribute('title')))
       .toEqual(['Wi-Fi対応', '車椅子対応'])
   })
 
@@ -1462,17 +1468,21 @@ describe('カード右下の設備アイコン（card-corner-icons）', () => {
     expect(screen.queryByRole('img', { name: 'Wi-Fiなし' })).toBeNull()
     expect(screen.queryByRole('img', { name: 'Wi-Fi対応' })).toBeNull()
     const corner = container.querySelector('[data-testid="corner-icons"]')
-    expect([...corner.children].map((el) => el.getAttribute('title'))).toEqual(['車椅子対応'])
+    // (facility-info-button-smaller) 列末尾の「施設情報」ボタン（BUTTON）を除く
+    expect([...corner.children].filter((el) => el.tagName !== 'BUTTON').map((el) => el.getAttribute('title'))).toEqual(['車椅子対応'])
   })
 
-  it('車椅子が無い場合は Wi-Fi マークを右端に表示する', () => {
+  it('車椅子が無い場合は Wi-Fi マークが設備チップの右端に表示する', () => {
     const { container } = render(<MobileFacilityCard result={withTags({ internet_access: 'wlan' })} compact />)
     expect(screen.queryAllByText(/♿/).length).toBeLessThanOrEqual(1)
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     const corner = container.querySelector('[data-testid="corner-icons"]')
     expect(corner).toBeTruthy()
-    expect([...corner.children].map((el) => el.getAttribute('title'))).toEqual(['Wi-Fi対応'])
-    expect(corner.lastElementChild.querySelector('svg')).toBeTruthy()
+    // (facility-info-button-smaller) 列末尾は「施設情報」開閉ボタン（BUTTON）。
+    // 設備チップはそれより左に並ぶ
+    const chips = [...corner.children].filter((el) => el.tagName !== 'BUTTON')
+    expect(chips.map((el) => el.getAttribute('title'))).toEqual(['Wi-Fi対応'])
+    expect(chips[chips.length - 1].querySelector('svg')).toBeTruthy()
   })
 
   it('Wi-Fi 未登録なら Wi-Fi チップは出ず、車椅子チップだけになる', () => {
@@ -1495,8 +1505,9 @@ describe('カード右下の設備アイコン（card-corner-icons）', () => {
   it('power_supply=yes なら電源アイコンも同じ並びで出る（右下・施設情報の開閉に関係なく）', () => {
     const { container } = render(<MobileFacilityCard result={withTags({ power_supply: 'yes', internet_access: 'wlan', wheelchair: 'yes' })} compact />)
     // (design-fix-power-chip) 右下チップに ⚡・Wi-Fiマーク・♿ が同じデザインのピルで並ぶ（左から）
+    // (facility-info-button-smaller) 列末尾の「施設情報」ボタン（BUTTON）を除く
     const corner = container.querySelector('[data-testid="corner-icons"]')
-    expect([...corner.children].map((el) => el.getAttribute('title')))
+    expect([...corner.children].filter((el) => el.tagName !== 'BUTTON').map((el) => el.getAttribute('title')))
       .toEqual(['電源あり', 'Wi-Fi対応', '車椅子対応'])
     expect(screen.getByRole('img', { name: '電源あり' })).toBeTruthy()
     // 施設情報を閉じても常時表示（車椅子行と同じ右下位置）
@@ -1507,10 +1518,13 @@ describe('カード右下の設備アイコン（card-corner-icons）', () => {
 
   it('電源がなし・未登録なら ⚡ チップは出ない', () => {
     const { container: c1 } = render(<MobileFacilityCard result={withTags({ power_supply: 'no' })} compact />)
-    expect(c1.querySelector('[data-testid="corner-icons"]')).toBeNull()
+    // (facility-info-button-smaller) compact では「施設情報」開閉ボタンが
+    // チップ列に常時並ぶため列自体はあるが、⚡ チップは出ない
+    expect(c1.querySelector('[data-testid="corner-icons"]')).toBeTruthy()
+    expect(screen.queryByRole('img', { name: '電源あり' })).toBeNull()
     cleanup()
     const { container: c2 } = render(<MobileFacilityCard result={withTags({ wheelchair: 'yes' })} compact />)
-    expect([...c2.querySelector('[data-testid="corner-icons"]').children].map((el) => el.getAttribute('title')))
+    expect([...c2.querySelector('[data-testid="corner-icons"]').children].filter((el) => el.tagName !== 'BUTTON').map((el) => el.getAttribute('title')))
       .toEqual(['車椅子対応'])
   })
 

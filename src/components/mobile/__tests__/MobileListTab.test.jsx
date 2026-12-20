@@ -642,7 +642,10 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     }
     // 設備カードは wheelchair=yes なので右下チップが出る（共通経路）
     expect(cardOf('way/10').querySelector('[data-testid="corner-icons"] [role="img"][aria-label="車椅子対応"]')).toBeTruthy()
-    expect(cardOf('way/20').querySelector('[data-testid="corner-icons"]')).toBeNull()
+    // (facility-info-button-smaller) 参考カードには設備チップはないが、
+    // compact では「施設情報」開閉ボタンがチップ列に常時並ぶため列自体はある
+    expect(cardOf('way/20').querySelector('[data-testid="corner-icons"] [role="img"]')).toBeNull()
+    expect(within(cardOf('way/20')).getByRole('button', { name: '施設情報' })).toBeTruthy()
   })
 
   it('車椅子の状況フィルタ（セレクト）で対応施設だけ絞り、設備・参考は残す', () => {

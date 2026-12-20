@@ -35,10 +35,29 @@
 
 .pm-toolbar {
   display: flex;
+  /* (drag-handle-cmm-height) CMM風: 上の薄いハンドル帯（12px・gripのみ）+
+     下のタイトル/ボタン行の2段构成 */
+  flex-direction: column;
   flex: none;
   color: var(--book-ink, #664622);
   background: var(--book-bg, #faf2df);
   box-shadow: inset 0 -1px var(--book-line, #eadfc6);
+}
+
+/* タイトルとボタン行（ハンドルは上の帯に分離）。position: relative にすると
+   ハンドルのタップ領域拡張疑似要素より、行内のボタンが優先される */
+.pm-toolbar-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 44px;
+}
+
+.pm-toolbar-title {
+  flex: 1;
+  padding-left: 12px;
+  font-size: 14px;
+  font-weight: bold;
 }
 
 .pm-toolbar button {
@@ -50,7 +69,8 @@
 }
 
 .pm-toolbar button:hover { background: #f4e5c5; }
-.pm-window[data-collapsed="true"] { height: 44px; }
+/* (drag-handle-cmm-height) 折りたたみ高さは ハンドル帯12px + タイトル行44px */
+.pm-window[data-collapsed="true"] { height: 56px; }
 .pm-window[data-collapsed="true"] .public-map-list-panel { visibility: hidden; }
 
 @media (min-width: 1024px) {
@@ -70,7 +90,7 @@
     border-radius: 14px;
   }
 
-  .pm-window[data-collapsed="true"] { --panel-height: 44px; }
+  .pm-window[data-collapsed="true"] { --panel-height: 56px; }
 }
 
 /* 一覧は1列リスト（card-grid の複数列を廃止。ピースA） */

@@ -382,7 +382,7 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     })
   })
 
-  it('メモ・評価・ブックが読み取り専用で表示される', async () => {
+  it('メモ・評価が読み取り専用で表示される（冊子名は行に出さない）', async () => {
     mockFetch({
       books: [makeBook()],
       memos: [makeMemo({ memo: '窓際がおすすめ', rating: 5, book_name: 'お好み' })],
@@ -394,7 +394,9 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     // 初期表示は非選択（スクロール自動選択廃止）。詳細の全文を見るため行をタップして選択する。
     fireEvent.click(screen.getByText('テスト珈琲店').closest('.pm-row-head'))
     expect(screen.getByText('窓際がおすすめ')).toBeTruthy()
-    expect(screen.getByText('お好み')).toBeTruthy()
+    // (book-name-header) 冊子名は施設行に表示しない（ヘッダーに集約・ユーザー指摘 2026-12-21）
+    expect(screen.queryByText('お好み')).toBeNull()
+    expect(screen.queryByText('ブック')).toBeNull()
     expect(screen.getByText('★★★★★')).toBeTruthy()
   })
 
@@ -1355,6 +1357,21 @@ describe('公開マップ: コンパクト行＋タップ選択（ピースB）'
     }
   })
 
+  it('(drag-handle-cmm-height) ハンドルは上部の薄い帯（gripのみ）、タイトルと件数は下の行', async () => {
+    renderTwoFacilities()
+    await screen.findByText('テスト珈琲店')
+    const grip = screen.getByRole('group', { name: /施設リストの移動/ })
+    // 可见ラベルはハンドル帯から離れ、タイトル行（.pm-toolbar-row）側にある
+    expect(grip.textContent).toBe('')
+    const title = document.querySelector('.pm-toolbar-title')
+    expect(title).toBeTruthy()
+    expect(title.textContent).toContain('施設リスト')
+    expect(title.textContent).toContain('2')
+    // タイトル行はボタン2つ（位置戻す・折りたたみ）を内包する
+    expect(title.parentElement.className).toContain('pm-toolbar-row')
+    expect(title.parentElement.querySelectorAll('button')).toHaveLength(2)
+  })
+
   it('施設リストを折りたたんで戻しても選択が残る', async () => {
     renderTwoFacilities()
     await screen.findByText('テスト珈琲店')
@@ -1557,9 +1574,9 @@ describe('公開マップ: 施設情報の開閉（回帰・public-map-info-open
     expect(row2.className).not.toContain('facility-card--selected')
   })
 
-  it('「施設情報」ボタンはタップ領域44px（tap-target-info: 実高さ min-h-11）', async () => {
-    // ユーザー指摘 2026-12-20: 開閉タップ領域を44pxに広げる（アプリ側の
-    // MobileFacilityCard と同じ基準・上下余白で稼ぐ）
+  it('「施設情報」ボタンはタップ領域44px（疑似要素 .tap-44・facility-info-button-smaller）', async () => {
+    // ユーザー指摘 2026-12-21: ボタンは右下チップと同じサイズ（h-5）になり、
+    // タップ領域44pxは疑似要素 .tap-44 で確保する（見た目はチップサイズのまま）
     renderFacilities()
     await screen.findByText('テスト珈琲店')
     const row2 = document.getElementById('map-card-node/2002')
@@ -1567,7 +1584,14 @@ describe('公開マップ: 施設情報の開閉（回帰・public-map-info-open
     await waitFor(() => {
       expect(row2.className).toContain('facility-card--selected')
     })
-    expect(infoButton('map-card-node/2002').className).toContain('min-h-11')
+    const btn = infoButton('map-card-node/2002')
+    expect(btn.className).toContain('tap-44')
+    // 見た目は公式/Wikiチップと同一サイズ（h-5・text-[10px]）
+    expect(btn.className).toContain('h-5')
+    expect(btn.className).toContain('text-[10px]')
+    // 右下の設備チップ列（corner-icons）の中に並んでいる
+    const rowEl = document.getElementById('map-card-node/2002')
+    expect(rowEl.querySelector('[data-testid="corner-icons"]').contains(btn)).toBe(true)
   })
 
   it('選択済み行でも「施設情報」を開閉できる', async () => {

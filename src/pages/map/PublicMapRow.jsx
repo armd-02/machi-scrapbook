@@ -96,23 +96,16 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
                   <span className="ml-1">{memo}</span>
                 </p>
               )}
-              {item.book && (
-                <p className="break-words text-xs text-slate-600">
-                  <span className="text-slate-500">ブック</span>
-                  <span className="ml-1">{item.book}</span>
-                </p>
-              )}
+              {/* (book-name-header) 冊子名は行に表示しない（ヘッダーに集約・ユーザー指摘 2026-12-21）
               {/* (facility-info-unify) 連絡先行: 電話・Webサイト 🌐 リンクは
                   「施設情報」の開閉に関係なく常時表示（アプリ側の compact
                   カードと同じ）。施設情報は開閉内の FacilityInfoRows に統一
                   （種別・住所・営業時間・カテゴリ項目・Wikidata・OSM ID・
                   写真出典など。アプリ側の施設カードと同一の定義） */}
               <FacilityContactRows result={item} />
-              <FacilityInfoToggle
-                open={detailsOpen}
-                onToggle={() => setDetailsOpen((open) => !open)}
-              />
               {/* (public-map-info-open) 「施設情報」はタップでのみ開閉する。
+                  開閉ボタンは右下の設備チップ列（FacilityCornerIcons の
+                  action prop・選択行のみ）に並ぶ（facility-info-button-smaller）。
                   開くとアプリ側カードと同じ全項目の施設情報が表示される
                   （種別行は常にあるため、空セクションになることはない） */}
               {detailsOpen && (
@@ -142,8 +135,21 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           Wi-Fi マーク（design-fix-wifi-icon: SVG・design-fix-chip-labels:
           有りが「有」／無りが「無」・未記録は非表示）・車椅子 ♿ を同じデザインの
           チップで並べる。施設情報を開かなくても見える。
-          (official-site-chip) 🌐＋「公式」リンクチップも同じ列末尾に並べる */}
-      <FacilityCornerIcons tags={tags} compact site />
+          (official-site-chip) 🌐＋「公式」リンクチップも同じ列末尾に並べる。
+          (facility-info-button-smaller) 選択行では「施設情報」開閉ボタンを
+          同じサイズ・余白のチップとして列末尾に並べる（未選択行は従来どおり
+          ボタン非表示）。タップ領域44px（疑似要素 .tap-44）で維持 */}
+      <FacilityCornerIcons
+        tags={tags}
+        compact
+        site
+        action={selected ? (
+          <FacilityInfoToggle
+            open={detailsOpen}
+            onToggle={() => setDetailsOpen((open) => !open)}
+          />
+        ) : null}
+      />
     </div>
   )
 }

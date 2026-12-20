@@ -261,7 +261,7 @@ describe('ブック絞り込み', () => {
     // 「すべて」に戻すと両方表示される
     selectBook('all')
     expect(screen.getByText('2件')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'デフォメモ店（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'デフォメモ店' })).toBeTruthy()
   })
 
   it('選択は localStorage に保存され、次回開いたときも維持される', async () => {

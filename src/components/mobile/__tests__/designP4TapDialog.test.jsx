@@ -193,13 +193,13 @@ describe('(design-p4) 44px 未満の操作を底上げ', () => {
     expect(document.querySelector('label').className).toContain('tap-44')
   })
 
-  it('「施設情報」開閉ボタンは44px（tap-target-info: 実高さ min-h-11 で確保）', () => {
+  it('「施設情報」開閉ボタンは44px（疑似要素 .tap-44 で確保・facility-info-button-smaller）', () => {
     render(<MobileFacilityCard result={COFFEE} compact />)
     const toggle = screen.getByRole('button', { name: /施設情報/ })
-    // ユーザー指摘 2026-12-20: 疑似要素（.tap-44::before・中央44×44のみ）では
-    // タップしづらかったため、上下余白で稼ぐ実高さ44pxに変更。見た目は
-    // 従来どおり（text-xs・枠/背景なし）でカードデザインに馴染ませる
-    expect(toggle.className).toContain('min-h-11')
+    // ユーザー指摘 2026-12-21: ボタンは右下の公式/Wikiチップと同じサイズ
+    // （h-5）になり、タップ領域44pxは疑似要素 .tap-44::before で確保する
+    // （見た目はチップサイズのまま）
+    expect(toggle.className).toContain('tap-44')
   })
 
   it('カード内の外部リンク行は44px（card-compact: 疑似要素 .tap-44::before で確保）', () => {

@@ -39,6 +39,10 @@ import { cornerAmenityIcons, cornerAmenityChipIcons, cornerWikiChip, cornerSiteC
  *   末尾に 🌐＋「公式」のリンクチップを追加する。タップで公式サイトを開く
  *   （Wiki チップと同じく pointer-events-auto・クリックの伝播止め）。
  *   カード本文の「公式サイト」リンク行は削除済みで、チップが唯一の導線。
+ * - (facility-info-button-smaller) action prop にノード（「施設情報」開閉
+ *   ボタン FacilityInfoToggle）を渡すと、チップ列の末尾に同じサイズ・
+ *   余白で並べる。タップ領域44px（疑似要素）と pointer-events-auto は
+ *   ノード側のクラスが担う。
  */
 const TONE_CHIP_CLASSES = {
   yes: 'bg-emerald-50 text-emerald-700 ring-emerald-300',
@@ -76,14 +80,18 @@ function WifiGlyph() {
  * @param {boolean} [props.site] true かつ公式サイトタグがあるとき
  *   🌐＋「公式」リンクチップ（公式サイトへのリンク）を列末尾に追加する
  *   （official-site-chip）
+ * @param {React.ReactNode} [props.action] チップ列の末尾に並べる追加ノード
+ *   （「施設情報」開閉ボタン FacilityInfoToggle。同じサイズ・余白の
+ *   チップとして描画する想定。タップ領域と pointer-events-auto は
+ *   ノード側のクラスが担う）
  */
-export default function FacilityCornerIcons({ tags, compact = false, wiki = false, site = false }) {
+export default function FacilityCornerIcons({ tags, compact = false, wiki = false, site = false, action = null }) {
   const icons = compact
     ? cornerAmenityChipIcons(cornerAmenityIcons(tags))
     : cornerAmenityIcons(tags)
   const wikiChip = wiki ? cornerWikiChip(tags) : null
   const siteChip = site ? cornerSiteChip(tags) : null
-  if (icons.length === 0 && !wikiChip && !siteChip) return null
+  if (icons.length === 0 && !wikiChip && !siteChip && !action) return null
   return (
     <div
       className="pointer-events-none absolute bottom-1 right-1 z-10 flex max-w-[114px] flex-wrap items-center justify-end gap-1"
@@ -139,6 +147,10 @@ export default function FacilityCornerIcons({ tags, compact = false, wiki = fals
           {siteChip.text}
         </a>
       )}
+      {/* (facility-info-button-smaller) 追加ノード（「施設情報」開閉ボタン）を
+          チップ列の末尾に並べる。見た目はチップと同一サイズ。
+          タップ領域44px・pointer-events-auto はノード側のクラスが担う。 */}
+      {action}
     </div>
   )
 }

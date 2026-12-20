@@ -146,8 +146,8 @@ describe('MemochoSection: 基本表示', () => {
 
     expect(screen.getByText('2件')).toBeTruthy()
     // MobileFacilityCard と同じ見た目: 施設名（h3）＋カテゴリラベル
-    expect(screen.getByRole('heading', { name: 'テスト珈琲店（デフォルト）' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'みらい公園（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'みらい公園' })).toBeTruthy()
     expect(screen.getAllByRole('button', { name: '施設情報' })).toHaveLength(2)
     // メモ欄は未編集中なので表示モード: 保存済みメモはテキスト表示・空メモは案内表示
     expect(screen.getByLabelText('テスト珈琲店のメモ').textContent).toBe('前回訪問済み')
@@ -178,7 +178,7 @@ describe('MemochoSection: 基本表示', () => {
 
     // マーク付きの施設だけに案内が出る（自動でのメモ削除はしない: カードは通常どおり残る）
     expect(screen.getByText(/OpenStreetMapから削除された可能性があります/)).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'テスト珈琲店（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
   })
 
   it('osmDeletedAt の無い施設には削除の案内が出ない', () => {
@@ -191,7 +191,7 @@ describe('MemochoSection: 基本表示', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()
 
-    fireEvent.click(screen.getByRole('heading', { name: 'テスト珈琲店（デフォルト）' }))
+    fireEvent.click(screen.getByRole('heading', { name: 'テスト珈琲店' }))
     expect(screen.getByRole('button', { name: '地図を閉じる' })).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
     const map = getMemoMap()
@@ -690,7 +690,7 @@ describe('MemochoSection: フィルタバー', () => {
     expect(screen.getByText('6件')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '条件をリセット' })).toBeNull()
     for (const name of ['カフェA', 'カフェB', 'ラーメンC', 'ラーメンE', '寿司D', 'みらい公園']) {
-      expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: `${name}` })).toBeTruthy()
     }
   })
 
@@ -702,11 +702,11 @@ describe('MemochoSection: フィルタバー', () => {
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
 
     for (const name of ['カフェA', 'ラーメンC', 'ラーメンE']) {
-      expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: `${name}` })).toBeTruthy()
     }
     // "no"（B）・未設定（D・公園）は残らない
     for (const name of ['カフェB', '寿司D', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、3件を表示')).toBeTruthy()
   })
@@ -718,14 +718,14 @@ describe('MemochoSection: フィルタバー', () => {
 
     // 一部対応以上 → yes + limited が残る（2件: カフェA + ラーメンC）
     fireEvent.click(wcCheck())
-    expect(screen.getByRole('heading', { name: 'カフェA（デフォルト）' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'ラーメンC（デフォルト）' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: '寿司D（デフォルト）' })).toBeNull() // no は含めない
+    expect(screen.getByRole('heading', { name: 'カフェA' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'ラーメンC' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: '寿司D' })).toBeNull() // no は含めない
     expect(screen.getByText('全6件中、2件を表示')).toBeTruthy()
 
     // 解除 → 全件（6件）
     fireEvent.click(wcCheck())
-    expect(screen.getByRole('heading', { name: '寿司D（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '寿司D' })).toBeTruthy()
     expect(screen.getByText('6件')).toBeTruthy()
   })
 
@@ -738,17 +738,17 @@ describe('MemochoSection: フィルタバー', () => {
     clearCuisines()
     fireEvent.click(cuisineCheck('ラーメン（2件）'))
     for (const name of ['ラーメンC', 'ラーメンE']) {
-      expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: `${name}` })).toBeTruthy()
     }
     for (const name of ['カフェA', 'カフェB', '寿司D', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、2件を表示')).toBeTruthy()
 
     selectAllCuisines()
     expect(cuisineCheck('寿司（1件）').checked).toBe(true)
     expect(screen.getByText('6件')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'カフェA（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'カフェA' })).toBeTruthy()
   })
 
   it('4種類のタグを件数付きで表示し、グループをまたいで選択できる', () => {
@@ -822,17 +822,17 @@ describe('MemochoSection: フィルタバー', () => {
 
     fireEvent.click(ratingStar(4))
     for (const name of ['カフェA', '寿司D']) {
-      expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: `${name}` })).toBeTruthy()
     }
     for (const name of ['カフェB', 'ラーメンC', 'ラーメンE', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、2件を表示')).toBeTruthy()
 
     fireEvent.click(ratingStar(5))
-    expect(screen.getByRole('heading', { name: '寿司D（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '寿司D' })).toBeTruthy()
     for (const name of ['カフェA', 'カフェB', 'ラーメンC', 'ラーメンE', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、1件を表示')).toBeTruthy()
   })
@@ -857,10 +857,10 @@ describe('MemochoSection: フィルタバー', () => {
 
     // 「★3以上」: rating 3 以上のカフェA(4)・ラーメンC(3)・寿司D(5) が残る
     for (const name of ['カフェA', 'ラーメンC', '寿司D']) {
-      expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: `${name}` })).toBeTruthy()
     }
     for (const name of ['カフェB', 'ラーメンE', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、3件を表示')).toBeTruthy()
 
@@ -884,9 +884,9 @@ describe('MemochoSection: フィルタバー', () => {
       expect(ratingStar(n).textContent).toBe('★')
     }
     expect(ratingStar(5).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('heading', { name: '寿司D（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '寿司D' })).toBeTruthy()
     for (const name of ['カフェA', 'カフェB', 'ラーメンC', 'ラーメンE', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、1件を表示')).toBeTruthy()
 
@@ -901,7 +901,7 @@ describe('MemochoSection: フィルタバー', () => {
       expect(ratingStar(n).textContent).toBe('☆')
     }
     for (const name of ['カフェA', 'カフェB', 'ラーメンC', '寿司D']) {
-      expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: `${name}` })).toBeTruthy()
     }
     expect(screen.getByText('全6件中、4件を表示')).toBeTruthy()
   })
@@ -939,10 +939,10 @@ describe('MemochoSection: フィルタバー', () => {
 
     fireEvent.change(keywordInput(), { target: { value: 'ラーメン' } })
     for (const name of ['ラーメンC', 'ラーメンE']) {
-      expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: `${name}` })).toBeTruthy()
     }
     for (const name of ['カフェA', 'カフェB', '寿司D', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、2件を表示')).toBeTruthy()
   })
@@ -954,14 +954,14 @@ describe('MemochoSection: フィルタバー', () => {
 
     // 「静か」はカフェAのメモ本文にしか出ない
     fireEvent.change(keywordInput(), { target: { value: '静か' } })
-    expect(screen.getByRole('heading', { name: 'カフェA（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'カフェA' })).toBeTruthy()
     expect(screen.getByText('全6件中、1件を表示')).toBeTruthy()
 
     // 「WIFI」はカフェAのメモ「静かでWiFiが速い」に大小文字無視で一致する
     fireEvent.change(keywordInput(), { target: { value: 'WIFI' } })
-    expect(screen.getByRole('heading', { name: 'カフェA（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'カフェA' })).toBeTruthy()
     for (const name of ['カフェB', 'ラーメンC', 'ラーメンE', '寿司D', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、1件を表示')).toBeTruthy()
   })
@@ -977,10 +977,10 @@ describe('MemochoSection: フィルタバー', () => {
     clearCuisines()
     fireEvent.click(cuisineCheck('ラーメン（2件）'))
 
-    expect(screen.getByRole('heading', { name: 'ラーメンC（デフォルト）' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'ラーメンE（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'ラーメンC' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'ラーメンE' })).toBeTruthy()
     for (const name of ['カフェA', 'カフェB', '寿司D', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、2件を表示')).toBeTruthy()
   })
@@ -994,10 +994,10 @@ describe('MemochoSection: フィルタバー', () => {
     fireEvent.click(ratingStar(1))
 
     // ラーメンC（rating 3）は一致するが、ラーメンE（rating 0 ＝ 未評価）は一致しない
-    expect(screen.getByRole('heading', { name: 'ラーメンC（デフォルト）' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'ラーメンE（デフォルト）' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'ラーメンC' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'ラーメンE' })).toBeNull()
     for (const name of ['カフェA', 'カフェB', '寿司D', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、1件を表示')).toBeTruthy()
   })
@@ -1013,7 +1013,7 @@ describe('MemochoSection: フィルタバー', () => {
 
     expect(screen.getByText('現在の絞り込み条件に一致するアイテムはありません。')).toBeTruthy()
     for (const name of ['カフェA', 'カフェB', 'ラーメンC', 'ラーメンE', '寿司D', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
 
     // (design-p2) リセットは中立色: amber（評価・種別バッジ専用）を使わない
@@ -1030,7 +1030,7 @@ describe('MemochoSection: フィルタバー', () => {
     for (let n = 1; n <= 5; n++) {
       expect(ratingStar(n).getAttribute('aria-pressed')).toBe('false')
     }
-    expect(screen.getByRole('heading', { name: 'カフェA（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'カフェA' })).toBeTruthy()
   })
 
   it('絞り込み中は「条件をリセット」文字ボタンが出て、クリックで全5条件が一括解除される（design-p1）', () => {
@@ -1051,9 +1051,9 @@ describe('MemochoSection: フィルタバー', () => {
     fireEvent.click(ratingStar(2))
 
     // 5条件の AND で一致するのはラーメンCだけ（rating 3 が ★2以上を満足）
-    expect(screen.getByRole('heading', { name: 'ラーメンC（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'ラーメンC' })).toBeTruthy()
     for (const name of ['カフェA', 'カフェB', 'ラーメンE', '寿司D', 'みらい公園']) {
-      expect(screen.queryByRole('heading', { name: `${name}（デフォルト）` })).toBeNull()
+      expect(screen.queryByRole('heading', { name: `${name}` })).toBeNull()
     }
     expect(screen.getByText('全6件中、1件を表示')).toBeTruthy()
 
@@ -1073,7 +1073,7 @@ describe('MemochoSection: フィルタバー', () => {
     expect(cuisineCheck('ラーメン（2件）').checked).toBe(true)
     expect(screen.getByText('6件')).toBeTruthy()
     for (const name of ['カフェA', 'カフェB', 'ラーメンC', 'ラーメンE', '寿司D', 'みらい公園']) {
-      expect(screen.getByRole('heading', { name: `${name}（デフォルト）` })).toBeTruthy()
+      expect(screen.getByRole('heading', { name: `${name}` })).toBeTruthy()
     }
     expect(screen.queryByRole('button', { name: '条件をリセット' })).toBeNull()
   })
@@ -2007,7 +2007,7 @@ describe('MemochoSection: バリアフリーウェイの束ね表示', () => {
     expect(screen.queryByLabelText('駅前歩道のメモ')).toBeNull()
     expect(document.getElementById('memocho-card-default/way/102')).toBeNull()
     // 束ね対象外のノードは従来どおりの個別カード
-    expect(screen.getByRole('heading', { name: 'テスト珈琲店（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
 
     // 展開 → 構成ウェイが個別カードとして出る（メモ編集などの操作つき）
     fireEvent.click(toggle)
@@ -2031,8 +2031,8 @@ describe('MemochoSection: バリアフリーウェイの束ね表示', () => {
     ]))
     renderSection()
     expect(screen.queryByRole('button', { name: /構成ウェイを表示/ })).toBeNull()
-    expect(screen.getByRole('heading', { name: '歩道A（デフォルト）' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: '歩道B（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '歩道A' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '歩道B' })).toBeTruthy()
   })
 
   it('束ねキー（tactile_paving）が違うウェイは束ねない', () => {
@@ -2042,8 +2042,8 @@ describe('MemochoSection: バリアフリーウェイの束ね表示', () => {
     ]))
     renderSection()
     expect(screen.queryByRole('button', { name: /構成ウェイを表示/ })).toBeNull()
-    expect(screen.getByRole('heading', { name: '歩道A（デフォルト）' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: '歩道B（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '歩道A' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '歩道B' })).toBeTruthy()
   })
 
   it('構成ウェイのピンをタップすると束ねカードへスクロールする', async () => {
@@ -2089,7 +2089,7 @@ describe('MemochoSection: バリアフリーウェイの束ね表示', () => {
 
     // 「駅前歩道」だけが残る → 1区間の束ねは作らない → 従来どおりの個別カード
     expect(screen.queryByRole('button', { name: /構成ウェイを表示/ })).toBeNull()
-    expect(screen.getByRole('heading', { name: '駅前歩道（デフォルト）' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '駅前歩道' })).toBeTruthy()
     expect(screen.getByText('全2件中、1件を表示')).toBeTruthy()
   })
 })

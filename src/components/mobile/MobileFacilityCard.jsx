@@ -65,7 +65,7 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
  * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
  *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onSelect, compact = Boolean(onSelect), bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null, bookName }) {
+export default function MobileFacilityCard({ result, onSelect, compact = Boolean(onSelect), bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const aliases = facilityAliases(result)
@@ -173,6 +173,12 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   //   （未登録なら「-」・phoneWebsite='always'）
   // - 車椅子バッジは extraBadges 指定時（バリアフリーカードなど）は出さない
   //   （車椅子の表示は右下の設備チップ FacilityCornerIcons に統一）
+  // (facility-info-button-smaller)「施設情報」開閉ボタンは右下の設備チップ列
+  // （FacilityCornerIcons の action prop）に並べる（ユーザー指摘 2026-12-21:
+  // サイズは公式/Wikiチップと同じ・置き場所はチップ列）。compact だけに出す。
+  const infoToggle = compact ? (
+    <FacilityInfoToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
+  ) : null
   const infoRows = (
     <FacilityInfoRows
       result={result}
@@ -196,7 +202,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         <h3 className="min-w-0 break-words text-base font-bold text-slate-800">
           {name}
           {levelLabel && <span className="inline-block text-sm font-medium text-slate-600">（{levelLabel}）</span>}
-          {bookName && <span className="text-sm font-normal text-slate-600">（{bookName}）</span>}
+          {/* (book-name-header) 冊子名はカードタイトルに出さない（ヘッダーに集約・ユーザー指摘 2026-12-21） */}
           {aliases.length > 0 && <span className="block text-xs font-normal text-slate-600">{aliases.join(" / ")}</span>}
         </h3>
         {isLocal && (
@@ -225,7 +231,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       {cornerAction}
     </div>
   ) : null
-  // (facility-info-unify) compact: 表面は連絡先行のみ＋開閉ボタン。
+  // (facility-info-unify) compact: 表面は連絡先行のみ＋開閉ボタン
+  // （開閉ボタンは compact なら infoToggle として右下チップ列へ渡す）。
   // 非 compact: 開閉なしで全行（電話・Webサイト行は未登録なら「-」）。
   const content = compact ? (
     <>
@@ -233,7 +240,6 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       {extraBadges}
       {memoConfirmBand}
       <FacilityContactRows result={result} onLinkClick={stopOpen} />
-      <FacilityInfoToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
       {detailsOpen && infoRows}
     </>
   ) : (
@@ -299,8 +305,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
             施設情報内の電源の重複表示は削除済み。
             (design-fix-wiki-chip-row) wiki prop で「Wiki」文字チップを
             車椅子チップの隣（列末尾）に横並びで追加する。
-            (official-site-chip) site prop で🌐＋「公式」リンクチップを列末尾に追加する */}
-        <FacilityCornerIcons tags={tags} compact wiki site />
+            (official-site-chip) site prop で🌐＋「公式」リンクチップを列末尾に追加する。
+            (facility-info-button-smaller) action prop で「施設情報」開閉ボタンを
+            同じサイズ・余白のチップとして列末尾に並べる */}
+        <FacilityCornerIcons tags={tags} compact wiki site action={infoToggle} />
       </div>
     )
   }
@@ -325,8 +333,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           施設情報の開閉関係なく常時表示。
           (design-fix-wiki-chip-row) wiki prop で「Wiki」文字チップを
           車椅子チップの隣（列末尾）に横並びで追加する。
-          (official-site-chip) site prop で🌐＋「公式」リンクチップを列末尾に追加する */}
-      <FacilityCornerIcons tags={tags} compact wiki site />
+          (official-site-chip) site prop で🌐＋「公式」リンクチップを列末尾に追加する。
+          (facility-info-button-smaller) action prop で「施設情報」開閉ボタンを
+          同じサイズ・余白のチップとして列末尾に並べる */}
+      <FacilityCornerIcons tags={tags} compact wiki site action={infoToggle} />
     </div>
   )
 }

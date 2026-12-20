@@ -18,18 +18,105 @@
 .map-drag-handle:hover { background: #f4e5c5; }
 
 /* (map-height-bar-remove) 高さドラッグハンドル: 「地図の高さ」バーは廃止。
-   枠（背景・文字・全幅の帯）を消し、グリップだけの最小ハンドルにする
-   （高さ調整はハンドルのドラッグで従来どおり可能。タップ領域は確保）。
-   公開マップの施設リストハンドル（pm-grip）はバー状の見た目を維持 */
+
+   (drag-handle-cmm-height) 見た目はコミュニティマップメーカー（CMM）の
+   #sidebarResizeHandle（モバイルのボトムペーンハンドル）に合わせる:
+   - 要素自体は高さ12pxの透明な帯（可见部分是グリップのみ）
+   - グリップは疑似要素で「上辺から吊るtabs」（56×12・灰色の枠・上辺开放・
+     下角のみ丸）を描く — CMM の ::before と同じ形
+   - タップ領域は疑似要素（::before）で上下に拡張し、見た目の帯は薄く保つ
+   - ホバー時は CMM と同じ緑基調（rgb(0,117,58) / rgb(224,243,233)）
+   CMM の tabs の上にある「⋯」ドットは、こちらでは地図と重なるため省略。
+   公開マップの施設リストハンドル（pm-grip）も同じ CMM 帯スタイル（下記） */
 .map-height-handle {
+  position: relative;
   flex: none;
   justify-content: center;
-  min-height: 28px;
-  padding: 4px 0;
+  min-height: 0;
+  height: 12px;
+  padding: 0;
   background: transparent;
 }
 
 .map-height-handle:hover { background: transparent; }
+
+/* 元のSVGグリップは出さず、CMM風の tabs 疑似要素だけが見える */
+.map-height-handle svg { display: none; }
+
+/* タップ領域: 見た目は12pxの帯のまま、当たり判定だけ疑似要素で縦に拡張 */
+.map-height-handle::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -16px;
+  bottom: -16px;
+}
+
+/* CMMスタイルのグリップ: 地図的下辺から吊る、中央の tabs */
+.map-height-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 56px;
+  height: 12px;
+  transform: translateX(-50%);
+  border: 1px solid #adb5bd;
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+}
+
+.map-height-handle:hover::after {
+  border-color: rgb(0, 117, 58);
+  background: rgb(224, 243, 233);
+}
+
+/* (drag-handle-cmm-height) 公開マップの施設リストハンドル（pm-grip）も
+   CMM风格的な薄い帯（可见部分=gripのみ）にする。
+   見た目の高さは12pxの帯のみ。タップ領域は ::before で下方向（タイトル行側）
+   へ拡張する。タイトル行（.pm-toolbar-row）が position: relative なため、
+   行内のボタンはヒットテストで疑似要素より優先される */
+.pm-grip {
+  position: relative;
+  flex: none;
+  justify-content: center;
+  min-height: 0;
+  height: 12px;
+  padding: 0;
+  background: transparent;
+}
+
+.pm-grip:hover { background: transparent; }
+.pm-grip svg { display: none; }
+
+.pm-grip::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: -32px;
+}
+
+.pm-grip::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 56px;
+  height: 12px;
+  transform: translateX(-50%);
+  border: 1px solid #adb5bd;
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+}
+
+.pm-grip:hover::after,
+.pm-grip:active::after {
+  border-color: rgb(0, 117, 58);
+  background: rgb(224, 243, 233);
+}
 
 @media (min-width: 1024px) {
   .pm-grip { cursor: grab; }

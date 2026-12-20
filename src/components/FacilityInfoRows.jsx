@@ -90,28 +90,37 @@ export function PowerWifiValue({ state, icon }) {
   return <span>未登録</span>
 }
 
-// (facility-info-button-look)「施設情報」開閉ボタン（ユーザー指摘 2026-12-20:
-// タップできるか分かりにくい → 枠・背景のあるチップ風の見た目にする）。
-// 色は役割表どおり primary 系: 閉＝薄い茶背景＋茶枠（primary-50/200/700）、
-// 開＝選択チップと同じ primary-600 の塗り＋白文字で開閉状態を区別する
-// （ResultFilterBar の CHIP_SELECTED/CHIP_UNSELECTED と同じ流儀）。
+// (facility-info-button-smaller)「施設情報」開閉ボタン（ユーザー指摘 2026-12-21:
+// 大きすぎる → 右下の設備チップ（公式/Wiki）と同じサイズ・余白にする）。
+// 見た目は FacilityCornerIcons の「Wiki」「公式」チップと同一（h-5・px-1.5・
+// text-[10px]・font-semibold・rounded-full・shadow-sm・ring-1・bg-white/95）。
+// 開いているときは primary-600 の塗り＋白文字で開閉状態を区別する
+// （ResultFilterBar の CHIP_SELECTED と同じ流儀）。
+// 配置は右下のチップ列（FacilityCornerIcons の action prop）内。
+// タップ領域は疑似要素 .tap-44（44x44 の中央绝对配置）で確保し、
+// 見た目はチップサイズのまま維持する。
 const TOGGLE_CHIP_BASE =
-  'inline-flex min-h-11 items-center gap-1 self-start rounded-full border px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
-const TOGGLE_CHIP_CLOSED =
-  'border-primary-200 bg-primary-50 text-primary-700 hover:bg-primary-100'
-const TOGGLE_CHIP_OPEN = 'border-primary-600 bg-primary-600 text-white'
+  'tap-44 pointer-events-auto inline-flex h-5 items-center gap-0.5 rounded-full px-1.5 text-[10px] font-semibold leading-none shadow-sm ring-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
+const TOGGLE_CHIP_CLOSED = 'bg-white/95 text-slate-800 ring-slate-300 hover:bg-white'
+const TOGGLE_CHIP_OPEN = 'bg-primary-600 text-white ring-primary-600'
 
 /**
  * 「施設情報」開閉ボタン（アプリ側カード・公開マップの施設行で共通）。
- * タップ領域は実高さ44px（min-h-11）で確保する
- * （ユーザー指摘 2026-12-20: 疑似要素 .tap-44::before ではタップしづらかった）。
+ * 右下の設備チップ列（FacilityCornerIcons の action prop）に並べる想定で、
+ * チップ列の pointer-events-none を打ち消す pointer-events-auto を持つ。
+ * タップ領域は 44px 相当（疑似要素 .tap-44::before）で維持する。
  */
 export function FacilityInfoToggle({ open, onToggle }) {
   return (
     <button
       type="button"
       aria-expanded={open}
-      onClick={onToggle}
+      onClick={(e) => {
+        // 右下チップ列はサムネイル帯の上に重なるため、カード選択
+        // （onSelect）に伝播しないよう伝播を止める
+        e.stopPropagation()
+        onToggle()
+      }}
       className={`${TOGGLE_CHIP_BASE} ${open ? TOGGLE_CHIP_OPEN : TOGGLE_CHIP_CLOSED}`}
     >
       <span aria-hidden="true">{open ? '▾' : '▸'}</span>
