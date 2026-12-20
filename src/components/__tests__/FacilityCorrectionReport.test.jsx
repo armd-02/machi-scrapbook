@@ -3,7 +3,8 @@
  * （情報の間違い報告: ギルド匿名受付）FacilityCorrectionReport のテスト。
  *
  * - 「情報の間違いを報告」ボタンでフォームの開閉
- * - 種類の選択（6種）と自由記述、未入力時は送信ボタン無効
+ * - 種類の選択（6種）と自由記述。未入力のまま「報告を送る」を押しても
+ *   無反応でなく、不足項目の理由が role="alert" で出る
  * - 送信は submitFacilityCorrectionIntake（モック）へ種類＋trimmed detail で渡る
  * - 成功時「修正依頼を受け付けました。」（role="status"）
  * - 失敗時インラインエラー（role="alert"）で再送信できる
@@ -48,15 +49,31 @@ describe('FacilityCorrectionReport: フォームの開閉', () => {
     }
   })
 
-  it('種類か記述が未入力なら送信ボタンは無効', () => {
+  it('種類か記述が未入力のまま「報告を送る」を押すと、不足の理由が role="alert" で出る', async () => {
+    submitMock.mockResolvedValue({ submission_id: 1 })
     render(<FacilityCorrectionReport result={facility} />)
     fireEvent.click(screen.getByRole('button', { name: '情報の間違いを報告' }))
     const submit = screen.getByRole('button', { name: '報告を送る' })
-    expect(submit.disabled).toBe(true)
-    fireEvent.click(screen.getByLabelText('営業時間'))
-    expect(submit.disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText('正しい情報（自由記述）'), { target: { value: '火〜日 10:00〜18:00' } })
+    // ボタンは無効化せず、いつでも反応する
     expect(submit.disabled).toBe(false)
+    // 種類未選択 → 理由が出る（送信はされない）
+    fireEvent.click(submit)
+    expect(screen.getByRole('alert').textContent).toContain('種類を選んでください')
+    expect(submitMock).not.toHaveBeenCalled()
+    // 種類を選ぶと注意文は消える（記述がまだ空なので次は記述の理由）
+    fireEvent.click(screen.getByLabelText('営業時間'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(submit)
+    expect(screen.getByRole('alert').textContent).toContain('正しい情報（自由記述）を入力してください')
+    expect(submitMock).not.toHaveBeenCalled()
+    // 記述を入力すると注意文は消えて送信できる
+    fireEvent.change(screen.getByLabelText('正しい情報（自由記述）'), { target: { value: '火〜日 10:00〜18:00' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(submit)
+    expect(submitMock).toHaveBeenCalledTimes(1)
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('修正依頼を受け付けました')
+    })
   })
 })
 

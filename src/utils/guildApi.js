@@ -157,15 +157,32 @@ export const FACILITY_CORRECTION_KINDS = [
 // 報告内容の自由記述の上限（source_info 全体が2000文字以内になるよう余裕を持たせる）
 export const FACILITY_CORRECTION_DETAIL_MAX = 1500
 
+// 報告ごとの一意サフィックス（UUID）。external_id は報告ごとに新規の値にするため
+// （同じ値だとギルド側で既存申請が返り、新規報告にならない）。
+// randomUUID がない環境では 128bit の hex 32 文字にフォールバックする。
+function generateReportToken() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 /**
  * 施設情報の間違い報告をギルドの匿名受付（GET /submissions/intake）へ送信する。
  * 未ログインでも送れる（既存の submitLocalFacilityIntake と同じ受付仕様）。
  *
- * - パラメーターは既存受付の仕様に合わせる:
- *     source_app（'machi-scrapbook'）、external_id（'node/123' 等の
- *     {type}/{id} キー＝OSMの型とID、ローカル施設は 'local/<uuid>'）、
- *     latitude / longitude、name（施設名）、tags（施設のタグを JSON 文字列化）、
- *     source_info（報告の内容を含む文）、publish_consent（'1'）
+ * - external_id は報告ごとに一意の値にする: 'correction-{type}-{id}-<uuid>'
+ *   （例: 'correction-way-34575789-<uuid>'。許可文字（英数字と _ . : -）のみ）。
+ *   'way/34575789' のようにスラッシュはギルド受付の文字制約で 400 になるため使わない。
+ *   同じ external_id を使い回すと既存申請が返って新規報告にならないため、
+ *   末尾に UUID を付けて報告ごとに異なる値にする（ローカル施設も同様）。
+ * - OSMの型とID（node/123 等）は source_info にも明記する
+ * - その他のパラメーターは既存受付の仕様に合わせる:
+ *     source_app（'machi-scrapbook'）、latitude / longitude、name（施設名）、
+ *     tags（施設のタグを JSON 文字列化）、source_info（報告の内容を含む文）、
+ *     publish_consent（'1'）
  * - 報告内容（種類のラベル＋自由記述）は source_info に含める
  *   （既存受付が source_info に情報源の説明を書くのと同じ使い方）
  * - 施設名・座標・種類・報告内容が揃わない場合は送らない（null を返す）
@@ -198,15 +215,19 @@ export async function submitFacilityCorrectionIntake(facility, correction) {
   const tags = facility.tags && typeof facility.tags === 'object' && !Array.isArray(facility.tags)
     ? facility.tags
     : {}
+  const target = facility.type === 'local'
+    ? `報告対象: 手動追加施設（${facility.id}）`
+    : `報告対象: OSM ${facility.type}/${facility.id}`
   const sourceInfo = [
     'まちのスクラップブックから送信された施設情報の間違い報告',
+    target,
     `間違っている内容の種類: ${kind.label}`,
     '報告内容:',
     trimmed,
   ].join('\n')
   const params = new URLSearchParams({
     source_app: 'machi-scrapbook',
-    external_id: `${facility.type}/${facility.id}`,
+    external_id: `correction-${facility.type}-${facility.id}-${generateReportToken()}`,
     latitude: String(facility.lat),
     longitude: String(facility.lon),
     name,

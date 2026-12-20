@@ -17,10 +17,12 @@ import {
  * - フォーム: 間違っている内容の種類（名前／住所／営業時間／電話／
  *   閉店・移転／その他）の選択＋正しい情報の自由記述
  * - 送信は匿名受付（submitFacilityCorrectionIntake）。施設名・座標に加え、
- *   OSMの型とID（external_id = '{type}/{id}'）と報告内容を
- *   source_info に含めて送る（既存受付の仕様に合わせる）
+ *   報告対象（OSMの型とID）と報告内容を source_info に含めて送る。
+ *   external_id は報告ごとに一意（correction-{type}-{id}-<uuid>）
  * - 成功時: 「修正依頼を受け付けました。」（role="status"）
  * - 失敗時: インラインエラー（role="alert"）
+ * - 種類か記述が未入力で「報告を送る」を押しても無反応にせず、
+ *   不足している項目の理由を role="alert" で表示する（ボタンは無効化しない）
  *
  * カードや行のタップ（詳細を開く等）に伝播しないよう、
  * コンテナ全体で stopPropagation する。
@@ -31,12 +33,21 @@ export function FacilityCorrectionReport({ result }) {
   const [detail, setDetail] = useState('')
   // idle: 初期 / sending: 送信中 / success: 受付済み / error: 失敗
   const [phase, setPhase] = useState('idle')
-
-  const canSubmit = kind !== '' && detail.trim() !== '' && phase !== 'sending'
+  // 未入力の理由（kind未選択 / detail未入力）。押して無反応になるのを防ぐ
+  const [validationError, setValidationError] = useState(null)
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!canSubmit) return
+    if (phase === 'sending') return
+    if (kind === '') {
+      setValidationError('kind')
+      return
+    }
+    if (detail.trim() === '') {
+      setValidationError('detail')
+      return
+    }
+    setValidationError(null)
     setPhase('sending')
     const res = await submitFacilityCorrectionIntake(result, { kind, detail: detail.trim() })
     setPhase(res != null ? 'success' : 'error')
@@ -82,13 +93,21 @@ export function FacilityCorrectionReport({ result }) {
                     name="correction-kind"
                     value={k.value}
                     checked={kind === k.value}
-                    onChange={() => setKind(k.value)}
+                    onChange={() => {
+                      setKind(k.value)
+                      if (validationError === 'kind') setValidationError(null)
+                    }}
                     className="sr-only"
                   />
                   {k.label}
                 </label>
               ))}
             </div>
+            {validationError === 'kind' && (
+              <p role="alert" className="mt-1 text-xs text-red-600">
+                ⚠️ 間違っている内容の種類を選んでください。
+              </p>
+            )}
           </fieldset>
           <div>
             <label htmlFor="correction-detail" className="text-xs text-slate-500">
@@ -97,13 +116,21 @@ export function FacilityCorrectionReport({ result }) {
             <textarea
               id="correction-detail"
               value={detail}
-              onChange={(e) => setDetail(e.target.value)}
+              onChange={(e) => {
+                setDetail(e.target.value)
+                if (validationError === 'detail') setValidationError(null)
+              }}
               maxLength={FACILITY_CORRECTION_DETAIL_MAX}
               rows={3}
               placeholder="例: 営業時間は火〜日の 10:00〜18:00 のはずです"
               className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             />
           </div>
+          {validationError === 'detail' && (
+            <p role="alert" className="text-xs text-red-600">
+              ⚠️ 正しい情報（自由記述）を入力してください。
+            </p>
+          )}
           {phase === 'error' && (
             <p role="alert" className="text-xs text-red-600">
               ⚠️ 報告を送れませんでした。少し時間を置いてから再試行してください。
@@ -111,7 +138,7 @@ export function FacilityCorrectionReport({ result }) {
           )}
           <button
             type="submit"
-            disabled={!canSubmit}
+            disabled={phase === 'sending'}
             className="inline-flex min-h-11 items-center rounded-full bg-primary-600 px-4 text-xs font-medium text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           >
             {phase === 'sending' ? '送信中…' : '報告を送る'}

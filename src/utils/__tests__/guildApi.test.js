@@ -161,43 +161,61 @@ describe('submitLocalFacilityIntake（Issue #77 第2段階: 匿名受付）', ()
 describe('submitFacilityCorrectionIntake（情報の間違い報告: ギルド匿名受付）', () => {
   const osmFacility = { type: 'node', id: 123456, lat: 34.8, lon: 135.5, tags: { name: 'テスト喫茶店', amenity: 'cafe' } }
   const correction = { kind: 'opening_hours', detail: '営業時間は火〜日の 10:00〜18:00 のはずです' }
+  // external_id の報告ごとの一意サフィックス（UUID または 128bit hex フォールバック）
+  const tokenPattern = '[0-9a-f-]{32,36}'
 
-  it('パラメータを正しく組み立てて GET する（external_id は {type}/{id}、報告内容は source_info）', async () => {
+  it('パラメータを正しく組み立てて GET する（external_id は報告ごとに一意、報告対象と報告内容は source_info）', async () => {
     respond({ submission_id: 321 }, 201)
     expect(await api.submitFacilityCorrectionIntake(osmFacility, correction)).toEqual({ submission_id: 321 })
-    const expected = new URLSearchParams({
-      source_app: 'machi-scrapbook',
-      external_id: 'node/123456',
-      latitude: '34.8',
-      longitude: '135.5',
-      name: 'テスト喫茶店',
-      tags: JSON.stringify({ name: 'テスト喫茶店', amenity: 'cafe' }),
-      source_info: [
-        'まちのスクラップブックから送信された施設情報の間違い報告',
-        '間違っている内容の種類: 営業時間',
-        '報告内容:',
-        '営業時間は火〜日の 10:00〜18:00 のはずです',
-      ].join('\n'),
-      publish_consent: '1',
-    })
-    expect(fetchMock).toHaveBeenCalledWith(
-      `${api.GUILD_API_BASE}/submissions/intake?${expected}`,
-      { method: 'GET', credentials: 'omit', cache: 'no-store' },
-    )
+    const url = new URL(fetchMock.mock.calls[0][0])
+    const params = url.searchParams
+    expect(url.origin + url.pathname).toBe(`${api.GUILD_API_BASE}/submissions/intake`)
+    // external_id は許可文字のみ・報告ごとに一意（correction-{type}-{id}-<uuid>）
+    expect(params.get('external_id')).toMatch(new RegExp(`^correction-node-123456-${tokenPattern}$`))
+    expect(params.get('external_id')).toMatch(/^[A-Za-z0-9_.:-]+$/)
+    expect(params.get('source_app')).toBe('machi-scrapbook')
+    expect(params.get('latitude')).toBe('34.8')
+    expect(params.get('longitude')).toBe('135.5')
+    expect(params.get('name')).toBe('テスト喫茶店')
+    expect(params.get('tags')).toBe(JSON.stringify({ name: 'テスト喫茶店', amenity: 'cafe' }))
+    expect(params.get('publish_consent')).toBe('1')
+    expect(params.get('source_info')).toBe([
+      'まちのスクラップブックから送信された施設情報の間違い報告',
+      '報告対象: OSM node/123456',
+      '間違っている内容の種類: 営業時間',
+      '報告内容:',
+      '営業時間は火〜日の 10:00〜18:00 のはずです',
+    ].join('\n'))
+  })
+
+  it('external_id は報告ごとに異なる値になる（既存申請を返さない）', async () => {
+    respond({ submission_id: 1 }, 201)
+    await api.submitFacilityCorrectionIntake(osmFacility, correction)
+    respond({ submission_id: 2 }, 201)
+    await api.submitFacilityCorrectionIntake(osmFacility, correction)
+    const ids = fetchMock.mock.calls.map((call) => new URL(call[0]).searchParams.get('external_id'))
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).not.toBe(ids[1])
+    expect(ids[0]).toMatch(new RegExp(`^correction-node-123456-${tokenPattern}$`))
+    expect(ids[1]).toMatch(new RegExp(`^correction-node-123456-${tokenPattern}$`))
   })
 
   it.each([
     ['node', 1], ['way', 2], ['relation', 3],
-  ])('OSM 地物（%s/%i）も送れる（external_id に型とIDを含む）', async (type, id) => {
+  ])('OSM 地物（%s/%i）も送れる（external_id に型とIDを含め、source_info にも明記する）', async (type, id) => {
     respond({ submission_id: 1 }, 201)
     expect(await api.submitFacilityCorrectionIntake({ type, id, tags: { name: 'x' }, lat: 1, lon: 1 }, correction)).toEqual({ submission_id: 1 })
-    expect(fetchMock.mock.calls[0][0]).toContain(`external_id=${encodeURIComponent(`${type}/${id}`)}`)
+    const params = new URL(fetchMock.mock.calls[0][0]).searchParams
+    expect(params.get('external_id')).toMatch(new RegExp(`^correction-${type}-${id}-${tokenPattern}$`))
+    expect(params.get('source_info')).toContain(`報告対象: OSM ${type}/${id}`)
   })
 
-  it('ローカル施設は external_id が local/<uuid> になる', async () => {
+  it('ローカル施設の external_id も報告ごとに一意（correction-local-<uuid>-<token>）', async () => {
     respond({ submission_id: 2 }, 201)
     expect(await api.submitFacilityCorrectionIntake({ type: 'local', id: 'uuid-1234', name: 'x', lat: 1, lon: 1 }, correction)).toEqual({ submission_id: 2 })
-    expect(fetchMock.mock.calls[0][0]).toContain(`external_id=${encodeURIComponent('local/uuid-1234')}`)
+    const params = new URL(fetchMock.mock.calls[0][0]).searchParams
+    expect(params.get('external_id')).toMatch(new RegExp(`^correction-local-uuid-1234-${tokenPattern}$`))
+    expect(params.get('source_info')).toContain('報告対象: 手動追加施設（uuid-1234）')
   })
 
   it.each([200, 201])('状態 %i で submission_id を返す', async (status) => {
