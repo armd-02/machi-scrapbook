@@ -38,6 +38,28 @@ const renderRow = (overrides = {}, selected = true) =>
 const photoImg = (container) => container.querySelector('img[src^="https://"]')
 
 describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設行）', () => {
+  it('(card-tape-clipped) カード本体は overflow-hidden を持たない: 上端からはみ出すテープ装飾（scrap-card::before）を切らない', () => {
+    // 回帰防止: カード本体の overflow-hidden は scrap-card::before のテープ
+    // （top: -8px で上端からはみ出す）を切り取っていたため廃止済み。
+    const { container } = renderRow({}, false)
+    const row = container.querySelector('.pm-row')
+    expect(row.className).toContain('scrap-card')
+    expect(row.className).not.toContain('overflow-hidden')
+  })
+
+  it('(card-tape-clipped) サムネイル帯の角丸クリップは帯自身の overflow-hidden＋rounded-r で担保する', async () => {
+    // カード本体の overflow-hidden を廃止しても、右側のサムネイル帯が
+    // カードの角丸（facility-card: 6px）からはみ出さないことを帯側で保証する。
+    const { container } = renderRow()
+    const thumb = await waitFor(() => {
+      const img = container.querySelector('img[src^="data:image/jpeg"]')
+      if (!img) throw new Error('地図サムネイルがまだ表示されていない')
+      return img
+    })
+    const strip = thumb.parentElement
+    expect(strip.className).toContain('overflow-hidden')
+    expect(strip.className).toContain('rounded-r')
+  })
   it('アプリ側カード（MobileFacilityCard）と同じ枠・配置: facility-card 枠＋右側の固定幅サムネイル帯', async () => {
     // 後続テストの qid キャッシュ（facilityPhotos のモジュールキャッシュ）と
     // 混ざらないよう別の QID を使う

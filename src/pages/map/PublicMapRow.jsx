@@ -44,7 +44,10 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
     <div
       ref={rootRef}
       id={`map-card-${key}`}
-      className={`scrap-card pm-row facility-card relative flex w-full items-stretch overflow-hidden transition-transform ${
+      // (card-tape-clipped) カード本体の overflow-hidden は scrap-card::before
+      // のテープ（上端からはみ出す部分）を切り取っていたため廃止。
+      // サムネイル帯の角丸クリップは下のラッパーで担保する。
+      className={`scrap-card pm-row facility-card relative flex w-full items-stretch transition-transform ${
         selected ? 'facility-card--selected' : ''
       }`}
     >
@@ -126,7 +129,7 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           できない環境では置換要素が本来の縦横比の高さに落ち込み横長写真で
           余白が出るため。 */}
       {selected && hasThumbnail && (
-        <div className="relative flex [contain:size] w-[118px] shrink-0 self-stretch">
+        <div className="relative flex [contain:size] w-[118px] shrink-0 self-stretch overflow-hidden rounded-r-[5px]">
           <img key={thumbnail} src={thumbnail}
             alt={activePhoto ? name + 'の写真' : ''}
             referrerPolicy="no-referrer"

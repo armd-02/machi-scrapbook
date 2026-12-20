@@ -408,13 +408,17 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
 
     await screen.findByText('テスト珈琲店')
     // 常時表示は廃止: 初期表示では説明文を直接出さない
-    expect(screen.queryByText('冊子の説明文')).toBeNull()
+    expect(screen.queryByText('説明文')).toBeNull()
     expect(screen.queryByText('町のカフェを巡る冊子です')).toBeNull()
     // 地図上に手紙アイコンボタンがある
     fireEvent.click(screen.getByRole('button', { name: '冊子の説明文を表示' }))
-    expect(screen.getByText('冊子の説明文')).toBeTruthy()
+    expect(screen.getByText('説明文')).toBeTruthy()
     expect(screen.getByText('町のカフェを巡る冊子です')).toBeTruthy()
-    expect(screen.getByRole('dialog', { name: '冊子の説明文' })).toBeTruthy()
+    const dialog = screen.getByRole('dialog', { name: '冊子の説明文' })
+    expect(dialog).toBeTruthy()
+    // 手紙デザイン: 以前リスト先頭のブロックと同じ notebook-paper＋scrapbook-tape＋「説明文」見出し
+    expect(dialog.querySelector('.scrapbook-tape .notebook-paper')).toBeTruthy()
+    expect(dialog.querySelector('.notebook-paper .desc-letter-heading')?.textContent).toBe('説明文')
   })
 
   it('説明文モーダルは閉じるボタンと Escape と背景クリックで閉じる', async () => {
@@ -448,7 +452,7 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     render(<PublicMapPage />)
 
     await screen.findByText('テスト珈琲店')
-    expect(screen.queryByText('冊子の説明文')).toBeNull()
+    expect(screen.queryByText('説明文')).toBeNull()
     expect(screen.queryByRole('button', { name: '冊子の説明文を表示' })).toBeNull()
   })
 
@@ -884,7 +888,7 @@ describe('探索モード（userid なし）', () => {
 
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '冊子の説明文を表示' }))
-    expect(screen.getByText('冊子の説明文')).toBeTruthy()
+    expect(screen.getByText('説明文')).toBeTruthy()
     expect(screen.getByText('町のカフェを巡る冊子です')).toBeTruthy()
   })
 

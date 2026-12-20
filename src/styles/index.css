@@ -412,6 +412,20 @@ body {
   box-shadow: 2px 3px 0 rgba(160, 130, 80, 0.18);
   padding-left: 44px;
 }
+/* 説明文モーダルの手紙デザイン: 見出し・本文・閉じるボタンに冊子テーマ色を使う */
+.desc-letter-heading {
+  color: var(--book-accent, #a76821);
+  opacity: 0.8;
+}
+.desc-letter-body {
+  color: var(--book-ink, #664622);
+}
+.desc-letter-close {
+  color: var(--book-ink, #664622);
+}
+.desc-letter-close:hover {
+  background: color-mix(in srgb, var(--book-accent, #a76821) 14%, transparent);
+}
 .scrap-paper {
   background-color: var(--book-paper, #fffdf7);
   border: 1px solid var(--book-line, #eadfc6);

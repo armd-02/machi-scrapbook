@@ -776,24 +776,27 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
           aria-label="冊子の説明文"
           onClick={() => setDescOpen(false)}
         >
+          {/* 手紙デザイン: マスキングテープ＋罫線ノート＋「説明文」見出し
+              （以前のリスト先頭の説明文ブロックを再現。冊子テーマ色は
+              --book-accent / --book-ink の CSS 変数で反映される） */}
           <div
-            className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[80dvh] overflow-y-auto p-4 space-y-3"
+            className="scrapbook-tape relative w-full max-w-md pt-3"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-amber-800 flex items-center gap-1.5">
-                <MemoIcon name="envelope" /> 冊子の説明文
-              </p>
-              <button
-                type="button"
-                onClick={() => setDescOpen(false)}
-                aria-label="閉じる"
-                className="grid h-9 w-9 place-items-center text-slate-500 hover:bg-slate-100 rounded-full"
-              >
-                <MemoIcon name="close" />
-              </button>
+            <div className="notebook-paper max-h-[80dvh] overflow-y-auto px-3 py-3">
+              <div className="flex items-start justify-between gap-2">
+                <p className="desc-letter-heading text-[11px] font-semibold tracking-wider">説明文</p>
+                <button
+                  type="button"
+                  onClick={() => setDescOpen(false)}
+                  aria-label="閉じる"
+                  className="desc-letter-close grid h-9 w-9 shrink-0 place-items-center rounded-full"
+                >
+                  <MemoIcon name="close" />
+                </button>
+              </div>
+              <MarkdownText text={bookDescription} className="desc-letter-body text-sm" />
             </div>
-            <MarkdownText text={bookDescription} className="text-sm text-slate-700" />
           </div>
         </div>
       )}
