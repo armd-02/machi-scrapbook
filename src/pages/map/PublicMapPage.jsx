@@ -21,6 +21,7 @@ import { memoViewUrl } from '../../utils/memoViewUrl'
 import { DEFAULT_MEMO_FILTERS, applyMemochoFilters, isMemoFilterActive } from '../../utils/memochoFilters'
 import { cuisineFacetValues, cuisineLabelOf, normalizeCategoryFilter } from '../../utils/resultFilters'
 import AppIcon from '../../components/mobile/AppIcon'
+import MemoIcon from '../../components/mobile/MemoIcon'
 // (写真サムネイル) 施設行は PublicMapRow へ切り出し（写真/地図サムネイル表示追加）
 import { PublicMapRow } from './PublicMapRow'
 import { booksToGroups, filterBookGroups, sortBookGroups, totalExplorationItems } from '../../utils/publicMapExplorer'
@@ -47,7 +48,8 @@ import './publicMapLayout.css'
  *   userid は OSM 表示名。Overpass には一切アクセスしない。
  * - 各メモをスクラップブックアイテムと同じ形の表示アイテムに変換する
  *   （publicMapItems.js の memoToMapItem）。
- * - 冊子カード・冊子詳細には説明文（description）を表示する（空なら非表示）。
+ * - 冊子カードには説明文（description）を表示する（空なら非表示）。冊子詳細では
+ *   説明文を地図上の手紙アイコンボタンで開くモーダルに表示する（空ならボタン非表示）。
  *   所有者は books.php が解決した表示名（owner_display_name）を「所有者」として
  *   表示する（CMM 時代の「最終更新者」の概念は廃止）。
  * - PCの横長画面は左に地図、右にフィルタとカード一覧を表示する。
@@ -501,13 +503,22 @@ export default function PublicMapPage() {
  * userid 指定モードと一覧モードの「冊子選択後」で共有する。
  * listItems が変化するたびに、地図・カード・フィルタをそのアイテムで表示する。
  * showBack が true のときは「一覧に戻る」導線を置く。
- * bookDescription があるときは先頭に説明文を表示する（空なら非表示）。
+ * bookDescription があるときは地図の右上に手紙アイコンのボタンを置き、
+ * タップで説明文をモーダル表示する（空ならボタンも出さない）。
  */
 function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null, bookName = null, bookDescription = null, isOwnBook = false, copyRequestNonce = 0 }) {
   // (ピースG2) フィルタ状態はページローカル（スクラップブックの memoFilters と同じ形状）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   // フィルタバーの開閉（スクラップブックと同じく初期は閉じ、見出しボタンで開閉する）
   const [filtersOpen, setFiltersOpen] = useState(false)
+  // (公開マップ紹介文) 手紙アイコンボタンで開く説明文モーダル（2026-12-20 指示）
+  const [descOpen, setDescOpen] = useState(false)
+  useEffect(() => {
+    if (!descOpen) return
+    const onKey = (e) => { if (e.key === 'Escape') setDescOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [descOpen])
   const selectedCategoryLabels = normalizeCategoryFilter(memoFilters.catFilter) || []
   const filterSummary = [
     memoFilters.nameFilter && `キーワード「${memoFilters.nameFilter}」`,
@@ -744,16 +755,52 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
         </div>
       )}
 
+      {/* (公開マップ紹介文) 説明文があるとき、地図右上に手紙アイコンのボタンを
+          置き、タップで説明文をモーダル表示する（2026-12-20 指示） */}
+      {hasMap && bookDescription && (
+        <button
+          type="button"
+          onClick={() => setDescOpen(true)}
+          aria-label="冊子の説明文を表示"
+          title="冊子の説明文"
+          className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full border border-amber-200 bg-white text-amber-800 shadow hover:bg-amber-50"
+        >
+          <MemoIcon name="envelope" className="size-5" />
+        </button>
+      )}
+      {descOpen && bookDescription && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="冊子の説明文"
+          onClick={() => setDescOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[80dvh] overflow-y-auto p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-amber-800 flex items-center gap-1.5">
+                <MemoIcon name="envelope" /> 冊子の説明文
+              </p>
+              <button
+                type="button"
+                onClick={() => setDescOpen(false)}
+                aria-label="閉じる"
+                className="grid h-9 w-9 place-items-center text-slate-500 hover:bg-slate-100 rounded-full"
+              >
+                <MemoIcon name="close" />
+              </button>
+            </div>
+            <MarkdownText text={bookDescription} className="text-sm text-slate-700" />
+          </div>
+        </div>
+      )}
+
       <div className={hasMap ? 'pm-window' : 'contents'} data-collapsed={hasMap && collapsed}>
         {hasMap && <FacilityListHandle count={count} collapsed={collapsed} setCollapsed={setCollapsed} />}
       <div id="pm-facilities" ref={listPanelRef} {...listDrag} className={`${hasMap ? 'public-map-list-panel ' : ''}flex-1 overflow-y-auto overscroll-y-contain [overflow-anchor:none] min-h-0 min-w-0 px-3 py-3 space-y-3 [container-type:inline-size]`}>
-        {/* 冊子の説明文（空なら非表示） */}
-        {bookDescription && (
-          <div className="notebook-paper scrapbook-tape px-3 py-2 mt-1">
-            <p className="text-[11px] font-semibold tracking-wider text-amber-700/70">説明文</p>
-            <MarkdownText text={bookDescription} className="text-sm text-slate-700" />
-          </div>
-        )}
         {/* (Issue #74) 一覧画面からの戻り導線。施設があるときは絞り込み行の
             右端に置き、単独の行で高さを取らない */}
         {showBack && listItems.length === 0 && (

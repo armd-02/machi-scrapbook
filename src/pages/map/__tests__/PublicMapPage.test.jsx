@@ -398,7 +398,7 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     expect(screen.getByText('★★★★★')).toBeTruthy()
   })
 
-  it('冊子の説明文があれば詳細の先頭に表示される', async () => {
+  it('冊子の説明文は地図上の手紙アイコンボタンから開くモーダルで表示される', async () => {
     mockFetch({
       books: [makeBook({ description: '町のカフェを巡る冊子です' })],
       memos: [makeMemo()],
@@ -407,17 +407,49 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
     render(<PublicMapPage />)
 
     await screen.findByText('テスト珈琲店')
-    expect(screen.getByText('説明文')).toBeTruthy()
+    // 常時表示は廃止: 初期表示では説明文を直接出さない
+    expect(screen.queryByText('冊子の説明文')).toBeNull()
+    expect(screen.queryByText('町のカフェを巡る冊子です')).toBeNull()
+    // 地図上に手紙アイコンボタンがある
+    fireEvent.click(screen.getByRole('button', { name: '冊子の説明文を表示' }))
+    expect(screen.getByText('冊子の説明文')).toBeTruthy()
     expect(screen.getByText('町のカフェを巡る冊子です')).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: '冊子の説明文' })).toBeTruthy()
   })
 
-  it('説明文が無い冊子は説明文ブロックを出さない', async () => {
+  it('説明文モーダルは閉じるボタンと Escape と背景クリックで閉じる', async () => {
+    mockFetch({
+      books: [makeBook({ description: '町のカフェを巡る冊子です' })],
+      memos: [makeMemo()],
+    })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+    await screen.findByText('テスト珈琲店')
+
+    // ✕ ボタンで閉じる
+    fireEvent.click(screen.getByRole('button', { name: '冊子の説明文を表示' }))
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
+    expect(screen.queryByRole('dialog', { name: '冊子の説明文' })).toBeNull()
+
+    // Escape で閉じる
+    fireEvent.click(screen.getByRole('button', { name: '冊子の説明文を表示' }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: '冊子の説明文' })).toBeNull()
+
+    // 背景クリックで閉じる
+    fireEvent.click(screen.getByRole('button', { name: '冊子の説明文を表示' }))
+    fireEvent.click(screen.getByRole('dialog', { name: '冊子の説明文' }))
+    expect(screen.queryByRole('dialog', { name: '冊子の説明文' })).toBeNull()
+  })
+
+  it('説明文が無い冊子は手紙アイコンボタンもモーダルも出さない', async () => {
     mockFetch({ books: [makeBook({ description: '' })], memos: [makeMemo()] })
     setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
     render(<PublicMapPage />)
 
     await screen.findByText('テスト珈琲店')
-    expect(screen.queryByText('説明文')).toBeNull()
+    expect(screen.queryByText('冊子の説明文')).toBeNull()
+    expect(screen.queryByRole('button', { name: '冊子の説明文を表示' })).toBeNull()
   })
 
   it('book_key 指定で公開施設がない冊子は空の案内を出す', async () => {
@@ -840,7 +872,7 @@ describe('探索モード（userid なし）', () => {
     expect(document.body.textContent).not.toContain('最終更新者')
   })
 
-  it('探索で冊子を選ぶと説明文も詳細の先頭に表示される', async () => {
+  it('探索で冊子を選ぶと説明文も手紙アイコンボタンから開ける', async () => {
     mockFetch({
       books: [makeBook({ description: '町のカフェを巡る冊子です' })],
       memos: [makeMemo()],
@@ -851,7 +883,8 @@ describe('探索モード（userid なし）', () => {
     fireEvent.click(screen.getByText('本集').closest('button'))
 
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
-    expect(screen.getByText('説明文')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '冊子の説明文を表示' }))
+    expect(screen.getByText('冊子の説明文')).toBeTruthy()
     expect(screen.getByText('町のカフェを巡る冊子です')).toBeTruthy()
   })
 
