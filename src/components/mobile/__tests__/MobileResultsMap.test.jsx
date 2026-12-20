@@ -608,6 +608,17 @@ describe('MobileResultsMap: 操作可能性（修正）', () => {
     expect(map._options.dragRotate).not.toBe(false)
     expect(map._options.touchZoomRotate).not.toBe(false)
   })
+
+  it('GeolocateControl を trackUserLocation: true で追加する（現在地への追従が持続する）', () => {
+    render(
+      <Harness>
+        <MobileResultsMap kind="poi" />
+      </Harness>
+    )
+    const geo = mockState.api._state.controls.find((c) => 'trackUserLocation' in (c._options || {}))
+    expect(geo).toBeTruthy()
+    expect(geo._options.trackUserLocation).toBe(true)
+  })
 })
 
 describe('MobileResultsMap: マーカータップ → onMarkerClick（修正）', () => {

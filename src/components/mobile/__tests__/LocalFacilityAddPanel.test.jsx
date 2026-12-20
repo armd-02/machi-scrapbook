@@ -105,6 +105,15 @@ describe('LocalFacilityAddPanel: 位置選択ステップ', () => {
     await waitFor(() => expect(btn.disabled).toBe(false))
   })
 
+  it('現在地ボタンは追従しない（trackUserLocation: false。位置ピッカーなので変更しない）', () => {
+    renderPanel()
+    // 閲覧地図（MapView / MobileResultsMap）は 2026-12-20 に追従方式へ変更したが、
+    // 位置選択ピッカーは選ぶ位置がユーザー操作で決まるため追従にしない（意図的な除外）。
+    const geo = mockState.api._state.controls.find((c) => 'trackUserLocation' in (c._options || {}))
+    expect(geo).toBeTruthy()
+    expect(geo._options.trackUserLocation).toBe(false)
+  })
+
   it('initialZoom を地図のズームとして引き継ぐ（未指定なら既定 15）', async () => {
     renderPanel({ initialZoom: 11 })
     expect(mockState.api._state.maps[0]._options.zoom).toBe(11)

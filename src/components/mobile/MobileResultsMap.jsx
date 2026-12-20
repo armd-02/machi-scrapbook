@@ -815,8 +815,9 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     // タイル規約の表示義務を満足するため compact 表記制御を付ける
     map.addControl(new maplibregl.AttributionControl({ compact: true }))
     if (showNavigation) map.addControl(new maplibregl.NavigationControl(), 'top-right')
-    // 現在地ボタン: タップで現在地へ移動する (ユーザー指示 2026-12-01、全地図共通)
-    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }), 'bottom-right')
+    // 現在地ボタン: タップで現在地へ移動し、追従し続ける (ユーザー指示 2026-12-20、
+    // 全閲覧地図共通)。追従中はユーザーが手で地図を動かすと止まる（標準挙動）。
+    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'bottom-right')
     mapRef.current = map
     loadedRef.current = false
     // (アイコンピン) 新マップのためアイコン読込状態を初期化（旧マップで登録した

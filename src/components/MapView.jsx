@@ -417,8 +417,9 @@ function MapView({ initialCamera = null, registerAsShared = true, onMapCreated =
     // Leaflet版は左上のズームコントロール。MapLibre標準は右上のため
     // 地名検索ツールバー（右上）と重ならないよう左上に配置。
     map.addControl(new maplibregl.NavigationControl(), 'top-left')
-    // 現在地ボタン: タップで現在地へ移動する (ユーザー指示 2026-12-01、全地図共通)
-    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }), 'bottom-right')
+    // 現在地ボタン: タップで現在地へ移動し、追従し続ける (ユーザー指示 2026-12-20、
+    // 全閲覧地図共通)。追従中はユーザーが手で地図を動かすと止まる（標準挙動）。
+    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'bottom-right')
 
     mapInstanceRef.current = map
     if (registerAsShared) setMapInstance(map)

@@ -382,6 +382,16 @@ describe('(a) OSMベースマップ（ベクタタイル）', () => {
   })
 })
 
+describe('(2026-12-20) 現在地ボタンの追従', () => {
+  it('GeolocateControl を trackUserLocation: true で追加する（押下後は現在地に追従し続ける）', () => {
+    renderMap({})
+    const geo = mockState.api._state.controls.find((c) => 'trackUserLocation' in (c._options || {}))
+    expect(geo).toBeTruthy()
+    expect(geo._options.trackUserLocation).toBe(true)
+    expect(geo._options.positionOptions).toEqual({ enableHighAccuracy: true })
+  })
+})
+
 
 
 describe('(#xx) 検索範囲地図は地物（POI点・バリアフリー地物）を描画しない', () => {
