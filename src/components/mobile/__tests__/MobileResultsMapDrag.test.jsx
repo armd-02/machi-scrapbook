@@ -63,6 +63,17 @@ afterEach(() => {
 })
 
 describe('MobileResultsMap: 高さドラッグハンドル', () => {
+  it('(map-height-bar-remove) 「地図の高さ」バーは廃止: ハンドルは map-height-handle の最小ハンドル', () => {
+    const view = renderMap('poi')
+    // 可见テキスト「地図の高さ」は無く、ハンドルは最小ハンドルクラスを持つ
+    // （高さ調整は role=separator のハンドルのドラッグで従来どおり可能）
+    expect(view.container.textContent).not.toContain('地図の高さ')
+    const handle = handleOf(view)
+    expect(handle).toBeTruthy()
+    expect(handle.getAttribute('aria-label')).toBe('地図の高さ')
+    expect(handle.className).toMatch(/map-height-handle/)
+  })
+
   it('ハンドルをドラッグすると地図コンテナの高さがインラインstyleで上書きされ、map.resize() が呼ばれる', async () => {
     const view = renderMap('poi')
     await act(async () => {}) // map生成effectをフラッシュ

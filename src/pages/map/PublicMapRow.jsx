@@ -65,10 +65,11 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
             }
           }}
           className="pm-row-head flex cursor-pointer items-start gap-1.5 rounded">
-          {/* (public-map-row-icon-frame) 見出しにフォーカスリング（選択枠）は付けない。
+          {/* (facility-card-icon-smaller) 見出しにフォーカスリング（選択枠）は付けない。
               選択表示は行全体の facility-card--selected で示す（ユーザー指摘 2026-12-20）。
-              アイコンは 20px（h-5 w-5）に縮小。他画面の 24px は変えない。 */}
-          <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className={`h-5 w-5 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} />
+              アイコンは施設名の文字サイズ（text-base = 16px）に合わせて
+              h-4 w-4 に縮小。他画面の施設アイコンも同じ 16px に揃えている。 */}
+          <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className={`h-4 w-4 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} />
           <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{name}</h3>
           {rating > 0 && (
             /* (design-p3) 表示専用の星は小さく淡く（登録・フィルタ用の44px星とは別格） */

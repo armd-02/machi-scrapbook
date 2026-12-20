@@ -18,7 +18,7 @@ import {
   centerMarkerGeoJSON,
 } from '../MapView'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
-import { useDraggableHeight } from '../../hooks/useDraggableHeight'
+import { useMapHeight } from '../../hooks/useMapHeight'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { hasPhotoSource, resolvePhotoUrl, circularPhotoImageData } from '../../utils/facilityPhotoPins'
 import { bookletPinInitial, bookletPinColor, bookletPinImageData } from '../../utils/bookletPins'
@@ -591,7 +591,6 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
   const poiResults = results ?? (state.results || [])
   const poiBbox = bbox ?? state.bbox
   const adjustPoiZoom = kind === 'poi' && fitPoiDensity
-  const containerRef = useRef(null)
   const mapRef = useRef(null)
   const loadedRef = useRef(false)
   // 'load' が非同期で遅れて発火しても、その時点の最新結果を使うよう保持
@@ -622,24 +621,22 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
   // applyData が始まったら、古い方の setData をスキップする
   const applySeqRef = useRef(0)
 
-  // 地図の高さをドラッグで変更（範囲160〜480px）。既定の高さと保存キーは
-  // kind で分ける: poi → 既定200px・mapHeight.results / barrier_free →
-  // 既定320px・mapHeight.resultsBf。保存値が localStorage にあればそれを
-  // 初期値として使う（フックの既存挙動）。高さ変更に合わせて map.resize() を
-  // 呼ぶことで、MapLibre の描画がドラッグに追随する
-  const handleMapResize = () => {
-    const map = mapRef.current
-    if (map && typeof map.resize === 'function') map.resize()
-  }
+  // 地図の高さをドラッグで変更。地図高さ調整（ハンドル・高さ状態・保存）は
+  // 共通フック useMapHeight に統一（検索タブのマップ・メモ帳マップ・公開マップと
+  // 共有: 範囲160〜480px・localStorage保存・resize追随・ハンドル見た目が集約済み）。
+  // 既定の高さと保存キーは kind で分ける: poi → 既定200px・mapHeight.results /
+  // barrier_free → 既定320px・mapHeight.resultsBf。保存値が localStorage に
+  // あればそれを初期値として使う（既存フックの挙動）
   const isBarrierFree = kind === 'barrier_free'
-  const mapHeight = useDraggableHeight({
+  const mapHeight = useMapHeight({
     defaultHeight: isBarrierFree ? 320 : 200,
-    minHeight: 160,
-    maxHeight: 480,
     storageKey: heightStorageKey || (isBarrierFree ? BF_RESULTS_MAP_HEIGHT_KEY : RESULTS_MAP_HEIGHT_KEY),
-    getRenderedHeight: () => containerRef.current?.clientHeight,
-    onResize: handleMapResize
+    mapRef,
+    // 高さがCSS（--results-map-max-height）で制限されるため、
+    // ドラッグの起点はコンテナの実際の高さ（clientHeight）を使う
+    measureRendered: true
   })
+  const containerRef = mapHeight.containerRef
 
   useEffect(() => {
     latestRef.current = { results: poiResults, bbox: poiBbox, center, searchArea }
@@ -1036,7 +1033,9 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
           ? { maxHeight: 'none' }
           : { ...mapHeight.containerStyle, maxHeight: 'var(--results-map-max-height, none)' }}
       />
-      {/* 高さドラッグハンドル（検索タブの地図と同一のフック・見た目）。最大化時は隠す */}
+      {/* 高さドラッグハンドル（共通フック useMapHeight の handleProps。
+          検索タブ・メモ帳マップと同一の見た目・挙動）。最大化時は隠す。
+          (map-height-bar-remove) 「地図の高さ」バーは廃止済み: グリップのみの最小ハンドル */}
       {!fillHeight && (
         <MapDragHandle {...mapHeight.handleProps} />
       )}

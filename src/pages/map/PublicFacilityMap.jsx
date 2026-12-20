@@ -136,7 +136,7 @@ function BundleInfoCard({ bundle, members = [], onClose, footer = null }) {
     <div className="relative w-full rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <div className="flex items-start justify-between gap-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <img src={iconUrl} alt="" aria-hidden="true" className={`h-6 w-6 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} loading="lazy" />
+          <img src={iconUrl} alt="" aria-hidden="true" className={`h-4 w-4 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} loading="lazy" />
           <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{title}</h3>
         </div>
         <button type="button" aria-label="施設情報を閉じる" onClick={onClose}

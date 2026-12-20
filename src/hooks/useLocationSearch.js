@@ -10,7 +10,8 @@ import { loadStationFile, stationFileToCandidates, matchStationCandidates, match
 import { useNearbyPlaceCandidates } from './useNearbyPlaceCandidates'
 import { loadMunicipalities, matchMunicipalities, exactMatchMunicipalities, municipalityToCandidate, attachMunicipalityCenter } from '../utils/municipalities'
 import { loadPlaceHistory, rememberPlace, removePlaceHistory, historyEntryToBbox } from '../utils/placeHistory'
-import { useDraggableHeight, MAP_HEIGHT_STORAGE_KEY_MOBILE } from './useDraggableHeight'
+import { MAP_HEIGHT_STORAGE_KEY_MOBILE } from './useDraggableHeight'
+import { useMapHeight } from './useMapHeight'
 
 /**
  * (#59/#63) モバイル「場所の指定」ブロックの状態・ハンドラーを管理するフック。
@@ -717,14 +718,12 @@ export function useLocationSearch(idPrefix = 'search') {
     })
   }
 
-  // 地図の高さをドラッグで変更（既定240px）。
-  // 高さ変更に合わせて map.resize() を呼ぶことで、MapLibre の描画が
-  // ドラッグに追随する（MapView側のResizeObserverは2重の安全策）
-  const handleMapResize = () => {
-    const map = mapRef.current
-    if (map && typeof map.resize === 'function') map.resize()
-  }
-  const mapHeight = useDraggableHeight({ defaultHeight: 240, minHeight: 160, maxHeight: 480, storageKey: MAP_HEIGHT_STORAGE_KEY_MOBILE, onResize: handleMapResize })
+  // 地図の高さをドラッグで変更（既定240px）。地図高さ調整は共通フック
+  // useMapHeight に統一（一覧タブ・メモ帳タブのマップと同一: 範囲160〜480px・
+  // localStorage保存・ハンドル見た目も共通化済み）。高さ変更に合わせて
+  // map.resize() を呼ぶことで、MapLibre の描画がドラッグに追随する
+  // （MapView側のResizeObserverは2重の安全策）
+  const mapHeight = useMapHeight({ defaultHeight: 240, storageKey: MAP_HEIGHT_STORAGE_KEY_MOBILE, mapRef })
 
   // (#63) 「都道府県で探す」セクションで
   // 自治体が選択されたら、その範囲を検索エリア（state.bbox）として保持する。
@@ -844,7 +843,7 @@ export function useLocationSearch(idPrefix = 'search') {
     // appState
     state, dispatch, search,
     // 地図
-    mapRef, readMapBounds, mapBbox, mapHeight, handleMapResize,
+    mapRef, readMapBounds, mapBbox, mapHeight, handleMapResize: mapHeight.handleMapResize,
     // state
     compoundChoices, placeQuery, setPlaceQuery, placeFocused, setPlaceFocused, placeHistory, setPlaceHistory,
     searchError, setSearchError, areaName, setAreaName, placeAreaSet, setPlaceAreaSet,

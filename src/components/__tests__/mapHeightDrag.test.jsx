@@ -10,6 +10,9 @@
  *   MobileSearchTab（地図モード）を描画し、共通の挙動を検証する:
  *   - ハンドル（role=separator）は地図コンテナの直後に描画され、
  *     地図コンテナは既定の高さクラス（h-[240px]）のまま
+ *   - (map-height-bar-remove) 「地図の高さ」バーは廃止済み: ハンドルは
+ *     グリップのみの最小ハンドル（map-height-handle）。可见テキスト「地図の高さ」
+ *     は無く、高さ調整はハンドルのドラッグで従来どおり可能
  *   - ハンドルをドラッグすると、地図コンテナの高さがインラインstyleで
  *     上書きされる（既定クラスは維持）
  *   - 初期状態からコンテナのインラインstyleに明示的なpx（既定高さ240px）が入る
@@ -97,6 +100,19 @@ describe('PC幅（>=1024px・matches=false）: 共通コンポーネントの地
     expect(handle).toBeTruthy()
     // 地図コンテナの直後の兄弟要素
     expect(handle.previousElementSibling).toBe(mapContainer)
+  })
+
+  it('「地図の高さ」バーは廃止され、ハンドルはグリップのみの最小ハンドル（ドラッグ調整は維持）', () => {
+    const view = renderInContext(
+      <MobileSearchTab view="form" onViewResults={vi.fn()} />,
+      mapState()
+    )
+    // 可见テキスト「地図の高さ」は無い（バー削除。aria-label はアクセシビリティのため残る）
+    expect(view.container.textContent).not.toContain('地図の高さ')
+    const handle = view.container.querySelector('[role="separator"][aria-orientation="horizontal"]')
+    expect(handle).toBeTruthy()
+    expect(handle.getAttribute('aria-label')).toBe('地図の高さ')
+    expect(handle.className).toMatch(/map-height-handle/)
   })
 
   it('上下の矢印キーで地図の高さを変更できる', () => {

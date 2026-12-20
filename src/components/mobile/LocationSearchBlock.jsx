@@ -151,7 +151,9 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
                 本文のスクロールで凡例が流れていかない。（バリアフリー検索で結果1件以上
                 のときのみ表示。それ以外はnullで何も描画されない） */}
             <BarrierFreeLegend />
-            {/* 高さドラッグハンドル（PC版と同一のフック） */}
+            {/* 高さドラッグハンドル（共通フック useMapHeight の handleProps。
+                検索結果・メモ帳マップと同一の見た目・挙動）。
+                (map-height-bar-remove) 「地図の高さ」バーは廃止: グリップのみの最小ハンドル */}
             <MapDragHandle {...mapHeight.handleProps} />
           </div>
         </div>

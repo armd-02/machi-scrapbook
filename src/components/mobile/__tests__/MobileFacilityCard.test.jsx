@@ -167,7 +167,9 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     const icon = document.querySelector('img[alt=""][aria-hidden="true"]')
     expect(icon).toBeTruthy()
     expect(icon.className).toContain('scale-[1.0667]') // 64/60: 2px 余白分を拡大してトリミング
-    expect(icon.className).toContain('h-6 w-6') // レイアウトボックスは 24px のまま
+    // (facility-card-icon-smaller) 施設名の文字サイズ（text-base = 16px）に合わせて縮小
+    expect(icon.className).toContain('h-4 w-4') // レイアウトボックスは 16px
+    expect(icon.className).not.toContain('h-6') // 旧 24px 枠への変更戻し防止
   })
 
   it('OSMの生タグ値はカードに出さない（OSM IDは詳細情報にリンクとして表示する）', () => {
@@ -1052,8 +1054,8 @@ describe('MobileFacilityCard: 施設名の左のアイコン', () => {
     // 名前の左側（h3 の前に DOM 上にある）
     const h3 = container.querySelector('h3')
     expect(img.compareDocumentPosition(h3) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // 高さ 24px（h-6）
-    expect(img.className).toContain('h-6')
+    // 高さ 16px（h-4・施設名の文字サイズ）
+    expect(img.className).toContain('h-4')
   })
 
   it('subtag 判定が効く（寺院+religion=buddhist → buddhist.png）', () => {

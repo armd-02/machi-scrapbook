@@ -1272,14 +1272,16 @@ describe('公開マップ: コンパクト行＋タップ選択（ピースB）'
     expect(row1.className).toContain('facility-card--selected')
   })
 
-  it('公開マップ行の施設アイコンは 20px（h-5 w-5）で表示する（public-map-row-icon-frame）', async () => {
+  it('公開マップ行の施設アイコンは 16px（h-4 w-4・施設名の文字サイズ）で表示する（facility-card-icon-smaller）', async () => {
     renderTwoFacilities()
     await screen.findByText('テスト珈琲店')
 
     const head1 = document.getElementById('map-card-node/1001').querySelector('.pm-row-head')
     const iconImg = head1.querySelector('img')
-    expect(iconImg.className).toContain('h-5')
-    expect(iconImg.className).toContain('w-5')
+    expect(iconImg.className).toContain('h-4')
+    expect(iconImg.className).toContain('w-4')
+    expect(iconImg.className).not.toContain('h-5')
+    expect(iconImg.className).not.toContain('w-5')
     expect(iconImg.className).not.toContain('h-6')
     expect(iconImg.className).not.toContain('w-6')
     // 余白トリミングの scale は他画面と同じ共有クラスのまま

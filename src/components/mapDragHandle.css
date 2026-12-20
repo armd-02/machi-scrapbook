@@ -17,6 +17,20 @@
 
 .map-drag-handle:hover { background: #f4e5c5; }
 
+/* (map-height-bar-remove) 高さドラッグハンドル: 「地図の高さ」バーは廃止。
+   枠（背景・文字・全幅の帯）を消し、グリップだけの最小ハンドルにする
+   （高さ調整はハンドルのドラッグで従来どおり可能。タップ領域は確保）。
+   公開マップの施設リストハンドル（pm-grip）はバー状の見た目を維持 */
+.map-height-handle {
+  flex: none;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 0;
+  background: transparent;
+}
+
+.map-height-handle:hover { background: transparent; }
+
 @media (min-width: 1024px) {
   .pm-grip { cursor: grab; }
   .pm-grip:active { cursor: grabbing; }
