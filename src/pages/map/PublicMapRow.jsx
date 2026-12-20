@@ -3,7 +3,7 @@ import FacilityPhotoCredit from '../../components/FacilityPhotoCredit'
 import { useFacilityThumbnail } from '../../hooks/useFacilityThumbnail'
 import { memochoKeyOf } from '../../utils/memocho'
 import { facilityTypeLabel, formatAddress, safeWebsite } from '../../utils/facilityLabels'
-import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
+import { getFacilityIcon, facilityIconUrl, FACILITY_ICON_IMG_CLASS } from '../../utils/facilityIcon'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
 import FacilityCornerIcons from '../../components/FacilityCornerIcons'
@@ -66,7 +66,7 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           }}
           className="pm-row-head flex cursor-pointer items-start gap-1.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500"
         >
-          <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className="h-6 w-6 shrink-0" />
+          <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className={`h-6 w-6 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} />
           <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{item.name}</h3>
           {rating > 0 && (
             /* (design-p3) 表示専用の星は小さく淡く（登録・フィルタ用の44px星とは別格） */
@@ -153,6 +153,14 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
                     </li>
                   ))}
                 </ul>
+              )}
+              {/* (public-map-info-open) 追加情報が0件でも「施設情報」を開いた
+                  時に案内を出し、押しても何も起きない状態をなくす。住所・電話・
+                  Web・車椅子は展開内の固定行既出のため infoItems から除外して
+                  おり（fa50d87）、その情報がしかない施設では0件になりがち
+                  （実データ17件中13件が該当）。 */}
+              {detailsOpen && infoItems.length === 0 && (
+                <p className="text-xs text-slate-500">追加情報が登録されていません</p>
               )}
               {/* 写真の出典（アプリ側カードと同じ FacilityPhotoCredit・写真があるときだけ） */}
               {selected && <FacilityPhotoCredit photo={activePhoto} />}

@@ -213,6 +213,14 @@ function PoiMobileList() {
   const totalLabel = `全${(results || []).length.toLocaleString()}件`
   const resultCount = narrowing ? `${totalLabel}中、${filtered.length.toLocaleString()}件を表示` : totalLabel
   const hasResults = status === 'success' && (results || []).length > 0
+  // (research-area-reload) 結果パネル（マップ/絞り込み/選択）が再検索中の loading で
+  // アンマウントされ、検索成功後にマップが再作成されていた（白フラッシュ→タイル再取得
+  // →視点リセットで「画面が再読み込みされた」ように見える）。
+  // loading 中も検索前の状態（結果の有無/検索済み範囲）でパネルを維持し、
+  // 成功後にマップの内容だけその場で更新する。
+  const showResultsPanel = hasResults
+    || (status === 'success' && !!state.resultSearchArea)
+    || (status === 'loading' && ((results || []).length > 0 || !!state.resultSearchArea))
   const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
   // 一括追加・一括削除のトースト/確認文で使う登録先冊子名
   const targetBook = books.find((book) => book.id === targetBookId)
@@ -475,7 +483,7 @@ function PoiMobileList() {
           )}
         </aside>
       )}
-      {(hasResults || (status === 'success' && state.resultSearchArea)) && (
+      {showResultsPanel && (
         <WorkspaceToolPanel
           tools={[
             { key: 'map', label: 'マップ' },
@@ -799,6 +807,11 @@ function BarrierFreeMobileList() {
   }
 
   const hasResults = status === 'success' && (results || []).length > 0
+  // (research-area-reload) POI一覧と同じ方針: 再検索中の loading で結果パネルを
+  // アンマウントしない（マップの再作成＝「画面が再読み込みされた」ように見える表示を防ぐ）。
+  const showResultsPanel = hasResults
+    || (status === 'success' && !!state.resultSearchArea)
+    || (status === 'loading' && ((results || []).length > 0 || !!state.resultSearchArea))
   const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
   const narrowing = filtered.length < (results || []).length
   // カードの距離表示の基準点: POI一覧と同じ検索範囲の中心。
@@ -871,7 +884,7 @@ function BarrierFreeMobileList() {
 
   return (
     <div className="h-full flex flex-col scrapbook-bg [container-type:size]">
-      {(hasResults || (status === 'success' && state.resultSearchArea)) && (
+      {showResultsPanel && (
         <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
           <CollapsibleResultsMap
             panelClassName="scrap-paper"

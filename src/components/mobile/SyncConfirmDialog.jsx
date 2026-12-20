@@ -3,7 +3,8 @@ import React from 'react'
 /**
  * (U4) 「公開地図への反映」前の確認パネル。
  *
- * 同期対象の公開冊子（名＋件数）を列挙し、送信内容と削除の予告を表示する。
+ * 同期対象の公開冊子（名＋件数）を列挙して表示する。
+ * 説明は短く留め（#82）、送信項目や削除条件の詳細は載せない。
  * 「反映する」で onConfirm（認証→同期を実行する側）、
  * 「キャンセル」で onCancel（何もしない）。
  * 結果パネル（CmmSyncResultPanel）と同時に表示しないこと（表示前に閉じる）。
@@ -30,9 +31,7 @@ export default function SyncConfirmDialog({ targetBooks, onConfirm, onCancel }) 
             公開地図への反映を確認
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            {targetBooks.length > 1
-              ? '公開設定済みの冊子すべてが対象です。'
-              : '以下の公開冊子が対象です。'}
+            公開設定済みの冊子すべてが対象です。
           </p>
           <ul className="mt-2 space-y-1.5">
             {targetBooks.map(({ book, count }) => (
@@ -42,14 +41,6 @@ export default function SyncConfirmDialog({ targetBooks, onConfirm, onCancel }) 
               </li>
             ))}
           </ul>
-          <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">
-            <p className="text-[11px] leading-relaxed text-slate-500">
-              各メモの施設名・メモ・評価・OSMタグが公開マップに送られます。
-            </p>
-            <p className="text-[11px] leading-relaxed text-slate-500">
-              ローカルで削除したメモや、非公開に変更した冊子のメモは、公開マップから削除されます。
-            </p>
-          </div>
           <div className="mt-4 flex items-center justify-end gap-2">
             <button
               type="button"

@@ -21,7 +21,7 @@ import { memochoKeyOf, isLocalFacility } from '../../utils/memocho'
 import { useMemocho, isLastSaveOk } from '../../hooks/useMemocho'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { powerWifiStatus, isWorkspaceFacility } from '../../utils/powerWifi'
-import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
+import { getFacilityIcon, facilityIconUrl, FACILITY_ICON_IMG_CLASS } from '../../utils/facilityIcon'
 import FacilityPhotoCredit from '../FacilityPhotoCredit'
 import FacilityCornerIcons from '../FacilityCornerIcons'
 import { MemoDeleteConfirmBand, MemoScrapButton } from '../MemoScrapActions'
@@ -261,7 +261,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           src={iconUrl}
           alt=""
           aria-hidden="true"
-          className="h-6 w-6 shrink-0"
+          className={`h-6 w-6 shrink-0 ${FACILITY_ICON_IMG_CLASS}`}
           loading="lazy"
         />
         <h3 className="min-w-0 break-words text-base font-bold text-slate-800">

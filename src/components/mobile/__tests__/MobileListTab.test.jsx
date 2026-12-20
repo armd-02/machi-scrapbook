@@ -2447,6 +2447,9 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     expect(within(dialog).getByText('公開冊子')).toBeTruthy()
     expect(within(dialog).getByText('もう一つの公開')).toBeTruthy()
     expect(within(dialog).queryByText('非公開冊子')).toBeNull()
+    // 説明は短く、送信内容や削除条件の詳細は載せない（#82）
+    expect(dialog.textContent).not.toContain('送られます')
+    expect(dialog.textContent).not.toContain('削除されます')
     fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }))
     expect(screen.queryByRole('dialog', { name: '公開地図への反映を確認' })).toBeNull()
   })

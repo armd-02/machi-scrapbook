@@ -73,3 +73,13 @@ export function getFacilityIcon(tags) {
 export function facilityIconUrl(icon) {
   return `${import.meta.env.BASE_URL}icons/${icon}`
 }
+
+// (icon-whitespace-3) 施設アイコン <img> の表示クラス。
+// アイコン PNG は 64×64・各辺 2px の透明余白つきで正規化済み。表示枠 24px（h-6 w-6）
+// のまま余白だけ切り取るため scale(64/60 ≈ 1.0667) をかけている:
+// - 余白: 24px 表示時 0.75px/辺 → 0（ artwork 領域 60px が枠 24px いっぱいに）
+// - 描画は枠から各辺 0.8px はみ出すが、はみ出すのは透明余白なので視覚的には見えない
+// - レイアウトボックス（24px）は不変なのでカードの配置は変わらない
+// 地図ピンは別経路（MobileResultsMap / PublicFacilityMap の icon-size 0.25〜0.375）で
+// このクラスは関係ないため、ピンの見え方は変わらない。
+export const FACILITY_ICON_IMG_CLASS = 'origin-center scale-[1.0667]'

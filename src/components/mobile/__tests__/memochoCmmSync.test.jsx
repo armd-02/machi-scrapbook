@@ -346,22 +346,23 @@ describe('公開地図へ反映の認証', () => {
       expect(within(dialog).queryByText('1件')).toBeNull()
     })
 
-    it('ボタンを押すと公開冊子一覧（名＋件数）と送信内容・削除予告を表示する', () => {
+    it('ボタンを押すと短い説明と公開冊子一覧（名＋件数）を表示し、詳細説明は出さない', () => {
       renderSection()
       fireEvent.click(syncButton())
 
       const dialog = screen.getByRole('dialog')
       expect(dialog).toBeTruthy()
       expect(screen.getByText('公開地図への反映を確認')).toBeTruthy()
-      // 1冊だけ公開（デフォルト）なら「以下の公開冊子が対象です」
-      expect(within(dialog).getByText('以下の公開冊子が対象です。')).toBeTruthy()
+      // 説明は短く1文（1冊の場合も同じ文。#82）
+      expect(within(dialog).getByText('公開設定済みの冊子すべてが対象です。')).toBeTruthy()
+      expect(within(dialog).queryByText('以下の公開冊子が対象です。')).toBeNull()
       // 冊子名＋件数
       expect(within(dialog).getByText('デフォルト')).toBeTruthy()
       expect(within(dialog).getByText('1件')).toBeTruthy()
-      // 送信内容の説明
-      expect(within(dialog).getByText('各メモの施設名・メモ・評価・OSMタグが公開マップに送られます。')).toBeTruthy()
-      // 削除の予告
-      expect(within(dialog).getByText('ローカルで削除したメモや、非公開に変更した冊子のメモは、公開マップから削除されます。')).toBeTruthy()
+      // 送信内容・削除条件の詳細説明は載せない（#82）
+      expect(dialog.textContent).not.toContain('送られます')
+      expect(dialog.textContent).not.toContain('削除されます')
+      expect(dialog.textContent).not.toContain('OSMタグ')
     })
 
     it('複数冊子が公開ならすべてを並び「すべてが対象です」と出す', () => {

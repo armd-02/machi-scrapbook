@@ -17,7 +17,13 @@ const h = vi.hoisted(() => ({
   actions: [],
   overpassCalls: [],
   overpassResults: [],
-  overpassError: null // 設定されていると executeOverpassQuery がそれをthrowする（通信エラー擬制）
+  overpassError: null, // 設定されていると executeOverpassQuery がそれをthrowする（通信エラー擬制）
+  // (research-area-reload) true なら executeOverpassQuery がテスト制御可能なプロミス返す:
+  // resolveOverpass() が呼ばれるまで保留し、signal が abort されると AbortError で reject
+  // （実際の fetch のキャンセル挙動を模す）。古い検索が新しい検索に置き換えられた
+  // ときの status 遷移のテスト用。
+  deferOverpass: false,
+  resolveOverpass: null
 }))
 
 vi.mock('../../context/AppContext', () => ({
@@ -31,18 +37,32 @@ vi.mock('../../utils/overpass', async (importOriginal) => {
     executeOverpassQuery: async (query, options = {}) => {
       h.overpassCalls.push({ query, options })
       if (h.overpassError) throw h.overpassError
-      return {
-        results: h.overpassResults,
-        meta: {
-          elementCount: h.overpassResults.length,
-          cached: false,
-          fallback: false,
-          endpoint: 'mock',
-          elapsedMs: 1,
-          fetchedAt: new Date().toISOString(),
-          attempts: []
-        }
+      const meta = {
+        elementCount: h.overpassResults.length,
+        cached: false,
+        fallback: false,
+        endpoint: 'mock',
+        elapsedMs: 1,
+        fetchedAt: new Date().toISOString(),
+        attempts: []
       }
+      if (h.deferOverpass) {
+        // (research-area-reload) abort で AbortError reject する保留プロミス（実 fetch 模倣）
+        return new Promise((resolve, reject) => {
+          const onAbort = () => {
+            const err = new Error('The user aborted a request.')
+            err.name = 'AbortError'
+            reject(err)
+          }
+          if (options.signal?.aborted) { onAbort(); return }
+          options.signal.addEventListener('abort', onAbort, { once: true })
+          h.resolveOverpass = () => {
+            options.signal.removeEventListener('abort', onAbort)
+            resolve({ results: h.overpassResults, meta })
+          }
+        })
+      }
+      return { results: h.overpassResults, meta }
     }
   }
 })
@@ -105,6 +125,8 @@ beforeEach(() => {
   h.overpassCalls.length = 0
   h.overpassResults.length = 0
   h.overpassError = null
+  h.deferOverpass = false
+  h.resolveOverpass = null
   h.app.dispatch = (action) => { h.actions.push(action) }
   localStorage.clear()
 })
@@ -515,5 +537,56 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     expect(drawRadius).toBeLessThan(350)
     const area = dispatched('SET_RESULTS')[0].searchArea
     expect(area).toEqual(searchAreaGeometry(bboxPays[1].payload, { ...AROUND_CENTER, radius: drawRadius }))
+  })
+})
+
+describe('useSearch: 新しい検索に置き換えられたときの status 遷移 (research-area-reload)', () => {
+  // 実機バグ（2026-12-20 報告・モバイル）: 「このエリアで再検索」中にもとの画面が
+  // 再読み込みされたように見えた。併発不具合の1つ目: search() が前の検索を abort する
+  // とその catch が SET_STATUS('idle') をディスパッチし、開始したばかりの新しい検索の
+  // loading を一瞬上書きしていた（結果マップパネルのアンマウント、タブの検索画面への
+  // 差し戻しの原因）。2つ目は MobileListTab のパネル条件（researchAreaReload.test.jsx で検証）。
+  it('search#2 に abort された search#1 は SET_STATUS idle をディスパッチしない', async () => {
+    h.app.state = makeState()
+    h.deferOverpass = true
+    const { result } = renderHook(() => useSearch())
+
+    // 1回目の検索: search#2 がるまで保留（loading 所有中）
+    let p1
+    await act(async () => { p1 = result.current.search({ ...SMALL_BBOX }) })
+    expect(h.overpassCalls).toHaveLength(1)
+
+    // 2回目の検索: search冒頭で1回目（controller1）を abort して交代する
+    let p2
+    await act(async () => { p2 = result.current.search({ ...SMALL_BBOX }) })
+    expect(h.overpassCalls).toHaveLength(2)
+
+    // search#1 の AbortError reject と catch が伝播するのを待つ
+    await act(async () => { await Promise.resolve() })
+
+    // search#1 のキャンセルは status に触れてはいけない:
+    // loading の所有権は新しい search#2 側にある（修正前はここで idle が混入した）
+    expect(dispatched('SET_STATUS').map((a) => a.payload)).toEqual(['loading', 'loading'])
+
+    // search#2 が正常完了する
+    await act(async () => { h.resolveOverpass() })
+    await act(async () => { await p1; await p2 })
+
+    expect(dispatched('SET_STATUS').map((a) => a.payload)).toEqual(['loading', 'loading', 'success'])
+    // 置き換えられた search#1 は結果を書かない（search#2 ぶんだけ）
+    expect(dispatched('SET_RESULTS')).toHaveLength(1)
+  })
+
+  it('cancel() は従来どおり status を idle に戻す', async () => {
+    h.app.state = makeState()
+    h.deferOverpass = true
+    const { result } = renderHook(() => useSearch())
+
+    act(() => { result.current.search({ ...SMALL_BBOX }) })
+    act(() => { result.current.cancel() })
+    await act(async () => { await Promise.resolve() })
+
+    // idle は cancel() 自身のディスパッチ1回ぶん（catch 側はディスパッチしない）
+    expect(dispatched('SET_STATUS').map((a) => a.payload)).toEqual(['loading', 'idle'])
   })
 })

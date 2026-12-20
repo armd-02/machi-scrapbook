@@ -160,6 +160,14 @@ describe('MobileFacilityCard（#44 生活者目線デザイン）', () => {
     expect(screen.getByText(/大阪市 梅田 1-1 12/)).toBeTruthy()
   })
 
+  it('(icon-whitespace-3) 施設名左のアイコンは余白切り取り用の scale クラスを持つ（枠いっぱいに見える）', () => {
+    render(<MobileFacilityCard result={COFFEE} />)
+    const icon = document.querySelector('img[alt=""][aria-hidden="true"]')
+    expect(icon).toBeTruthy()
+    expect(icon.className).toContain('scale-[1.0667]') // 64/60: 2px 余白分を拡大してトリミング
+    expect(icon.className).toContain('h-6 w-6') // レイアウトボックスは 24px のまま
+  })
+
   it('OSMの生タグ値はカードに出さない（OSM IDは詳細情報にリンクとして表示する）', () => {
     render(<MobileFacilityCard result={COFFEE} />)
     expect(screen.queryByText(/^cafe$/)).toBeNull()

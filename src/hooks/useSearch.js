@@ -289,8 +289,15 @@ export function useSearch() {
       dispatch({ type: 'SET_STATUS', payload: 'success' })
     } catch (error) {
       // キャンセルの場合はエラー表示しない
+      // (research-area-reload) ここで SET_STATUS('idle') をディスパッチしない。
+      // キャンセルが発生する経路はほぼ唯一「新しい検索が始まった」という状況（search冒頭で
+      // abortRef を交代させて前の検索を abort する）で、その時点の新しい検索は
+      // loading を所有している。idle を流すと新しい検索の loading を一瞬上書きし、
+      // 結果マップパネルのアンマウントやタブの検索画面への差し戻し
+      // （画面が再読み込みされたように見える）の原因になる。status の所有権は
+      // 交代後の新しい検索側にあり、cancel()/reset() 側が自身の status 遷移を担う
+      // （cancel は自身で idle をディスパッチする）。
       if (error.name === 'AbortError' || (error instanceof OverpassError && error.type === 'network' && error.message.includes('キャンセル'))) {
-        dispatch({ type: 'SET_STATUS', payload: 'idle' })
         return
       }
 

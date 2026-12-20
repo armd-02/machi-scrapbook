@@ -1419,6 +1419,135 @@ describe('公開マップ: コンパクト行＋タップ選択（ピースB）'
   })
 })
 
+describe('公開マップ: 施設情報の開閉（回帰・public-map-info-open）', () => {
+  // ユーザー報告 2026-12-20「公開マップの施設行で『施設情報』を押しても開かない」
+  // の回帰テスト。未選択行・選択済み行の両方から開閉を検証する。
+  // 追加情報あり（cuisine）の行と、追加情報0件の行（住所・電話・Web・
+  // 営業時間しか登録されていない状況）を1冊子里に並べる。
+  function renderFacilities() {
+    mockFetch({
+      books: [makeBook()],
+      memos: [
+        makeMemo(),
+        makeMemo({
+          id: 2,
+          osmid: 'node/2002',
+          name: 'テスト蕎麦屋',
+          memo: '',
+          tags: { amenity: 'cafe', name: 'テスト蕎麦屋', cuisine: 'soba' },
+          latitude: 34.86,
+          longitude: 135.51,
+        }),
+      ],
+    })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    render(<PublicMapPage />)
+  }
+
+  const infoButton = (rowId) =>
+    within(document.getElementById(rowId)).getByRole('button', { name: /施設情報/ })
+
+  it('未選択行には「施設情報」ボタンが出ず、タップで選択してから開閉できる', async () => {
+    renderFacilities()
+    await screen.findByText('テスト珈琲店')
+    const row1 = document.getElementById('map-card-node/1001')
+    const row2 = document.getElementById('map-card-node/2002')
+
+    // 初期表示は全行非選択 → accessible な「施設情報」ボタンは1つもない
+    expect(screen.queryAllByRole('button', { name: /施設情報/ })).toHaveLength(0)
+
+    // 行をタップして選択（タップのみ選択は維持）→ ボタンが現れる
+    fireEvent.click(row2.querySelector('.pm-row-head'))
+    await waitFor(() => {
+      expect(row2.className).toContain('facility-card--selected')
+    })
+
+    // 開く: aria-expanded と追加情報（🍴 soba）が出る
+    fireEvent.click(infoButton('map-card-node/2002'))
+    expect(infoButton('map-card-node/2002').getAttribute('aria-expanded')).toBe('true')
+    expect(await within(row2).findByText('🍴 soba')).toBeTruthy()
+
+    // 閉じる: もう一度タップすると内容が消える
+    fireEvent.click(infoButton('map-card-node/2002'))
+    expect(infoButton('map-card-node/2002').getAttribute('aria-expanded')).toBe('false')
+    await waitFor(() => {
+      expect(within(row2).queryByText('🍴 soba')).toBeNull()
+    })
+
+    // 行の再タップで選択解除 → 非選択行にはボタンが出ない（初期表示と同じ）
+    fireEvent.click(row2.querySelector('.pm-row-head'))
+    await waitFor(() => {
+      expect(screen.queryAllByRole('button', { name: /施設情報/ })).toHaveLength(0)
+    })
+    expect(row1.className).not.toContain('facility-card--selected')
+    expect(row2.className).not.toContain('facility-card--selected')
+  })
+
+  it('選択済み行でも「施設情報」を開閉できる', async () => {
+    renderFacilities()
+    await screen.findByText('テスト珈琲店')
+    const row2 = document.getElementById('map-card-node/2002')
+
+    // まず選択して展開状態にする
+    fireEvent.click(row2.querySelector('.pm-row-head'))
+    await waitFor(() => {
+      expect(row2.className).toContain('facility-card--selected')
+    })
+    // 選択直後の「施設情報」は閉じた状態（▸）
+    expect(infoButton('map-card-node/2002').getAttribute('aria-expanded')).toBe('false')
+
+    // 開く → 閉じる を選択済み行から往復できる
+    fireEvent.click(infoButton('map-card-node/2002'))
+    expect(infoButton('map-card-node/2002').getAttribute('aria-expanded')).toBe('true')
+    expect(await within(row2).findByText('🍴 soba')).toBeTruthy()
+
+    fireEvent.click(infoButton('map-card-node/2002'))
+    expect(infoButton('map-card-node/2002').getAttribute('aria-expanded')).toBe('false')
+    await waitFor(() => {
+      expect(within(row2).queryByText('🍴 soba')).toBeNull()
+    })
+  })
+
+  it('回帰: 追加情報0件の施設でも「施設情報」を押すと案内が開く', async () => {
+    // 住所・電話・Web・営業時間は展開内の固定行既出で infoItems から除外
+    // されるため、その情報しか登録されていない施設では追加情報が0件になる
+    // （実データ17件中13件が該当）。0件のときも開いたこと分かる案内を出す。
+    renderFacilities()
+    await screen.findByText('テスト珈琲店')
+    const row1 = document.getElementById('map-card-node/1001')
+
+    fireEvent.click(row1.querySelector('.pm-row-head'))
+    await waitFor(() => {
+      expect(row1.className).toContain('facility-card--selected')
+    })
+    const btn = infoButton('map-card-node/1001')
+    fireEvent.click(btn)
+    expect(btn.getAttribute('aria-expanded')).toBe('true')
+    expect(await within(row1).findByText('追加情報が登録されていません')).toBeTruthy()
+
+    // 閉じると案内も消える
+    fireEvent.click(infoButton('map-card-node/1001'))
+    expect(infoButton('map-card-node/1001').getAttribute('aria-expanded')).toBe('false')
+    await waitFor(() => {
+      expect(within(row1).queryByText('追加情報が登録されていません')).toBeNull()
+    })
+  })
+
+  it('追加情報がある行には「追加情報が登録されていません」を出さない', async () => {
+    renderFacilities()
+    await screen.findByText('テスト珈琲店')
+    const row2 = document.getElementById('map-card-node/2002')
+
+    fireEvent.click(row2.querySelector('.pm-row-head'))
+    await waitFor(() => {
+      expect(row2.className).toContain('facility-card--selected')
+    })
+    fireEvent.click(infoButton('map-card-node/2002'))
+    expect(await within(row2).findByText('🍴 soba')).toBeTruthy()
+    expect(within(row2).queryByText('追加情報が登録されていません')).toBeNull()
+  })
+})
+
 describe('公開マップ: 初期表示で先頭カードが見える位置までスクロールする', () => {
   // （ユーザー指摘 2026-12-20）表示時の先頭カードの上端がリスト表示域に入る。
   // jsdom では getBoundingClientRect が全て0を返すため、パネルと先頭カードの

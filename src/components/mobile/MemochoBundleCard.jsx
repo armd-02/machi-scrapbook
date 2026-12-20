@@ -1,5 +1,5 @@
 import React from 'react'
-import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
+import { getFacilityIcon, facilityIconUrl, FACILITY_ICON_IMG_CLASS } from '../../utils/facilityIcon'
 import { BundleChip, TactileBadge } from '../BundleCardChips'
 
 /**
@@ -22,7 +22,7 @@ export default function MemochoBundleCard({ bundle, expanded = false, onToggle, 
   return (
     <div id={cardId || undefined} className="scrap-card facility-card w-full rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <div className="flex items-start gap-1.5">
-        <img src={iconUrl} alt="" aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0" loading="lazy" />
+        <img src={iconUrl} alt="" aria-hidden="true" className={`mt-0.5 h-6 w-6 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} loading="lazy" />
         <div className="min-w-0 flex-1">
           <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{title}</h3>
           {/* (card-unify) チップは共通部品 BundleChip / TactileBadge
