@@ -23,7 +23,7 @@ import { ATTRIBUTE_LABELS } from '../../utils/statistics'
 import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels, barrierFreeGroup, isFootwayWay } from '../../utils/barrierFreeResults'
 import { bundleSidewalkWays } from '../../utils/barrierFreeBundles'
 import BarrierFreeBundleCard from './BarrierFreeBundleCard'
-import { facilityName } from '../../utils/facilityLabels'
+import { facilityName, hasFacilityName } from '../../utils/facilityLabels'
 import { kerbDetailLabel } from '../../utils/barrierFree'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
@@ -1148,7 +1148,7 @@ function BarrierFreeMobileList() {
  * 3重表示になるため削除した（通常カードと同じ表示経路に共通化）。
  */
 function barrierFreeBadges(result) {
-  const named = !!result.name
+  const named = hasFacilityName(result)
   const tags = result.tags || {}
   const tactile = tactileStatus(result)
   const signals = signalLabels(result)
@@ -1162,7 +1162,7 @@ function barrierFreeBadges(result) {
   // 「横断歩道」になるため重複を避ける（旧実装は barrierFreeTypeLabel の値と
   // 比較していたが、種別ラベルが iD プリセット由来になってタイトルと一致し
   // なくなったため、タイトルと同じ解決方法で判定する）
-  const title = named ? result.name : facilityName(result)
+  const title = facilityName(result)
 
   // 点字ブロックバッジ: 歩道・歩行者用通路の way では 有/無/未記録 のどれか必ず1つ出す。
   // ノードでは tactile が記録されている場合のみ 有/無 を出す。

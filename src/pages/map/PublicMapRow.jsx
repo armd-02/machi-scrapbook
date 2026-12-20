@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import FacilityPhotoCredit from '../../components/FacilityPhotoCredit'
 import { useFacilityThumbnail } from '../../hooks/useFacilityThumbnail'
 import { memochoKeyOf } from '../../utils/memocho'
-import { facilityTypeLabel, formatAddress, safeWebsite } from '../../utils/facilityLabels'
+import { facilityName, facilityTypeLabel, formatAddress, safeWebsite } from '../../utils/facilityLabels'
 import { getFacilityIcon, facilityIconUrl, FACILITY_ICON_IMG_CLASS } from '../../utils/facilityIcon'
 import { keyInfoFor } from '../../utils/categoryProfiles'
 import { formatOpeningHoursJa } from '../../utils/openingHours'
@@ -25,6 +25,7 @@ import FacilityCornerIcons from '../../components/FacilityCornerIcons'
  * 選択＝展開されるまで取得しない。
  */
 export function PublicMapRow({ item, onSelect, selected = false }) {
+  const name = facilityName(item)
   const key = memochoKeyOf(item)
   const tags = item.tags || {}
   const rating = Number.isInteger(item.rating) ? item.rating : 0
@@ -66,8 +67,8 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           }}
           className="pm-row-head flex cursor-pointer items-start gap-1.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500"
         >
-          <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className={`h-7 w-7 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} />
-          <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{item.name}</h3>
+          <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className={`h-6 w-6 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} />
+          <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{name}</h3>
           {rating > 0 && (
             /* (design-p3) 表示専用の星は小さく淡く（登録・フィルタ用の44px星とは別格） */
             <span className="shrink-0 text-[10px] leading-6 text-amber-400" aria-label={`評価 ${rating} / 5`}>
@@ -178,7 +179,7 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
       {selected && hasThumbnail && (
         <div className="relative flex [contain:size] w-[118px] shrink-0 self-stretch">
           <img key={thumbnail} src={thumbnail}
-            alt={activePhoto ? item.name + 'の写真' : ''}
+            alt={activePhoto ? name + 'の写真' : ''}
             referrerPolicy="no-referrer"
             onError={activePhoto?.nextPhoto}
             className="w-full min-w-0 self-stretch object-cover" />

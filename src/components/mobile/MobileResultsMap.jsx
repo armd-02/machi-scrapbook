@@ -1,3 +1,4 @@
+import { facilityName, hasFacilityName } from '../../utils/facilityLabels'
 import { withMapFallback } from '../MapFallback'
 import React, { useCallback, useEffect, useRef } from 'react'
 import * as maplibregl from 'maplibre-gl'
@@ -110,14 +111,18 @@ const BF_RESULTS_MAP_HEIGHT_KEY = 'mapHeight.resultsBf'
 // （2026-12-18 ユーザー追記: 最大1,000ピン分の一括取得はしない）。範囲外・上限外の
 // ピンは moveend 時の更新（refreshPhotoPins）で順次解決する。
 const PHOTO_PIN_LIMIT = 120
-// 丸アイコンの登録サイズ。施設アイコン（64px基準・icon-size 0.25〜0.375）と
-// 同じ表示サイズにするため名目64pxで登録し、Retina向けに2倍のpxで ImageData を作る。
+// 丸アイコンは名目64pxで登録し、Retina向けに2倍のpxで ImageData を作る。
 const PHOTO_PIN_SIZE = 64
 const PHOTO_PIN_RATIO = 2
 // (冊子ピン) 冊子ピンの丸アイコン（テーマ色の円＋所有者名の頭文字・
 // 2026-12-18 ユーザー依頼）も同じ表示サイズで登録する（bookletPins.js）
 const BOOKLET_PIN_SIZE = PHOTO_PIN_SIZE
 const BOOKLET_PIN_RATIO = PHOTO_PIN_RATIO
+
+const POI_BACKGROUND_RADII = [14, 17, 20]
+const photoAwareIconSize = (radius, facilitySize) =>
+  ['case', ['boolean', ['get', 'hasPhoto'], false], (2 * radius) / PHOTO_PIN_SIZE, facilitySize]
+const [smallRadius, mediumRadius, largeRadius] = POI_BACKGROUND_RADII
 
 const HAS_POI_ICON = ['!=', ['get', 'icon'], '']
 const POI_CLUSTER_LAYER = 'poi-cluster'
@@ -143,7 +148,7 @@ const POI_BACKGROUND_LAYER_DEF = {
   source: POI_SOURCE_ID,
   filter: HAS_POI_ICON,
   paint: {
-    'circle-radius': ['step', ['zoom'], 14, 16, 17, 17, 20],
+    'circle-radius': ['step', ['zoom'], smallRadius, 16, mediumRadius, 17, largeRadius],
     'circle-color': '#ffffff',
     'circle-stroke-color': '#bfbfe1',
     'circle-stroke-width': 2,
@@ -161,7 +166,9 @@ const POI_ICON_LAYER_DEF = {
   filter: HAS_POI_ICON,
   layout: {
     'icon-image': ['get', 'icon'],
-    'icon-size': ['step', ['zoom'], 0.25, 16, 0.3125, 17, 0.375],
+    'icon-size': ['step', ['zoom'], photoAwareIconSize(smallRadius, 0.25),
+      16, photoAwareIconSize(mediumRadius, 0.3125),
+      17, photoAwareIconSize(largeRadius, 0.375)],
     'icon-allow-overlap': true,
   },
 }
@@ -441,6 +448,7 @@ async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf, photoNames, b
     features: rs.map((r) => {
       const icon = getFacilityIcon(r.tags || {})
       const pinKey = `${r.type}/${r.id}`
+      const photoIcon = photoNames?.get(pinKey)
       return {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [r.lon, r.lat] },
@@ -448,9 +456,10 @@ async function buildPoiIconGeoJSON(map, results, iconLoads, keyOf, photoNames, b
           type: r.type,
           id: r.id,
           key: keyOf(r),
-          name: r.name || null,
+          name: hasFacilityName(r) ? facilityName(r) : null,
+          hasPhoto: Boolean(photoIcon),
           // (写真ピン) 写真アイコン → (冊子ピン) 冊子アイコン → 種別アイコン（読込成功）→ 空（青い点）
-          icon: photoNames?.get(pinKey)
+          icon: photoIcon
             || (r.type === 'booklet' && bookletPins ? ensureBookletPinIcon(map, r, bookletPins) : '')
             || (loadedIcons.has(icon) ? icon : ''),
         },

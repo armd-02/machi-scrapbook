@@ -1,3 +1,4 @@
+import { facilityName } from '../../utils/facilityLabels'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   addAdmin,
@@ -198,7 +199,7 @@ function GuildSection({ guild, unresolvedOnly, onToggleUnresolvedOnly }) {
             <tbody>
               {guild.facilities.map((facility) => (
                 <tr key={facility.memo_id}>
-                  <td className={TD_CLS}>{facility.name}</td>
+                  <td className={TD_CLS}>{facilityName(facility)}</td>
                   <td className={TD_CLS}>{facility.book_name}</td>
                   <td className={TD_CLS}>{facility.owner_display_name}</td>
                   <td className={`${TD_CLS} whitespace-nowrap`}>{facility.created_at.slice(0, 10)}</td>

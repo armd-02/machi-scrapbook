@@ -1,3 +1,4 @@
+import { facilityName } from '../../utils/facilityLabels'
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useApp } from '../../context/AppContext'
 import { useBatchMatch } from '../../context/BatchMatchContext.jsx'
@@ -318,7 +319,7 @@ export default function MobileBatchMatch() {
                         {c.match.type === 'exact' ? '完全一致' : c.match.type === 'partial' ? '部分一致' : '類似'}
                       </span>
                       <span className="text-sm text-slate-800 flex-1 min-w-[120px] truncate">
-                        {c.result.name || c.match.value}
+                        {facilityName(c.result, c.match.value)}
                       </span>
                       {c.match.distance != null && (
                         <span className="text-[10px] text-slate-500">d={c.match.distance}</span>

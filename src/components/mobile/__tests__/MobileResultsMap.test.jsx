@@ -1242,7 +1242,7 @@ describe('MobileResultsMap: 写真ピン（image 等のタグがある施設定�
   // 表示範囲内（mock の既定 bounds: lat 34.8-34.9 / lon 135.4-135.6）の施設
   const photoPoi = {
     type: 'node', id: 9001, name: '写真カフェ', lat: 34.85, lon: 135.5,
-    tags: { amenity: 'cafe', name: '写真カフェ', image: PHOTO_URL },
+    tags: { amenity: 'cafe', name: '写真カフェ', 'name:ja': '日本語のカフェ名', image: PHOTO_URL },
   }
   const plainPoi = {
     type: 'node', id: 9002, name: '通常カフェ', lat: 34.84, lon: 135.51,
@@ -1287,10 +1287,19 @@ describe('MobileResultsMap: 写真ピン（image 等のタグがある施設定�
       const photo = features.find((f) => f.properties.key === 'node/9001')
       const plain = features.find((f) => f.properties.key === 'node/9002')
       // 写真ピン: 丸写真アイコンが登録され、種別アイコンではない
-      expect(photo.properties.icon).toBe('photo-node-9001')
+      expect(photo.properties).toMatchObject({ icon: 'photo-node-9001', hasPhoto: true, name: '日本語のカフェ名' })
       expect(map._images.has('photo-node-9001')).toBe(true)
       // 写真のないピン: 従来どおり種別アイコン
-      expect(plain.properties.icon).toBe('cafe.png')
+      expect(plain.properties).toMatchObject({ icon: 'cafe.png', hasPhoto: false, name: '通常カフェ' })
+      const icon = map._layers.find((layer) => layer.id === 'poi-icon')
+      const selectedIcon = map._layers.find((layer) => layer.id === 'poi-selected-icon')
+      const hasPhoto = ['boolean', ['get', 'hasPhoto'], false]
+      expect(icon.layout['icon-size']).toEqual([
+        'step', ['zoom'], ['case', hasPhoto, 28 / 64, 0.25],
+        16, ['case', hasPhoto, 34 / 64, 0.3125],
+        17, ['case', hasPhoto, 40 / 64, 0.375],
+      ])
+      expect(selectedIcon.layout['icon-size']).toEqual(icon.layout['icon-size'])
     })
   })
 

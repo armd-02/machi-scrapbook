@@ -1,3 +1,4 @@
+import { facilityName } from '../utils/facilityLabels'
 import { withMapFallback } from './MapFallback'
 import React, { useRef, useEffect } from 'react'
 import * as maplibregl from 'maplibre-gl'
@@ -56,7 +57,7 @@ function BatchMatchMap({ matchResults, previewCandidate, activeRow }) {
       if (row && row.candidates[previewCandidate.candidateIdx]) {
         const c = row.candidates[previewCandidate.candidateIdx]
         if (c.result.lat != null && c.result.lon != null) {
-          target = { lat: c.result.lat, lon: c.result.lon, label: c.result.name || '候補', confirmed: false }
+          target = { lat: c.result.lat, lon: c.result.lon, label: facilityName(c.result, '候補'), confirmed: false }
         }
       }
     }

@@ -1,3 +1,4 @@
+import { facilityName } from '../../utils/facilityLabels'
 import BookOptions from './BookOptions'
 import { BookPickerButton, BookPickerList, useBookPicker } from './BookPicker'
 import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
@@ -1418,14 +1419,14 @@ function MemochoCard({
             タップ領域44pxは疑似要素（.tap-44::before）で確保する */}
         <div
           role="group"
-          aria-label={`${item.name}の評価`}
+          aria-label={`${facilityName(item)}の評価`}
           className="isolate flex items-center gap-0"
         >
           {[1, 2, 3, 4, 5].map((i) => (
             <button
               key={i}
               type="button"
-              aria-label={`${item.name}を${i}つ星で評価する`}
+              aria-label={`${facilityName(item)}を${i}つ星で評価する`}
               aria-pressed={rating === i}
               // (Issue #76) bookId を渡して所属冊子のみを評価更新する
               onClick={() => onSetRating && onSetRating(key, rating === i ? 0 : i, item.bookId)}
@@ -1445,7 +1446,7 @@ function MemochoCard({
           ref={editRef}
           value={draft}
           placeholder="メモを追加"
-          aria-label={`${item.name}のメモ`}
+          aria-label={`${facilityName(item)}のメモ`}
           rows={maximized ? 12 : 3}
           // (Issue #76) 編集ドラフトは複合キーで管理する（各冊子のメモを独立に編集）
           onChange={(e) => onDraftChange(itemKey, e.target.value)}
@@ -1457,7 +1458,7 @@ function MemochoCard({
       ) : (
         <div
           onClick={() => onDraftChange(itemKey, memoValue)}
-          aria-label={`${item.name}のメモ`}
+          aria-label={`${facilityName(item)}のメモ`}
           className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs text-slate-600 whitespace-pre-wrap break-words leading-relaxed cursor-pointer active:bg-slate-50"
         >
           {memoValue ? renderMemoWithLinks(memoValue) : <span className="inline-flex items-center gap-1 text-slate-500"><MemoIcon name="pencil" />メモを追加</span>}
@@ -1530,14 +1531,14 @@ function MemochoCard({
         selectionOnly={editMode}
         cornerAction={!confirmDelete && (editMode ? books.length > 0 && (
           <FacilityCardCheckbox
-            label={`${item.name}を移動・削除対象に選ぶ`}
+            label={`${facilityName(item)}を移動・削除対象に選ぶ`}
             checked={checked}
             onChange={() => onToggleCheck?.(itemKey)}
           />
         ) : (
           <button
             type="button"
-            aria-label={`${item.name}をスクラップブックから削除`}
+            aria-label={`${facilityName(item)}をスクラップブックから削除`}
             onClick={(event) => {
               event.stopPropagation()
               onConfirmDeleteShow?.()

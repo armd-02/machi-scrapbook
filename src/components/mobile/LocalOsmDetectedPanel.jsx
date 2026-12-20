@@ -1,3 +1,4 @@
+import { facilityName, hasFacilityName } from '../../utils/facilityLabels'
 /**
  * (#77 第3段階-2) 検索結果に対する「登録済み検出」パネル
  *
@@ -26,10 +27,8 @@ export function resetLocalDetectDismissals() {
   dismissedKeys.clear()
 }
 
-// 表示名（name → tags.name の順・無ければ空文字）
 function displayNameOf(item) {
-  const raw = item?.name ?? item?.tags?.name ?? ''
-  return typeof raw === 'string' ? raw.trim() : ''
+  return hasFacilityName(item) ? facilityName(item) : ''
 }
 
 export default function LocalOsmDetectedPanel({ results }) {

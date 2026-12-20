@@ -1,3 +1,4 @@
+import { facilityName } from '../../utils/facilityLabels'
 import React, { useState } from 'react'
 import OperationNotice from '../OperationNotice'
 import { memochoKeyOf } from '../../utils/memocho'
@@ -43,7 +44,7 @@ export default function MemochoTrash({ items, onRestore, onRemove, onEmptyTrash,
     onRestore(memochoKeyOf(item), item.bookId)
     setConfirmRemove(null)
     setConfirmEmpty(false)
-    setNotice({ text: `「${item.name}」を復元しました` })
+    setNotice({ text: `「${facilityName(item)}」を復元しました` })
   }
 
   const handleRemoveNow = (item) => {
@@ -51,7 +52,7 @@ export default function MemochoTrash({ items, onRestore, onRemove, onEmptyTrash,
     onRemove(memochoKeyOf(item), item.bookId)
     setConfirmRemove(null)
     setConfirmEmpty(false)
-    setNotice({ text: `「${item.name}」を完全に削除しました` })
+    setNotice({ text: `「${facilityName(item)}」を完全に削除しました` })
   }
 
   // 2段階: 1回目で確認表示に切り替わり、2回目で実行する（window.confirm 不使用）
@@ -117,7 +118,7 @@ export default function MemochoTrash({ items, onRestore, onRemove, onEmptyTrash,
                 <li key={key} className="bg-white border border-slate-200 rounded-xl p-3">
                   <div className="flex items-start gap-2">
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold break-words">{item.name}</p>
+                      <p className="text-sm font-semibold break-words">{facilityName(item)}</p>
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         削除日時: {formatDeletedAt(item.deletedAt)}
                       </p>
