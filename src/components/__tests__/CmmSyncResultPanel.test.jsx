@@ -6,6 +6,8 @@
  * - result が null のときは何もレンダリングしない
  * - 成功（errors 空）: role="status" で
  *   「同期完了: N件新規 M件更新 K件削除 I件取り込み」を表示
+ * - （sync-result-after）成功時に result.targetBooks がある場合、
+ *   その下に反映した冊子一覧（冊子名＋件数）を表示する
  * - エラー: role="alert" で kind 別のメッセージを表示
  *   - auth → OpenStreetMap への再ログインを促す文言
  *   - permission → 権限不足の旨
@@ -73,6 +75,48 @@ describe('成功', () => {
     render(<CmmSyncResultPanel result={makeResult()} onClose={onClose} />)
     fireEvent.click(screen.getByRole('button', { name: '同期結果を閉じる' }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('同期後の冊子一覧（sync-result-after）', () => {
+  it('targetBooks があるとき、件数サマリーの下に冊子名＋件数を列挙する', () => {
+    render(
+      <CmmSyncResultPanel
+        result={makeResult({
+          targetBooks: [
+            { name: 'デフォルト', count: 2 },
+            { name: '公園 & 散歩', count: 5 },
+          ],
+        })}
+        onClose={vi.fn()}
+      />
+    )
+    const status = screen.getByRole('status')
+    expect(within(status).getByText('デフォルト')).toBeTruthy()
+    expect(within(status).getByText('2件')).toBeTruthy()
+    expect(within(status).getByText('公園 & 散歩')).toBeTruthy()
+    expect(within(status).getByText('5件')).toBeTruthy()
+  })
+
+  it('targetBooks が無い・空のときは一覧を出さない', () => {
+    for (const targetBooks of [undefined, []]) {
+      cleanup()
+      render(<CmmSyncResultPanel result={makeResult({ targetBooks })} onClose={vi.fn()} />)
+      expect(screen.queryByRole('list')).toBeNull()
+    }
+  })
+
+  it('エラーのときは一覧を出さない', () => {
+    render(
+      <CmmSyncResultPanel
+        result={makeResult({
+          targetBooks: [{ name: 'デフォルト', count: 1 }],
+          errors: [{ kind: 'network', message: 'timeout' }],
+        })}
+        onClose={vi.fn()}
+      />
+    )
+    expect(screen.queryByRole('list')).toBeNull()
   })
 })
 

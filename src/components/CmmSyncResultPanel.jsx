@@ -8,7 +8,8 @@ import { publicMapUrl } from '../utils/publicMapUrl'
  * 同期完了後にスクラップブックバーの下に表示される。
  *
  * - 成功（errors が空）: role="status" で
- *   「同期完了: N件新規 M件更新 K件削除 I件取り込み」を表示
+ *   「同期完了: N件新規 M件更新 K件削除 I件取り込み」を表示し、
+ *   （sync-result-after）その下に反映した冊子一覧（冊子名＋件数、result.targetBooks）を表示
  * - エラー: role="alert" で kind 別に分かりやすいメッセージを表示
  *   （auth / permission / validation / network・その他）
  * - （ピースF）403 の project_access_denied を含む場合は、
@@ -47,6 +48,8 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
   // (local-facilities-public) サーバー側で OpenStreetMap ID に切り替わった手動追加施設
   // を付け替えた件数（Info表示。0件のときは出さない）
   const migrated = Array.isArray(result.migrated) ? result.migrated : []
+  // (sync-result-after) 同期後に反映した冊子一覧（冊子名＋件数）。useCmmSync が付与する
+  const targetBooks = Array.isArray(result.targetBooks) ? result.targetBooks : []
 
   // (2026-12-18) URLの全文表示をやめ、バナーの中にコピーボタンだけを置く。
   // flex-wrap で狭い画面でもボタンがはみ出さず、必要なら2行目へ折り返す。
@@ -58,15 +61,29 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
     <div className="space-y-1.5">
       {errors.length === 0 ? (
         <OperationNotice kind="success" onDismiss={onClose} dismissLabel="同期結果を閉じる">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="min-w-0">
-              同期完了: {result.created.length}件新規 {result.updated.length}件更新{' '}
-              {result.deleted.length}件削除 {result.imported.length}件取り込み
-              {migrated.length > 0 && ` ${migrated.length}件をOpenStreetMap IDに切替`}
-              {unresolved > 0 && ` ${unresolved}件が特定できず保留されました`}
+          <div className="space-y-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="min-w-0">
+                同期完了: {result.created.length}件新規 {result.updated.length}件更新{' '}
+                {result.deleted.length}件削除 {result.imported.length}件取り込み
+                {migrated.length > 0 && ` ${migrated.length}件をOpenStreetMap IDに切替`}
+                {unresolved > 0 && ` ${unresolved}件が特定できず保留されました`}
+              </span>
+              {copyButton}
             </span>
-            {copyButton}
-          </span>
+            {/* (sync-result-after) 反映した冊子一覧（冊子名＋件数）。従来の反映前
+                確認ダイアログ（SyncConfirmDialog・廃止）の列表を同期後に移したもの */}
+            {targetBooks.length > 0 && (
+              <ul className="space-y-0.5 text-xs">
+                {targetBooks.map(({ name, count }, index) => (
+                  <li key={`${name}-${index}`} className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate">{name}</span>
+                    <span className="shrink-0">{count}件</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </OperationNotice>
       ) : (
         <OperationNotice kind="error" onDismiss={onClose} dismissLabel="エラーメッセージを閉じる">

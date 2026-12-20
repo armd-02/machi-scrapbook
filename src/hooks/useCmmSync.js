@@ -1,13 +1,13 @@
 import { useState, useRef } from 'react'
 import { useMemocho } from './useMemocho'
 import { useScrapbooks } from './useScrapbooks'
-import { syncMemos, cmmToMs, cmmToRfc3339Z, toErrorObject, CmmError } from '../utils/cmmSync'
+import { syncMemos, isSyncableMemo, cmmToMs, cmmToRfc3339Z, toErrorObject, CmmError } from '../utils/cmmSync'
 import { loadCmmTombstones, saveCmmTombstones, isValidCmmId } from '../utils/cmmTombstones'
 import { loadMemocho, memochoKeyOf } from '../utils/memocho'
 import { recordMigrationNotice } from '../utils/migrationNotices'
 import { loadDeletedBookKeys, clearConfirmedBookKeys } from '../utils/deletedBookKeys'
 import { clearUnsynced } from '../utils/unsyncedFlag'
-import { DEFAULT_BOOK_ID, generateBookKey, loadScrapbooks } from '../utils/scrapbooks'
+import { DEFAULT_BOOK_ID, generateBookKey, loadScrapbooks, normalizeBookId } from '../utils/scrapbooks'
 
 /** 最終同期時刻（RFC3339 文字列）の保存キー */
 export const CMM_LAST_SYNC_KEY = 'machi-cmm-last-sync-v1'
@@ -119,6 +119,15 @@ export function useCmmSync() {
   async function executeSync(session, silent) {
     setStatus('syncing')
     const userId = session?.userid || null
+    // (sync-result-after) 反映した冊子一覧（冊子名＋件数）。公開設定済みの全冊子を、
+    // 従来の反映前確認ダイアログと同じ基準（各冊子の同期対象メモ件数）で数える。
+    // 同期完了後の結果表示（CmmSyncResultPanel 等）に載せる
+    const targetBooks = scrapbooks.books
+      .filter((b) => b != null && b.public === true)
+      .map((b) => ({
+        name: b.name,
+        count: memocho.active.filter((it) => normalizeBookId(it.bookId) === b.id && isSyncableMemo(it)).length,
+      }))
     let syncResult
     try {
       const previousOsmId = localStorage.getItem(CMM_LAST_OSM_ID_KEY)
@@ -167,12 +176,12 @@ export function useCmmSync() {
     // 時刻は上記のどおり更新される
     if (silent) {
       setStatus('idle')
-      return { ...syncResult, userId }
+      return { ...syncResult, userId, targetBooks }
     }
     setStatus('done')
     // (Issue #76) エンジン側の保留件数（同名冊子で対応付けできないメモ）と、
     // 書き戻し側の保留件数（所属冊子が特定できない created/updated）を足し合わせる
-    const displayResult = { ...syncResult, userId, unresolved: (syncResult.unresolved ?? 0) + writeBackUnresolved }
+    const displayResult = { ...syncResult, userId, unresolved: (syncResult.unresolved ?? 0) + writeBackUnresolved, targetBooks }
     setResult(displayResult)
     return displayResult
   }

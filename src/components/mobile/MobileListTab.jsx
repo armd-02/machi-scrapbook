@@ -45,8 +45,6 @@ import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
 import { useCmmSync } from '../../hooks/useCmmSync'
 import { useUnsyncedFlag } from '../../hooks/useUnsyncedFlag'
 import { getCmmOsmSession, startCmmOsmLogin } from '../../utils/cmmOsmSession'
-import { isSyncableMemo } from '../../utils/cmmSync'
-import SyncConfirmDialog from './SyncConfirmDialog'
 
 /**
  * (#59) モバイル「一覧」タブ
@@ -267,15 +265,15 @@ function PoiMobileList() {
     [memocho.active, targetBookId]
   )
   // (registration-sync-flow-review) 手動同期（公開地図へ反映）。スクラップブック画面
-  // （MemochoSection）と同じ入口・同じフロー: 確認パネルのあと、登録冊子ではなく
-  // 公開設定済みの全冊子が対象になる。未ログインなら OSM 認証へ進み、復帰後の同期は
-  // 常駐している MemochoSection の復帰エフェクトが実行する。ここでは結果をトーストで表示。
+  // （MemochoSection）と同じ入口・同じフロー: 登録冊子ではなく公開設定済みの全冊子が
+  // 対象になる。未ログインなら OSM 認証へ進み、復帰後の同期は常駐している
+  // MemochoSection の復帰エフェクトが実行する。ここでは結果をトーストで表示し、
+  // （sync-result-after）同期完了後に反映した冊子一覧（冊子名＋件数）を添える。
   // 公開冊子が無いときは無効化、同期中は二重押しできないようにする（syncing）。
   const cmmSync = useCmmSync()
   // (unsynced-indicator) 未同期の変更があるかを同期ボタンに表す。公開冊子が
   // 無いときは表示しない（ユーザー依頼 2026-12-17）。無効化条件は不変
   const unsynced = useUnsyncedFlag()
-  const [syncConfirmOpen, setSyncConfirmOpen] = useState(false)
 
   // (results-book-edit) 編集フォームからの冊子削除: スクラップブック画面の
   // handleDeleteBook と同じく、メモを「デフォルト」へ移してから削除し、
@@ -294,22 +292,9 @@ function PoiMobileList() {
     return true
   }
   const hasPublicBook = books.some((b) => b != null && b.public === true)
-  const syncTargetBooks = useMemo(
-    () => books.filter((b) => b != null && b.public === true)
-      .map((b) => ({
-        book: b,
-        count: memocho.active.filter((it) => normalizeBookId(it.bookId) === b.id && isSyncableMemo(it)).length,
-      })),
-    [books, memocho.active]
-  )
 
-  // 「公開地図へ反映」の入口: 同期を即実行せず、確認パネルを出す（MemochoSection と同じ）
-  function handleSyncClick() {
-    if (syncConfirmOpen) return
-    setSyncConfirmOpen(true)
-  }
-
-  // 確認パネルの「反映する」: パネルを閉じて認証→同期を実行（MemochoSection の runSyncFlow と同じ分岐）
+  // (sync-result-after) 「公開地図へ反映」の入口: 確認なしで即認証→同期を実行する
+  // （MemochoSection の runSyncFlow と同じ分岐）
   async function runListSyncFlow() {
     const session = getCmmOsmSession()
     if (!session) {
@@ -324,7 +309,15 @@ function PoiMobileList() {
     const result = await cmmSync.runSync(session)
     if (result == null) return // 同期実行中の重複は無視（runSync 側の guard）
     if ((result.errors || []).length === 0) {
-      setMemoToast({ kind: 'success', transient: true, message: '公開地図へ反映しました' })
+      // (sync-result-after) 同期完了後に、反映した冊子一覧（冊子名＋件数）を添える
+      const list = (result.targetBooks ?? [])
+        .map(({ name, count }) => `『${name}』${count}件`)
+        .join('、')
+      setMemoToast({
+        kind: 'success',
+        transient: true,
+        message: list ? `公開地図へ反映しました: ${list}` : '公開地図へ反映しました',
+      })
     } else {
       setMemoToast({ kind: 'error', message: result.errors[0]?.message ?? '公開地図へ反映できませんでした' })
     }
@@ -604,7 +597,7 @@ function PoiMobileList() {
               画面の操作行と同じ見た目・同じ表記。同期は全公開冊子が対象。公開冊子が無い
               ときは無効化し、title で理由を出す */}
           <button type="button" className="memo-tool relative w-12 shrink-0 flex-col rounded-lg border border-slate-200 bg-white disabled:opacity-40"
-            onClick={handleSyncClick}
+            onClick={runListSyncFlow}
             disabled={!hasPublicBook || cmmSync.syncing}
             aria-label={cmmSync.syncing ? '公開地図へ反映中'
               : (hasPublicBook && unsynced ? '未同期の変更があります。公開地図へ反映' : '公開地図へ反映')}
@@ -737,14 +730,6 @@ function PoiMobileList() {
             {memoToast.message}
           </OperationNotice>
         </div>
-      )}
-      {/* (registration-sync-flow-review) 「公開地図へ反映」の確認パネル（スクラップブック画面と同じ部品） */}
-      {syncConfirmOpen && (
-        <SyncConfirmDialog
-          targetBooks={syncTargetBooks}
-          onConfirm={() => { setSyncConfirmOpen(false); runListSyncFlow() }}
-          onCancel={() => setSyncConfirmOpen(false)}
-        />
       )}
       {/* (#77 第1段階-2) ローカル施設追加パネル（入口ボタンで開く） */}
       {addLocalOpen && (

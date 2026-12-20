@@ -2433,7 +2433,9 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     expect(syncButton.getAttribute('title')).toBe('公開冊子がありません')
   })
 
-  it('同期ボタンで全公開冊子を列挙する確認パネルが出て、キャンセルで閉じる', () => {
+  // (sync-result-after) 確認ダイアログ（SyncConfirmDialog）は廃止済み。
+  // 同期ボタンの押下で確認なしに即同期フローへ進む
+  it('同期ボタンで確認なしに即同期フローへ進む（確認ダイアログは出ない）', async () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'pub', name: '公開冊子', public: true },
       { id: 'pub2', name: 'もう一つの公開', public: true },
@@ -2441,36 +2443,28 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     ]))
     render(<Harness preActions={preActions} />)
     fireEvent.click(screen.getByRole('button', { name: '公開地図へ反映' }))
-    const dialog = screen.getByRole('dialog', { name: '公開地図への反映を確認' })
-    // 同期は選択中の冊子ではなく全公開冊子が対象（非公開冊子は列挙されない）
-    expect(within(dialog).getByText('公開設定済みの冊子すべてが対象です。')).toBeTruthy()
-    expect(within(dialog).getByText('公開冊子')).toBeTruthy()
-    expect(within(dialog).getByText('もう一つの公開')).toBeTruthy()
-    expect(within(dialog).queryByText('非公開冊子')).toBeNull()
-    // 説明は短く、送信内容や削除条件の詳細は載せない（#82）
-    expect(dialog.textContent).not.toContain('送られます')
-    expect(dialog.textContent).not.toContain('削除されます')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }))
+
+    // 確認ダイアログは出ない。未ログインなので認証の試行だけが走り、
+    // エラートースト（role=alert）で同期フローへ進んだことが伝わる
     expect(screen.queryByRole('dialog', { name: '公開地図への反映を確認' })).toBeNull()
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeTruthy()
+    })
   })
 
-  it('未ログインで「反映する」を押すと認証への案内がエラーとしてトーストされる', async () => {
+  it('未ログインで同期すると認証への案内がエラーとしてトーストされる', async () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'pub', name: '公開冊子', public: true },
     ]))
     render(<Harness preActions={preActions} />)
     fireEvent.click(screen.getByRole('button', { name: '公開地図へ反映' }))
-    fireEvent.click(
-      within(screen.getByRole('dialog', { name: '公開地図への反映を確認' }))
-        .getByRole('button', { name: '反映する' })
-    )
+    // 確認ダイアログは廃止済みのため、押下ですぐ認証の試行になる
     // jsdom では window.location.origin が公開サイトの origin にならないため
     // startCmmOsmLogin が authError を投げ、エラーのトースト（role=alert）になる
     await waitFor(() => {
       expect(screen.getByRole('alert')).toBeTruthy()
     })
     expect(screen.getByText('現在のURLでは同期できません。公開サイトからお試しください。')).toBeTruthy()
-    expect(screen.queryByRole('dialog', { name: '公開地図への反映を確認' })).toBeNull()
   })
 
   it('公開冊子への保存では「公開地図へ反映」の案内がトーストに出る', () => {

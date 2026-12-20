@@ -91,6 +91,8 @@ function returnFromLogin() {
 }
 
 const syncButton = () => screen.getByRole('button', { name: '公開地図へ反映' })
+// 未同期フラグ表示（接頭辞）を許容するバリアント（sync-result-after のヘルパー用）
+const syncButtonTolerant = () => screen.getByRole('button', { name: /公開地図へ反映$/ })
 const syncingButton = () => screen.getByRole('button', { name: '公開地図へ反映中' })
 const copyButton = () => screen.getByRole('button', { name: '公開マップのURLをコピー' })
 
@@ -288,23 +290,19 @@ describe('公開マップのURLをコピー', () => {
 })
 
 describe('公開地図へ反映の認証', () => {
-  it('認証が必要なら確認ダイアログを経て認証を開始する', async () => {
+  // (sync-result-after) 確認ダイアログ（SyncConfirmDialog）は廃止済み。
+  // 「公開地図へ反映」の押下で確認なしに即認証→同期を実行する
+  it('認証が必要なら確認なしで即認証を開始する（確認ダイアログは出ない）', async () => {
     renderSection()
     await act(async () => fireEvent.click(syncButton()))
 
-    // 確認ダイアログが出る（この段階では同期も認証も実行されていない）
-    expect(screen.getByRole('dialog')).toBeTruthy()
-    expect(screen.getByText('公開地図への反映を確認')).toBeTruthy()
-    expect(startCmmOsmLogin).not.toHaveBeenCalled()
-    expect(syncMemos).not.toHaveBeenCalled()
-
-    // 「反映する」で認証を開始する
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '反映する' })))
+    // 確認ダイアログを経由せず、押下ですぐ認証を開始する（同期はまだ）
     expect(startCmmOsmLogin).toHaveBeenCalledOnce()
     expect(syncMemos).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('有効な認証があればログインを開始せず同期する', async () => {
+  it('有効な認証があればログインを開始せず即同期する', async () => {
     const session = { userid: 'user1' }
     getCmmOsmSession.mockReturnValue(session)
     renderSection()
@@ -312,8 +310,7 @@ describe('公開地図へ反映の認証', () => {
     await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
     fireEvent.click(syncButton())
 
-    // 確認ダイアログを経て「反映する」で同期を実行（セッション有効なのでログインはしない）
-    fireEvent.click(screen.getByRole('button', { name: '反映する' }))
+    // 確認なしで同期を実行（セッション有効なのでログインはしない）
     await waitFor(() => expect(syncMemos).toHaveBeenCalledWith(expect.objectContaining({ session })))
     expect(startCmmOsmLogin).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -324,73 +321,82 @@ describe('公開地図へ反映の認証', () => {
     renderSection()
     fireEvent.click(syncButton())
 
-    // 確認ダイアログを経て「反映する」で認証開始を試行する
-    fireEvent.click(screen.getByRole('button', { name: '反映する' }))
+    // 確認なしで認証開始を試行する
     expect((await screen.findByRole('alert')).textContent).toBe('認証を開始できませんでした。')
     expect(syncButton().disabled).toBe(false)
   })
 
-  describe('反映前の確認ダイアログ', () => {
-    it('件数にローカル施設も含まれる（local-facilities-public: 手動追加施設も同期対象）', () => {
-      // OSM メモ1件＋ローカル施設1件 → 確認ダイアログの件数は2件
+  describe('同期後の冊子一覧（sync-result-after）', () => {
+    // 認証済みセッションで描画し、起動時のバックグラウンド同期の完了を待ってから手動同期する
+    async function syncWithSession() {
+      getCmmOsmSession.mockReturnValue({ userid: 'user1', osm_id: 12 })
+      renderSection()
+      await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
+      // 地図サムネイルの非同期生成（setMapImage）で未同期フラグが再び立ち、
+      // ボタン名が「未同期の変更があります。公開地図へ反映」になることがあるため、
+      // 接頭辞を許容して押す（同期中は「公開地図へ反映中」なので末尾アンカーで除外）
+      await waitFor(() => expect(syncButtonTolerant()).toBeTruthy())
+      fireEvent.click(syncButtonTolerant())
+      await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(2))
+    }
+
+    it('件数にローカル施設も含まれる（local-facilities-public: 手動追加施設も同期対象）', async () => {
+      // OSM メモ1件＋ローカル施設1件 → 一覧の件数は2件
       seedMemos([
         makeItem({ bookId: 'default' }),
         makeItem({ type: 'local', id: '3f6f0f52-0000-4000-8000-000000000001', name: '手動の店', bookId: 'default' }),
       ])
-      renderSection()
-      fireEvent.click(syncButton())
+      await syncWithSession()
 
-      const dialog = screen.getByRole('dialog')
-      expect(within(dialog).getByText('デフォルト')).toBeTruthy()
-      expect(within(dialog).getByText('2件')).toBeTruthy()
-      expect(within(dialog).queryByText('1件')).toBeNull()
+      const status = await screen.findByRole('status')
+      expect(within(status).getByText('デフォルト')).toBeTruthy()
+      expect(within(status).getByText('2件')).toBeTruthy()
     })
 
-    it('ボタンを押すと短い説明と公開冊子一覧（名＋件数）を表示し、詳細説明は出さない', () => {
-      renderSection()
-      fireEvent.click(syncButton())
+    it('件数はアクティブメモだけ数える（ごみ箱は対象外）', async () => {
+      // 破棄済み1件＋アクティブ1件 → デフォルトは1件
+      seedMemos([
+        makeItem({ id: 1002, deletedAt: '2026-01-02T00:00:00Z' }),
+        makeItem({ id: 1003 }),
+      ])
+      await syncWithSession()
 
-      const dialog = screen.getByRole('dialog')
-      expect(dialog).toBeTruthy()
-      expect(screen.getByText('公開地図への反映を確認')).toBeTruthy()
-      // 説明は短く1文（1冊の場合も同じ文。#82）
-      expect(within(dialog).getByText('公開設定済みの冊子すべてが対象です。')).toBeTruthy()
-      expect(within(dialog).queryByText('以下の公開冊子が対象です。')).toBeNull()
-      // 冊子名＋件数
-      expect(within(dialog).getByText('デフォルト')).toBeTruthy()
-      expect(within(dialog).getByText('1件')).toBeTruthy()
-      // 送信内容・削除条件の詳細説明は載せない（#82）
-      expect(dialog.textContent).not.toContain('送られます')
-      expect(dialog.textContent).not.toContain('削除されます')
-      expect(dialog.textContent).not.toContain('OSMタグ')
+      const status = await screen.findByRole('status')
+      expect(within(status).getByText('デフォルト')).toBeTruthy()
+      expect(within(status).getByText('1件')).toBeTruthy()
     })
 
-    it('複数冊子が公開ならすべてを並び「すべてが対象です」と出す', () => {
+    it('公開中の全冊子を名＋件数で一覧に出す（非公開は出ない）', async () => {
       seedMemos([makeItem({ bookId: 'parks' }), makeItem({ bookId: 'cafes' })])
       seedBooks([
         { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true },
         { id: 'parks', name: '公園 & 散歩', public: true },
         { id: 'cafes', name: '喫茶店', public: true },
+        { id: 'priv', name: '非公開D', public: false },
       ])
-      renderSection()
-      fireEvent.click(syncButton())
+      await syncWithSession()
 
-      const dialog = screen.getByRole('dialog')
-      expect(within(dialog).getByText('公開設定済みの冊子すべてが対象です。')).toBeTruthy()
-      expect(within(dialog).getByText('公園 & 散歩')).toBeTruthy()
-      expect(within(dialog).getByText('喫茶店')).toBeTruthy()
-      expect(within(dialog).getByText('デフォルト')).toBeTruthy()
+      const status = await screen.findByRole('status')
+      expect(within(status).getByText('デフォルト')).toBeTruthy()
+      expect(within(status).getByText('公園 & 散歩')).toBeTruthy()
+      expect(within(status).getByText('喫茶店')).toBeTruthy()
+      expect(within(status).queryByText('非公開D')).toBeNull()
+      // 件数も添える（デフォルトは0件、他冊子各1件）
+      expect(within(status).getByText('0件')).toBeTruthy()
+      expect(within(status).getAllByText('1件').length).toBe(2)
     })
 
-    it('キャンセルを押すとダイアログが閉じて同期を実行しない', async () => {
+    it('エラーのときは一覧を出さない', async () => {
+      syncMemos
+        .mockResolvedValueOnce(okResult()) // 起動時のバックグラウンド同期
+        .mockRejectedValueOnce(new CmmError({ kind: 'auth', message: '認証に失敗しました' }))
+      getCmmOsmSession.mockReturnValue({ userid: 'user1', osm_id: 12 })
       renderSection()
+      await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
       fireEvent.click(syncButton())
 
-      expect(screen.getByRole('dialog')).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }))
-      expect(screen.queryByRole('dialog')).toBeNull()
-      expect(startCmmOsmLogin).not.toHaveBeenCalled()
-      expect(syncMemos).not.toHaveBeenCalled()
+      expect(await screen.findByRole('alert')).toBeTruthy()
+      expect(screen.queryByRole('status')).toBeNull()
     })
   })
 
@@ -417,7 +423,7 @@ describe('同期実行', () => {
     returnFromLogin()
 
     await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
-    // ダイアログは閉じられ、ボタンが無効化され、アクセシブル名が反映中になる
+    // 確認ダイアログは廃止済みのため出ない。ボタンが無効化され、アクセシブル名が反映中になる
     expect(screen.queryByRole('dialog')).toBeNull()
     const btn = syncingButton()
     expect(btn).toBeTruthy()
@@ -836,9 +842,8 @@ describe('バックグラウンド同期（起動時の自動・静かな同期�
     renderSection()
 
     await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
-    // 手動同期（確認パネルの「反映する」）
+    // 確認ダイアログ（廃止済み）は出ず、押下ですぐに同期が実行される
     fireEvent.click(syncButton())
-    fireEvent.click(screen.getByRole('button', { name: '反映する' }))
     await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(2))
     expect(screen.getByText(/同期完了/)).toBeTruthy()
   })

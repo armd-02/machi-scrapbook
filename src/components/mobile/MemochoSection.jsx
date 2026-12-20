@@ -14,7 +14,6 @@ import { genreLabelOf } from '../../utils/resultFilters'
 import MobileFacilityCard, { FacilityCardCheckbox } from './MobileFacilityCard'
 import MemochoBundleCard from './MemochoBundleCard'
 import OperationNotice, { copyPublicUrlNotice, useOperationNotice } from '../OperationNotice'
-import SyncConfirmDialog from './SyncConfirmDialog'
 import MemochoTrash from './MemochoTrash'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
@@ -225,8 +224,6 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
   const cmmRestore = useCmmRestore()
   const [loginError, setLoginError] = useState(null)
   const [completingLogin, setCompletingLogin] = useState(false)
-  // (U4) 「公開地図へ反映」前の確認パネルを表示するか
-  const [showSyncConfirm, setShowSyncConfirm] = useState(false)
   // (V5) 「公開を取り下げる」前の確認パネルを表示するか
   const [showTakedownConfirm, setShowTakedownConfirm] = useState(false)
   // (U5) 非公開への切り替えで、その冊子に cmmId を持つメモ（同期済み）が1件以上あるとき
@@ -286,21 +283,11 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     }
   }
 
-  // (U4) 「公開地図へ反映」を押したときの入口: 同期を即実行せず、確認パネルを出す
+  // (sync-result-after) 「公開地図へ反映」を押したときの入口: 確認なしで即同期を実行
+  // （認証→同期。runSyncFlow と同じ分岐）。反映した冊子一覧（冊子名＋件数）は
+  // 同期完了後の結果パネル（CmmSyncResultPanel）に表示する
   function handleSyncClick() {
-    if (showSyncConfirm) return
-    setShowSyncConfirm(true)
-  }
-
-  // (U4) 確認パネルの「反映する」: パネルを閉じて同期を実行（認証→同期）
-  function handleSyncConfirm() {
-    setShowSyncConfirm(false)
     runSyncFlow()
-  }
-
-  // (U4) 確認パネルの「キャンセル」: パネルを閉じる（何もしない）
-  function handleSyncCancel() {
-    setShowSyncConfirm(false)
   }
 
   // (V5) 「公開を取り下げる」を押したときの入口: 確認パネルを出す
@@ -488,18 +475,6 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     () => (effectiveBookFilter === 'all' ? 0
       : active.filter((it) => (it.bookId ?? 'default') === effectiveBookFilter).length),
     [active, effectiveBookFilter]
-  )
-
-  // (U4) 同期対象: 公開設定済みの全冊子（選択中の1冊だけでなく全公開冊子）。cmmSync.js の
-  // 同期ルール（公開ブックに属する非削除メモ）と同じ基準で、各冊子のアクティブメモ件数を数える。
-  // 手動追加施設も同期対象（isSyncableMemo は local-facilities-public でローカル施設も許可）。
-  // bookId が無いメモは「デフォルト」へ正規化（normalizeBookId）
-  const syncTargetBooks = useMemo(() => books.filter((b) => b != null && b.public === true)
-    .map((b) => ({
-      book: b,
-      count: active.filter((it) => normalizeBookId(it.bookId) === b.id && isSyncableMemo(it)).length,
-    })),
-    [books, active]
   )
 
   // (スクラップブック) ブック絞り込み: 選択中のブックのアイテムに絞り、その上で
@@ -1223,18 +1198,6 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
             )}
           </div>
         </div>
-      )}
-
-      {/* (U4) 反映前の確認パネル: 同期対象の公開冊子（名＋件数）を列挙し、送信内容と
-          削除の予告を表示する。「反映する」で認証→同期を実行、「キャンセル」で何もしない。
-          結果パネル（CmmSyncResultPanel）と同時に表示されない（表示前に閉じる）。
-          （registration-sync-flow-review）一覧タブと同じ SyncConfirmDialog に共通化 */}
-      {showSyncConfirm && (
-        <SyncConfirmDialog
-          targetBooks={syncTargetBooks}
-          onConfirm={handleSyncConfirm}
-          onCancel={handleSyncCancel}
-        />
       )}
 
       {/* (V5) 公開取り下げの確認パネル: 公開マップに残っている投稿がすべて削除され、
