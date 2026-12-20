@@ -281,7 +281,7 @@ describe('CollapsibleResultsMap: 公開マップのクラスタ表示（clusterP
     expect(icon.filter).toEqual(['all', ['!', ['has', 'point_count']], ['!=', ['get', 'icon'], '']])
   })
 
-  it('clusterPoi を渡さないと（検索結果・メモ帳等は従来どおり）クラスタ無効のまま', async () => {
+  it('clusterPoi を渡さないと（検索結果マップ等は従来どおり）クラスタ無効のまま', async () => {
     render(
       <Provider>
         <CollapsibleResultsMap results={[poiA]} initiallyOpen />

@@ -893,6 +893,10 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               onRequestClose={() => setActiveTool(null)}
               panelClassName=""
               results={mapItems}
+              // (クラスタ表示) 公開マップと同じく重なり基準（clusterRadius）で
+              // クラスタ表示する（ユーザー指摘 2026-12-21）。検索結果マップは
+              // 従来どおりクラスタ無効。
+              clusterPoi
               onMarkerClick={handlePinSelect}
               selection={selection}
               heightStorageKey="mapHeight.memocho"

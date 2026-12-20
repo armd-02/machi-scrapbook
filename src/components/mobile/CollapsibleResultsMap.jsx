@@ -88,10 +88,11 @@ export default function CollapsibleResultsMap({
   // （DEFAULT_CENTER）。公開スクラップマップだけで true を渡し、大阪の一瞬の
   // 表示を防ぐ（ユーザー依頼 2026-12-18）。検索結果・メモ帳等は従来どおり。
   fitInitialResults = false,
-  // (公開マップのクラスタ表示) true のとき、重なり基準（clusterRadius）で
+  // (クラスタ表示) true のとき、重なり基準（clusterRadius）で
   // 近いピンを件数クラスタにする（MobileResultsMap の clusterPoi をそのまま
   // 透過）。ズーム10未満でも近いアイコンがクラスタになる。公開スクラップ
-  // マップ（PublicMapPage）だけが true を渡す。検索結果・メモ帳等は従来どおり。
+  // マップ（PublicMapPage）とスクラップブックのマップ（MemochoSection）が
+  // true を渡す。検索結果マップ等は従来どおり。
   clusterPoi = false,
 }) {
   const [visible, setVisible] = useState(collapsible ? initiallyOpen : true)

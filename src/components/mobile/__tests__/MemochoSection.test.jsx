@@ -1243,6 +1243,25 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     })
   })
 
+  it('重なり基準でクラスタ表示される（公開マップと同じ clusterRadius 44・clusterMaxZoom 14）', async () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem(), PARK]))
+    renderSection()
+    await openMemoMap()
+    // ソース／レイヤは地図の load 後（非同期）に追加される
+    await waitFor(() => {
+      expect(getMemoMap()._sources.get('results')).toBeTruthy()
+    })
+    const map = getMemoMap()
+    const src = map._sources.get('results')
+    expect(src.cluster).toBe(true)
+    expect(src.clusterRadius).toBe(44)
+    expect(src.clusterMaxZoom).toBe(14)
+    // クラスタ円＋件数ラベルのレイヤが出る（公開マップと同一）
+    const ids = map._layers.map((l) => l.id)
+    expect(ids).toContain('poi-cluster')
+    expect(ids).toContain('poi-cluster-count')
+  })
+
   it('ピンはフィルタに連動する（フィルタで除外されたアイテムは地図に出ない）', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
       makeItem(), // テスト珈琲店
@@ -1271,11 +1290,12 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     const map = getMemoMap()
     await waitFor(() => expect(map._lastGeoJSON.data.features).toHaveLength(2))
 
-    // 公園のピンをタップ
+    // 公園のピンをタップ（公開マップテストと同じく layer を付与: クラスタ
+    // 有効時、ハンドラが feature.layer.id を見るため）
     const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'default/way/77')
     act(() => {
       map.fire('click', 'poi-icon', {
-        features: [feature],
+        features: [{ ...feature, layer: { id: 'poi-icon' } }],
         lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
       })
     })
@@ -1303,7 +1323,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     const feature = map._lastGeoJSON.data.features[0]
     act(() => {
       map.fire('click', 'poi-icon', {
-        features: [feature],
+        features: [{ ...feature, layer: { id: 'poi-icon' } }],
         lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
       })
     })
@@ -1331,7 +1351,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     const feature = map2._lastGeoJSON.data.features[0]
     act(() => {
       map2.fire('click', 'poi-icon', {
-        features: [feature],
+        features: [{ ...feature, layer: { id: 'poi-icon' } }],
         lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
       })
     })
@@ -1363,7 +1383,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     // 除外されたラーメン屋のピンをタップ → 選択されない
     act(() => {
       map.fire('click', 'poi-icon', {
-        features: [{ properties: { key: 'default/node/2002' } }],
+        features: [{ layer: { id: 'poi-icon' }, properties: { key: 'default/node/2002' } }],
         lngLat: { lat: 34.85, lng: 135.5 }
       })
     })
@@ -1419,7 +1439,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     // ピンをタップ → 対応カードが選択される
     act(() => {
       map.fire('click', 'poi-icon', {
-        features: [feature],
+        features: [{ ...feature, layer: { id: 'poi-icon' } }],
         lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
       })
     })
@@ -2063,7 +2083,7 @@ describe('MemochoSection: バリアフリーウェイの束ね表示', () => {
     const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'default/way/102')
     act(() => {
       map.fire('click', 'poi-icon', {
-        features: [feature],
+        features: [{ ...feature, layer: { id: 'poi-icon' } }],
         lngLat: { lat: feature.geometry.coordinates[1], lng: feature.geometry.coordinates[0] }
       })
     })
