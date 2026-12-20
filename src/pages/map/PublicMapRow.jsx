@@ -66,7 +66,7 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           }}
           className="pm-row-head flex cursor-pointer items-start gap-1.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500"
         >
-          <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className={`h-6 w-6 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} />
+          <img src={iconUrl} alt="" aria-hidden="true" loading="lazy" className={`h-7 w-7 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} />
           <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{item.name}</h3>
           {rating > 0 && (
             /* (design-p3) 表示専用の星は小さく淡く（登録・フィルタ用の44px星とは別格） */
