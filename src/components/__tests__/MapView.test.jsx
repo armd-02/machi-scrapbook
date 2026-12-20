@@ -144,7 +144,9 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
 
     // 矩形の線レイヤが追加される（＋確定場所の中心マーカー2レイヤ）。
     // (#xx) 検索結果の地物レイヤ（point-circle等）は存在しない。
+    // heading-cone-fill: 現在地の向きコーン（attachHeadingCone。他レイヤより背面）。
     expect(map._layers.map((l) => l.id)).toEqual([
+      'heading-cone-fill',
       'bbox-overlay-line',
       'search-center-ring', 'search-center-dot',
     ])
@@ -321,9 +323,9 @@ describe('(#xx) 検索範囲矩形オーバーレイ（BBOXオーバーレイ）
         </AppContext.Provider>
       )
     })
-    // 矩形ソース・レイヤが削除される
+    // 矩形ソース・レイヤが削除される（向きコーンは残る）
     expect(map.getSource('bbox-overlay')).toBeNull()
-    expect(map._layers.map((l) => l.id)).toEqual([])
+    expect(map._layers.map((l) => l.id)).toEqual(['heading-cone-fill'])
 
     // 同じ場所を再確定 → 移動し直し・矩形・中心マーカーを再描画（フラグがリセットされている）
     const again = { ...cleared, bbox: { ...BBOX_OSAKA }, bboxSource: 'geocode' }
@@ -399,8 +401,9 @@ describe('(#xx) 検索範囲地図は地物（POI点・バリアフリー地物�
     renderMap({ results: RESULTS, bbox: BBOX_OSAKA, bboxSource: 'geocode' })
     fireLoad()
     const map = getMap()
-    // 地物レイヤは1つもない（検索範囲矩形＋中心マーカー2レイヤのみ）
+    // 地物レイヤは1つもない（向きコーン＋検索範囲矩形＋中心マーカー2レイヤのみ）
     expect(map._layers.map((l) => l.id)).toEqual([
+      'heading-cone-fill',
       'bbox-overlay-line', 'search-center-ring', 'search-center-dot',
     ])
     expect(map.getSource('results')).toBeNull()

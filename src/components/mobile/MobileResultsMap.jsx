@@ -21,6 +21,7 @@ import { useDraggableHeight } from '../../hooks/useDraggableHeight'
 import { getFacilityIcon, facilityIconUrl } from '../../utils/facilityIcon'
 import { hasPhotoSource, resolvePhotoUrl, circularPhotoImageData } from '../../utils/facilityPhotoPins'
 import { bookletPinInitial, bookletPinColor, bookletPinImageData } from '../../utils/bookletPins'
+import { attachHeadingCone } from '../../utils/mapHeadingCone'
 
 /**
  * (修正) モバイル「一覧」タブ上部の結果マップ。
@@ -817,7 +818,12 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
     if (showNavigation) map.addControl(new maplibregl.NavigationControl(), 'top-right')
     // 現在地ボタン: タップで現在地へ移動し、追従し続ける (ユーザー指示 2026-12-20、
     // 全閲覧地図共通)。追従中はユーザーが手で地図を動かすと止まる（標準挙動）。
-    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'bottom-right')
+    const geolocateControl = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true })
+    map.addControl(geolocateControl, 'bottom-right')
+    // デバイスの向き（コンパス方位）を現在地マーカーにコーン（扇形）で表示する
+    // （ユーザー指示 2026-12-20）。iOS は現在地ボタン押下時に許可を求める。
+    // 許可が無い・非対応なら従来どおり点のみ。
+    const detachHeadingCone = attachHeadingCone(map, geolocateControl)
     mapRef.current = map
     loadedRef.current = false
     // (アイコンピン) 新マップのためアイコン読込状態を初期化（旧マップで登録した
@@ -993,6 +999,7 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
 
     return () => {
       if (ro) ro.disconnect()
+      detachHeadingCone()
       onMapReady?.(null)
       map.remove()
       mapRef.current = null

@@ -92,6 +92,7 @@ export function createMapLibreMock(options = {}) {
       _lastGeoJSON: null,
       _removed: false,
       _queryFeaturesFn: options.querySourceFeatures || null,
+      _container: { querySelector: () => null },
 
       on(type, target, listener) {
         const cb = listener !== undefined ? listener : target
@@ -194,6 +195,10 @@ export function createMapLibreMock(options = {}) {
         return { lat: (bbox.south + bbox.north) / 2, lng: (bbox.west + bbox.east) / 2 }
       },
       getCanvas() { return { style: {} } },
+      // 実MapLibreの map.getContainer() は地図のDOMコンテナを返す。
+      // コーン表示（attachHeadingCone）はここから現在地ボタンを引くため、
+      // テストでは querySelector を差し替えてボタンを擬装する。
+      getContainer() { return this._container },
       addControl() { return this },
       removeControl() { return this },
       addMarker(m) { this._markers.push(m); return this },
@@ -298,10 +303,27 @@ export function createMapLibreMock(options = {}) {
   }
 
   function GeolocateControl(controlOptions) {
+    // 実MapLibreのControl（EventEmitter）として 'geolocate' イベントを
+    // テストから発火できるようにする（attachHeadingCone が購読する）。
+    const handlers = {}
     const control = {
       _options: controlOptions || {},
       addTo: () => control,
       remove: () => control,
+      on(type, listener) {
+        if (typeof listener !== 'function') return control
+        if (!handlers[type]) handlers[type] = []
+        handlers[type].push(listener)
+        return control
+      },
+      off(type, listener) {
+        handlers[type] = (handlers[type] || []).filter((fn) => fn !== listener)
+        return control
+      },
+      fire(type, ...args) {
+        ;(handlers[type] || []).slice().forEach((fn) => fn(...args))
+        return control
+      },
     }
     state.controls.push(control)
     return control

@@ -8,6 +8,7 @@ import { isValidBbox } from '../utils/searchBbox'
 import { searchCenterOf, bboxFitZoom, searchAreaGeometry } from '../utils/geo'
 import { BASEMAP_STYLE } from '../utils/mapStyle'
 import { NODE_ROLE_COLORS, BF_NEW_ELEMENT_COLORS, PASSABILITY_COLORS } from '../utils/barrierFreeGeoJSON'
+import { attachHeadingCone } from '../utils/mapHeadingCone'
 
 // Default center: Osaka, Japan（MapLibreは[経度, 緯度]順）
 const DEFAULT_CENTER = [135.5023, 34.6937]
@@ -419,7 +420,12 @@ function MapView({ initialCamera = null, registerAsShared = true, onMapCreated =
     map.addControl(new maplibregl.NavigationControl(), 'top-left')
     // 現在地ボタン: タップで現在地へ移動し、追従し続ける (ユーザー指示 2026-12-20、
     // 全閲覧地図共通)。追従中はユーザーが手で地図を動かすと止まる（標準挙動）。
-    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), 'bottom-right')
+    const geolocateControl = new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true })
+    map.addControl(geolocateControl, 'bottom-right')
+    // デバイスの向き（コンパス方位）を現在地マーカーにコーン（扇形）で表示する
+    // （ユーザー指示 2026-12-20）。iOS は現在地ボタン押下時に許可を求める。
+    // 許可が無い・非対応なら従来どおり点のみ。
+    const detachHeadingCone = attachHeadingCone(map, geolocateControl)
 
     mapInstanceRef.current = map
     if (registerAsShared) setMapInstance(map)
@@ -504,6 +510,7 @@ function MapView({ initialCamera = null, registerAsShared = true, onMapCreated =
     return () => {
       ro.disconnect()
       if (roTimer) clearTimeout(roTimer)
+      detachHeadingCone()
       map.remove()
       mapInstanceRef.current = null
       loadedRef.current = false
