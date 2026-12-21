@@ -181,7 +181,7 @@ describe('公開マップのURLをコピー', () => {
     const defaultBookKey = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
       .find((b) => b.id === 'default')?.bookKey
     expect(writeText).toHaveBeenCalledWith(
-      `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
+      `https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
     )
     expect(await screen.findByText('公開マップのURLをコピーしました')).toBeTruthy()
   })
@@ -483,7 +483,7 @@ describe('同期実行', () => {
 
     const defaultBookKey = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY))
       .find((b) => b.id === 'default')?.bookKey
-    const url = `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
+    const url = `https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
     // (2026-12-18 コンパクト化) 結果パネルには URL全文のリンクは出ず、
     // バナー内の「リンクをコピー」ボタンだけが出る
     await screen.findByRole('button', { name: 'リンクをコピー' })

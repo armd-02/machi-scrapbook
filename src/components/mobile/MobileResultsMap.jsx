@@ -287,6 +287,7 @@ const BOOKLET_POINT_LAYER_DEF = {
   id: 'booklet-polygon-point',
   type: 'circle',
   source: BOOKLET_SOURCE_ID,
+  filter: ['==', ['geometry-type'], 'Point'],
   paint: {
     'circle-radius': 5,
     'circle-color': ['get', 'color'],
@@ -585,7 +586,7 @@ const DEFAULT_KEY_OF = (r) => `${r.type}/${r.id}`
 
 const SEARCH_AREA_SOURCE_ID = 'result-search-area'
 
-function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, searchArea = null, panSelectionOnlyWhenOffscreen = false, clusterPoi = false, fitInitialResults = false, showNavigation = false, polygons = null, onPolygonClick = null, highlightKeys = null }) {
+function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = null, selection = null, results = null, fitPoiDensity = results === null, bbox = null, heightStorageKey = null, fillHeight = false, keyOf = DEFAULT_KEY_OF, center = null, searchArea = null, panSelectionOnlyWhenOffscreen = false, fitInitialResults = false, showNavigation = false, polygons = null, onPolygonClick = null, highlightKeys = null }) {
   const { state } = useApp()
   // 検索結果の絞り込み後のデータやメモ帳のデータが渡されていれば優先する。
   const poiResults = results ?? (state.results || [])
@@ -864,11 +865,14 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
         ]
       } else {
         map.addSource(POI_SOURCE_ID, {
-          type: 'geojson', data: EMPTY_FC,
-          ...(clusterPoi && { cluster: true, clusterRadius: 44, clusterMaxZoom: 14 }),
+          // (クラスタ表示) 重なり基準（clusterRadius 44・clusterMaxZoom 14）で
+          // 近いピンを件数クラスタにする。全画面の既定動作（画面ごとの
+          // opt-in は廃止・コードレベルで統一 2026-12-21）。
+          type: 'geojson', data: EMPTY_FC, cluster: true, clusterRadius: 44, clusterMaxZoom: 14,
         })
         for (const layer of [POI_BACKGROUND_LAYER_DEF, POI_ICON_LAYER_DEF, POI_FALLBACK_LAYER_DEF, POI_LABEL_LAYER_DEF]) {
-          map.addLayer(clusterPoi ? { ...layer, filter: ['all', ['!', POI_CLUSTER_FILTER], layer.filter] } : layer)
+          // クラスタポイント（point_count 付き）は個別ピンレイヤには載せない
+          map.addLayer({ ...layer, filter: ['all', ['!', POI_CLUSTER_FILTER], layer.filter] })
         }
         map.addLayer({ ...SELECTED_POI_BACKGROUND, filter })
         map.addLayer({ ...SELECTED_POI_ICON, filter: ['all', HAS_POI_ICON, filter] })
@@ -877,22 +881,20 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
           POI_ICON_LAYER_DEF.id, POI_BACKGROUND_LAYER_DEF.id, POI_FALLBACK_LAYER_DEF.id,
           SELECTED_POI_BACKGROUND.id, SELECTED_POI_ICON.id
         ]
-        if (clusterPoi) {
-          map.addLayer({
-            id: POI_CLUSTER_LAYER,
-            type: 'circle',
-            source: POI_SOURCE_ID,
-            filter: POI_CLUSTER_FILTER,
-            paint: {
-              'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 50, 25],
-              'circle-color': '#854c20',
-              'circle-stroke-color': '#fffdf7',
-              'circle-stroke-width': 2,
-            },
-          })
-          map.addLayer(POI_CLUSTER_COUNT)
-          clickableLayers.push(POI_CLUSTER_LAYER)
-        }
+        map.addLayer({
+          id: POI_CLUSTER_LAYER,
+          type: 'circle',
+          source: POI_SOURCE_ID,
+          filter: POI_CLUSTER_FILTER,
+          paint: {
+            'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 50, 25],
+            'circle-color': '#854c20',
+            'circle-stroke-color': '#fffdf7',
+            'circle-stroke-width': 2,
+          },
+        })
+        map.addLayer(POI_CLUSTER_COUNT)
+        clickableLayers.push(POI_CLUSTER_LAYER)
         // (写真ピン) カメラ確定時（moveend）に、新たに表示範囲へ入った施設ピン
         // の写真を解決する。新規解決対象が無ければ何もしない（ setData しない）。
         // setData 自身はカメラを動かさないため、moveend → 更新のループにはならない。
@@ -921,7 +923,8 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
       clickableLayers = clickableLayers.concat(BOOKLET_CLICKABLE_LAYERS)
       map.addLayer(CENTER_MARKER_DOT_DEF)
       map.on('mouseenter', clickableLayers, () => {
-        if (clusterPoi || onMarkerClickRef.current || onPolygonClickRef.current) map.getCanvas().style.cursor = 'pointer'
+        // クラスタは常時クリック可能（タップでズームイン）のためポインター表示
+        map.getCanvas().style.cursor = 'pointer'
       })
       map.on('mouseleave', clickableLayers, () => {
         map.getCanvas().style.cursor = ''
@@ -929,7 +932,9 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
       // 重なったレイヤをタップしても選択は1回にする。
       map.on('click', clickableLayers, async (event) => {
         const feature = event.features?.[0]
-        if (clusterPoi && feature?.layer.id === POI_CLUSTER_LAYER && feature.geometry.type === 'Point') {
+        // (クラスタ表示) クラスタのタップは展開ズーム（カード連動はしない。
+        // 個別ピンをタップしたときのカード連動は下記の既存経路のまま）
+        if (feature?.layer?.id === POI_CLUSTER_LAYER && feature.geometry.type === 'Point') {
           try {
             const zoom = await map.getSource(POI_SOURCE_ID).getClusterExpansionZoom(feature.properties.cluster_id)
             if (mapRef.current === map) map.easeTo({ center: feature.geometry.coordinates, zoom })

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import PublicFacilityMap, { bookletDetailUrl, bookletMapUrl } from '../PublicFacilityMap'
+import PublicFacilityMap, { bookletMapUrl } from '../PublicFacilityMap'
 import { fetchPublicBooks, fetchPublicBookMemos } from '../../../utils/scrapbookApi'
 
 vi.mock('../../../utils/scrapbookApi', () => ({
@@ -63,8 +63,8 @@ it('userid 付きの公開マップでは施設単位のピンを従来どおり
   fireEvent.click(await screen.findByRole('button', { name: 'テストカフェ' }))
   const info = screen.getByRole('region', { name: '施設情報' })
   expect(within(info).getAllByRole('link', { name: /作者[AB]/ }).map((link) => link.getAttribute('href')).sort()).toEqual([
-    '/scrapbooks/?userid=%E4%BD%9C%E8%80%85A&book_key=one',
-    '/scrapbooks/?userid=%E4%BD%9C%E8%80%85B&book_key=two',
+    '/map/?userid=%E4%BD%9C%E8%80%85A&book_key=one',
+    '/map/?userid=%E4%BD%9C%E8%80%85B&book_key=two',
   ])
 
   fireEvent.click(screen.getByRole('button', { name: '検索' }))
@@ -111,8 +111,13 @@ it('引数なしの公開マップでは施設ではなく冊子をピンとカ�
   expect(screen.getByRole('status').textContent).toContain('公開中の全2冊子')
   expect(screen.getByRole('status').textContent).toContain('合計2件')
 
-  // ピンタップで一覧の該当カードが選択状態になり、カードへスクロールする
+  expect(list.classList.contains('pm-window')).toBe(true)
+  fireEvent.click(within(list).getByRole('button', { name: '公開スクラップブックを折りたたむ' }))
+  expect(list.getAttribute('data-collapsed')).toBe('true')
+
+  // ピンタップで一覧が開き、該当カードへスクロールする
   fireEvent.click(within(map).getByRole('button', { name: '喫茶店' }))
+  expect(list.getAttribute('data-collapsed')).toBe('false')
   const selectedCard = list.querySelector('[data-booklet-key="one"]')
   expect(selectedCard?.className).toContain('ring-2')
   expect(scrollSpy).toHaveBeenCalled()
@@ -158,16 +163,10 @@ it('件数表示はヘッダー直下に固定され、検索パネルの開閉�
   expect(countRow.textContent).toContain('該当施設 1件')
 })
 
-it('冊子の詳細リンクは既存の /scrapbooks/ 直接詳細モードと同じ形式になる', () => {
-  expect(bookletDetailUrl({ userid: '作者A', key: 'one' })).toBe('/scrapbooks/?userid=%E4%BD%9C%E8%80%85A&book_key=one')
-  expect(bookletDetailUrl({ userid: null, key: 'one' })).toBeNull()
-  expect(bookletDetailUrl({ userid: '作者A', key: '' })).toBeNull()
-  expect(bookletDetailUrl(null)).toBeNull()
-})
-
 it('冊子ポリゴンの遷移先 URL はその冊子だけの公開マップ（施設単位表示）になる', () => {
   expect(bookletMapUrl({ userid: '作者A', key: 'one' })).toBe('/map/?userid=%E4%BD%9C%E8%80%85A&book_key=one')
   expect(bookletMapUrl({ userid: null, key: 'one' })).toBeNull()
+  expect(bookletMapUrl({ userid: '作者A', key: '' })).toBeNull()
   expect(bookletMapUrl(null)).toBeNull()
 })
 
@@ -264,7 +263,7 @@ it('施設モード: 近くの登録済みウェイは1本のピンに束ねら�
 
   // 掲載冊子フッターは全構成ウェイの冊子の和集合（重複除去で1件）
   expect(within(info).getByText('掲載されている冊子')).toBeTruthy()
-  const bookLinks = [...info.querySelectorAll('a')].filter((a) => (a.getAttribute('href') || '').startsWith('/scrapbooks/'))
+  const bookLinks = [...info.querySelectorAll('a')].filter((a) => (a.getAttribute('href') || '').startsWith('/map/'))
   expect(bookLinks).toHaveLength(1)
   expect(bookLinks[0].textContent).toBe('歩道メモ（作者A）')
 

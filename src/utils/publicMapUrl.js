@@ -1,5 +1,5 @@
 /**
- * 公開マップ（/map/）のURLを作る。
+ * 個別の公開マップまたはユーザーの公開冊子一覧のURLを作る。
  *
  * - userid: OSM ユーザーID（メールアドレス形式は不可）。
  * - book: ブックオブジェクト（{ name, bookKey }）を渡す。bookKey があれば
@@ -20,5 +20,6 @@ export function publicMapUrl(userId, book) {
   } else if (bookName !== '') {
     param = `&book=${encodeURIComponent(bookName)}`
   }
-  return `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=${encodeURIComponent(id)}${param}`
+  const path = param ? '/map/' : '/scrapbooks/'
+  return `https://machi-scrapbook.openacrossbase.net${path}?userid=${encodeURIComponent(id)}${param}`
 }

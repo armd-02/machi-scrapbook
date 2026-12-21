@@ -325,7 +325,7 @@ describe('公開地図URL（ピースJ、2026-12-18 コンパクト化）', () =
     )
     fireEvent.click(copyBtn())
     await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith(urlOf('user1') + '&book_key=key-public'))
+      expect(writeText).toHaveBeenCalledWith('https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book_key=key-public'))
   })
 
   it('userId が無い・空の場合はボタンが出ない', () => {

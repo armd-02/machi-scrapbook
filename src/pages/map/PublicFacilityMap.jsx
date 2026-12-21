@@ -18,6 +18,7 @@ import { bookletPolygonsGeoJSON } from '../../utils/bookletPolygons'
 import { geocode } from '../../utils/geo'
 import PublicDiscoveryNav from './PublicDiscoveryNav'
 import { PublicMapMenu, ExploreBookCard, useBookRatings } from './PublicMapPage'
+import FacilityListHandle from './FacilityListHandle'
 import ScrapbookHeaderLayout from '../../components/ScrapbookHeaderLayout'
 
 const mapContext = { state: createInitialState() }
@@ -92,17 +93,7 @@ async function loadFacilities(owner, bookKey) {
   return { facilities: [...facilities.values()], failures, book: bookKey ? groups[0] : null }
 }
 
-/**
- * 冊子の既存詳細表示（/scrapbooks/ の詳細・PublicMapPage の直接詳細モード）への URL。
- * 所有者（userid）または冊子キー（key）がなければ null（詳細ページを開けない）。
- * テストしやすいよう component の外に置いてある
- */
-export function bookletDetailUrl(group) {
-  if (!group?.userid || !group?.key) return null
-  return `/scrapbooks/?${new URLSearchParams({ userid: group.userid, book_key: group.key })}`
-}
-
-// 冊子ポリゴンタップの遷移先: その冊子だけの公開マップ（施設単位表示）
+// 冊子カードとポリゴンから開く個別の公開マップ。
 export function bookletMapUrl(group) {
   if (!group?.userid || !group?.key) return null
   return `/map/?${new URLSearchParams({ userid: group.userid, book_key: group.key })}`
@@ -178,7 +169,7 @@ function BundleInfoCard({ bundle, members = [], onClose, footer = null }) {
  *   冊子を表示できますか？」）。地図は冊子単位のピン（代表座標は収載施設の
  *   重心）、一覧は冊子カード（ExploreBookCard・/scrapbooks/ の探索一覧と
  *   同じカード。評価ボタンも共用）。冊子を選ぶと既存の冊子詳細表示
- *   （/scrapbooks/?userid=&book_key=）へ進む。冊子一覧の「正」は
+ *   （/map/?userid=&book_key=）へ進む。冊子一覧の「正」は
  *   /scrapbooks/ の探索一覧で、このページは同じ API（books.php）と
  *   同じカードコンポーネントを使う地理的な入口。
  * - **userid / book_key あり（施設モード）**: その範囲の公開施設を
@@ -210,7 +201,7 @@ export default function PublicFacilityMap() {
   const [selectedBookletKey, setSelectedBookletKey] = useState(null)
   const [bookletSort, setBookletSort] = useState('none')
   const [bookletRatedOnly, setBookletRatedOnly] = useState(false)
-  const [bookletListOpen, setBookletListOpen] = useState(true)
+  const [bookletListCollapsed, setBookletListCollapsed] = useState(false)
   const bookletListRef = useRef(null)
   // 冊子カードの評価は /scrapbooks/ 探索一覧と同じフック（ratings.php へ登録し
   // サーバー返答の平均・件数・自分の評価を即反映）
@@ -333,7 +324,7 @@ export default function PublicFacilityMap() {
       {selected.books.map((book) => (
         <li key={JSON.stringify([book.userid, book.key])}>
           <a className="inline-block break-words py-1 text-[var(--book-ink)] underline"
-            href={`/scrapbooks/?${new URLSearchParams({ userid: book.userid, book_key: book.key })}`}>
+            href={bookletMapUrl(book)}>
             {book.book ?? '名称なし'}（{book.userid}）
           </a>
         </li>
@@ -345,23 +336,14 @@ export default function PublicFacilityMap() {
   // 冊子のピンタップ: 一覧の該当カードへスクロールして選択状態にする
   // （施設モードのピンタップ → 施設カードと同じ双方向の選択）
   useEffect(() => {
-    if (!bookMode || selectedBookletKey == null || !bookletListOpen) return
+    if (!bookMode || selectedBookletKey == null || bookletListCollapsed) return
     bookletListRef.current
       ?.querySelector(`[data-booklet-key="${CSS.escape(selectedBookletKey)}"]`)
       ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [bookMode, selectedBookletKey, bookletListOpen, filteredBooklets])
+  }, [bookMode, selectedBookletKey, bookletListCollapsed, filteredBooklets])
 
-  // 冊子を選ぶ → 既存の冊子詳細表示（/scrapbooks/ の詳細）へ進む。
-  // 所有者不明の冊子は詳細ページ（userid 必須）を開けないため何もしない
   const openBooklet = (group) => {
-    if (!group?.userid || !group?.key) return
-    window.location.href = `/scrapbooks/?${new URLSearchParams({ userid: group.userid, book_key: group.key })}`
-  }
-
-  // 冊子ポリゴンのタップ: その冊子だけの公開マップ（施設単位表示）へ切り替える
-  // （2026-12-17 ユーザー依頼）。所有者不明の冊子は切り替え先 URL が作れないため何もしない
-  const openBookletMapFromPolygon = (props) => {
-    const url = bookletMapUrl({ userid: props?.userid, key: props?.key })
+    const url = bookletMapUrl(group)
     if (url) window.location.href = url
   }
 
@@ -468,61 +450,59 @@ export default function PublicFacilityMap() {
           </form>
           {placeMessage && <p role="status" className="pb-2 text-sm">{placeMessage}</p>}
         </div>
-        <main className="relative min-h-0 flex-1">
-          {data ? (
-            <MobileResultsMap fillHeight clusterPoi fitInitialResults showNavigation results={mapResults}
-              polygons={bookMode ? bookletPolygons : null}
-              onPolygonClick={bookMode ? openBookletMapFromPolygon : null}
-              onMapReady={setMap}
-              onMarkerClick={bookMode
-                ? (result) => {
-                  if (result?.type !== 'booklet') return
-                  setSelectedBookletKey(result.id)
-                  setBookletListOpen(true)
-                }
-                : setSelected} />
-          ) : (
-            <div className="grid h-full place-items-center bg-slate-50 text-sm text-slate-600">
-              {error || '地図を準備しています…'}
-            </div>
-          )}
-          {bookMode && booklets != null && (
-            /* 冊子カード一覧（/scrapbooks/ の探索一覧と同じ ExploreBookCard）。
-               ピンタップまたは開閉ボタンで表示を切り替える */
-            <section aria-label="公開スクラップブック一覧" className="absolute inset-x-1 bottom-8 z-10 mx-auto max-w-md rounded-xl border border-slate-200 bg-white/95 shadow-lg">
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5">
-                <span className="text-xs font-semibold text-slate-700">公開スクラップブック {filteredBooklets.length.toLocaleString()}冊</span>
-                <button type="button" aria-expanded={bookletListOpen} aria-controls="pm-booklet-list"
-                  onClick={() => setBookletListOpen((open) => !open)}
-                  className="min-h-8 rounded-lg border border-slate-200 px-2 text-xs text-slate-600 hover:bg-slate-50">
-                  {bookletListOpen ? '一覧を閉じる' : '一覧を開く'}
-                </button>
+        <main className="relative flex min-h-0 flex-1 flex-col">
+          <div className="public-map-pane--full">
+            {data ? (
+              <MobileResultsMap fillHeight fitInitialResults showNavigation results={mapResults}
+                polygons={bookMode ? bookletPolygons : null}
+                onPolygonClick={bookMode ? openBooklet : null}
+                onMapReady={setMap}
+                onMarkerClick={bookMode
+                  ? (result) => {
+                    if (result?.type !== 'booklet') return
+                    setSelectedBookletKey(result.id)
+                    setBookletListCollapsed(false)
+                  }
+                  : setSelected} />
+            ) : (
+              <div className="grid h-full place-items-center bg-slate-50 text-sm text-slate-600">
+                {error || '地図を準備しています…'}
               </div>
-              {ratingError != null && (
-                <p role="alert" className="px-3 pb-1 text-xs text-red-600">評価を登録できませんでした: {ratingError}</p>
-              )}
-              {bookletListOpen && (
-                <div id="pm-booklet-list" ref={bookletListRef} className="max-h-[45dvh] overflow-y-auto px-2 pb-2">
-                  {filteredBooklets.length === 0 ? (
-                    <p className="px-1 py-3 text-center text-sm text-slate-500">該当する冊子がありません</p>
-                  ) : (
-                    <ul className="card-grid">
-                      {filteredBooklets.map((group) => (
-                        <li key={group.key} data-booklet-key={group.key}
-                          className={group.key === selectedBookletKey ? 'rounded-xl ring-2 ring-primary-500' : undefined}>
-                          <ExploreBookCard
-                            group={group}
-                            ratingSubmitting={ratingInFlightKey === group.key}
-                            onRate={(stars) => rateBook(group, stars)}
-                            onSelect={() => openBooklet(group)}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {!!booklets.failures && <p className="px-1 pt-2 text-xs text-amber-700">一部の冊子を取得できませんでした（{booklets.failures}冊）。表示件数が少なくなる場合があります。</p>}
-                </div>
-              )}
+            )}
+          </div>
+          {bookMode && booklets != null && (
+            <section aria-label="公開スクラップブック一覧" className="pm-window" data-collapsed={bookletListCollapsed}>
+              <FacilityListHandle
+                title="公開スクラップブック"
+                listId="pm-booklet-list"
+                count={`${filteredBooklets.length.toLocaleString()}冊`}
+                collapsed={bookletListCollapsed}
+                setCollapsed={setBookletListCollapsed}
+              />
+              <div id="pm-booklet-list" ref={bookletListRef}
+                className="public-map-list-panel min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-3">
+                {ratingError != null && (
+                  <p role="alert" className="pb-2 text-xs text-red-600">評価を登録できませんでした: {ratingError}</p>
+                )}
+                {filteredBooklets.length === 0 ? (
+                  <p className="px-1 py-3 text-center text-sm text-slate-500">該当する冊子がありません</p>
+                ) : (
+                  <ul className="card-grid">
+                    {filteredBooklets.map((group) => (
+                      <li key={group.key} data-booklet-key={group.key}
+                        className={group.key === selectedBookletKey ? 'rounded-xl ring-2 ring-primary-500' : undefined}>
+                        <ExploreBookCard
+                          group={group}
+                          ratingSubmitting={ratingInFlightKey === group.key}
+                          onRate={(stars) => rateBook(group, stars)}
+                          onSelect={() => openBooklet(group)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {!!booklets.failures && <p className="px-1 pt-2 text-xs text-amber-700">一部の冊子を取得できませんでした（{booklets.failures}冊）。表示件数が少なくなる場合があります。</p>}
+              </div>
             </section>
           )}
           {selected && (

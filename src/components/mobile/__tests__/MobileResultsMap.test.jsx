@@ -161,13 +161,19 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
     const src = map._sources.get('results')
     expect(src).toBeTruthy()
     expect(src.type).toBe('geojson')
-    expect(src.cluster).toBeFalsy()
+    // (クラスタ表示) 全画面の既定動作: 重なり基準（clusterRadius 44・
+    // clusterMaxZoom 14）でクラスタ化される（画面ごとの opt-in は廃止済み）
+    expect(src.cluster).toBe(true)
+    expect(src.clusterRadius).toBe(44)
+    expect(src.clusterMaxZoom).toBe(14)
     // heading-cone-fill（現在地の向きコーン）が先に入るので2つ飛ばしで分割代入
     const [,, background, icon, fallback] = map._layers
     expect(map._layers.map((l) => l.id)).toEqual([
       'heading-cone-fill',
       'result-search-area-outline',
       'poi-background', 'poi-icon', 'poi-fallback', 'poi-label', 'poi-selected-background', 'poi-selected-icon', 'poi-selected-label',
+      // (クラスタ表示) クラスタ円＋件数ラベルのレイヤ
+      'poi-cluster', 'poi-cluster-count',
       // (検索の中心マーカー) 距離計算の基準点の専用レイヤ（施設ピンのレイヤより手前）
       'search-center-ring',
       // (冊子ポリゴン) 公開マップの冊子モード用レイヤ（非冊子モードでは空ソースのまま）
@@ -180,7 +186,8 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
       filter: icon.filter,
       paint: { 'circle-color': '#ffffff', 'circle-stroke-width': 2 },
     })
-    expect(fallback.filter).toEqual(['==', ['get', 'icon'], ''])
+    // 通常ピンレイヤにはクラスタポイント除外フィルタが付く
+    expect(fallback.filter).toEqual(['all', ['!', ['has', 'point_count']], ['==', ['get', 'icon'], '']])
 
     // (アイコンピン) 結果がGeoJSONとして設定され、properties.icon に
     // 解決されたアイコン名（施設カードと同じ getFacilityIcon）が付く
@@ -1167,6 +1174,7 @@ describe('MobileResultsMap: 冊子ポリゴン（公開マップ・冊子モー�
     expect(fill.paint['fill-opacity']).toBe(0.15) // 塗りは半透明
     expect(line.paint['line-color']).toEqual(['get', 'color'])
     expect(point.paint['circle-color']).toEqual(['get', 'color'])
+    expect(point.filter).toEqual(['==', ['geometry-type'], 'Point'])
     // ソースには渡された FeatureCollection が入る
     expect(bookletSourceData(map)).toEqual(polygons)
   })

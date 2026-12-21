@@ -15,8 +15,17 @@ installPullToRefreshGuard()
 // モバイルブラウザのページ全体ズーム防止（メインアプリと同じ）
 installPageZoomGuard()
 
+const params = new URLSearchParams(window.location.search)
+const isBookDetail = Boolean(params.get('userid')?.trim()
+  && (params.get('book_key') || params.get('book')))
+const isScrapbookList = window.location.pathname.startsWith('/scrapbooks')
+
+if (isScrapbookList && isBookDetail) {
+  window.history.replaceState(window.history.state, '', `/map/${window.location.search}${window.location.hash}`)
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    {window.location.pathname.startsWith('/scrapbooks') ? <PublicMapPage /> : <PublicFacilityMap />}
+    {isScrapbookList || isBookDetail ? <PublicMapPage /> : <PublicFacilityMap />}
   </React.StrictMode>
 )

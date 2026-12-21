@@ -313,6 +313,7 @@ export default function PublicMapPage() {
     const listUrl = window.location.pathname + window.location.search + window.location.hash
     const navigation = { listUrl, keyword: exploreKeyword, scrollTop }
     const url = new URL(window.location.href)
+    url.pathname = '/map/'
     url.searchParams.set('userid', owner)
     url.searchParams.set('book_key', group.key)
     url.searchParams.delete('book')
@@ -747,10 +748,6 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
             // (公開マップ初期表示) データ範囲／日本全体から開始し、
             // 大阪（DEFAULT_CENTER）の一瞬の表示を防ぐ（2026-12-18 指示）
             fitInitialResults
-            // (公開マップのクラスタ表示) 重なり基準でクラスタ化（clusterRadius 44・
-            // clusterMaxZoom 14）。ズーム10未満でも近いピンが件数クラスタになる
-            //（ユーザー依頼 2026-12-20）
-            clusterPoi
           />
         </div>
       )}

@@ -88,12 +88,6 @@ export default function CollapsibleResultsMap({
   // （DEFAULT_CENTER）。公開スクラップマップだけで true を渡し、大阪の一瞬の
   // 表示を防ぐ（ユーザー依頼 2026-12-18）。検索結果・メモ帳等は従来どおり。
   fitInitialResults = false,
-  // (クラスタ表示) true のとき、重なり基準（clusterRadius）で
-  // 近いピンを件数クラスタにする（MobileResultsMap の clusterPoi をそのまま
-  // 透過）。ズーム10未満でも近いアイコンがクラスタになる。公開スクラップ
-  // マップ（PublicMapPage）とスクラップブックのマップ（MemochoSection）が
-  // true を渡す。検索結果マップ等は従来どおり。
-  clusterPoi = false,
 }) {
   const [visible, setVisible] = useState(collapsible ? initiallyOpen : true)
   const [maximized, setMaximized] = useState(false)
@@ -227,8 +221,6 @@ export default function CollapsibleResultsMap({
             highlightKeys={highlightKeys}
             // (公開マップ初期表示) 初期カメラをデータ範囲／日本全体にする
             fitInitialResults={fitInitialResults}
-            // (公開マップのクラスタ表示) 重なり基準のクラスタリングを有効化
-            clusterPoi={clusterPoi}
             // (このエリアで再検索) ボタン用の地図インスタンスを保持
             onMapReady={handleMapReady}
             // (検索の中心マーカー) 距離計算の基準点を渡す（渡さないとマーカーは出ない）

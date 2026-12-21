@@ -251,16 +251,16 @@ describe('CollapsibleResultsMap: 公開マップ初期表示（fitInitialResults
   })
 })
 
-describe('CollapsibleResultsMap: 公開マップのクラスタ表示（clusterPoi prop）', () => {
+describe('CollapsibleResultsMap: クラスタ表示（既定動作・画面ごとの opt-in 廃止）', () => {
   beforeEach(() => {
     if (mockState.api) mockState.api.resetState()
   })
   afterEach(() => cleanup())
 
-  it('clusterPoi を渡すと results ソースが重なり基準でクラスタ化される（clusterRadius 44・clusterMaxZoom 14）', async () => {
+  it('results ソースが重なり基準でクラスタ化される（clusterRadius 44・clusterMaxZoom 14）', async () => {
     render(
       <Provider>
-        <CollapsibleResultsMap results={[poiA]} initiallyOpen clusterPoi />
+        <CollapsibleResultsMap results={[poiA]} initiallyOpen />
       </Provider>
     )
     // ソース／レイヤは地図の load 後（非同期）に追加される
@@ -281,7 +281,7 @@ describe('CollapsibleResultsMap: 公開マップのクラスタ表示（clusterP
     expect(icon.filter).toEqual(['all', ['!', ['has', 'point_count']], ['!=', ['get', 'icon'], '']])
   })
 
-  it('clusterPoi を渡さないと（検索結果マップ等は従来どおり）クラスタ無効のまま', async () => {
+  it('検索結果マップ（従来はクラスタ無効）でも同様にクラスタが有効（コードレベルで統一）', async () => {
     render(
       <Provider>
         <CollapsibleResultsMap results={[poiA]} initiallyOpen />
@@ -292,7 +292,7 @@ describe('CollapsibleResultsMap: 公開マップのクラスタ表示（clusterP
     })
     const map = mockState.api._state.maps[0]
     const src = map._sources.get('results')
-    expect(src.cluster).toBeFalsy()
-    expect(map._layers.map((l) => l.id)).not.toContain('poi-cluster')
+    expect(src.cluster).toBe(true)
+    expect(map._layers.map((l) => l.id)).toContain('poi-cluster')
   })
 })

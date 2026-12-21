@@ -819,7 +819,7 @@ describe('探索モード（userid なし）', () => {
 
   it('冊子のURLを作り、再読み込みとブラウザの戻る・進むに対応する', async () => {
     mockFetch({ books: [makeBook()], memos: [makeMemo()] })
-    setUrl('/map/')
+    setUrl('/scrapbooks/')
     const page = render(<PublicMapPage />)
     const card = await screen.findByText(BOOK)
     fireEvent.change(screen.getByRole('textbox', { name: '冊子名・説明文・所有者で絞り込む' }), {
@@ -828,6 +828,7 @@ describe('探索モード（userid なし）', () => {
     screen.getByRole('main').scrollTop = 75
     fireEvent.click(card.closest('button'))
 
+    expect(window.location.pathname).toBe('/map/')
     expect(window.location.search).toBe(`?userid=u1&book_key=${BOOK_KEY}`)
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
     page.unmount()
@@ -838,9 +839,11 @@ describe('探索モード（userid なし）', () => {
     const filter = await screen.findByRole('textbox', { name: '冊子名・説明文・所有者で絞り込む' })
     expect(filter.value).toBe(BOOK)
     expect(screen.getByRole('main').scrollTop).toBe(75)
+    expect(window.location.pathname).toBe('/scrapbooks/')
     expect(window.location.search).toBe('')
     window.history.forward()
     expect(await screen.findByText('テスト珈琲店')).toBeTruthy()
+    expect(window.location.pathname).toBe('/map/')
     expect(window.location.search).toBe(`?userid=u1&book_key=${BOOK_KEY}`)
   })
 
