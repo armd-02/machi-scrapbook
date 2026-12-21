@@ -1170,8 +1170,9 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     const kerbCard = document.getElementById('barrier-free-card-node/3002')
     expect(within(kerbCard).getAllByText('縁石')).toHaveLength(1)
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
-    expect(screen.getByText('2件中、2件を表示')).toBeTruthy()
+    expect(screen.getByText('全2件')).toBeTruthy()
 
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     // 検索タブ・一覧タブの2つで凡例が描画される（その他タブの場所ブロックは店名→座標サブタブ表示時のみ）
     expect(screen.getAllByText('凡例')).toHaveLength(2)
   }, IT_TIMEOUT)
@@ -1232,7 +1233,7 @@ describe('バリアフリー検索: 成功時は一覧タブへ自動切替（�
     const kerbCard = document.getElementById('barrier-free-card-node/3004')
     expect(within(kerbCard).getAllByText('縁石')).toHaveLength(1)
     expect(within(kerbCard).queryByText('縁石（未記録）')).toBeNull()
-    expect(screen.getByText('2件中、2件を表示')).toBeTruthy()
+    expect(screen.getByText('全2件')).toBeTruthy()
 
     // (#xx) セクション検索後に検索タブへ戻ると、一般向けトップが表示される
     clickTab('検索')

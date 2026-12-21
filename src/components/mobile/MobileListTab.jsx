@@ -26,6 +26,7 @@ import BarrierFreeBundleCard from './BarrierFreeBundleCard'
 import { facilityName, hasFacilityName } from '../../utils/facilityLabels'
 import { kerbDetailLabel } from '../../utils/barrierFree'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
+import { useCardListSnap } from '../../hooks/useCardListSnap'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import BookEditForm from './BookEditForm'
@@ -60,15 +61,6 @@ import { getCmmOsmSession, startCmmOsmLogin } from '../../utils/cmmOsmSession'
 
 const MAX_CARDS = 2000
 
-function scrollResultCard(list, cardId) {
-  const card = list?.ownerDocument.getElementById(cardId)
-  if (!card || !list.contains(card)) return
-  const cardBounds = card.getBoundingClientRect()
-  const listBounds = list.getBoundingClientRect()
-  const top = list.scrollTop + cardBounds.top - listBounds.top - (list.clientHeight - cardBounds.height) / 2
-  list.scrollTo?.({ top, behavior: 'smooth' })
-}
-
 // (このエリアで再検索) 地図の表示範囲（bboxOverride）で新しい検索を実行する。
 // POI検索・バリアフリー検索の共通ハンドラ。
 // status が 'loading' の間は何かをしない。criteria の検証が失敗した場合は
@@ -95,35 +87,11 @@ function useResearchArea(search) {
 
 export default function MobileListTab() {
   const { state } = useApp()
-  return state.resultKind === 'barrier_free' ? <BarrierFreeMobileList /> : <PoiMobileList />
+  const barrierFree = state.resultKind === 'barrier_free'
+  return <ResultList key={String(barrierFree)} barrierFree={barrierFree} />
 }
 
-/**
- * (折りたたみフィルタバー) 絞り込みの見出しトグル。スクラップブック・公開マップの
- * フィルタバーと同じ構成。折りたたみ中でも
- * 条件が有効なことが分かるよう、有効条件の要約（filterSummary）を小さく添える。
- */
-function FilterToggleButton({ open, active, summary, onToggle }) {
-  return (
-    <button
-      type="button"
-      aria-expanded={open}
-      onClick={onToggle}
-      className="flex min-h-11 w-full items-center gap-2 rounded-b-md border-t border-[#eadfc6] px-3 text-left text-sm font-semibold text-slate-700 hover:bg-primary-100 aria-expanded:bg-[#faf2df] focus-visible:outline-primary-500"
-    >
-      <MemoIcon name="filter" />
-      <span className="shrink-0">絞り込み</span>
-      {active && (
-        <span className="min-w-0 truncate rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900" title={summary}>
-          {summary || '絞り込み中'}
-        </span>
-      )}
-      <span className="ml-auto shrink-0" aria-hidden="true">{open ? '▾' : '▸'}</span>
-    </button>
-  )
-}
-
-function PoiMobileList() {
+function ResultList({ barrierFree }) {
   const { state, dispatch } = useApp()
   const { results, status, resultFilters, searchSource, resultSample, resultCompound, resultContext } = state
   const { books, create: createBook, rename: renameBook, remove: removeBook, setDescription: setBookDescription, setTheme: setBookTheme } = useScrapbooks()
@@ -134,7 +102,7 @@ function PoiMobileList() {
   const [activeTool, setActiveTool] = useState(null)
   const targetBookId = books.some((book) => book.id === selectedRegistrationBookId)
     ? selectedRegistrationBookId
-    : ''
+    : barrierFree ? DEFAULT_BOOK_ID : ''
   // (#77 第1段階-2) ローカル施設追加フローの開閉状態。
   // 入口ボタン（一覧上部の固定領域）から開く。
   const [addLocalOpen, setAddLocalOpen] = useState(false)
@@ -158,25 +126,27 @@ function PoiMobileList() {
 
   // カードの距離表示の基準点: 並び順（距離の近い順）と同じ検索範囲の中心。
   // (#xx) 自治体の代表点（bbox.center）があればそれを、なければ bbox 中心
-  const searchCenter = searchCenterOf(state.bbox)
+  const searchCenter = useMemo(() => searchCenterOf(state.bbox), [state.bbox])
 
   // (#73 U2) 保存フィードバックのトースト（約3秒で自動消滅）。
   // 取得バナーのトースト（StatusBanner）と同じ fixed＋自動消滅のパターンを倣う。
   const [memoToast, setMemoToast] = useOperationNotice()
   // (registration-sync-flow-review) 保存のおともに同期の案内を添える: 公開冊子なら
-  // 「公開地図へ反映」で反映できることを、非公開冊子なら公開マップには反映されないことを
+  // 「同期」で反映できることを、非公開冊子なら公開マップには反映されないことを
   // 示す（非公開冊子への登録は同期不要であることが誤解なく伝わる）。
   const syncHint = (book) => (book?.public === true
-    ? '。「公開地図へ反映」で公開マップに反映できます'
+    ? '。「同期」で公開マップに反映できます'
     : '。非公開の冊子なので公開マップには反映されません')
   const handleMemoAdded = (bookName) =>
     setMemoToast({ kind: 'success', transient: true, message: bookName ? `『${bookName}』に保存しました${syncHint(targetBook)}` : '保存しました' })
   const handleMemoFailed = () =>
     setMemoToast({ kind: 'error', message: '保存できませんでした。容量不足の可能性があります' })
 
-  // 縁石の高さ絞り込み（kerbHeight）はバリアフリー一覧専用なので、
-  // 施設一覧では 'any' に固定して適用しない（旧BF検索の残値で全件が消えるのを防ぐ）
-  const poiFilters = useMemo(() => ({ ...resultFilters, kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' }), [resultFilters])
+  // 別の検索画面で指定した条件を持ち込まない。
+  const listFilters = useMemo(() => barrierFree
+    ? { ...resultFilters, catFilter: null, purposeFilter: '', cuisine: '', genres: null, wifi: 'all', wiki: 'all', power: 'all', wheelchair: 'all' }
+    : { ...resultFilters, kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' },
+  [barrierFree, resultFilters])
 
   // (#44) カテゴリ選択は表示フィルタ（resultFilters.catFilter）として扱う。
   // 選択肢はカードに現れる施設タイプラベル（日本語）で、検索フォームのカテゴリとは独立。
@@ -186,28 +156,39 @@ function PoiMobileList() {
 
   // (#44) PCのResultsPanelと共通のフィルタロジック（resultFilters.js）を使う
   const filtered = useMemo(
-    () => applyResultFilters(results, poiFilters),
-    [results, poiFilters]
+    () => applyResultFilters(results, listFilters),
+    [results, listFilters]
   )
-  const filtersActive = hasActiveFilters(poiFilters)
+  const filtersActive = hasActiveFilters(listFilters)
+  // 検索目的と並び順は、利用者が一覧で追加した絞り込みには含めない。
+  const hasExtraFilters = hasActiveFilters({ ...listFilters, purposeFilter: '', sortDir: 'none' })
 
   // 有効な絞り込みを一覧の件数欄で確認できるようにする。
-  const poiFilterSummary = [
-    (poiFilters.nameFilter || '').trim() && `キーワード「${poiFilters.nameFilter.trim()}」`,
-    poiFilters.wifi !== 'all' && 'Wi-Fi',
-    poiFilters.wiki !== 'all' && 'Wiki',
-    poiFilters.power !== 'all' && '電源',
-    poiFilters.wheelchair !== 'all' && '車椅子',
-    Array.isArray(poiFilters.genres) && (poiFilters.genres.length
-      ? `ジャンル: ${genreLabelOf(poiFilters.genres[0])}` + (poiFilters.genres.length > 1 ? ` ほか${poiFilters.genres.length - 1}件` : '')
+  const filterSummary = barrierFree ? [
+    (resultFilters.nameFilter || '').trim() && `キーワード「${resultFilters.nameFilter.trim()}」`,
+    resultFilters.typeFilter && resultFilters.typeFilter !== 'all'
+      && `要素種別: ${resultFilters.typeFilter === 'way' ? '線' : '点'}`,
+    resultFilters.kerbHeight && resultFilters.kerbHeight !== 'any' && '縁石の高さ',
+    resultFilters.wheelchairState && resultFilters.wheelchairState !== 'all' && '車椅子の状況',
+    resultFilters.tactile && resultFilters.tactile !== 'all' && '点字ブロック',
+    resultFilters.bfOnly === true && 'バリアフリー要素あり',
+  ].filter(Boolean).join('・') : [
+    (listFilters.nameFilter || '').trim() && `キーワード「${listFilters.nameFilter.trim()}」`,
+    listFilters.wifi !== 'all' && 'Wi-Fi',
+    listFilters.wiki !== 'all' && 'Wiki',
+    listFilters.power !== 'all' && '電源',
+    listFilters.wheelchair !== 'all' && '車椅子',
+    Array.isArray(listFilters.genres) && (listFilters.genres.length
+      ? `ジャンル: ${genreLabelOf(listFilters.genres[0])}` + (listFilters.genres.length > 1 ? ` ほか${listFilters.genres.length - 1}件` : '')
       : 'ジャンル: 選択なし'),
-    poiFilters.cuisine && `料理: ${cuisineLabelOf(poiFilters.cuisine)}`,
-    poiFilters.sortDir !== 'none' && '並び順変更',
+    listFilters.cuisine && `料理: ${cuisineLabelOf(listFilters.cuisine)}`,
+    listFilters.sortDir !== 'none' && '並び順変更',
   ].filter(Boolean).join('・')
 
   const narrowing = filtersActive && filtered.length < (results || []).length
   const { place, subject } = resultContext ?? {}
-  const resultTitle = `${place ? place + 'の' : ''}${subject ? `「${subject}」` : ''}検索結果`
+  const titleSubject = barrierFree ? 'バリアフリー' : subject
+  const resultTitle = `${place ? place + 'の' : ''}${titleSubject ? `「${titleSubject}」` : ''}検索結果`
   const totalLabel = `全${(results || []).length.toLocaleString()}件`
   const resultCount = narrowing ? `${totalLabel}中、${filtered.length.toLocaleString()}件を表示` : totalLabel
   const hasResults = status === 'success' && (results || []).length > 0
@@ -269,7 +250,7 @@ function PoiMobileList() {
   // 対象になる。未ログインなら OSM 認証へ進み、復帰後の同期は常駐している
   // MemochoSection の復帰エフェクトが実行する。ここでは結果をトーストで表示し、
   // （sync-result-after）同期完了後に反映した冊子一覧（冊子名＋件数）を添える。
-  // 公開冊子が無いときは無効化、同期中は二重押しできないようにする（syncing）。
+  // 公開冊子がなくても取り込み可能。同期中は二重押しできないようにする（syncing）。
   const cmmSync = useCmmSync()
   // (unsynced-indicator) 未同期の変更があるかを同期ボタンに表す。公開冊子が
   // 無いときは表示しない（ユーザー依頼 2026-12-17）。無効化条件は不変
@@ -396,7 +377,15 @@ function PoiMobileList() {
     setBulkDeleteConfirm(false)
     setActiveTool((active) => active === tool ? null : tool)
   }
+  const openAddFacility = () => {
+    if (selecting) openTool(null)
+    setAddLocalOpen(true)
+  }
   const handleFacilitySelect = (item, geometry, options) => {
+    if (barrierFree) {
+      setSelectedBundleKey(null)
+      geometry = barrierFreeToMapGeoJSON([item]).features[0]?.geometry
+    }
     selectFacility(item, geometry, options)
     const key = `${item.type}/${item.id}`
     if (selectedKey !== key && (geometry || (Number.isFinite(item.lon) && Number.isFinite(item.lat)))) {
@@ -408,25 +397,78 @@ function PoiMobileList() {
   const { search } = useSearch()
   const handleResearchArea = useResearchArea(search)
 
-  // 結果マップのピンタップ: カードが表示されているならスクロールして選択する。
-  // カードが非表示（フィルタ除外・MAX_CARDS を超える分）なら何もしない。
-  const handleMarkerSelect = useCallback((result) => {
-    const key = selectPin(result)
-    if (!key) return
-    scrollResultCard(listRef.current, `facility-card-${key}`)
+  const { groups, bundleInfoByKey, wayByKey } = useBarrierGroups(barrierFree ? visible : null, searchCenter)
+  const [selectedBundleKey, setSelectedBundleKey] = useState(null)
+  const bundle = bundleInfoByKey.get(selectedKey)?.bundle
+  const activeBundle = selectedBundleKey && bundleInfoByKey.get(selectedBundleKey)?.bundle
+  const prefix = barrierFree ? 'barrier-free-card' : 'facility-card'
+  const cardId = activeBundle || bundle
+    ? `barrier-free-bundle-card-${(activeBundle || bundle).wayIds.join(',')}`
+    : selectedKey && `${prefix}-${selectedKey}`
+  useCardListSnap(listRef, visible, selection, cardId)
+  const handleMarkerSelect = useCallback((item) => {
+    if (selectPin(item)) setSelectedBundleKey(null)
   }, [selectPin])
 
   const resetFilters = () => {
     // 検索フォームのカテゴリ・目的選択も一緒に解除する（状態の整合性）
-    dispatch({ type: searchFormType, payload: { category: '', purpose: '' } })
-    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: null, purposeFilter: '', sortDir: 'none', cuisine: '', genres: null, wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' })
+    if (!barrierFree) dispatch({ type: searchFormType, payload: { category: '', purpose: '' } })
+    setFilters({ nameFilter: '', typeFilter: 'all', catFilter: null, purposeFilter: '', sortDir: 'none', cuisine: '', genres: null, wifi: 'all', wiki: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' })
+  }
+
+  function renderCard(r) {
+    const key = memochoKeyOf(r)
+    // 一括操作は保存単位と同じく、区間ごとに選択できるようにする。
+    const info = bundleInfoByKey.get(key)
+    if (info && !selecting) {
+      if (!info.primary) return null
+      const ids = info.bundle.wayIds
+      return (
+        <BarrierFreeBundleCard
+          key={`${targetBookId}-${key}`}
+          bundle={info.bundle}
+          ways={ids.map(id => wayByKey.get(id)).filter(Boolean)}
+          registrationBookId={targetBookId}
+          cardId={`barrier-free-bundle-card-${ids.join(',')}`}
+          selected={activeBundle === info.bundle}
+          onSelect={() => {
+            setActiveTool('map')
+            setSelectedBundleKey(current => current === key ? null : key)
+          }}
+        />
+      )
+    }
+    return (
+      <MobileFacilityCard
+        key={`${r.type}/${r.id}`}
+        result={r}
+        distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
+        extraBadges={barrierFree ? barrierFreeBadges(r) : null}
+        cardId={`${prefix}-${r.type}/${r.id}`}
+        registrationBookId={targetBookId}
+        selected={selectedKey === `${r.type}/${r.id}`}
+        showMapThumb
+        onSelect={selecting ? () => toggleChecked(memochoKeyOf(r)) : handleFacilitySelect}
+        selectionOnly={selecting}
+        hideMemoToggle={selecting || !targetBookId}
+        cornerAction={selecting && (
+          <FacilityCardCheckbox
+            label={`${facilityName(r, '（名称無し）')}を追加・削除対象に選ぶ`}
+            checked={checkedKeys.has(memochoKeyOf(r))}
+            onChange={() => toggleChecked(memochoKeyOf(r))}
+          />
+        )}
+        onMemoAdded={handleMemoAdded}
+        onMemoFailed={handleMemoFailed}
+      />
+    )
   }
 
   return (
     <div className="relative h-full flex flex-col scrapbook-bg [container-type:size]">
       {status === 'success' && (
         <WorkspaceHeading title={resultTitle}>
-          {hasResults ? (
+          {hasResults && !barrierFree ? (
             <button type="button" aria-expanded={summaryExpanded}
               className="inline-flex min-h-5 items-center gap-1 rounded hover:bg-primary-100 focus-visible:outline-primary-500"
               onClick={() => setSummaryExpanded((expanded) => !expanded)}>
@@ -438,7 +480,7 @@ function PoiMobileList() {
       )}
       {status === 'success' && resultCompound && (
         <div className="mx-3 mt-2 flex shrink-0 flex-wrap items-center gap-2 text-sm">
-          <strong className="break-all">{resultCompound.place} {resultCompound.term}</strong>
+          {!resultCompound.radius && <strong className="break-all">{resultCompound.place} {resultCompound.term}</strong>}
           {resultCompound.radius && (
             <>
               <span>半径{resultCompound.radius}m</span>
@@ -471,40 +513,47 @@ function PoiMobileList() {
           </div>
           {hasResults && (
             <p className="mt-1">
-              <span aria-hidden="true">↓ </span>検索結果マップで施設の位置を確認し、施設カードの「＋」でスクラップブックに保存できます。
+              <span aria-hidden="true">↓ </span>検索結果マップで施設の位置を確認し、保存先の冊子を選び、施設カードの「＋ 保存」でスクラップブックに保存できます。
             </p>
           )}
         </aside>
       )}
-      {showResultsPanel && (
+      {showResultsPanel ? (
         <WorkspaceToolPanel
           tools={[
             { key: 'map', label: 'マップ' },
-            { key: 'filter', label: '絞り込み', available: hasResults },
+            { key: 'filter', label: '絞り込み', applied: hasExtraFilters, available: hasResults },
             { key: 'select', label: '選択', available: hasResults },
           ]}
           activeTool={activeTool}
           onToolClick={openTool}
         >
           {activeTool === 'map' ? (
-            <CollapsibleResultsMap
-              panelClassName=""
-              collapsible={false}
-              onRequestClose={() => setActiveTool(null)}
-              onViewportChange={handleResultsViewportChange}
-              results={visible}
-              fitPoiDensity
-              showWindowControls
-              onMarkerClick={handleMarkerSelect}
-              selection={selection}
-              // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
-              center={searchCenter}
-              searchArea={state.resultSearchArea}
-              // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
-              // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
-              // state に無い）にはボタンを出さない
-              onResearchArea={searchSource === 'municipality' || resultSample != null || resultCompound ? null : handleResearchArea}
-            />
+            <>
+              <CollapsibleResultsMap
+                kind={barrierFree ? 'barrier_free' : 'poi'}
+                highlightKeys={activeBundle?.wayIds}
+                panelClassName=""
+                collapsible={false}
+                onRequestClose={() => setActiveTool(null)}
+                onViewportChange={handleResultsViewportChange}
+                results={visible}
+                fitPoiDensity={!barrierFree}
+                showWindowControls
+                onMarkerClick={handleMarkerSelect}
+                selection={selection}
+                // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
+                center={searchCenter}
+                searchArea={state.resultSearchArea}
+                // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
+                // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
+                // state に無い）にはボタンを出さない
+                onResearchArea={searchSource === 'municipality' || resultSample != null || resultCompound ? null : handleResearchArea}
+              />
+              {barrierFree && <BarrierFreeLegend twoColumns />}
+            </>
+          ) : hasResults && activeTool === 'filter' && barrierFree ? (
+            <BarrierFreeFilters resultFilters={resultFilters} setFilters={setFilters} resetFilters={resetFilters} />
           ) : hasResults && activeTool === 'filter' ? (
             <WorkspaceFilters
               items={results}
@@ -543,7 +592,7 @@ function PoiMobileList() {
                     <span aria-live="polite" className="text-sm text-slate-700">{selectedItems.length}件選択中</span>
                     <button type="button" onClick={() => setCheckedKeys(new Set(visible.map(memochoKeyOf)))}
                       disabled={visible.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
-                      全て選択
+                      {filtered.length > visible.length ? `表示中の${visible.length.toLocaleString()}件を選択` : '全て選択'}
                     </button>
                     <button type="button" onClick={() => setCheckedKeys(new Set())}
                       disabled={selectedItems.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
@@ -578,7 +627,7 @@ function PoiMobileList() {
             </div>
           ) : null}
         </WorkspaceToolPanel>
-      )}
+      ) : null}
       {hasResults && (
         <div ref={registrationPickerRef} className={`scrap-paper relative mx-3 mt-2 flex shrink-0 items-center gap-2 p-2 ${bookPicker.open ? "z-30" : ""}`}>
           <span className="shrink-0 text-sm font-medium">登録冊子</span>
@@ -588,27 +637,21 @@ function PoiMobileList() {
             aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加"
             onClick={() => { bookPicker.close(); setCreatingBook(true) }}>
             <MemoIcon name="bookAdd" />
-            <span className="memo-tool-label">追加</span>
+            <span className="memo-tool-label">冊子追加</span>
           </button>
-          {/* (design-p4) 操作列の並びは画面間で固定: [冊子選択][追加][反映]。
-              同期（反映）ボタンは常に操作行の最後（右端）。スクラップブック画面
-              （MemochoSection）の操作行と同じ並び。
-          {/* (registration-sync-flow-review) 手動同期（公開地図へ反映）ボタン。スクラップブック
-              画面の操作行と同じ見た目・同じ表記。同期は全公開冊子が対象。公開冊子が無い
-              ときは無効化し、title で理由を出す */}
+          {/* 端末に公開冊子がなくても、サーバーから取り込めるよう同期を許可する。 */}
           <button type="button" className="memo-tool relative w-12 shrink-0 flex-col rounded-lg border border-slate-200 bg-white disabled:opacity-40"
             onClick={runListSyncFlow}
-            disabled={!hasPublicBook || cmmSync.syncing}
-            aria-label={cmmSync.syncing ? '公開地図へ反映中'
-              : (hasPublicBook && unsynced ? '未同期の変更があります。公開地図へ反映' : '公開地図へ反映')}
-            title={cmmSync.syncing ? '公開地図へ反映中'
-              : (hasPublicBook ? (unsynced ? '未同期の変更があります。公開地図へ反映' : '公開地図へ反映') : '公開冊子がありません')}>
+            disabled={cmmSync.syncing}
+            aria-label={hasPublicBook && unsynced ? '未同期の変更があります。同期' : '同期'}
+            aria-busy={cmmSync.syncing}
+            title={hasPublicBook && unsynced ? '未同期の変更があります。同期' : '同期'}>
             {cmmSync.syncing ? (
               <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
             ) : (
               <MemoIcon name="sync" />
             )}
-            <span className="memo-tool-label">{cmmSync.syncing ? '反映中' : '反映'}</span>
+            <span className="memo-tool-label">同期</span>
             {/* (design-fix-unsynced-dot) 未同期の変更があることを表す小さな丸（ドット）。
                 意味はボタン自身の aria-label / title（「未同期の変更があります」）で
                 伝えるため、ドット自体は aria-hidden。絶対配置なので
@@ -642,9 +685,7 @@ function PoiMobileList() {
         <NewBookDialog atLimit={books.length >= MAX_BOOKS} limit={MAX_BOOKS}
           onCreate={createRegistrationBook} onClose={closeNewBook} error={createBookError} />
       )}
-      {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。 */}
-      <AddFacilityFab onClick={() => setAddLocalOpen(true)} />
-      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
+      <div ref={listRef} className={`facility-list ${activeTool === 'map' ? 'with-map' : ''} flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3`}>
         {status === 'idle' && (
           <p className="text-sm text-slate-500 text-center pt-8">
             検索を実行すると、結果がこの一覧に表示されます。
@@ -654,7 +695,7 @@ function PoiMobileList() {
         {status === 'success' && (results || []).length === 0 && (
           <div className="text-center pt-8">
             <p className="text-sm text-slate-500">
-              見つかりませんでした。
+              {barrierFree ? 'この地域ではバリアフリー関連の登録がありません。' : '見つかりませんでした。'}
             </p>
             <p className="text-xs text-slate-500 mt-1">
               OpenStreetMapに未登録である可能性、または表記の違いで一致しない可能性があります。
@@ -671,13 +712,13 @@ function PoiMobileList() {
           </div>
         )}
 
-        {hasResults && poiFilterSummary && (
-          <p className="text-xs text-slate-600">{poiFilterSummary}</p>
+        {hasResults && filterSummary && (
+          <p className="text-xs text-slate-600">{filterSummary}</p>
         )}
 
         {hasResults && filtered.length === 0 && (
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center space-y-2">
-            <p className="text-sm text-slate-700">現在の絞り込み条件に一致する施設はありません。</p>
+            <p className="text-sm text-slate-700">現在の絞り込み条件に一致する{barrierFree ? '要素' : '施設'}はありません。</p>
             <button
               type="button"
               onClick={resetFilters}
@@ -688,31 +729,14 @@ function PoiMobileList() {
           </div>
         )}
 
-        <div className="card-grid">
-          {visible.map((r) => (
-            <MobileFacilityCard
-              key={`${r.type}/${r.id}`}
-              result={r}
-              distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
-              cardId={`facility-card-${r.type}/${r.id}`}
-              registrationBookId={targetBookId}
-              selected={selectedKey === `${r.type}/${r.id}`}
-              showMapThumb
-              onSelect={selecting ? () => toggleChecked(memochoKeyOf(r)) : handleFacilitySelect}
-              selectionOnly={selecting}
-              hideMemoToggle={selecting || !targetBookId}
-              cornerAction={selecting && (
-                <FacilityCardCheckbox
-                  label={`${facilityName(r, '（名称無し）')}を追加・削除対象に選ぶ`}
-                  checked={checkedKeys.has(memochoKeyOf(r))}
-                  onChange={() => toggleChecked(memochoKeyOf(r))}
-                />
-              )}
-              onMemoAdded={handleMemoAdded}
-              onMemoFailed={handleMemoFailed}
-            />
-          ))}
-        </div>
+        {barrierFree ? groups.map(({ title, items }) => items.length > 0 && (
+          <section key={title} className="space-y-2">
+            <h2 className="text-sm font-semibold text-slate-700">{title}</h2>
+            <div className="card-grid">{items.map(renderCard)}</div>
+          </section>
+        )) : (
+          <div className="card-grid">{visible.map(renderCard)}</div>
+        )}
 
         {filtered.length > MAX_CARDS && (
           <p className="text-xs text-slate-500 text-center">
@@ -721,6 +745,7 @@ function PoiMobileList() {
           </p>
         )}
       </div>
+      <AddFacilityFab onClick={openAddFacility} />
       {/* (#73 U2) 保存フィードバックのトースト（画面下部・約3秒で消滅） */}
       {memoToast && (
         <div className="fixed inset-x-0 bottom-0 z-30 px-3 pointer-events-none pb-3">
@@ -749,371 +774,126 @@ function PoiMobileList() {
 }
 
 
-/**
- * (#62) バリアフリー検索の結果一覧（モバイル）
- *
- * 対象要素: 歩道・歩行者用通路（way）/ 縁石・音声案内信号・振動案内信号（node）。
- * 名称は name タグがなければ barrierFreeLabel（タグから生成した表示名）を表示する。
- * フィルタは名称・要素種別のみに絞る（カテゴリ・Webサイト・属性欠落は対象外）。
- */
-function BarrierFreeMobileList() {
-  const { state, dispatch } = useApp()
-  const { results, status, resultFilters, searchSource, resultSample } = state
-
-  // バリアフリー要素には意味のないフィルタ（料理ジャンル・
-  // WiFi・電源・車椅子）は適用しない（旧POI検索の残値で全件が消えるのを防ぐ）
-  const bfFilters = { ...resultFilters, cuisine: '', genres: null, wifi: 'all', power: 'all', wheelchair: 'all' }
-  const filtered = useMemo(
-    () => applyResultFilters(results || [], bfFilters),
-    [results, resultFilters]
-  )
-
-  // キーワード行のクリアシンボル表示条件: この画面で resetFilters が解除できる絞り込み
-  // 条件のみ集計する（カテゴリ・目的は検索条件そのものなので集計しない）
-  const filtersActive = hasActiveFilters({ ...bfFilters, catFilter: null, purposeFilter: '' })
-  // (折りたたみフィルタバー) 開閉状態（POI一覧・スクラップブックと同じく初期は閉）と
-  // 折りたたみ中に表示する有効条件の要約
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const bfFilterSummary = [
-    (resultFilters.nameFilter || '').trim() && `キーワード「${resultFilters.nameFilter.trim()}」`,
-    resultFilters.typeFilter && resultFilters.typeFilter !== 'all'
-      && `要素種別: ${resultFilters.typeFilter === 'way' ? '線' : '点'}`,
-    resultFilters.kerbHeight && resultFilters.kerbHeight !== 'any' && '縁石の高さ',
-    resultFilters.wheelchairState && resultFilters.wheelchairState !== 'all' && '車椅子の状況',
-    resultFilters.tactile && resultFilters.tactile !== 'all' && '点字ブロック',
-    resultFilters.bfOnly === true && 'バリアフリー要素あり',
-  ].filter(Boolean).join('・')
-
-  const setFilters = (patch) => dispatch({ type: 'SET_RESULT_FILTERS', payload: patch })
-  // バリアフリー検索ではフォームのカテゴリ（barrier_free）は検索条件そのものなので、
-  // リセットは表示フィルタのみに限る
-  const resetFilters = () => {
-    setFilters({ nameFilter: '', typeFilter: 'all', sortDir: 'none', cuisine: '', genres: null, wifi: 'all', power: 'all', wheelchair: 'all', kerbHeight: 'any', wheelchairState: 'all', bfOnly: false, tactile: 'all' })
-  }
-
-  const hasResults = status === 'success' && (results || []).length > 0
-  // (research-area-reload) POI一覧と同じ方針: 再検索中の loading で結果パネルを
-  // アンマウントしない（マップの再作成＝「画面が再読み込みされた」ように見える表示を防ぐ）。
-  const showResultsPanel = hasResults
-    || (status === 'success' && !!state.resultSearchArea)
-    || (status === 'loading' && ((results || []).length > 0 || !!state.resultSearchArea))
-  const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
-  const narrowing = filtered.length < (results || []).length
-  // カードの距離表示の基準点: POI一覧と同じ検索範囲の中心。
-  // (#xx) 自治体の代表点（bbox.center）があればそれを、なければ bbox 中心
-  const searchCenter = searchCenterOf(state.bbox)
-
-  // (#70) 対応施設 / 設備 / 移動時の参考・注意箇所 の3グループに分ける。
-  // グループ内は既存の並び順（filtered の順）を維持する。
-  const groups = useMemo(() => {
-    const g = { facility: [], equipment: [], reference: [] }
-    for (const r of visible) g[barrierFreeGroup(r)].push(r)
-    return g
-  }, [visible])
-  // (bf-way-bundle) 端点が接続され束ねキー（highway種別＋tactile_paving）が同じ
-  // 歩道ウェイ（footway/path/pedestrian）を1枚のカードに束ねる。2ウェイ以上の
-  // 束ねだけ individual カードを置き換える（1ウェイの束ねは従来どおり単独カード）。
-  // 地図上は構成ウェイ全部が線のまま残り、束ねカード選択時に highlightKeys で強調する。
-  const bundles = useMemo(() => bundleSidewalkWays(visible, searchCenter), [visible, searchCenter])
-  // wayキー -> { bundle, primary }。primary は表示順で束ねの先頭のウェイ
-  //（束ねカードの描画位置と、地図のピンタップ時のスクロール先に使う）
-  const bundleInfoByKey = useMemo(() => {
-    const bundleByKey = new Map()
-    for (const b of bundles) {
-      if (b.segmentCount < 2) continue
-      for (const id of b.wayIds) bundleByKey.set(id, b)
+function useBarrierGroups(visible, searchCenter) {
+  return useMemo(() => {
+    const groups = { facility: [], equipment: [], reference: [] }
+    const bundleInfoByKey = new Map()
+    const wayByKey = new Map()
+    if (visible) {
+      for (const item of visible) {
+        groups[barrierFreeGroup(item)].push(item)
+        wayByKey.set(memochoKeyOf(item), item)
+      }
+      for (const bundle of bundleSidewalkWays(visible, searchCenter)) {
+        if (bundle.segmentCount < 2) continue
+        for (const id of bundle.wayIds) bundleInfoByKey.set(id, { bundle, primary: false })
+      }
+      const claimed = new Set()
+      for (const item of groups.reference) {
+        const info = bundleInfoByKey.get(memochoKeyOf(item))
+        if (info && !claimed.has(info.bundle)) {
+          info.primary = true
+          claimed.add(info.bundle)
+        }
+      }
     }
-    const info = new Map()
-    const claimed = new Set()
-    for (const r of visible) {
-      const key = `${r.type}/${r.id}`
-      const bundle = bundleByKey.get(key)
-      if (!bundle) continue
-      const primary = !claimed.has(bundle)
-      if (primary) claimed.add(bundle)
-      info.set(key, { bundle, primary })
+    return {
+      groups: [
+        { title: '施設', items: groups.facility },
+        { title: '設備', items: groups.equipment },
+        { title: '移動時の参考・注意箇所', items: groups.reference },
+      ],
+      bundleInfoByKey, wayByKey,
     }
-    return info
-  }, [bundles, visible])
-  const wayByKey = useMemo(
-    () => new Map(visible.map((r) => [`${r.type}/${r.id}`, r])),
-    [visible]
-  )
-  // 束ねカードの選択状態（地図の線強調に使う）。ピン選択（selection）とは独立。
-  const [selectedBundleKey, setSelectedBundleKey] = useState(null)
-  const selectedBundle = useMemo(() => {
-    if (!selectedBundleKey) return null
-    return bundles.find((b) => b.segmentCount >= 2 && b.wayIds.join(',') === selectedBundleKey) ?? null
-  }, [bundles, selectedBundleKey])
-  const bundleHighlightKeys = selectedBundle ? selectedBundle.wayIds : null
-  const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(visible, results)
-  const listRef = useRef(null)
-  const { search } = useSearch()
-  const handleResearchArea = useResearchArea(search)
+  }, [visible, searchCenter])
+}
 
-  const selectFeature = (result) => {
-    const feature = barrierFreeToMapGeoJSON([result]).features[0]
-    if (feature) selectFacility(result, feature.geometry)
-  }
-  const handleMarkerSelect = useCallback((result) => {
-    const key = selectPin(result)
-    if (!key) return
-    // (bf-way-bundle) 束ねられたウェイのピンをタップしたら、そのウェイは個別カードを
-    // 持たないため束ねカードの位置へスクロールする
-    const info = bundleInfoByKey.get(key)
-    const cardId = info?.primary
-      ? `barrier-free-bundle-card-${info.bundle.wayIds.join(',')}`
-      : `barrier-free-card-${key}`
-    scrollResultCard(listRef.current, cardId)
-  }, [selectPin, bundleInfoByKey])
-
+function BarrierFreeFilters({ resultFilters, setFilters, resetFilters }) {
   return (
-    <div className="h-full flex flex-col scrapbook-bg [container-type:size]">
-      {showResultsPanel && (
-        <div className="shrink-0 px-3 pt-3 [--results-map-max-height:max(0px,calc(100cqh_-_12rem))]">
-          <CollapsibleResultsMap
-            panelClassName="scrap-paper"
-            kind="barrier_free"
-            results={visible}
-            initiallyOpen
-            showWindowControls
-            selection={selection}
-            onMarkerClick={handleMarkerSelect}
-            // (bf-way-bundle) 選択された束ねカードの構成ウェイを線で強調
-            highlightKeys={bundleHighlightKeys}
-            // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
-            center={searchCenter}
-            searchArea={state.resultSearchArea}
-            // (このエリアで再検索) 自治体モードの結果（表示範囲での再検索が
-            // 意味を持たない）とサンプル検索の結果（サンプルの条件はフォーム
-            // state に無い）にはボタンを出さない
-            onResearchArea={searchSource === 'municipality' || resultSample != null ? null : handleResearchArea}
-          />
-          {/* 凡例は地図ブロック側（固定領域）に置く。リストのスクロール領域から
-              外すことで、リストをスクロールしても凡例が表示され続ける。 */}
-          <BarrierFreeLegend twoColumns />
-        </div>
-      )}
-      <div ref={listRef} className="flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
-        {status === 'idle' && (
-          <p className="text-sm text-slate-500 text-center pt-8">
-            検索を実行すると、結果がこの一覧に表示されます。
-          </p>
-        )}
-
-        {status === 'success' && (results || []).length === 0 && (
-          <div className="bg-white border border-dashed border-slate-200 rounded-xl p-4 text-center space-y-1">
-            <p className="text-sm text-slate-500">この地域ではバリアフリー関連の登録がありません。</p>
-          </div>
-        )}
-
-        {hasResults && (
-          <div className="scrap-paper">
-            <p className="px-3 py-3 text-sm font-semibold text-slate-700">
-              {(results || []).length.toLocaleString()}件中、{filtered.length.toLocaleString()}件を表示
-              {narrowing ? '（フィルタ適用中）' : ''}
-            </p>
-
-            {/* (共通フィルタバー) コントロールは ResultFilterBar 共用。
-                折りたたみ式（POI一覧・スクラップブックと同じ）で初期は閉じる */}
-            <FilterToggleButton
-              open={filtersOpen}
-              active={filtersActive}
-              summary={bfFilterSummary}
-              onToggle={() => setFiltersOpen((open) => !open)}
-            />
-            {filtersOpen && (
-            <div className="border-t border-[#eadfc6] p-3 space-y-2">
-              {/* キーワード行: 見出し文言は除去し、入力クリア専用の✕はボックス内の右端に出る
-                  （POI一覧と同様）。フィルタ全クリアは下の「条件をリセット」ボタンが担う */}
-              <FilterInput
-                label={KEYWORD_LABEL}
-                value={resultFilters.nameFilter}
-                onChange={(e) => setFilters({ nameFilter: e.target.value })}
-                filter="keyword"
-                heading={null}
-              />
-              <div className="flex gap-2">
-                <FilterSelect
-                  label="要素種別で絞り込む"
-                  value={resultFilters.typeFilter}
-                  onChange={(e) => setFilters({ typeFilter: e.target.value })}
-                  className="flex-1 min-w-0"
-                  filter="type"
-                >
-                  <option value="all">タイプ: すべて</option>
-                  <option value="way">線</option>
-                  <option value="node">点</option>
-                </FilterSelect>
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="shrink-0 min-h-[44px] px-3 text-sm text-slate-500 bg-[#fffdf7] border border-slate-200 rounded-lg"
-                >
-                  条件をリセット
-                </button>
-              </div>
-              <p className="text-xs text-slate-500">
-                OpenStreetMapに登録済みのデータのみ。点字ブロックは登録情報（tactile_paving）を表示します。
-              </p>
-              {/* 縁石の高さ（バリアフリー一覧専用）: bf を持つ結果のうち
-                  kerbHeightClass が一致するものだけ残す */}
-              <FilterSelect
-                label="縁石の高さ"
-                value={resultFilters.kerbHeight || 'any'}
-                onChange={(e) => setFilters({ kerbHeight: e.target.value })}
-                filter="kerb"
-              >
-                <option value="any">縁石の高さ: すべて</option>
-                <option value="flat">縁石の高さ: 段差なし</option>
-                <option value="low">縁石の高さ: 低め（3cm以下）</option>
-                <option value="high">縁石の高さ: 高め（3cm超）</option>
-                <option value="unknown">縁石の高さ: 未記録</option>
-              </FilterSelect>
-              {/* (#70) 車椅子の状況（バリアフリー一覧専用）: 「対応施設」グループのみを絞り、
-                  設備・移動時の参考・注意箇所は常に残す */}
-              <FilterSelect
-                label="車椅子の状況"
-                value={resultFilters.wheelchairState || 'all'}
-                onChange={(e) => setFilters({ wheelchairState: e.target.value })}
-                filter="wheelchair-state"
-              >
-                <option value="all">車椅子の状況: すべて</option>
-                <option value="yes">対応</option>
-                <option value="limited">条件付き</option>
-                <option value="no">非対応</option>
-                <option value="unknown">不明</option>
-              </FilterSelect>
-              {/* 点字ブロックの絞り込み（縁石の高さと同じ見た目のセレクト）:
-                  tactilePavingState（barrierFreeResults.js）で 'yes'（yes/separate）/
-                  'no' / 'unknown'（タグ未記録）に分類して絞り込む */}
-              <FilterSelect
-                label="点字ブロック"
-                value={resultFilters.tactile || 'all'}
-                onChange={(e) => setFilters({ tactile: e.target.value })}
-                filter="tactile"
-              >
-                <option value="all">点字ブロック: すべて</option>
-                <option value="yes">点字ブロック: あり</option>
-                <option value="no">点字ブロック: なし</option>
-                <option value="unknown">点字ブロック: 未記録</option>
-              </FilterSelect>
-              {/* バリアフリー要素があるものだけ（オン/オフ）:
-                  hasBarrierFreeFeature（barrierFreeResults.js）が true のものだけ残す。
-                  単なる歩道・階段・未記録の要素は除外される */}
-              <div className="flex items-center">
-                <FilterCheckbox
-                  label="バリアフリー要素があるものだけ"
-                  checked={resultFilters.bfOnly === true}
-                  onChange={(checked) => setFilters({ bfOnly: checked })}
-                />
-              </div>
-            </div>
-            )}
-          </div>
-        )}
-
-        {hasResults && filtered.length === 0 && (
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center space-y-2">
-            <p className="text-sm text-slate-700">現在の絞り込み条件に一致する要素はありません。</p>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="min-h-[44px] px-4 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium rounded-lg"
-            >
-              条件をリセット
-            </button>
-          </div>
-        )}
-
-        {/* (#70) 3グループで表示（対応施設 / 設備 / 移動時の参考・注意箇所）。
-            グループが空の場合は見出しごと非表示。グループ内は既存の並び順を維持。 */}
-        {groups.facility.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-slate-700">施設</h2>
-            <div className="card-grid">
-              {groups.facility.map((r) => (
-                <MobileFacilityCard
-                  key={`${r.type}/${r.id}`}
-                  result={r}
-                  cardId={`barrier-free-card-${r.type}/${r.id}`}
-                  showMapThumb
-                  distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
-                  selected={selectedKey === `${r.type}/${r.id}`}
-                  onSelect={selectFeature}
-                  extraBadges={barrierFreeBadges(r)}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-        {groups.equipment.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-slate-700">設備</h2>
-            <div className="card-grid">
-              {groups.equipment.map((r) => (
-                <MobileFacilityCard
-                  key={`${r.type}/${r.id}`}
-                  result={r}
-                  cardId={`barrier-free-card-${r.type}/${r.id}`}
-                  showMapThumb
-                  distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
-                  selected={selectedKey === `${r.type}/${r.id}`}
-                  onSelect={selectFeature}
-                  extraBadges={barrierFreeBadges(r)}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-        {groups.reference.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-slate-700">移動時の参考・注意箇所</h2>
-            <div className="card-grid">
-              {groups.reference.map((r) => {
-                // (bf-way-bundle) 束ねられたウェイは1枚の束ねカードに置き換える。
-                // 束ねの先頭ウェイ（primary）の位置にだけ描画し、他の構成ウェイは描画しない。
-                const info = bundleInfoByKey.get(`${r.type}/${r.id}`)
-                if (info) {
-                  if (!info.primary) return null
-                  const bundleKey = info.bundle.wayIds.join(',')
-                  const bundleWays = info.bundle.wayIds
-                    .map((id) => wayByKey.get(id))
-                    .filter(Boolean)
-                  return (
-                    <BarrierFreeBundleCard
-                      key={`bundle-${bundleKey}`}
-                      bundle={info.bundle}
-                      ways={bundleWays}
-                      cardId={`barrier-free-bundle-card-${bundleKey}`}
-                      selected={selectedBundleKey === bundleKey}
-                      onSelect={() => setSelectedBundleKey((k) => (k === bundleKey ? null : bundleKey))}
-                    />
-                  )
-                }
-                return (
-                  <MobileFacilityCard
-                    key={`${r.type}/${r.id}`}
-                    result={r}
-                    cardId={`barrier-free-card-${r.type}/${r.id}`}
-                    showMapThumb
-                    distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
-                    selected={selectedKey === `${r.type}/${r.id}`}
-                    onSelect={selectFeature}
-                    extraBadges={barrierFreeBadges(r)}
-                  />
-                )
-              })}
-            </div>
-          </section>
-        )}
-
-        {filtered.length > MAX_CARDS && (
-          <p className="text-xs text-slate-500 text-center">
-            最初の{MAX_CARDS.toLocaleString()}件を表示しています（全{filtered.length.toLocaleString()}件）。
-            絞り込みで対象を減らすと、ほかの要素を表示できます。
-          </p>
-        )}
+    <div className="max-h-[40dvh] overflow-y-auto overscroll-contain p-2 space-y-1">
+      {/* キーワード行: 見出し文言は除去し、入力クリア専用の✕はボックス内の右端に出る
+          （POI一覧と同様）。フィルタ全クリアは下の「条件をリセット」ボタンが担う */}
+      <FilterInput
+        label={KEYWORD_LABEL}
+        value={resultFilters.nameFilter}
+        onChange={(e) => setFilters({ nameFilter: e.target.value })}
+        filter="keyword"
+        heading={null}
+      />
+      <div className="flex gap-2">
+        <FilterSelect
+          label="要素種別で絞り込む"
+          value={resultFilters.typeFilter}
+          onChange={(e) => setFilters({ typeFilter: e.target.value })}
+          className="flex-1 min-w-0"
+          filter="type"
+        >
+          <option value="all">タイプ: すべて</option>
+          <option value="way">線</option>
+          <option value="node">点</option>
+        </FilterSelect>
+        <button
+          type="button"
+          onClick={resetFilters}
+          className="shrink-0 min-h-[44px] px-3 text-sm text-slate-500 bg-[#fffdf7] border border-slate-200 rounded-lg"
+        >
+          条件をリセット
+        </button>
+      </div>
+      <p className="text-xs text-slate-500">
+        OpenStreetMapに登録済みのデータのみ。点字ブロックは登録情報（tactile_paving）を表示します。
+      </p>
+      {/* 縁石の高さ（バリアフリー一覧専用）: bf を持つ結果のうち
+          kerbHeightClass が一致するものだけ残す */}
+      <FilterSelect
+        label="縁石の高さ"
+        value={resultFilters.kerbHeight || 'any'}
+        onChange={(e) => setFilters({ kerbHeight: e.target.value })}
+        filter="kerb"
+      >
+        <option value="any">縁石の高さ: すべて</option>
+        <option value="flat">縁石の高さ: 段差なし</option>
+        <option value="low">縁石の高さ: 低め（3cm以下）</option>
+        <option value="high">縁石の高さ: 高め（3cm超）</option>
+        <option value="unknown">縁石の高さ: 未記録</option>
+      </FilterSelect>
+      {/* (#70) 車椅子の状況（バリアフリー一覧専用）: 「対応施設」グループのみを絞り、
+          設備・移動時の参考・注意箇所は常に残す */}
+      <FilterSelect
+        label="車椅子の状況"
+        value={resultFilters.wheelchairState || 'all'}
+        onChange={(e) => setFilters({ wheelchairState: e.target.value })}
+        filter="wheelchair-state"
+      >
+        <option value="all">車椅子の状況: すべて</option>
+        <option value="yes">対応</option>
+        <option value="limited">条件付き</option>
+        <option value="no">非対応</option>
+        <option value="unknown">不明</option>
+      </FilterSelect>
+      {/* 点字ブロックの絞り込み（縁石の高さと同じ見た目のセレクト）:
+          tactilePavingState（barrierFreeResults.js）で 'yes'（yes/separate）/
+          'no' / 'unknown'（タグ未記録）に分類して絞り込む */}
+      <FilterSelect
+        label="点字ブロック"
+        value={resultFilters.tactile || 'all'}
+        onChange={(e) => setFilters({ tactile: e.target.value })}
+        filter="tactile"
+      >
+        <option value="all">点字ブロック: すべて</option>
+        <option value="yes">点字ブロック: あり</option>
+        <option value="no">点字ブロック: なし</option>
+        <option value="unknown">点字ブロック: 未記録</option>
+      </FilterSelect>
+      {/* バリアフリー要素があるものだけ（オン/オフ）:
+          hasBarrierFreeFeature（barrierFreeResults.js）が true のものだけ残す。
+          単なる歩道・階段・未記録の要素は除外される */}
+      <div className="flex items-center">
+        <FilterCheckbox
+          label="バリアフリー要素があるものだけ"
+          checked={resultFilters.bfOnly === true}
+          onChange={(checked) => setFilters({ bfOnly: checked })}
+        />
       </div>
     </div>
   )

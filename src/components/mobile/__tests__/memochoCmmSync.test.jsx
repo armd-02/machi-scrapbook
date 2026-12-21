@@ -78,7 +78,6 @@ const selectBook = (id) => {
 
 function renderSection(overrides = {}) {
   const utils = render(<SectionHarness {...overrides} />)
-  // 同期ボタンは公開冊子が1つ以上ある限り常に有効（公開冊子ゼロのみ無効）。
   // このファイルは同期フローが目的なので、公開のデフォルトを選んでから操作する
   selectBook('default')
   fireEvent.click(screen.getByRole('button', { name: '共有' }))
@@ -90,10 +89,10 @@ function returnFromLogin() {
   renderSection()
 }
 
-const syncButton = () => screen.getByRole('button', { name: '公開地図へ反映' })
+const syncButton = () => screen.getByRole('button', { name: '同期' })
 // 未同期フラグ表示（接頭辞）を許容するバリアント（sync-result-after のヘルパー用）
-const syncButtonTolerant = () => screen.getByRole('button', { name: /公開地図へ反映$/ })
-const syncingButton = () => screen.getByRole('button', { name: '公開地図へ反映中' })
+const syncButtonTolerant = () => screen.getByRole('button', { name: /同期$/ })
+const syncingButton = () => screen.getByRole('button', { name: /同期$/, busy: true })
 const copyButton = () => screen.getByRole('button', { name: '公開マップのURLをコピー' })
 
 function mockClipboard() {
@@ -164,7 +163,7 @@ describe('公開マップのURLをコピー', () => {
     fireEvent.click(copyButton())
 
     expect(screen.queryByRole('textbox', { name: /コミュニティマップメーカーのユーザーID/ })).toBeNull()
-    expect(screen.getByRole('status').textContent).toBe('公開マップのURLは、『公開地図へ反映』をした後にコピーできます')
+    expect(screen.getByRole('status').textContent).toBe('公開マップのURLは、『同期』をした後にコピーできます')
     expect(writeText).not.toHaveBeenCalled()
     expect(screen.getByText('未同期')).toBeTruthy()
     expect(syncMemos).not.toHaveBeenCalled()
@@ -302,6 +301,18 @@ describe('公開地図へ反映の認証', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('端末に公開冊子もメモもない状態から手動同期できる', async () => {
+    seedBooks([])
+    seedMemos([])
+    render(<SectionHarness />)
+    const session = { userid: 'user1' }
+    getCmmOsmSession.mockReturnValue(session)
+    fireEvent.click(screen.getByRole('button', { name: '同期' }))
+    await waitFor(() => expect(syncMemos).toHaveBeenCalledWith(
+      expect.objectContaining({ session, memos: [] })
+    ))
+  })
+
   it('有効な認証があればログインを開始せず即同期する', async () => {
     const session = { userid: 'user1' }
     getCmmOsmSession.mockReturnValue(session)
@@ -313,7 +324,8 @@ describe('公開地図へ反映の認証', () => {
     // 確認なしで同期を実行（セッション有効なのでログインはしない）
     await waitFor(() => expect(syncMemos).toHaveBeenCalledWith(expect.objectContaining({ session })))
     expect(startCmmOsmLogin).not.toHaveBeenCalled()
-    expect(await screen.findByRole('dialog', { name: '同期結果' })).toBeTruthy()
+    expect(await screen.findByText('同期が完了しました')).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: '同期結果' })).toBeNull()
   })
 
   it('認証を開始できない場合に同期ボタンの近くにエラーを表示する', async () => {
@@ -333,7 +345,7 @@ describe('公開地図へ反映の認証', () => {
       renderSection()
       await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
       // 地図サムネイルの非同期生成（setMapImage）で未同期フラグが再び立ち、
-      // ボタン名が「未同期の変更があります。公開地図へ反映」になることがあるため、
+      // ボタン名が「未同期の変更があります。同期」になることがあるため、
       // 接頭辞を許容して押す（同期中は「公開地図へ反映中」なので末尾アンカーで除外）
       await waitFor(() => expect(syncButtonTolerant()).toBeTruthy())
       fireEvent.click(syncButtonTolerant())
@@ -349,6 +361,10 @@ describe('公開地図へ反映の認証', () => {
       await syncWithSession()
 
       const status = await screen.findByRole('status')
+      const summary = within(status).getByText('同期対象の件数（スクラップブック別）')
+      expect(summary.parentElement.open).toBe(false)
+      fireEvent.click(summary)
+      expect(summary.parentElement.open).toBe(true)
       expect(within(status).getByText('デフォルト')).toBeTruthy()
       expect(within(status).getByText('2件')).toBeTruthy()
     })
@@ -362,6 +378,10 @@ describe('公開地図へ反映の認証', () => {
       await syncWithSession()
 
       const status = await screen.findByRole('status')
+      const summary = within(status).getByText('同期対象の件数（スクラップブック別）')
+      expect(summary.parentElement.open).toBe(false)
+      fireEvent.click(summary)
+      expect(summary.parentElement.open).toBe(true)
       expect(within(status).getByText('デフォルト')).toBeTruthy()
       expect(within(status).getByText('1件')).toBeTruthy()
     })
@@ -377,6 +397,10 @@ describe('公開地図へ反映の認証', () => {
       await syncWithSession()
 
       const status = await screen.findByRole('status')
+      const summary = within(status).getByText('同期対象の件数（スクラップブック別）')
+      expect(summary.parentElement.open).toBe(false)
+      fireEvent.click(summary)
+      expect(summary.parentElement.open).toBe(true)
       expect(within(status).getByText('デフォルト')).toBeTruthy()
       expect(within(status).getByText('公園 & 散歩')).toBeTruthy()
       expect(within(status).getByText('喫茶店')).toBeTruthy()
@@ -428,9 +452,9 @@ describe('同期実行', () => {
     const btn = syncingButton()
     expect(btn).toBeTruthy()
     expect(btn.disabled).toBe(true)
-    expect(btn.getAttribute('aria-label')).toBe('公開地図へ反映中')
+    expect(btn.getAttribute('aria-busy')).toBe('true')
     // 操作行のボタンは同期中にスピナー表示＋「反映中」ラベルになる（design-p1）
-    expect(btn.textContent).toBe('反映中')
+    expect(btn.textContent).toBe('同期')
     expect(btn.querySelector('.animate-spin')).toBeTruthy()
 
     // 引数検証: 認証情報・メモ・ブックが渡る
@@ -445,7 +469,7 @@ describe('同期実行', () => {
       resolveSync()
     })
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: '公開地図へ反映中' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /同期$/, busy: true })).toBeNull()
     )
     expect(syncButton().disabled).toBe(false)
   })
@@ -457,7 +481,7 @@ describe('同期実行', () => {
     returnFromLogin()
 
     await waitFor(() => {
-      expect(screen.getByRole('status').textContent).toContain('同期完了: 1件新規 0件更新 0件削除 0件取り込み')
+      expect(screen.getByRole('status').textContent).toContain('公開地図に1件追加')
     })
 
     // 最終同期時刻が表示され、localStorage に保存される
@@ -486,10 +510,10 @@ describe('同期実行', () => {
     const url = `https://machi-scrapbook.openacrossbase.net/map/?userid=user1&book_key=${encodeURIComponent(defaultBookKey)}`
     // (2026-12-18 コンパクト化) 結果パネルには URL全文のリンクは出ず、
     // バナー内の「リンクをコピー」ボタンだけが出る
-    await screen.findByRole('button', { name: 'リンクをコピー' })
+    await screen.findByRole('button', { name: /リンクをコピー$/ })
     expect(screen.queryByRole('link', { name: url })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '同期結果を閉じる' }))
-    expect(screen.queryByRole('button', { name: 'リンクをコピー' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /リンクをコピー$/ })).toBeNull()
     // 結果パネルを閉じても、スクラップブックバーのコピーボタンでURLをコピーできる
     fireEvent.click(copyButton())
     expect(writeText).toHaveBeenCalledWith(url)
@@ -815,7 +839,7 @@ describe('バックグラウンド同期（起動時の自動・静かな同期�
     renderSection()
 
     await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(1))
-    expect(screen.queryByText(/同期完了/)).toBeNull()
+    expect(screen.queryByText(/同期が完了しました/)).toBeNull()
     expect(screen.getByText(/最終: \d{4}\/\d{2}\/\d{2}/)).toBeTruthy()
     expect(localStorage.getItem(CMM_LAST_SYNC_KEY)).toContain('2026-01-18T14:32:00Z')
   })
@@ -845,6 +869,6 @@ describe('バックグラウンド同期（起動時の自動・静かな同期�
     // 確認ダイアログ（廃止済み）は出ず、押下ですぐに同期が実行される
     fireEvent.click(syncButton())
     await waitFor(() => expect(syncMemos).toHaveBeenCalledTimes(2))
-    expect(screen.getByText(/同期完了/)).toBeTruthy()
+    expect(screen.getByText(/同期が完了しました/)).toBeTruthy()
   })
 })

@@ -108,9 +108,9 @@ describe('スクラップブック画面の同期ボタン（unsynced-indicator�
     markUnsynced()
     render(<MemoSectionHarness />)
 
-    const sync = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
+    const sync = screen.getByRole('button', { name: '未同期の変更があります。同期' })
     expect(sync.disabled).toBe(false)
-    expect(sync.getAttribute('title')).toBe('未同期の変更があります。公開地図へ反映')
+    expect(sync.getAttribute('title')).toBe('未同期の変更があります。同期')
     const dot = unsyncedDot(sync)
     expect(dot).toBeTruthy()
     // 意味は aria-label / title で伝えるため、ドット自体は読み上げ対象外
@@ -125,13 +125,13 @@ describe('スクラップブック画面の同期ボタン（unsynced-indicator�
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem({ bookId: 'default' })]))
     render(<MemoSectionHarness />)
 
-    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
+    const sync = screen.getByRole('button', { name: '同期' })
     expect(sync.disabled).toBe(false)
-    expect(sync.getAttribute('title')).toBe('公開地図へ反映')
+    expect(sync.getAttribute('title')).toBe('同期')
     expect(unsyncedDot(sync)).toBeNull()
   })
 
-  it('公開冊子が無いとき、未同期フラグが立っていても表示しない（無効化条件は不変）', () => {
+  it('公開冊子が無いとき、未同期フラグが立っていても表示しない（同期は可能）', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'default', name: 'デフォルト' },
     ]))
@@ -139,8 +139,8 @@ describe('スクラップブック画面の同期ボタン（unsynced-indicator�
     markUnsynced()
     render(<MemoSectionHarness />)
 
-    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
-    expect(sync.disabled).toBe(true)
+    const sync = screen.getByRole('button', { name: '同期' })
+    expect(sync.disabled).toBe(false)
     expect(unsyncedDot(sync)).toBeNull()
     expect(screen.queryByRole('button', { name: /未同期の変更/ })).toBeNull()
   })
@@ -154,9 +154,9 @@ describe('検索結果タブの同期ボタン（unsynced-indicator）', () => {
     markUnsynced()
     render(<ListHarness preActions={listPreActions} />)
 
-    const sync = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
+    const sync = screen.getByRole('button', { name: '未同期の変更があります。同期' })
     expect(sync.disabled).toBe(false)
-    expect(sync.getAttribute('title')).toBe('未同期の変更があります。公開地図へ反映')
+    expect(sync.getAttribute('title')).toBe('未同期の変更があります。同期')
     const dot = unsyncedDot(sync)
     expect(dot).toBeTruthy()
     expect(dot.getAttribute('aria-hidden')).toBe('true')
@@ -169,22 +169,22 @@ describe('検索結果タブの同期ボタン（unsynced-indicator）', () => {
     ]))
     render(<ListHarness preActions={listPreActions} />)
 
-    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
+    const sync = screen.getByRole('button', { name: '同期' })
     expect(sync.disabled).toBe(false)
-    expect(sync.getAttribute('title')).toBe('公開地図へ反映')
+    expect(sync.getAttribute('title')).toBe('同期')
     expect(unsyncedDot(sync)).toBeNull()
   })
 
-  it('公開冊子が無いとき、未同期フラグが立っていても表示しない（無効化条件は不変）', () => {
+  it('公開冊子が無いとき、未同期フラグが立っていても表示しない（同期は可能）', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'secret', name: '非公開冊子' },
     ]))
     markUnsynced()
     render(<ListHarness preActions={listPreActions} />)
 
-    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
-    expect(sync.disabled).toBe(true)
-    expect(sync.getAttribute('title')).toBe('公開冊子がありません')
+    const sync = screen.getByRole('button', { name: '同期' })
+    expect(sync.disabled).toBe(false)
+    expect(sync.getAttribute('title')).toBe('同期')
     expect(unsyncedDot(sync)).toBeNull()
   })
 
@@ -194,12 +194,12 @@ describe('検索結果タブの同期ボタン（unsynced-indicator）', () => {
     ]))
     markUnsynced()
     const view = render(<ListHarness preActions={listPreActions} />)
-    expect(view.container.querySelector('button[aria-label="未同期の変更があります。公開地図へ反映"]')).toBeTruthy()
+    expect(view.container.querySelector('button[aria-label="未同期の変更があります。同期"]')).toBeTruthy()
     expect(view.container.querySelector('.memo-unsynced-dot')).toBeTruthy()
 
     act(() => { clearUnsynced() })
-    expect(view.container.querySelector('button[aria-label="未同期の変更があります。公開地図へ反映"]')).toBeNull()
+    expect(view.container.querySelector('button[aria-label="未同期の変更があります。同期"]')).toBeNull()
     expect(view.container.querySelector('.memo-unsynced-dot')).toBeNull()
-    expect(view.container.querySelector('button[aria-label="公開地図へ反映"]')).toBeTruthy()
+    expect(view.container.querySelector('button[aria-label="同期"]')).toBeTruthy()
   })
 })

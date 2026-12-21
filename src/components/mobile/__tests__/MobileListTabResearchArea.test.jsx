@@ -98,7 +98,7 @@ describe('MobileListTab: このエリアで再検索 (onResearchArea)', () => {
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
 
-    // バリアフリー一覧は地図が初期表示（initiallyOpen）
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(() => {
       const map = mockState.api._state.maps[0]
       expect(map).toBeTruthy()

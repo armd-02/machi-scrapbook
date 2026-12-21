@@ -21,10 +21,8 @@ import MapSelectOverlay from '../MapSelectOverlay'
  *   「全ウェイが登録済み」のときのみ。削除は MobileFacilityCard と同じ
  *   2段階確認帯（#73 U2）を踏む。
  */
-export default function BarrierFreeBundleCard({ bundle, ways = [], selected = false, onSelect, cardId = null }) {
-  // (bf-way-bundle) 冊子登録は構成ウェイ単位。バリアフリー一覧は冊子ピッカーを
-  // 持たないため、単一ウェイカード（MobileFacilityCard の既定）と同じ 'default' 冊子へ登録する。
-  const regBook = 'default'
+export default function BarrierFreeBundleCard({ bundle, ways = [], registrationBookId = 'default', selected = false, onSelect, cardId = null }) {
+  const regBook = registrationBookId
   const { has, addMany, trashMany } = useMemocho()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const registeredCount = ways.filter((w) => has(memochoKeyOf(w), regBook)).length

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import {
   facilityAliases,
+  facilityTypeLabel,
   facilityName,
   formatAddress,
   formatLevel,
@@ -148,16 +149,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   const selectFromCard = (event) => {
     if (!event.target.closest('a, button, [role="button"]')) activateFacility()
   }
-  // (card-badge-plus-position) 操作ボタン（cornerAction）の配置先:
-  // サムネイル帯の右上に絶対配置する。
-  const cornerPosition = 'absolute right-1 top-1 z-20'
-  // (design-fix-plus-corner) ＋/✕ボタンはカード右上角（サムネイルの上）に
-  // 絶対配置する（ユーザー指示 2026-12-20: タイトル行右端だとサムネイル帯の
-  // 左に来てカード中央寄りに見える）。見た目は共通部品 MemoScrapButton
-  // （.card-action-btn = w-8 h-8・疑似要素で44pxタップ領域）に統一。
-  // 距離表示はタイトル行に残す。
   const memoToggle = !hideMemoToggle && (
-    <MemoScrapButton registered={registered} onClick={onToggleMemo} />
+    <MemoScrapButton inline={showMapThumb} registered={registered} onClick={onToggleMemo} />
   )
   // (#73 U2) 保存済みボタンの確認帯: 共通部品 MemoDeleteConfirmBand
   // （束ねカード BarrierFreeBundleCard と統一。window.confirm 不使用）。
@@ -173,11 +166,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   //   （未登録なら「-」・phoneWebsite='always'）
   // - 車椅子バッジは extraBadges 指定時（バリアフリーカードなど）は出さない
   //   （車椅子の表示は右下の設備チップ FacilityCornerIcons に統一）
-  // (facility-info-button-smaller)「施設情報」開閉ボタンは右下の設備チップ列
-  // （FacilityCornerIcons の action prop）に並べる（ユーザー指摘 2026-12-21:
-  // サイズは公式/Wikiチップと同じ・置き場所はチップ列）。compact だけに出す。
   const infoToggle = compact ? (
-    <FacilityInfoToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
+    <FacilityInfoToggle large={showMapThumb} open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} />
   ) : null
   const infoRows = (
     <FacilityInfoRows
@@ -187,8 +177,9 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       photo={activePhoto}
     />
   )
+  const type = compact && showMapThumb && !detailsOpen ? facilityTypeLabel(result) : null
   const titleRow = (
-    <div className="flex items-start justify-between gap-1">
+    <div className="flex flex-wrap items-start justify-between gap-1">
       <div
         className={`flex min-w-0 items-center gap-1.5 rounded focus:outline-none focus:ring-2 focus:ring-primary-500 ${onSelect ? 'cursor-pointer' : ''}`}
       >
@@ -212,33 +203,26 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         )}
       </div>
       <div className="flex shrink-0 items-start gap-1.5">
-        {/* (design-fix-plus-corner) 距離表示はタイトル行に残す。
-            ＋/✕ボタンはカード右上角への絶対配置へ移動済み。 */}
         {typeof distanceKm === 'number' && Number.isFinite(distanceKm) && (
-          <span className="text-[11px] leading-6 text-slate-500">{distanceKm.toFixed(1)} km</span>
+          <span className="text-sm leading-6 text-slate-600">{distanceKm.toFixed(1)} km</span>
         )}
       </div>
     </div>
   )
-  // (card-badge-plus-position) 写真・サムネイルが無いときは、cornerAction を
-  // カード右上に絶対配置のクラスタとして重ねる（ある場合はサムネイル帯内で
-  // 同じ cornerPosition＝右上に配置される）。上端固定なのでカードの高さに
-  // 関係なくカード内に収まり、次のカードに被らない。タップサイズは従来どおり 32px。
-  // （design-fix-plus-corner）＋/✕ボタンはカード右上角への絶対配置へ移った
-  // ため、ここにはcornerAction だけが残る。
-  const centeredActions = !hasThumbnail && !selectionOnly && cornerAction ? (
+  const centeredActions = !showMapThumb && !selectionOnly && cornerAction ? (
     <div className="absolute right-1 top-1 z-20 flex flex-col items-center gap-1">
       {cornerAction}
     </div>
   ) : null
   // (facility-info-unify) compact: 表面は連絡先行のみ＋開閉ボタン
-  // （開閉ボタンは compact なら infoToggle として右下チップ列へ渡す）。
+  // サムネイル対応カードは下部の操作行に開閉ボタンを置く。
   // 非 compact: 開閉なしで全行（電話・Webサイト行は未登録なら「-」）。
   const content = compact ? (
     <>
       {titleRow}
+      {type && type !== name && <p className="text-sm text-slate-600 break-words">{type}</p>}
       {extraBadges}
-      {memoConfirmBand}
+      {!showMapThumb && memoConfirmBand}
       <FacilityContactRows result={result} onLinkClick={stopOpen} />
       {detailsOpen && infoRows}
     </>
@@ -246,7 +230,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
     <>
       {titleRow}
       {extraBadges}
-      {memoConfirmBand}
+      {!showMapThumb && memoConfirmBand}
       <FacilityInfoRows
         result={result}
         onLinkClick={stopOpen}
@@ -267,20 +251,16 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         ref={rootRef}
         id={cardId || undefined}
         onClick={onSelect ? selectFromCard : undefined}
-        className={`relative w-full flex items-stretch ${frameClass}${onSelect ? ' cursor-pointer' : ''}`}
+        className={`relative w-full flex flex-wrap items-stretch ${frameClass}${onSelect ? ' cursor-pointer' : ''}`}
       >
         {onSelect && !selectionOnly && (
           <MapSelectOverlay ariaLabel={`${name}を地図で選択`} onSelect={activateFacility} />
         )}
-        <div inert={selectionOnly ? '' : undefined} className="flex-1 min-w-0 p-3 space-y-1">
+        <div inert={selectionOnly ? '' : undefined} className="flex-1 min-w-0 min-h-[120px] p-3 space-y-1.5">
           {content}
+          <FacilityCornerIcons tags={tags} compact layout="badges" />
           {footer}
         </div>
-        {centeredActions}
-        {/* (design-fix-plus-corner) ＋/✕ボタン: カード右上角に絶対配置
-            （サムネイルの上。z-30 で選択オーバーレイより手前） */}
-        {memoToggle}
-        {selectionOnly && !hasThumbnail && <div className="flex shrink-0 items-center p-1">{cornerAction}</div>}
         {hasThumbnail && (
           <div className={`relative w-[118px] shrink-0 self-stretch${bare ? ' memo-thumbnail' : ''}`}>
             {/* 画像を帯の高さいっぱいに広げる。percent 高さ（h-full）に依存させない:
@@ -295,20 +275,17 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
                 onError={activePhoto?.nextPhoto}
                 className="w-full min-w-0 self-stretch object-cover" />
             </div>
-            {cornerAction && <div className={cornerPosition}>{cornerAction}</div>}
           </div>
         )}
-        {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: compact は
-            電源 ⚡・Wi-Fi マーク（design-fix-wifi-icon: SVG・design-fix-chip-labels:
-            有りが「有」／無りが「無」）・車椅子 ♿ を同じデザインのチップで並べる。
-            施設情報の開閉に関係なく常時表示される。
-            施設情報内の電源の重複表示は削除済み。
-            (design-fix-wiki-chip-row) wiki prop で「Wiki」文字チップを
-            車椅子チップの隣（列末尾）に横並びで追加する。
-            (official-site-chip) site prop で🌐＋「公式」リンクチップを列末尾に追加する。
-            (facility-info-button-smaller) action prop で「施設情報」開閉ボタンを
-            同じサイズ・余白のチップとして列末尾に並べる */}
-        <FacilityCornerIcons tags={tags} compact wiki site action={infoToggle} />
+        {selectionOnly ? (
+          <div className="flex basis-full items-center justify-between border-t border-slate-200 px-3 py-2">{infoToggle}{cornerAction}</div>
+        ) : (
+          <div className="basis-full min-w-0">
+            {memoConfirmBand}
+            <FacilityCornerIcons tags={tags} compact wiki site layout="actions"
+              action={<>{infoToggle}{memoToggle}{cornerAction}</>} />
+          </div>
+        )}
       </div>
     )
   }

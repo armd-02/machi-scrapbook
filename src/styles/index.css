@@ -523,6 +523,9 @@ body {
 .location-search .memo-tool-tabs .memo-tool { white-space: normal; }
 .memo-tool-panel { border-top: 1px solid var(--book-line, #eadfc6); }
 
+@media (max-width: 380px) {
+  .location-search .memo-tool-tabs .memo-tool { font-size: 0.75rem; padding-inline: 2px; }
+}
 @container (max-width: 354px) {
   .memo-tool-tabs .memo-tool { gap: 2px; padding-inline: 2px; font-size: 0.75rem; }
   .memo-thumbnail { width: 30%; }
@@ -641,4 +644,41 @@ body {
 }
 @container (min-width: 600px) {
   .memo-settings .book-themes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+/* 狭い画面では一覧の操作アイコンとラベルを縦に並べる。 */
+@container (max-width: 400px) {
+  .memo-tools .memo-tool-tabs .memo-tool {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 0.75rem;
+  }
+}
+
+/* フリック時の慣性を活かし、停止位置が行頭に近いときだけ揃える。 */
+.facility-list {
+  scroll-snap-type: y proximity;
+  scroll-padding-top: 0.75rem;
+}
+.facility-list .card-grid > *,
+.facility-list > :first-child:not(.card-grid) {
+  scroll-snap-align: start;
+}
+.facility-list::after {
+  content: "";
+  display: block;
+  height: max(0px, calc(100% - var(--last-row-height, 100%)));
+}
+
+/* 2つの選択欄でメニュー幅を共有し、狭い画面でも長い選択肢を読めるようにする。 */
+.workspace-facets > div { position: static; }
+.workspace-facets [role="group"] { min-width: 0; }
+.workspace-facets button[aria-expanded] { padding-inline: 6px; }
+
+@container (max-width: 480px) {
+  .workspace-facets > div > span:first-child,
+  .workspace-equipment > span:first-child { display: none; }
+  .workspace-equipment [role="group"] { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .workspace-equipment label { justify-content: center; gap: 4px; padding-inline: 2px; }
+  .workspace-filters select, .workspace-facets button[aria-expanded] { font-size: 0.8125rem; }
 }

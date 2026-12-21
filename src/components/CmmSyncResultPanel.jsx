@@ -2,32 +2,7 @@ import React from 'react'
 import OperationNotice, { copyPublicUrlNotice, useOperationNotice } from './OperationNotice'
 import { publicMapUrl } from '../utils/publicMapUrl'
 
-/**
- * CMM 同期結果パネル（ピースC）
- *
- * 同期完了後にスクラップブックバーの下に表示される。
- *
- * - 成功（errors が空）: role="status" で
- *   「同期完了: N件新規 M件更新 K件削除 I件取り込み」を表示し、
- *   （sync-result-after）その下に反映した冊子一覧（冊子名＋件数、result.targetBooks）を表示
- * - エラー: role="alert" で kind 別に分かりやすいメッセージを表示
- *   （auth / permission / validation / network・その他）
- * - （ピースF）403 の project_access_denied を含む場合は、
- *   「プロジェクトに参加していない」旨の専用案内とポータルの参加リンクを
- *   優先して表示する（他のエラーは従来どおりの表示のまま併記）
- * - （ピースJ → 2026-12-18 コンパクト化）公開地図のURL: userId が空でなく「@」を
- *   含まず、かつ auth / permission のエラーが無いときに、バナーの中に
- *   「リンクをコピー」ボタンだけを小さく置く（全文表示は廃止。コピーされる
- *   URLは従来どおり）。ただし非公開の冊子を選択して同期したときは表示しない
- *   （book が null の「すべて」選択時は、公開冊子の一覧ページとして userid のみのURL）
- *
- * banner の右端の ✕ ボタンで閉じる。
- *
- * props:
- *   result   同期結果（syncMemos の戻り値＋ userId。{ created, updated,
- *            deleted, imported, errors, lastSyncAt, userId }）
- *   onClose  閉じるコールバック
- */
+// 手動同期の結果を表示する。成功時は操作欄の下で確認できる。
 export default function CmmSyncResultPanel({ result, book, onClose, publicMapUserId = result?.userId }) {
   // (2026-12-18) コピー結果の通知はバナーの下に出すため、フックは最上位で保持する
   const [notice, setNotice] = useOperationNotice()
@@ -51,84 +26,87 @@ export default function CmmSyncResultPanel({ result, book, onClose, publicMapUse
   // (sync-result-after) 同期後に反映した冊子一覧（冊子名＋件数）。useCmmSync が付与する
   const targetBooks = Array.isArray(result.targetBooks) ? result.targetBooks : []
 
-  // (2026-12-18) URLの全文表示をやめ、バナーの中にコピーボタンだけを置く。
-  // flex-wrap で狭い画面でもボタンがはみ出さず、必要なら2行目へ折り返す。
+  const changes = [
+    result.created?.length > 0 && `公開地図に${result.created.length}件追加`,
+    result.updated?.length > 0 && `${result.updated.length}件更新`,
+    result.deleted?.length > 0 && `${result.deleted.length}件削除`,
+    result.imported?.length > 0 && `${result.imported.length}件取り込み`,
+    migrated.length > 0 && `${migrated.length}件をOpenStreetMap IDに切替`,
+  ].filter(Boolean)
+
   const copyButton = publicUrl != null && !authOrPermission ? (
-    <CopyPublicUrlButton url={publicUrl} onNotice={setNotice} />
+    <CopyPublicUrlButton url={publicUrl} bookName={book?.name} onNotice={setNotice} />
   ) : null
 
+  const failed = errors.length > 0
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="同期結果">
-      <div className="w-full max-w-sm space-y-1.5 rounded-xl bg-white p-4 shadow-xl">
-      {errors.length === 0 ? (
-        <OperationNotice kind="success" onDismiss={onClose} dismissLabel="同期結果を閉じる">
-          <div className="space-y-1">
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="min-w-0">
-                同期完了: {result.created.length}件新規 {result.updated.length}件更新{' '}
-                {result.deleted.length}件削除 {result.imported.length}件取り込み
-                {migrated.length > 0 && ` ${migrated.length}件をOpenStreetMap IDに切替`}
-                {unresolved > 0 && ` ${unresolved}件が特定できず保留されました`}
-              </span>
+    <div
+      className={failed ? 'fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4' : undefined}
+      role={failed ? 'dialog' : undefined}
+      aria-modal={failed ? true : undefined}
+      aria-label={failed ? '同期結果' : undefined}
+    >
+      <div className={failed ? 'w-full max-w-sm space-y-1.5 rounded-xl bg-white p-4 shadow-xl' : 'space-y-1.5'}>
+        {!failed ? (
+          <OperationNotice kind="success" onDismiss={onClose} dismissLabel="同期結果を閉じる">
+            <div className="min-w-0 space-y-1.5">
+              <p className="font-semibold">同期が完了しました</p>
+              <p>{changes.join(' · ') || (unresolved > 0 ? '反映した変更はありません' : '変更はありません')}</p>
+              {unresolved > 0 && <p>{unresolved}件は所属する冊子を特定できなかったため保留しました</p>}
               {copyButton}
-            </span>
-            {/* (sync-result-after) 反映した冊子一覧（冊子名＋件数）。従来の反映前
-                確認ダイアログ（SyncConfirmDialog・廃止）の列表を同期後に移したもの */}
-            {targetBooks.length > 0 && (
-              <ul className="space-y-0.5 text-xs">
-                {targetBooks.map(({ name, count }, index) => (
-                  <li key={`${name}-${index}`} className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate">{name}</span>
-                    <span className="shrink-0">{count}件</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </OperationNotice>
-      ) : (
-        <OperationNotice kind="error" onDismiss={onClose} dismissLabel="エラーメッセージを閉じる">
-          <div className="flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-              <span>同期に失敗しました</span>
-              {copyButton}
+              {targetBooks.length > 0 && (
+                <details className="text-xs">
+                  <summary className="cursor-pointer py-1">同期対象の件数（スクラップブック別）</summary>
+                  <ul className="space-y-0.5">
+                    {targetBooks.map(({ name, count }, index) => (
+                      <li key={`${name}-${index}`} className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate">{name}</span>
+                        <span className="shrink-0">{count}件</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
-            {denied && (
-              <p>
-                このプロジェクトに参加していないため、同期できませんでした。
-                <a
-                  href="https://cmapmaker.openacrossbase.net/#projects"
-                  target="_blank"
-                  rel="noopener"
-                  className="underline underline-offset-2"
-                >
-                  コミュニティマップメーカーのポータル
-                </a>
-                でプロジェクト「まちのスクラップブック」に参加してから、もう一度同期してください。
-              </p>
-            )}
-            {otherErrors.map((error, index) => (
-              <p key={index}>{errorMessage(error)}</p>
-            ))}
-          </div>
-        </OperationNotice>
-      )}
-      {notice && (
-        <OperationNotice kind={notice.kind} onDismiss={notice.transient ? undefined : () => setNotice(null)}>
-          {notice.message}
-        </OperationNotice>
-      )}
+          </OperationNotice>
+        ) : (
+          <OperationNotice kind="error" onDismiss={onClose} dismissLabel="エラーメッセージを閉じる">
+            <div className="flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                <span>同期に失敗しました</span>
+                {copyButton}
+              </div>
+              {denied && (
+                <p>
+                  このプロジェクトに参加していないため、同期できませんでした。
+                  <a
+                    href="https://cmapmaker.openacrossbase.net/#projects"
+                    target="_blank"
+                    rel="noopener"
+                    className="underline underline-offset-2"
+                  >
+                    コミュニティマップメーカーのポータル
+                  </a>
+                  でプロジェクト「まちのスクラップブック」に参加してから、もう一度同期してください。
+                </p>
+              )}
+              {otherErrors.map((error, index) => (
+                <p key={index}>{errorMessage(error)}</p>
+              ))}
+            </div>
+          </OperationNotice>
+        )}
+        {notice && (
+          <OperationNotice kind={notice.kind} onDismiss={notice.transient ? undefined : () => setNotice(null)}>
+            {notice.message}
+          </OperationNotice>
+        )}
       </div>
     </div>
   )
 }
 
-/**
- * （2026-12-18 コンパクト化）「リンクをコピー」だけの小さなボタン。
- * URLの全文表示は廃止され、コピーされるURLは従来どおり。
- * コピー結果は共通の通知（OperationNotice）で表示する。
- */
-function CopyPublicUrlButton({ url, onNotice }) {
+function CopyPublicUrlButton({ url, bookName, onNotice }) {
   const handleCopy = async () => {
     onNotice(null)
     onNotice(await copyPublicUrlNotice(url))
@@ -138,9 +116,9 @@ function CopyPublicUrlButton({ url, onNotice }) {
     <button
       type="button"
       onClick={handleCopy}
-      className="shrink-0 min-h-7 px-2 text-xs font-medium rounded-md border border-current bg-white/80 text-current hover:bg-white"
+      className="max-w-full min-h-8 break-words px-2 text-xs font-medium rounded-md border border-current bg-white/80 text-current hover:bg-white"
     >
-      リンクをコピー
+      {bookName ? `「${bookName}」の公開地図リンクをコピー` : '公開スクラップブック一覧のリンクをコピー'}
     </button>
   )
 }

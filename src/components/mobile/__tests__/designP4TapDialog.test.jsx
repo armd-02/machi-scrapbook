@@ -265,7 +265,7 @@ describe('(design-p4) 操作列の並びは画面間で固定（同期＝操作�
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()
 
-    const sync = screen.getByRole('button', { name: /反映/ })
+    const sync = screen.getByRole('button', { name: /同期/ })
     const row = sync.parentElement
     const buttons = Array.from(row.querySelectorAll('button'))
     expect(buttons[buttons.length - 1]).toBe(sync)
@@ -274,7 +274,7 @@ describe('(design-p4) 操作列の並びは画面間で固定（同期＝操作�
       expect.stringMatching(/^スクラップブック：/),
       '冊子を追加',
       '共有',
-      expect.stringMatching(/反映/),
+      expect.stringMatching(/同期/),
     ])
   })
 
@@ -284,7 +284,7 @@ describe('(design-p4) 操作列の並びは画面間で固定（同期＝操作�
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
 
-    const sync = screen.getByRole('button', { name: /反映/ })
+    const sync = screen.getByRole('button', { name: /同期/ })
     const row = sync.parentElement
     const buttons = Array.from(row.querySelectorAll('button'))
     expect(buttons[buttons.length - 1]).toBe(sync)

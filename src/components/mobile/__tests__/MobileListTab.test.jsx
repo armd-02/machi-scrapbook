@@ -104,6 +104,25 @@ describe('MobileListTab: 種別選択=表示フィルタ (#44)', () => {
     expect(screen.getByRole('button', { name: '種別で絞り込む' }).textContent).toContain('公園')
   })
 
+  it('検索目的や並び順だけでは印を出さず、Wikiの選択と解除で印を切り替える', () => {
+    render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
+      { type: 'SET_STATUS', payload: 'success' },
+      { type: 'SET_RESULT_FILTERS', payload: { purposeFilter: '食べる', sortDir: 'asc' } },
+    ]} />)
+    const tab = screen.getByRole('button', { name: '絞り込み' })
+    const indicator = () => tab.querySelector('span[aria-hidden="true"]')
+    expect(indicator()).toBeNull()
+    fireEvent.click(tab)
+    const wiki = screen.getByRole('checkbox', { name: 'Wiki' })
+    fireEvent.click(wiki)
+    expect(tab.textContent).toBe('絞り込み')
+    expect(indicator()).toBeTruthy()
+    fireEvent.click(within(tab.closest('.memo-tools')).getByRole('button', { name: '条件をリセット' }))
+    expect(wiki.checked).toBe(false)
+    expect(indicator()).toBeNull()
+  })
+
   it('「条件をリセット」で検索フォームのカテゴリ・目的も解除される', async () => {
     const log = []
     render(<Harness
@@ -366,10 +385,21 @@ function bfMobileActions(results = BF_MOBILE_RESULTS) {
 }
 
 describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
+  it('共通の操作列からバリアフリー要素を一括選択できる', () => {
+    render(<Harness preActions={bfMobileActions()} />)
+    expect(screen.getByRole('heading', { name: '「バリアフリー」検索結果' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '施設を追加' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^登録冊子：/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
+    fireEvent.click(screen.getByRole('button', { name: '全て選択' }))
+    expect(screen.getByText('2件選択中')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '選択を冊子へ追加' }).disabled).toBe(false)
+  })
+
   it('専用カードに名称・点字ブロック・長さを表示する', () => {
     render(<Harness preActions={bfMobileActions()} />)
 
-    expect(screen.getByText('2件中、2件を表示')).toBeTruthy()
+    expect(screen.getByText('全2件')).toBeTruthy()
     expect(screen.getByText('中央通り歩道')).toBeTruthy()
     expect(screen.getByText('点字ブロック 有')).toBeTruthy()
     expect(screen.getByText('152 m')).toBeTruthy()
@@ -519,7 +549,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     // 右下チップ（FacilityCornerIcons・cardCornerIcons.js）だけに統一する。
     // yes/designated→「対応」、limited→「一部」、no・未登録→出さない。
     const cornerWc = (osmId) =>
-      cardOf(osmId)?.querySelector('[data-testid="corner-icons"] [role="img"][aria-label^="車椅子"]')
+      cardOf(osmId)?.querySelector('[data-testid="facility-badges"] [role="img"][aria-label^="車椅子"]')
 
     render(<Harness preActions={bfMobileActions([
       bfWayFixture(330, { highway: 'footway', wheelchair: 'yes' }, null),
@@ -621,7 +651,7 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
     }
     // 右下チップ: yes→対応、limited→一部、no・未登録→出さない
     const cornerWc = (osmId) =>
-      cardOf(osmId)?.querySelector('[data-testid="corner-icons"] [role="img"][aria-label^="車椅子"]')
+      cardOf(osmId)?.querySelector('[data-testid="facility-badges"] [role="img"][aria-label^="車椅子"]')
     expect(cornerWc('way/1')?.getAttribute('aria-label')).toBe('車椅子対応')
     expect(cornerWc('way/2')?.getAttribute('aria-label')).toBe('車椅子一部対応（条件付き）')
     expect(cornerWc('way/3')).toBeNull()
@@ -641,10 +671,10 @@ describe('MobileListTab: バリアフリー検索結果 (#62)', () => {
       }
     }
     // 設備カードは wheelchair=yes なので右下チップが出る（共通経路）
-    expect(cardOf('way/10').querySelector('[data-testid="corner-icons"] [role="img"][aria-label="車椅子対応"]')).toBeTruthy()
+    expect(cardOf('way/10').querySelector('[data-testid="facility-badges"] [role="img"][aria-label="車椅子対応"]')).toBeTruthy()
     // (facility-info-button-smaller) 参考カードには設備チップはないが、
     // compact では「施設情報」開閉ボタンがチップ列に常時並ぶため列自体はある
-    expect(cardOf('way/20').querySelector('[data-testid="corner-icons"] [role="img"]')).toBeNull()
+    expect(cardOf('way/20').querySelector('[data-testid="facility-badges"] [role="img"]')).toBeNull()
     expect(within(cardOf('way/20')).getByRole('button', { name: '施設情報' })).toBeTruthy()
   })
 
@@ -832,10 +862,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/30')
     const card = document.getElementById('facility-card-node/30')
     const list = card.closest('.overflow-y-auto')
-    list.scrollTo = vi.fn()
-    Object.defineProperty(list, 'clientHeight', { value: 300 })
-    list.getBoundingClientRect = () => ({ top: 280 })
-    card.getBoundingClientRect = () => ({ top: 800, height: 100 })
+    card.scrollIntoView = vi.fn()
     act(() => {
       map.fire('click', 'poi-icon', {
         features: [feature],
@@ -849,8 +876,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(container.contains(panel())).toBe(true)
     // カードが選択され、スクロールも呼ばれる
     expect(card.className).toContain('facility-card--selected')
-    // scrollTop(0) + 800 - 280 - (300 - 100) / 2 = 420
-    expect(list.scrollTo).toHaveBeenCalledWith({ top: 420, behavior: 'smooth' })
+    expect(card.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'start', behavior: 'smooth' }))
   })
 
   it('一覧のWi-Fi・電源・車椅子・料理ジャンルの絞り込みを地図のピンにも反映する', async () => {
@@ -962,11 +988,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(list).toBeTruthy()
     expect(list.contains(screen.getByRole('application', { name: '検索結果マップ' }))).toBe(false)
     expect(list.contains(screen.getByRole('button', { name: '地図を閉じる' }))).toBe(false)
-    list.scrollTo = vi.fn()
-    list.scrollTop = 40
-    Object.defineProperty(list, 'clientHeight', { value: 300 })
-    list.getBoundingClientRect = () => ({ top: 280 })
-    card.getBoundingClientRect = () => ({ top: 800, height: 100 })
+    card.scrollIntoView = vi.fn()
     act(() => {
       map.fire('click', 'poi-icon', {
         features: [feature],
@@ -975,7 +997,7 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     })
 
     // 対応するカード（id: facility-card-node/30）へスクロールして選択状態にする
-    expect(list.scrollTo).toHaveBeenCalledWith({ top: 460, behavior: 'smooth' })
+    expect(card.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'start', behavior: 'smooth' }))
     expect(card).toBeTruthy()
     expect(card.className).toContain('facility-card--selected')
     expect(card.className).toContain('facility-card--selected')
@@ -1058,15 +1080,16 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     expect(card.className).not.toContain('facility-card--selected')
   })
 
-  it('バリアフリー検索結果: 初期は開いている状態（初期open）。線・点の結果範囲にフィットされ、凡例は常時表示', async () => {
+  it('バリアフリー検索結果: マップを開くと線・点の結果範囲にフィットし、凡例も表示', async () => {
     render(<Harness preActions={bfMobileActions()} />)
 
-    // 初期状態は展開: 地図が表示され、閉じる操作は ✕ ボタン（地図を閉じる）に集約される
+    expect(screen.queryByRole('application', { name: 'バリアフリー要素マップ' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     const mapCanvas = screen.getByRole('application', { name: 'バリアフリー要素マップ' })
     expect(screen.getByRole('button', { name: '地図を閉じる' })).toBeTruthy()
     // 凡例は地図ブロック側（固定領域）にあるため、リストのスクロール領域には入らない
     expect(screen.getByText('凡例').closest('.overflow-y-auto')).toBeNull()
-    // 凡例と地図は同じ地図ブロック内（地図を折りたたんでも凡例は残る）
+    // 凡例と地図は同じ地図ブロック内
     const mapBlock = screen.getByText('凡例').closest('.shrink-0')
     expect(mapBlock).toBeTruthy()
     expect(mapBlock.contains(mapCanvas)).toBe(true)
@@ -1090,26 +1113,27 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     openFilters()
 
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'node' } })
-    await waitFor(() => expect(map._lastGeoJSON.data.features.map((f) => f.geometry.type)).toEqual(['Point']))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
+    await waitFor(() => expect(mockState.api._state.maps.at(-1)._lastGeoJSON.data.features.map((f) => f.geometry.type)).toEqual(['Point']))
   })
 
   it('バリアフリー地図: ✕で閉じられる（地図非表示・破棄）し、もう一度開くと結果範囲に再フィットする', async () => {
     render(<Harness preActions={bfMobileActions()} />)
 
-    // 初期は開いている → 閉じる操作は ✕ ボタン（地図を閉じる）
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     expect(screen.getByRole('application', { name: 'バリアフリー要素マップ' })).toBeTruthy()
     await waitFor(() => expect(mockState.api._state.maps).toHaveLength(1))
     const firstMap = mockState.api._state.maps[0]
 
-    // 閉じる: 地図がアンマウントされ破棄される。凡例は折りたたみの外なので残る
+    // 閉じる: 地図がアンマウントされ破棄される。凡例も閉じる
     fireEvent.click(screen.getByRole('button', { name: '地図を閉じる' }))
     expect(screen.queryByRole('application', { name: 'バリアフリー要素マップ' })).toBeNull()
     expect(firstMap._removed).toBe(true)
-    expect(screen.getByRole('button', { name: /地図を表示/ }).getAttribute('aria-expanded')).toBe('false')
-    expect(screen.getByText('凡例')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'マップ' }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('凡例')).toBeNull()
 
     // 再展開: 地図が新規マウントされ、結果範囲にfitBoundsされる
-    fireEvent.click(screen.getByRole('button', { name: /地図を表示/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     await waitFor(async () => {
       const map = mockState.api._state.maps.at(-1)
       expect(map._lastGeoJSON?.data?.features?.length).toBe(2)
@@ -1123,7 +1147,6 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
 
   it('バリアフリーのカードを選ぶと地図が開き、対応する線や点を強調する', async () => {
     render(<Harness preActions={bfMobileActions()} />)
-    fireEvent.click(screen.getByRole('button', { name: '地図を閉じる' }))
     fireEvent.click(screen.getByRole('button', { name: '中央通り歩道を地図で選択' }))
     expect(screen.getByRole('application', { name: 'バリアフリー要素マップ' })).toBeTruthy()
 
@@ -1148,25 +1171,26 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
 
     openFilters()
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'way' } })
-    expect(highlight('bf-selected-node')).toEqual(['all', ['==', ['get', 'kind'], 'node'], keyFilter('')])
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
+    const reopened = mockState.api._state.maps.at(-1)
+    await waitFor(() => expect(reopened._lastGeoJSON?.data.features).toHaveLength(1))
+    expect(reopened._layers.find(layer => layer.id === 'bf-selected-node').filter).toEqual(['all', ['==', ['get', 'kind'], 'node'], keyFilter('')])
   })
 
   it('バリアフリー地図の地物を選ぶと、固定された地図の下で対応カードへスクロールする', async () => {
     render(<Harness preActions={bfMobileActions()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'マップ' }))
     const map = mockState.api._state.maps.at(-1)
     await waitFor(() => expect(map._lastGeoJSON?.data.features).toHaveLength(2))
     const card = document.getElementById('barrier-free-card-node/200')
     const list = card.closest('.overflow-y-auto')
-    list.scrollTo = vi.fn()
-    Object.defineProperty(list, 'clientHeight', { value: 300 })
-    list.getBoundingClientRect = () => ({ top: 300 })
-    card.getBoundingClientRect = () => ({ top: 800, height: 100 })
+    card.scrollIntoView = vi.fn()
 
     const point = map._lastGeoJSON.data.features.find((feature) => feature.properties.key === 'node/200')
     act(() => { map.fire('click', 'bf-node', { features: [point] }) })
 
     expect(card.className).toContain('facility-card--selected')
-    expect(list.scrollTo).toHaveBeenCalledWith({ top: 400, behavior: 'smooth' })
+    expect(card.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'start', behavior: 'smooth' }))
     expect(map._layers.find((layer) => layer.id === 'bf-selected-node').filter)
       .toEqual(['all', ['==', ['get', 'kind'], 'node'], ['==', ['get', 'key'], 'node/200']])
     expect(map._calls.filter((call) => call.name === 'easeTo')).toHaveLength(0)
@@ -1384,7 +1408,7 @@ describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧�
     await waitFor(() => {
       expect(cardOf('way/506')).toBeTruthy()
     })
-    expect(screen.getByText(/6件中、6件を表示/)).toBeTruthy()
+    expect(screen.getByText(/全6件/)).toBeTruthy()
   })
 
   it('リセットで kerbHeight も any に戻り全件が表示される', async () => {
@@ -1409,7 +1433,7 @@ describe('MobileListTab: 縁石の高さセレクト（バリアフリー一覧�
       { type: 'SET_RESULT_FILTERS', payload: { cuisine: 'ramen' } }
     ]} />)
     // bfFilters が cuisine を中和するため全6件表示される
-    expect(screen.getByText(/6件中、6件を表示/)).toBeTruthy()
+    expect(screen.getByText(/全6件/)).toBeTruthy()
   })
 })
 
@@ -1592,7 +1616,7 @@ describe('MobileListTab: 共通フィルタバー（POI一覧のWiFi・電源・
 })
 
 describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1コントロール＋チップ横スクロール）', () => {
-  it('チップ行は1行で横スクロールし、縦に改行しない（設備）。車椅子はチェックボックス', () => {
+  it('設備は狭い幅で折り返す。車椅子はチェックボックス', () => {
     render(<Harness preActions={[ 
       { type: 'SET_RESULTS', payload: FILTERBAR_ITEMS },
       { type: 'SET_STATUS', payload: 'success' },
@@ -1601,10 +1625,8 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
 
     for (const name of ['設備で絞る']) {
       const group = screen.getByRole('group', { name })
-      // チップ群は1行で横スクロール（overflow-x-auto・flex は nowrap の意図）。改行用 flex-wrap は無い
-      expect(group.className).toContain('overflow-x-auto')
-      expect(group.className).toContain('flex')
-      expect(group.className).not.toContain('flex-wrap')
+      expect(group.className).toContain('flex-wrap')
+      expect(group.className).not.toContain('overflow-x-auto')
       // 見出しはチップ群と同じ行（row）に横並び。row は flex の1行容器
       const row = group.parentElement
       expect(row.className).toContain('flex')
@@ -1613,12 +1635,12 @@ describe('MobileListTab: 横長コンパクトフィルタバー（id 28。1行1
       expect(group.previousElementSibling.className).toContain('min-h-[44px]')
     }
 
-    // 設備行: チェックボックス群は横スクロールの1行で、見出し（📶 設備）が同じ行に並ぶ
+    // 設備行: チェックボックス群は折り返し可能で、見出し（📶 設備）が同じ行に並ぶ
     const wc = screen.getByRole('checkbox', { name: '車椅子' })
     const wcGroup = wc.parentElement.parentElement
     expect(wcGroup.className).toContain('flex')
-    expect(wcGroup.className).toContain('overflow-x-auto')
-    expect(wcGroup.className).not.toContain('flex-wrap')
+    expect(wcGroup).toBe(screen.getByRole('group', { name: '設備で絞る' }))
+    expect(wcGroup.className).toContain('flex-wrap')
     expect(wcGroup.previousElementSibling).toBeTruthy() // 見出しが直前の子
     expect(wcGroup.previousElementSibling.className).toContain('min-h-[44px]')
   })
@@ -1777,7 +1799,7 @@ describe('MobileListTab: 絞り込みパネルは折りたたみ式（初期は�
     fireEvent.click(toggle)
     fireEvent.change(screen.getByRole('combobox', { name: '要素種別で絞り込む' }), { target: { value: 'node' } })
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
-    expect(toggle.textContent).toContain('要素種別: 点')
+    expect(screen.getByText('要素種別: 点')).toBeTruthy()
   })
 })
 
@@ -1806,6 +1828,15 @@ describe('MobileListTab: 登録冊子', () => {
     localStorage.removeItem(SCRAPBOOKS_STORAGE_KEY)
     resetMemochoStore()
     resetScrapbooksStore()
+  })
+
+  it('選択中の施設追加で選択を終了して追加画面を開く', () => {
+    render(<Harness preActions={preActions} />)
+    const select = screen.getByRole('button', { name: '選択' })
+    fireEvent.click(select)
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    expect(select.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('dialog', { name: '施設を追加' })).toBeTruthy()
   })
 
   it('冊子選択を一覧の前に表示し、冊子を選んだ後にカードから追加できる', () => {
@@ -2294,7 +2325,7 @@ describe('MobileListTab: 点字ブロックセレクト（バリアフリー一�
     fireEvent.click(screen.getByRole('button', { name: '条件をリセット' }))
     expect(log.some((a) => a.type === 'SET_RESULT_FILTERS' && a.payload.tactile === 'all')).toBe(true)
     await waitFor(() => {
-      expect(screen.getByText(/5件中、5件を表示/)).toBeTruthy()
+      expect(screen.getByText(/全5件/)).toBeTruthy()
     })
   })
 })
@@ -2388,8 +2419,8 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
       { id: 'pub', name: '公開冊子', public: true },
     ]))
     render(<Harness preActions={preActions} />)
-    expect(screen.getByRole('button', { name: '冊子を追加' }).textContent).toBe('追加')
-    expect(screen.getByRole('button', { name: '公開地図へ反映' }).textContent).toBe('反映')
+    expect(screen.getByRole('button', { name: '冊子を追加' }).textContent).toBe('冊子追加')
+    expect(screen.getByRole('button', { name: '同期' }).textContent).toBe('同期')
   })
 
   it('未同期のとき、同期ボタンに小さな丸（ドット）が出る（文字バッジではない）', () => {
@@ -2398,13 +2429,13 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     ]))
     markUnsynced()
     render(<Harness preActions={preActions} />)
-    const syncButton = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
+    const syncButton = screen.getByRole('button', { name: '未同期の変更があります。同期' })
     const dot = syncButton.querySelector('.memo-unsynced-dot')
     expect(dot).toBeTruthy()
     expect(dot.getAttribute('aria-hidden')).toBe('true')
     expect(dot.textContent).toBe('')
     // 文字バッジは廃止済み
-    expect(syncButton.textContent).toBe('反映')
+    expect(syncButton.textContent).toBe('同期')
   })
 
   it('公開中の冊子を登録冊子にすると、セレクトボタンに「公開」バッジが出る', () => {
@@ -2423,19 +2454,19 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
       { id: 'pub', name: '公開冊子', public: true },
     ]))
     render(<Harness preActions={preActions} />)
-    const syncButton = screen.getByRole('button', { name: '公開地図へ反映' })
+    const syncButton = screen.getByRole('button', { name: '同期' })
     expect(syncButton.disabled).toBe(false)
-    expect(syncButton.getAttribute('title')).toBe('公開地図へ反映')
+    expect(syncButton.getAttribute('title')).toBe('同期')
   })
 
-  it('公開冊子が無ければ同期ボタンは無効になり、理由が title で伝わる', () => {
+  it('公開冊子がなくても同期を開始できる', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'secret', name: '非公開冊子' },
     ]))
     render(<Harness preActions={preActions} />)
-    const syncButton = screen.getByRole('button', { name: '公開地図へ反映' })
-    expect(syncButton.disabled).toBe(true)
-    expect(syncButton.getAttribute('title')).toBe('公開冊子がありません')
+    const syncButton = screen.getByRole('button', { name: '同期' })
+    expect(syncButton.disabled).toBe(false)
+    expect(syncButton.getAttribute('title')).toBe('同期')
   })
 
   // (sync-result-after) 確認ダイアログ（SyncConfirmDialog）は廃止済み。
@@ -2447,7 +2478,7 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
       { id: 'secret', name: '非公開冊子' },
     ]))
     render(<Harness preActions={preActions} />)
-    fireEvent.click(screen.getByRole('button', { name: '公開地図へ反映' }))
+    fireEvent.click(screen.getByRole('button', { name: '同期' }))
 
     // 確認ダイアログは出ない。未ログインなので認証の試行だけが走り、
     // エラートースト（role=alert）で同期フローへ進んだことが伝わる
@@ -2462,7 +2493,7 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
       { id: 'pub', name: '公開冊子', public: true },
     ]))
     render(<Harness preActions={preActions} />)
-    fireEvent.click(screen.getByRole('button', { name: '公開地図へ反映' }))
+    fireEvent.click(screen.getByRole('button', { name: '同期' }))
     // 確認ダイアログは廃止済みのため、押下ですぐ認証の試行になる
     // jsdom では window.location.origin が公開サイトの origin にならないため
     // startCmmOsmLogin が authError を投げ、エラーのトースト（role=alert）になる
@@ -2481,7 +2512,7 @@ describe('MobileListTab: 公開地図へ反映（同期）', () => {
     render(<Harness preActions={preActions} />)
     const card = document.getElementById('facility-card-node/1')
     fireEvent.click(within(card).getByRole('button', { name: /スクラップブックに追加/ }))
-    expect(screen.getByText(/『公開冊子』に保存しました。「公開地図へ反映」で公開マップに反映できます/)).toBeTruthy()
+    expect(screen.getByText(/『公開冊子』に保存しました。「同期」で公開マップに反映できます/)).toBeTruthy()
   })
 
   it('非公開冊子への保存では公開マップに反映されないことがトーストで伝わる', () => {
@@ -2558,6 +2589,16 @@ describe('MobileListTab: 歩道ウェイの束ね表示 (#bf-way-bundle)', () =>
     // tactile_paving=no の way/903 は別グループ（単独カードのまま）
     expect(cardOf('way/903')).toBeTruthy()
     expect(within(card).getByText('2区間')).toBeTruthy()
+  })
+
+  it('選択中は束ねた歩道の区間を個別に選び、選択分だけ保存できる', () => {
+    render(<Harness preActions={bfMobileActions([chainA, chainB])} />)
+    fireEvent.click(screen.getByRole('button', { name: '選択' }))
+    expect(bundleCardOf('way/901', 'way/902')).toBeNull()
+    fireEvent.click(within(cardOf('way/902')).getByRole('checkbox'))
+    expect(screen.getByText('1件選択中')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '選択を冊子へ追加' }))
+    expect(loadMemocho().map(item => item.id)).toEqual([902])
   })
 
   it('束ねカードの＋で構成ウェイが個別に登録され、全件登録で✕に変わる', () => {

@@ -19,6 +19,7 @@ import CollapsibleResultsMap from './CollapsibleResultsMap'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
 import AddFacilityFab from './AddFacilityFab'
 import { useMemocho } from '../../hooks/useMemocho'
+import { useCardListSnap } from '../../hooks/useCardListSnap'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
 import { memochoKeyOf, activeItems, MEMOCHO_BOOK_FILTER_KEY } from '../../utils/memocho'
 import { captureMapImage } from '../../utils/mapCapture'
@@ -283,7 +284,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     }
   }
 
-  // (sync-result-after) 「公開地図へ反映」を押したときの入口: 確認なしで即同期を実行
+  // (sync-result-after) 「同期」を押したときの入口: 確認なしで即同期を実行
   // （認証→同期。runSyncFlow と同じ分岐）。反映した冊子一覧（冊子名＋件数）は
   // 同期完了後の結果パネル（CmmSyncResultPanel）に表示する
   function handleSyncClick() {
@@ -652,26 +653,10 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     if (!categoryEdit && item.lat != null && item.lon != null) setActiveTool('map')
   }
 
-  // メモマップのピンタップ: カードが表示されているならスクロールして選択する。
-  // カードが非表示（フィルタ除外）なら何もしない。
-  const handlePinSelect = useCallback((item) => {
-    const key = selectPin(item)
-    if (!key) return
-    // (bf-way-bundle-books) 束ねカードの構成ウェイのピンをタップしたときは、
-    // 個別カード（非代表は展開内）ではなく束ねカードへスクロールする
-    const bundleInfo = bundleInfoByItemKey.get(key)
-    if (bundleInfo) {
-      const bundleEl = document.getElementById(`memocho-bundle-card-${bundleInfo.bundle.wayIds.join(',')}`)
-      if (bundleEl && typeof bundleEl.scrollIntoView === 'function') {
-        bundleEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      }
-      return
-    }
-    const el = document.getElementById(`memocho-card-${key}`)
-    if (el && typeof el.scrollIntoView === 'function') {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
-  }, [selectPin, bundleInfoByItemKey])
+  const selectedBundle = bundleInfoByItemKey.get(selectedKey)?.bundle
+  useCardListSnap(listRef, view === 'trash' ? null : filtered, selection, selectedBundle
+    ? `memocho-bundle-card-${selectedBundle.wayIds.join(',')}`
+    : selectedKey && `memocho-card-${selectedKey}`)
 
   // (追加2択) スクラップブックの「今見ている場所」の中心 [経度, 緯度]。
   // メモマップの現在中心（mapCenterRef: onViewportChange で追跡。一度も開いて
@@ -765,6 +750,56 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     const item = items.find((it) => memochoItemKey(it) === itemKey)
     if (item) setMemo(memochoKeyOf(item), value, item.bookId)
   }
+
+  const addFacilityControls = (
+    <>
+      {/* 外側タップで閉じるための背景レイヤー（＋ボタンより下・メニューより上ではない） */}
+      {addMenuOpen && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="閉じる"
+          className="absolute inset-0 z-20 cursor-default"
+          onClick={() => setAddMenuOpen(false)}
+        />
+      )}
+      {addMenuOpen && (
+        <div
+          role="menu"
+          aria-label="施設を追加する方法"
+          data-testid="add-method-menu"
+          className="absolute right-4 bottom-24 z-30 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={handleAddBySearch}
+            className="flex w-full min-h-11 items-center gap-2 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-primary-500"
+          >
+            {/* (design-p3) 絵文字をやめ、線画アイコン（MemoIcon）に統一 */}
+            <MemoIcon name="search" />検索して追加
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={handleAddManual}
+            className="flex w-full min-h-11 items-center gap-2 border-t border-slate-100 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-primary-500"
+          >
+            <MemoIcon name="pencil" />手動で追加
+          </button>
+        </div>
+      )}
+      <AddFacilityFab
+        onClick={() => {
+          if (categoryEdit) openTool(null)
+          setAddMenuOpen((open) => !open)
+        }}
+        aria-haspopup="menu"
+        aria-expanded={addMenuOpen}
+        className="z-30"
+      />
+    </>
+  )
 
   return (
     // レイアウトは検索結果画面（MobileListTab）に合わせる: フル高さ flex（h-full flex flex-col）で
@@ -876,11 +911,11 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
         </div>
       )}
 
-      {active.length > 0 && (
+      {active.length > 0 ? (
         <WorkspaceToolPanel
           tools={[
             { key: 'map', label: 'マップ', available: mapItems.length > 0 },
-            { key: 'filter', label: '絞り込み' },
+            { key: 'filter', label: '絞り込み', applied: isMemoFilterActive({ ...memoFilters, sortDir: 'none' }) },
             { key: 'select', label: '選択', available: filtered.length > 0 || categoryEdit },
           ]}
           activeTool={activeTool}
@@ -893,7 +928,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               onRequestClose={() => setActiveTool(null)}
               panelClassName=""
               results={mapItems}
-              onMarkerClick={handlePinSelect}
+              onMarkerClick={selectPin}
               selection={selection}
               heightStorageKey="mapHeight.memocho"
               showWindowControls
@@ -975,7 +1010,8 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
             </div>
           ) : null}
         </WorkspaceToolPanel>
-      )}
+      ) : null}
+      {addFacilityControls}
 
       <div className="shrink-0 px-3 pt-2">
         <ScrapbookBar
@@ -1005,58 +1041,8 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
         )}
       </div>
 
-      {/* 下部に確保した余白内に配置し、スクロールする内容に重ねない。
-          (追加2択) 押下で「検索して追加」/「手動で追加」のメニューをボタン付近に
-          重ねて表示する（下の要素を押し下げない）。外側（背景）タップで閉じる。 */}
-      {!categoryEdit && (
-        <>
-          {/* 外側タップで閉じるための背景レイヤー（＋ボタンより下・メニューより上ではない） */}
-          {addMenuOpen && (
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label="閉じる"
-              className="absolute inset-0 z-20 cursor-default"
-              onClick={() => setAddMenuOpen(false)}
-            />
-          )}
-          {addMenuOpen && (
-            <div
-              role="menu"
-              aria-label="施設を追加する方法"
-              data-testid="add-method-menu"
-              className="absolute right-4 bottom-24 z-30 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleAddBySearch}
-                className="flex w-full min-h-11 items-center gap-2 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-primary-500"
-              >
-                {/* (design-p3) 絵文字をやめ、線画アイコン（MemoIcon）に統一 */}
-                <MemoIcon name="search" />検索して追加
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={handleAddManual}
-                className="flex w-full min-h-11 items-center gap-2 border-t border-slate-100 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-primary-500"
-              >
-                <MemoIcon name="pencil" />手動で追加
-              </button>
-            </div>
-          )}
-          <AddFacilityFab
-            onClick={() => setAddMenuOpen((open) => !open)}
-            aria-haspopup="menu"
-            aria-expanded={addMenuOpen}
-            className="z-30"
-          />
-        </>
-      )}
-
       {/* カードリスト: 独立スクロール（地図は上部に固定される） */}
-      <div ref={listRef} className="memo-list flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
+      <div ref={listRef} className={`memo-list facility-list ${activeTool === 'map' ? 'with-map' : ''} flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3`}>
         {/* (#77 第1段階-2) 「追加しました」通知 */}
         {addToast && (
           <OperationNotice kind={addToast.kind}>{addToast.message}</OperationNotice>
@@ -1502,11 +1488,9 @@ function MemochoCard({
               event.stopPropagation()
               onConfirmDeleteShow?.()
             }}
-            className="card-action-btn card-action-btn--delete"
+            className="inline-flex h-9 items-center rounded-full bg-white px-2.5 text-xs font-semibold text-red-700 ring-1 ring-red-200"
           >
-            {/* (design-p1) 「外す」操作は検索結果・スクラップブックとも✕に統一
-                （ごみ箱アイコンは削除専用に留める） */}
-            <span aria-hidden="true" className="text-sm leading-none">✕</span>
+            削除
           </button>
         ))}
         footer={cardFooter}
@@ -1570,8 +1554,7 @@ function ScrapbookBar({
   // 無いときは表示しない（ユーザー依頼 2026-12-17）
   const unsynced = useUnsyncedFlag()
   const showUnsynced = hasPublicBook && unsynced
-  const syncLabel = syncing ? '公開地図へ反映中'
-    : (showUnsynced ? '未同期の変更があります。公開地図へ反映' : '公開地図へ反映')
+  const syncLabel = showUnsynced ? '未同期の変更があります。同期' : '同期'
   const linkBook = selected != null && selected.public ? selected : null
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）に達しているか
   const atBookLimit = bookList.length >= MAX_BOOKS
@@ -1600,7 +1583,7 @@ function ScrapbookBar({
     if (lastUserId == null || lastUserId === '') {
       setCopyFeedback(lastSyncAt
         ? '公開マップのURLは、公開マップの切り替え後にコピーできます'
-        : '公開マップのURLは、『公開地図へ反映』をした後にコピーできます')
+        : '公開マップのURLは、『同期』をした後にコピーできます')
       return
     }
     const url = publicMapUrl(lastUserId, linkBook)
@@ -1615,11 +1598,11 @@ function ScrapbookBar({
   const handleOpenPublicMapClick = () => {
     setCopyFeedback('')
     if (lastSyncAt == null) {
-      setCopyFeedback('まだ一度も同期されていないため、公開マップはまだありません。『公開地図へ反映』を実行してください')
+      setCopyFeedback('まだ一度も同期されていないため、公開マップはまだありません。『同期』を実行してください')
       return
     }
     if (lastUserId == null || lastUserId === '') {
-      setCopyFeedback('公開マップは、『公開地図へ反映』をした後に開けます')
+      setCopyFeedback('公開マップは、『同期』をした後に開けます')
       return
     }
     const url = publicMapUrl(lastUserId, linkBook)
@@ -1649,7 +1632,7 @@ function ScrapbookBar({
           <button type="button" className="memo-tool w-12 flex-col rounded-lg border border-slate-200 bg-white"
             aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加" onClick={() => { setPickerOpen(false); setCreating(true) }}>
             <MemoIcon name="bookAdd" />
-            <span className="memo-tool-label">追加</span>
+            <span className="memo-tool-label">冊子追加</span>
           </button>
           <button type="button" className="memo-tool w-12 flex-col rounded-lg border border-slate-200 bg-white"
             aria-label="共有" title="共有"
@@ -1662,23 +1645,19 @@ function ScrapbookBar({
             <MemoIcon name="share" />
             <span className="memo-tool-label">共有</span>
           </button>
-          {/* (design-p4) 操作列の並びは画面間で固定: [冊子選択][追加][共有][反映]。
-              同期（反映）ボタンは常に操作行の最後（右端）。一覧タブ（MobileListTab）も同じ並び。
-          {/* (sync-button-scrapbook) 手動同期（公開地図へ反映）ボタン。共有・公開設定パネル内に
-              置いていたものを操作行へ移動した（ユーザー指示 2026-12-16）。同期は全公開冊子が
-              対象のため冊子ごとのパネルではなく全体側に一本化する。公開冊子が無い場合は
-              無効化、同期中は二重押しできないようにする（既存の同期中状態を共有） */}
+          {/* 端末に公開冊子がなくても、サーバーから取り込めるよう同期を許可する。 */}
           <button type="button" className="memo-tool relative w-12 flex-col rounded-lg border border-slate-200 bg-white disabled:opacity-40"
             onClick={onSyncClick}
-            disabled={!hasPublicBook || syncing}
+            disabled={syncing}
             aria-label={syncLabel}
+            aria-busy={syncing}
             title={syncLabel}>
             {syncing ? (
               <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
             ) : (
               <MemoIcon name="sync" />
             )}
-            <span className="memo-tool-label">{syncing ? '反映中' : '反映'}</span>
+            <span className="memo-tool-label">同期</span>
             {/* (design-fix-unsynced-dot) 未同期の変更があることを表す小さな丸（ドット）。
                 意味はボタン自身の aria-label / title（「未同期の変更があります」）で
                 伝えるため、ドット自体は aria-hidden。絶対配置なので
@@ -1723,12 +1702,12 @@ function ScrapbookBar({
                 {selected ? (
                   <>
                     <p className="text-xs leading-relaxed text-slate-600">
-                      {selected.public ? '公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。'
+                      {selected.public ? '公開設定だけでは公開されません。「同期」を実行すると公開マップに反映されます。'
                         : '「公開」を選ぶと、公開地図へ反映できます。'}
                     </p>
                     {!selected.public && hasSyncRecord && (
                       <p className="text-xs text-slate-600">
-                        {hasPublicBook ? '公開済みの内容を取り下げるには「すべての冊子」で「公開地図へ反映」を実行してください。'
+                        {hasPublicBook ? '公開済みの内容を取り下げるには「すべての冊子」で「同期」を実行してください。'
                           : '以前に公開した内容は、取り下げるまで公開マップに残ります。'}
                       </p>
                     )}
@@ -1821,7 +1800,7 @@ function ScrapbookBar({
                     {selected.public ? '公開設定済み' : '非公開'}
                   </span>
                 )}
-                {/* 同期ボタンが無効（公開冊子ゼロ）のときの理由 */}
+                {/* 端末の公開冊子の状態 */}
                 {!hasPublicBook && (
                   <span className="shrink-0 text-[11px] text-slate-500 whitespace-nowrap">
                     公開冊子がありません

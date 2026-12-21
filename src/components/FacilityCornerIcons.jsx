@@ -85,8 +85,8 @@ function WifiGlyph() {
  *   チップとして描画する想定。タップ領域と pointer-events-auto は
  *   ノード側のクラスが担う）
  */
-export default function FacilityCornerIcons({ tags, compact = false, wiki = false, site = false, action = null }) {
-  const icons = compact
+export default function FacilityCornerIcons({ tags, compact = false, wiki = false, site = false, action = null, layout = "corner" }) {
+  const icons = layout === "actions" ? [] : compact
     ? cornerAmenityChipIcons(cornerAmenityIcons(tags))
     : cornerAmenityIcons(tags)
   const wikiChip = wiki ? cornerWikiChip(tags) : null
@@ -94,9 +94,14 @@ export default function FacilityCornerIcons({ tags, compact = false, wiki = fals
   if (icons.length === 0 && !wikiChip && !siteChip && !action) return null
   return (
     <div
-      className="pointer-events-none absolute bottom-1 right-1 z-10 flex max-w-[114px] flex-wrap items-center justify-end gap-1"
-      data-testid="corner-icons"
+      className={layout === "actions"
+        ? "flex flex-wrap items-center gap-2 px-3 py-2 border-t border-slate-200 [&>a]:h-9 [&>a]:px-2 [&>a]:text-xs"
+        : layout === "badges"
+          ? "flex flex-wrap items-center gap-1 [&>span]:h-[22px] [&>span]:text-[11px]"
+          : "pointer-events-none absolute bottom-1 right-1 z-10 flex max-w-[114px] flex-wrap items-center justify-end gap-1"}
+      data-testid={layout === "badges" ? "facility-badges" : "corner-icons"}
     >
+      {layout === "actions" && action}
       {icons.map((it) => (
         <span
           key={it.key}
@@ -150,7 +155,7 @@ export default function FacilityCornerIcons({ tags, compact = false, wiki = fals
       {/* (facility-info-button-smaller) 追加ノード（「施設情報」開閉ボタン）を
           チップ列の末尾に並べる。見た目はチップと同一サイズ。
           タップ領域44px・pointer-events-auto はノード側のクラスが担う。 */}
-      {action}
+      {layout !== "actions" && action}
     </div>
   )
 }

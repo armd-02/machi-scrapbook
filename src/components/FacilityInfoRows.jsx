@@ -110,7 +110,7 @@ const TOGGLE_CHIP_OPEN = 'bg-primary-600 text-white ring-primary-600'
  * チップ列の pointer-events-none を打ち消す pointer-events-auto を持つ。
  * タップ領域は 44px 相当（疑似要素 .tap-44::before）で維持する。
  */
-export function FacilityInfoToggle({ open, onToggle }) {
+export function FacilityInfoToggle({ open, onToggle, large = false }) {
   return (
     <button
       type="button"
@@ -121,7 +121,7 @@ export function FacilityInfoToggle({ open, onToggle }) {
         e.stopPropagation()
         onToggle()
       }}
-      className={`${TOGGLE_CHIP_BASE} ${open ? TOGGLE_CHIP_OPEN : TOGGLE_CHIP_CLOSED}`}
+      className={`${TOGGLE_CHIP_BASE} ${large ? "h-9! px-3! text-xs!" : ""} ${open ? TOGGLE_CHIP_OPEN : TOGGLE_CHIP_CLOSED}`}
     >
       <span aria-hidden="true">{open ? '▾' : '▸'}</span>
       施設情報

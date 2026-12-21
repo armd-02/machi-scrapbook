@@ -54,7 +54,7 @@ export function MemoDeleteConfirmBand({ onCancel, onConfirm }) {
  * @param {boolean} props.registered 登録済みかどうか（✕/＋ の切り替えと aria-pressed）
  * @param {(e: React.MouseEvent) => void} props.onClick タップ時のハンドラ
  */
-export function MemoScrapButton({ registered, onClick }) {
+export function MemoScrapButton({ registered, onClick, inline = false }) {
   const label = registered ? 'スクラップブックから削除' : 'スクラップブックに追加'
   return (
     <button
@@ -63,9 +63,11 @@ export function MemoScrapButton({ registered, onClick }) {
       aria-label={label}
       aria-pressed={registered}
       title={label}
-      className={`absolute right-1 top-1 z-30 shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}`}
+      className={inline
+        ? `inline-flex h-9 items-center rounded-full px-2.5 text-xs font-semibold ring-1 ${registered ? 'bg-green-50 text-green-800 ring-green-300' : 'bg-green-700 text-white ring-green-700'}`
+        : `absolute right-1 top-1 z-30 shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}`}
     >
-      {registered ? '✕' : '＋'}
+      {inline ? (registered ? '✓ 保存済み' : '＋ 保存') : (registered ? '✕' : '＋')}
     </button>
   )
 }

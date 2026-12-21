@@ -241,7 +241,7 @@ export function QuickTopTiles({
 }) {
   return (
     <section className="border-t border-[#eadfc6] p-3 space-y-2" aria-label="目的から探す">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-3 gap-2 max-[359px]:[&>button]:text-xs">
         {QUICK_TILES.map((tile) => {
           const selected = selectedTileId === tile.id
           return (

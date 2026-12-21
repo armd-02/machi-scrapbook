@@ -174,15 +174,15 @@ describe('バーの表示', () => {
     renderSection()
     const share = screen.getByRole('button', { name: '共有' })
     // (sync-button-scrapbook) 操作行の並びは 冊子セレクト・冊子を追加・共有・同期
-    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
+    const sync = screen.getByRole('button', { name: '同期' })
     expect(Array.from(bookSelect().parentElement.children)).toEqual([bookSelect(), addBookButton(), share, sync])
     expect(screen.queryByText('未同期')).toBeNull()
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
     // (design-p1) アイコンのみのボタンに短い文字ラベルが添えられる
     expect(share.textContent).toBe('共有')
     expect(share.querySelector('svg')).toBeTruthy()
-    expect(addBookButton().textContent).toBe('追加')
-    expect(sync.textContent).toBe('反映')
+    expect(addBookButton().textContent).toBe('冊子追加')
+    expect(sync.textContent).toBe('同期')
     fireEvent.click(share)
     expect(screen.getByRole('heading', { name: '共有・公開設定' })).toBeTruthy()
     expect(screen.getByText('未同期')).toBeTruthy()
@@ -191,13 +191,13 @@ describe('バーの表示', () => {
 })
 
 describe('公開表示と共有/同期ラベル（design-p1）', () => {
-  it('操作行のボタンには短い文字ラベル（追加・共有・反映）とアイコンが出る', () => {
+  it('操作行のボタンには短い文字ラベル（追加・共有・同期）とアイコンが出る', () => {
     seedMemos([makeItem()])
     renderSection()
-    expect(addBookButton().textContent).toBe('追加')
+    expect(addBookButton().textContent).toBe('冊子追加')
     expect(screen.getByRole('button', { name: '共有' }).textContent).toBe('共有')
-    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
-    expect(sync.textContent).toBe('反映')
+    const sync = screen.getByRole('button', { name: '同期' })
+    expect(sync.textContent).toBe('同期')
     expect(addBookButton().querySelector('svg')).toBeTruthy()
     expect(sync.querySelector('svg')).toBeTruthy()
   })
@@ -228,13 +228,13 @@ describe('公開表示と共有/同期ラベル（design-p1）', () => {
     seedMemos([makeItem({ bookId: 'default' })])
     markUnsynced()
     renderSection()
-    const sync = screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' })
+    const sync = screen.getByRole('button', { name: '未同期の変更があります。同期' })
     const dot = sync.querySelector('.memo-unsynced-dot')
     expect(dot).toBeTruthy()
     expect(dot.getAttribute('aria-hidden')).toBe('true')
     expect(dot.textContent).toBe('')
     // 文字バッジは廃止済み
-    expect(sync.textContent).toBe('反映')
+    expect(sync.textContent).toBe('同期')
   })
 })
 
@@ -1034,7 +1034,7 @@ describe('冊子バーの操作行と注記行', () => {
     selectBook('sb_cafe')
 
     const select = bookSelect()
-    const sync = screen.getByRole('button', { name: '公開地図へ反映' })
+    const sync = screen.getByRole('button', { name: '同期' })
     // 同期ボタンは操作行（冊子セレクトと同じ行）の既存ボタンと同じ見た目（w-12 の memo-tool）
     expect(select.parentElement.contains(sync)).toBe(true)
     expect(sync.classList.contains('memo-tool')).toBe(true)
@@ -1068,7 +1068,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
     selectBook('sb_park')
 
     // 同期は全公開冊子が対象なので、非公開冊子を選択中でも操作行のボタンは有効のまま
-    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: '同期' }).disabled).toBe(false)
     expect(screen.queryByRole('button', { name: '公開マップのURLをコピー' })).toBeNull()
     expect(screen.queryByRole('button', { name: '自分の公開マップを開く' })).toBeNull()
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
@@ -1085,23 +1085,23 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
 
     // 既定は「すべて」選択
     expect(bookSelect().value).toBe('all')
-    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: '同期' }).disabled).toBe(false)
     expect(screen.getByRole('button', { name: '公開マップのURLをコピー' }).disabled).toBe(false)
     expect(screen.getByRole('button', { name: '自分の公開マップを開く' }).disabled).toBe(false)
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
   })
 
-  it('公開冊子がゼロのとき「公開地図へ反映」は無効化され、「公開冊子がありません」の注記が出る', () => {
+  it('公開冊子がゼロのとき「公開冊子を同期」は有効で、「公開冊子がありません」の注記が出る', () => {
     seedBooks([{ id: 'sb_cafe', name: 'カフェ', public: false }])
     seedMemos([makeItem({ bookId: 'sb_cafe' })])
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: '共有' }))
 
-    // 操作行の同期ボタンは常に存在し、公開冊子が無ければ無効（sync-button-scrapbook）
-    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(true)
+    // 操作行の同期ボタンは常に存在し、公開冊子が無くても有効（sync-button-scrapbook）
+    expect(screen.getByRole('button', { name: '同期' }).disabled).toBe(false)
     selectBook('sb_cafe')
     expect(screen.getByText('公開冊子がありません')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: '同期' }).disabled).toBe(false)
   })
 
   it('共有から公開設定を開き、冊子を公開設定にすると反映できる', () => {
@@ -1113,7 +1113,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
     fireEvent.click(screen.getByRole('radio', { name: '公開' }))
     // (unsynced-indicator) 公開切替は「未同期の変更」にあたるため、同期ボタンに
     // 未同期である旨の aria-label が付き、表示は従来どおり有効のまま
-    expect(screen.getByRole('button', { name: '未同期の変更があります。公開地図へ反映' }).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: '未同期の変更があります。同期' }).disabled).toBe(false)
   })
 
   it('公開冊子を選択中は両ボタンとも有効で、注記は出ない', () => {
@@ -1124,7 +1124,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
 
     selectBook('sb_cafe')
 
-    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(false)
+    expect(screen.getByRole('button', { name: '同期' }).disabled).toBe(false)
     expect(screen.getByRole('button', { name: '公開マップのURLをコピー' }).disabled).toBe(false)
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
   })
@@ -1138,7 +1138,7 @@ describe('同期・公開系ボタンの有効条件（新仕様）', () => {
 
     selectBook('sb_cafe')
 
-    expect(screen.getByRole('button', { name: '公開地図へ反映' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: '同期' }).disabled).toBe(false)
     expect(screen.getByText(/最終: \d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/)).toBeTruthy()
   })
 })
@@ -1192,7 +1192,7 @@ describe('公開状態の説明と表示（U3）', () => {
     openShare()
 
     expect(
-      screen.getByText('公開設定だけでは公開されません。「公開地図へ反映」を実行すると公開マップに反映されます。')
+      screen.getByText('公開設定だけでは公開されません。「同期」を実行すると公開マップに反映されます。')
     ).toBeTruthy()
   })
 

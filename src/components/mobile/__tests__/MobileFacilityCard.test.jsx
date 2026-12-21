@@ -641,17 +641,12 @@ describe('MobileFacilityCard: Wikipedia「Wiki」チップとWikidataリンク�
       expect(links.every((l) => l.getAttribute('target') === '_blank')).toBe(true)
       // W アイコンではなく「Wiki」文字チップ
       expect(links.map((l) => l.textContent)).toEqual(['Wiki'])
-      // Wiki チップは設備チップの列末尾に置かれる
-      // (facility-info-button-smaller) compact では「施設情報」開閉ボタンが
-      // チップ列の最末尾（右端）に並ぶため、その1つ前が Wiki チップ
-      const children = [...chips.children]
-      expect(children[children.length - 1].getAttribute('aria-expanded')).toBe('false')
-      expect(children[children.length - 2]).toBe(links[0])
-      // Wiki チップの1つ前は車椅子チップ（設備チップの並びは従来どおり）
-      expect(children[children.length - 3].getAttribute('aria-label')).toBe('車椅子対応')
+      expect(chips.firstElementChild.getAttribute('aria-expanded')).toBe('false')
+      expect(chips.lastElementChild).toBe(links[0])
+      expect(screen.getByTestId('facility-badges').querySelector('[aria-label="車椅子対応"]')).toBeTruthy()
       // (design-fix-chip-labels) 車椅子チップと同じピル型デザイン
       expect(links.every((l) => l.className.includes('rounded-full'))).toBe(true)
-      expect(links.every((l) => l.className.includes('h-5'))).toBe(true)
+      expect(chips.className).toContain('[&>a]:h-9')
       expect(links.every((l) => l.className.includes('ring-1'))).toBe(true)
     } finally {
       request.mockRestore()
@@ -705,17 +700,10 @@ describe('MobileFacilityCard: Wikipedia「Wiki」チップとWikidataリンク�
         <MobileFacilityCard result={WITH_WIKI} compact showMapThumb onSelect={vi.fn()} mapImage="data:image/jpeg;base64,THUMB" />
       )
       const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
-      // (design-fix-plus-corner) ＋ボタンはカード右上角（サムネイルの上）への絶対配置
-      expect(addBtn.className).toContain('absolute')
-      expect(addBtn.className).toContain('right-1')
-      expect(addBtn.className).toContain('top-1')
-      expect(addBtn.className).toContain('card-action-btn')
-      // 設備チップは bottom-1（右下）。Wiki チップはその列の中（縦積み退避は不要）
-      const chips = container.querySelector('[data-testid="corner-icons"]')
-      expect(chips.className).toContain('bottom-1')
-      // 収まらないときは折り返す（写真幅 118px − 右余白 4px）
+      const chips = screen.getByTestId('corner-icons')
       expect(chips.className).toContain('flex-wrap')
-      expect(chips.className).toContain('max-w-[114px]')
+      expect(addBtn.parentElement).toBe(chips)
+      expect(addBtn.className).not.toContain('absolute')
       const wiki = within(chips).getByRole('link', { name: /Wikipediaで読む/ })
       expect(wiki.textContent).toBe('Wiki')
       expect(screen.getByRole('img', { name: '車椅子対応' })).toBeTruthy()
@@ -1364,38 +1352,29 @@ describe('MobileFacilityCard: カード表面に種別バッジを出さず、�
     await waitFor(() => expect(container.querySelector('img[src^="data:image/jpeg"]')).toBeTruthy())
     // カード表面: 琥珀バッジは廃止（サムネイルや距離と被るため）
     expect(typeBadgeEl(container)).toBeNull()
-    // compact は施設情報が初期閉じ: 展開前に種別は出ない
-    expect(screen.queryByText('喫茶店')).toBeNull()
+    // 詳細を開く前も本文から種別を確認できる
+    expect(screen.getByText('喫茶店')).toBeTruthy()
     // 施設情報を開くと種別が情報行（グレーラベル＋値）として出る
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(screen.getByText('種別')).toBeTruthy()
     const typeRow = screen.getByText('喫茶店').closest('p')
     expect(typeRow).toBeTruthy()
     expect(typeRow.className).toContain('text-xs')
-    // (design-fix-plus-corner) ＋ボタンはカード右上角への絶対配置
     const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
-    expect(addBtn.className).toContain('card-action-btn')
-    // カード右上角（right-1 top-1）。旧: bottom-8 のサムネイル右下ではない
-    expect(addBtn.className).toContain('absolute')
-    expect(addBtn.className).toContain('right-1')
-    expect(addBtn.className).toContain('top-1')
-    expect(addBtn.className).not.toContain('bottom-8')
+    expect(addBtn.textContent).toContain('保存')
+    expect(addBtn.previousElementSibling).toBe(screen.getByRole('button', { name: '施設情報' }))
   })
 
-  it('写真・サムネイルの無いカードでも種別バッジは出ず、＋ボタンはカード右上角の絶対配置', () => {
+  it('サムネイルがなくても保存ボタンは操作行に並ぶ', () => {
     mapCapture.captureMapImage.mockResolvedValue(null)
     const { container } = render(
       <MobileFacilityCard result={{ ...COFFEE, lat: undefined, lon: undefined }} showMapThumb onSelect={vi.fn()} />
     )
     expect(typeBadgeEl(container)).toBeNull()
-    expect(screen.queryByText('喫茶店')).toBeNull()
-    // (design-fix-plus-corner) メモ追加ボタンはカード直下の絶対配置要素
+    expect(screen.getByText('喫茶店')).toBeTruthy()
     const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
-    expect(addBtn.className).toContain('absolute')
-    expect(addBtn.className).toContain('right-1')
-    expect(addBtn.className).toContain('top-1')
-    // タップ領域の大きさは維持（card-action-btn の 32px 正方形クラス）
-    expect(addBtn.className).toContain('card-action-btn')
+    expect(addBtn.parentElement).toBe(screen.getByTestId('corner-icons'))
+    expect(addBtn.className).toContain('h-9')
     // 施設情報を開くと種別行が出る
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(screen.getByText('喫茶店')).toBeTruthy()
@@ -1558,8 +1537,7 @@ describe("距離表示（distanceKm）", () => {
   })
 })
 
-// ===== (design-fix-plus-corner) ＋/✕ボタンをサムネイル右上角（カード右上角）へ（ユーザー指示 2026-12-20） =====
-describe('MobileFacilityCard: ＋/✕ボタンはカード右上角の絶対配置（design-fix-plus-corner）', () => {
+describe('MobileFacilityCard: 保存ボタンの配置', () => {
   const addBtn = () => screen.getByRole('button', { name: 'スクラップブックに追加' })
 
   beforeEach(() => {
@@ -1570,19 +1548,16 @@ describe('MobileFacilityCard: ＋/✕ボタンはカード右上角の絶対配�
     vi.clearAllMocks()
   })
 
-  it('サムネイル付きカードでも＋ボタンはカード右上角（サムネイルの上）の絶対配置', async () => {
+  it('サムネイル付きカードの保存ボタンは施設情報の右に並ぶ', async () => {
     mapCapture.captureMapImage.mockResolvedValue('data:image/jpeg;base64,THUMB')
     const { container } = render(
       <MobileFacilityCard result={COFFEE} compact showMapThumb onSelect={vi.fn()} distanceKm={1.2} />
     )
     await waitFor(() => expect(container.querySelector('img[src^="data:image/jpeg"]')).toBeTruthy())
     const btn = addBtn()
-    // カード右上角への絶対配置（サムネイル帯の上に乗る）
-    expect(btn.className).toContain('absolute')
-    expect(btn.className).toContain('right-1')
-    expect(btn.className).toContain('top-1')
-    // 大きさは従来どおり 32px（card-action-btn）
-    expect(btn.className).toContain('card-action-btn')
+    expect(btn.className).not.toContain('absolute')
+    expect(btn.className).toContain('h-9')
+    expect(btn.previousElementSibling).toBe(screen.getByRole('button', { name: '施設情報' }))
     // タイトル行（距離表示の行）の中には属さない
     expect(btn.closest('.justify-between')).toBeNull()
   })
@@ -1597,16 +1572,14 @@ describe('MobileFacilityCard: ＋/✕ボタンはカード右上角の絶対配�
     expect(distance.closest('.justify-between')).toBeTruthy()
   })
 
-  it('登録済み（✕）でもカード右上角の同じ位置にあり、位置は変わらない', async () => {
+  it('保存済みでも操作行の同じ位置に残る', async () => {
     const { container } = render(
       <MobileFacilityCard result={COFFEE} compact showMapThumb onSelect={vi.fn()} distanceKm={0.3} />
     )
     fireEvent.click(addBtn())
     const removeBtn = screen.getByRole('button', { name: 'スクラップブックから削除' })
-    expect(removeBtn.textContent).toBe('✕')
-    expect(removeBtn.className).toContain('absolute')
-    expect(removeBtn.className).toContain('right-1')
-    expect(removeBtn.className).toContain('top-1')
+    expect(removeBtn.textContent).toContain('保存済み')
+    expect(removeBtn.previousElementSibling).toBe(screen.getByRole('button', { name: '施設情報' }))
     expect(removeBtn.closest('.justify-between')).toBeNull()
   })
 

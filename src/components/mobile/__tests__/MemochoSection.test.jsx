@@ -163,8 +163,8 @@ describe('MemochoSection: 基本表示', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem({ tags })]))
     renderSection()
     // (design-fix-type-badge-info) カード表面の種別バッジは廃止済み:
-    // 初期表示では種別は出ず、「施設情報」を展開すると情報行として表示される
-    expect(screen.queryByText(label)).toBeNull()
+    // 展開前も種別を本文に表示する
+    expect(screen.getByText(label)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(screen.getByText(label)).toBeTruthy()
   })
@@ -480,11 +480,9 @@ describe('MemochoSection: カードのごみ箱ボタン（2段階確認・論�
 
     // 1回目のタップ: 確認帯のみ表示。ストアは変わらない
     const deleteBtn = screen.getByRole('button', { name: 'テスト珈琲店をスクラップブックから削除' })
-    // 見た目は施設カードの「登録済み」ボタンと同一（共通クラス card-action-btn--delete、index.css に定義）
-    expect(deleteBtn.className).toContain('card-action-btn')
-    expect(deleteBtn.className).toContain('card-action-btn--delete')
-    // (design-p1) 「外す」操作の記号は✕（ごみ箱アイコンは完全削除専用に留める）
-    expect(deleteBtn.textContent).toContain('✕')
+    expect(deleteBtn.className).toContain('h-9')
+    expect(deleteBtn.textContent).toBe('削除')
+    expect(deleteBtn.previousElementSibling).toBe(screen.getByRole('button', { name: '施設情報' }))
     fireEvent.click(deleteBtn)
     expect(screen.getByText(/削除しますか？/)).toBeTruthy()
     expect(screen.getByText(/ごみ箱へ移動します/)).toBeTruthy()
@@ -1140,17 +1138,15 @@ describe('MemochoSection: フィルタバー', () => {
 })
 
 describe('MemochoSection: 横長コンパクトフィルタバー（id 28。1行1コントロール＋チップ横スクロール）', () => {
-  it('チップ行は1行で横スクロールし、縦に改行しない（設備）、評価行は星5つの1行', () => {
+  it('設備は狭い幅で折り返す、評価行は星5つの1行', () => {
     seedFilterItems()
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
     for (const name of ['設備で絞る']) {
       const group = screen.getByRole('group', { name })
-      // チップ群は1行で横スクロール（overflow-x-auto・flex は nowrap の意図）。改行用 flex-wrap は無い
-      expect(group.className).toContain('overflow-x-auto')
-      expect(group.className).toContain('flex')
-      expect(group.className).not.toContain('flex-wrap')
+      expect(group.className).toContain('flex-wrap')
+      expect(group.className).not.toContain('overflow-x-auto')
       // 見出しはチップ群と同じ行（row）に横並び
       const row = group.parentElement
       expect(row.className).toContain('flex')
@@ -1159,12 +1155,12 @@ describe('MemochoSection: 横長コンパクトフィルタバー（id 28。1行
       expect(group.previousElementSibling.className).toContain('min-h-[44px]')
     }
 
-    // 設備行: チェックボックス群は横スクロールの1行で、見出し（📶 設備）が同じ行に並ぶ
+    // 設備行: チェックボックス群は折り返し可能で、見出し（📶 設備）が同じ行に並ぶ
     const wc = wcCheck()
     const wcGroup = wc.parentElement.parentElement
     expect(wcGroup.className).toContain('flex')
-    expect(wcGroup.className).toContain('overflow-x-auto')
-    expect(wcGroup.className).not.toContain('flex-wrap')
+    expect(wcGroup).toBe(screen.getByRole('group', { name: '設備で絞る' }))
+    expect(wcGroup.className).toContain('flex-wrap')
     expect(wcGroup.previousElementSibling).toBeTruthy()
     expect(wcGroup.previousElementSibling.className).toContain('min-h-[44px]')
 
@@ -1328,7 +1324,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
       })
     })
 
-    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+    expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth', block: 'start' }))
     delete Element.prototype.scrollIntoView
   })
 
@@ -1362,7 +1358,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     const card = document.getElementById('memocho-card-default/node/1001')
     expect(card).toBeTruthy()
     await waitFor(() => expect(card.className).toContain('facility-card--selected'))
-    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+    expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth', block: 'start' }))
     delete Element.prototype.scrollIntoView
   })
 
@@ -1846,6 +1842,20 @@ describe('MemochoSection: 追加方法メニュー（右下＋の2択）', () =>
     // この describe でシードした冊子・登録先冊子が他テストに漏れないようリセット
     resetScrapbooksStore()
     resetRegistrationBookStore()
+  })
+
+  it('選択中の施設追加で選択を解除し、追加方法を表示する', () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
+    renderSection()
+    const select = screen.getByRole('button', { name: '選択' })
+    fireEvent.click(select)
+    fireEvent.click(screen.getByRole('button', { name: '全て選択' }))
+    fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
+    expect(select.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('menuitem', { name: '手動で追加' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
+    fireEvent.click(select)
+    expect(screen.getByText('0件選択中')).toBeTruthy()
   })
 
   it('＋ボタンで「検索して追加」/「手動で追加」のメニューが開き、再押下で閉じる', () => {

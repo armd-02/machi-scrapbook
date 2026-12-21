@@ -67,7 +67,7 @@ describe('成功', () => {
       />
     )
     const status = screen.getByRole('status')
-    expect(status.textContent).toContain('同期完了: 2件新規 1件更新 1件削除 3件取り込み')
+    expect(status.textContent).toContain('公開地図に2件追加 · 1件更新 · 1件削除 · 3件取り込み')
   })
 
   it('✕ で onClose が呼ばれる', () => {
@@ -92,6 +92,10 @@ describe('同期後の冊子一覧（sync-result-after）', () => {
       />
     )
     const status = screen.getByRole('status')
+    const summary = within(status).getByText('同期対象の件数（スクラップブック別）')
+    expect(summary.parentElement.open).toBe(false)
+    fireEvent.click(summary)
+    expect(summary.parentElement.open).toBe(true)
     expect(within(status).getByText('デフォルト')).toBeTruthy()
     expect(within(status).getByText('2件')).toBeTruthy()
     expect(within(status).getByText('公園 & 散歩')).toBeTruthy()
@@ -129,7 +133,7 @@ describe('OpenStreetMap ID への切り替え表示（local-facilities-public）
       />
     )
     const status = screen.getByRole('status')
-    expect(status.textContent).toContain('同期完了: 1件新規 0件更新 0件削除 0件取り込み 1件をOpenStreetMap IDに切替')
+    expect(status.textContent).toContain('公開地図に1件追加 · 1件をOpenStreetMap IDに切替')
     expect(container.textContent).not.toContain('OpenStreetMap未登録')
   })
 
@@ -282,7 +286,7 @@ describe('公開地図URL（ピースJ、2026-12-18 コンパクト化）', () =
   // コピーされるURLは従来どおり（publicMapUrl）。
   const urlOf = (userId) =>
     `https://machi-scrapbook.openacrossbase.net/scrapbooks/?userid=${encodeURIComponent(userId)}`
-  const copyBtn = () => screen.queryByRole('button', { name: 'リンクをコピー' })
+  const copyBtn = () => screen.queryByRole('button', { name: /リンクをコピー$/ })
 
   it('userId が結果にあると、バナーの中に「リンクをコピー」ボタンが出、URL全文は表示しない', () => {
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user1' })} onClose={vi.fn()} />)
@@ -291,7 +295,7 @@ describe('公開地図URL（ピースJ、2026-12-18 コンパクト化）', () =
     expect(screen.queryByText(urlOf('user1'))).toBeNull()
     // コピーボタンはバナー（role="status"）の中にある
     const status = screen.getByRole('status')
-    expect(within(status).getByRole('button', { name: 'リンクをコピー' })).toBeTruthy()
+    expect(within(status).getByRole('button', { name: /リンクをコピー$/ })).toBeTruthy()
   })
 
   it('userId の特殊文字はURLエンコードされてコピーされる', async () => {
@@ -367,7 +371,7 @@ describe('公開地図URL（ピースJ、2026-12-18 コンパクト化）', () =
       render(
         <CmmSyncResultPanel result={makeResult({ userId: 'user1', errors: [error] })} onClose={vi.fn()} />
       )
-      expect(within(screen.getByRole('alert')).getByRole('button', { name: 'リンクをコピー' })).toBeTruthy()
+      expect(within(screen.getByRole('alert')).getByRole('button', { name: /リンクをコピー$/ })).toBeTruthy()
     }
   })
 
@@ -375,7 +379,7 @@ describe('公開地図URL（ピースJ、2026-12-18 コンパクト化）', () =
     const writeText = vi.fn(async () => {})
     stubClipboard(writeText)
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user1' })} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: 'リンクをコピー' }))
+    fireEvent.click(screen.getByRole('button', { name: /リンクをコピー$/ }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(urlOf('user1')))
     expect(await screen.findByText('公開マップのURLをコピーしました')).toBeTruthy()
   })
@@ -383,11 +387,11 @@ describe('公開地図URL（ピースJ、2026-12-18 コンパクト化）', () =
   it('clipboard が使えない環境では閉じるまで失敗を表示し、ボタンも残る', async () => {
     delete navigator.clipboard
     render(<CmmSyncResultPanel result={makeResult({ userId: 'user1' })} onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: 'リンクをコピー' }))
+    fireEvent.click(screen.getByRole('button', { name: /リンクをコピー$/ }))
     expect((await screen.findByRole('alert')).textContent).toBe('公開マップのURLをコピーできませんでした')
     fireEvent.click(screen.getByRole('button', { name: 'メッセージを閉じる' }))
     expect(screen.queryByRole('alert')).toBeNull()
     // コピーボタンはバナーの中に残っている
-    expect(screen.getByRole('button', { name: 'リンクをコピー' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /リンクをコピー$/ })).toBeTruthy()
   })
 })

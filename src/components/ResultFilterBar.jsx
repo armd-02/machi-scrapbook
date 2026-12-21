@@ -362,7 +362,7 @@ export function WifiPowerRow({ wifiValue, onWifiChange, powerValue, onPowerChang
   return (
     <div className={`${className} ${ROW_CLASS}`}>
       <FilterHeading icon="📶" heading="設備" />
-      <div className={CHECKBOX_GROUP_CLASS} role="group" aria-label="設備で絞る">
+      <div className="flex min-w-0 flex-1 flex-wrap gap-1.5" role="group" aria-label="設備で絞る">
         <CheckboxPill checked={wifiChecked} onChange={() => onWifiChange(wifiChecked ? 'all' : 'yes')}>
           Wi-Fi
         </CheckboxPill>
