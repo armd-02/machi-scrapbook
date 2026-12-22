@@ -2512,8 +2512,8 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     // スピナー表示中も入力は無効化されない（disabled にならない）
     const inputDuring = getPlaceInput()
     expect(inputDuring.disabled).toBe(false)
-    // 右パディングが広がっている（スピナーのスペース確保: pr-9）
-    expect(inputDuring.className).toContain('pr-9')
+    // 右パディングが広がっている（スピナーと消去ボタンのスペースを確保）
+    expect(inputDuring.className).toContain('pr-16')
     // 「地名検索」ボタン自体は問い合わせ中なので無効化される
     expect(getGeocodeButton().disabled).toBe(true)
 

@@ -53,6 +53,21 @@ describe('PlaceNameInput', () => {
     expect(onChange).toHaveBeenCalledWith('大阪駅')
   })
 
+  it('×で入力文字を消去し、入力欄にフォーカスを戻す', () => {
+    function Harness() {
+      const [value, setValue] = React.useState('大阪駅')
+      return <PlaceNameInput value={value} onChange={setValue} />
+    }
+
+    render(<Harness />)
+    const input = screen.getByPlaceholderText(PLACEHOLDER)
+    fireEvent.click(screen.getByRole('button', { name: '地名の入力を消去' }))
+
+    expect(input.value).toBe('')
+    expect(document.activeElement).toBe(input)
+    expect(screen.queryByRole('button', { name: '地名の入力を消去' })).toBeNull()
+  })
+
   it('id が渡されたときは入力欄に id が付く（label の htmlFor 連携）', () => {
     render(<PlaceNameInput id="quick-place-input" value="" onChange={() => {}} />)
     expect(document.getElementById('quick-place-input')).toBeTruthy()

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import Spinner from './Spinner'
 
 /**
@@ -53,9 +53,11 @@ export default function PlaceNameInput({
   highlight = false,
   errorId,
 }) {
+  const inputRef = useRef(null)
+  const canClear = value.length > 0 && !disabled
   const className = [
     'w-full pl-3 py-2 text-sm border rounded-lg',
-    geocoding ? 'pr-9' : 'pr-3',
+    canClear && geocoding ? 'pr-16' : canClear || geocoding ? 'pr-10' : 'pr-3',
     highlight
       ? 'border-red-500 bg-red-50 ring-2 ring-red-500'
       : areaSet ? 'border-green-500 bg-green-50' : 'border-slate-200 bg-white disabled:bg-slate-50',
@@ -65,6 +67,7 @@ export default function PlaceNameInput({
     <div className="flex items-stretch gap-2">
       <div className="relative flex-1 min-w-0">
         <input
+          ref={inputRef}
           id={id}
           aria-invalid={errorId ? true : undefined}
           aria-describedby={errorId}
@@ -79,11 +82,26 @@ export default function PlaceNameInput({
         />
         {geocoding && (
           <div
-            className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className={`absolute ${canClear ? 'right-11' : 'right-3'} top-1/2 -translate-y-1/2 pointer-events-none`}
             data-testid="place-input-spinner"
           >
             <Spinner />
           </div>
+        )}
+        {canClear && (
+          <button
+            type="button"
+            aria-label="地名の入力を消去"
+            title="地名の入力を消去"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onChange('')
+              inputRef.current?.focus()
+            }}
+            className="absolute inset-y-0 right-0 grid w-10 place-items-center rounded-r-lg text-lg text-slate-600 hover:bg-slate-100"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         )}
       </div>
       {onGeocode && (
