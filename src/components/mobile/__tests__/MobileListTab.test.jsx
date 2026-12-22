@@ -806,6 +806,31 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
   })
 
 
+  it('検索結果はスクロールが止まったときだけ近くのカード上端に揃える', () => {
+    const { container } = render(<Harness preActions={[
+      { type: 'SET_RESULTS', payload: poiWithCoords },
+      { type: 'SET_STATUS', payload: 'success' },
+    ]} />)
+    const list = container.querySelector('.search-results-facility-list')
+    list.style.scrollPaddingTop = '12px'
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue({ top: 100 })
+    const cards = [...list.querySelectorAll('.card-grid > *')]
+    const firstRect = vi.spyOn(cards[0], 'getBoundingClientRect').mockReturnValue({ top: 132 })
+    cards.slice(1).forEach((card) => {
+      vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({ top: 300 })
+    })
+
+    list.scrollTop = 200
+    fireEvent.scroll(list)
+    expect(list.scrollTop).toBe(200)
+    fireEvent(list, new Event('scrollend'))
+    expect(list.scrollTop).toBe(220)
+
+    firstRect.mockReturnValue({ top: 200 })
+    fireEvent(list, new Event('scrollend'))
+    expect(list.scrollTop).toBe(220)
+  })
+
   it('結果マップの最大化・閉じるボタン（アイコン）が動く', async () => {
     const { container } = render(<Harness preActions={[
       { type: 'SET_RESULTS', payload: poiWithCoords },

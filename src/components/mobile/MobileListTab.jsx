@@ -405,7 +405,7 @@ function ResultList({ barrierFree }) {
   const cardId = activeBundle || bundle
     ? `barrier-free-bundle-card-${(activeBundle || bundle).wayIds.join(',')}`
     : selectedKey && `${prefix}-${selectedKey}`
-  useCardListSnap(listRef, visible, selection, cardId)
+  useCardListSnap(listRef, visible, selection, cardId, { snapAfterScroll: true })
   const handleMarkerSelect = useCallback((item) => {
     if (selectPin(item)) setSelectedBundleKey(null)
   }, [selectPin])
