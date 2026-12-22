@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { useApp } from '../../context/AppContext'
 import { getMapInstance } from '../../hooks/useMapRef'
 import StatusBanner from '../StatusBanner'
@@ -65,8 +65,9 @@ export default function MobileShell() {
 
   // 検索完了（loading → success/error）でタブを自動切替。
   // 検索の種類によらず、成功時は常に「一覧」タブ、エラー時は「検索」タブへ。
+  // 成功後に検索ボタンが再び有効になった画面を描画する前に、結果へ切り替える。
   const prevStatusRef = useRef(state.status)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prev = prevStatusRef.current
     prevStatusRef.current = state.status
     if (prev !== 'loading' || state.status === prev) return

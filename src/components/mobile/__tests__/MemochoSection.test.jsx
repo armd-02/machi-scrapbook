@@ -1844,12 +1844,14 @@ describe('MemochoSection: 追加方法メニュー（右下＋の2択）', () =>
     resetRegistrationBookStore()
   })
 
-  it('選択中の施設追加で選択を解除し、追加方法を表示する', () => {
+  it('選択モードを終了すると施設追加ボタンが再表示される', () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()
     const select = screen.getByRole('button', { name: '選択' })
     fireEvent.click(select)
     fireEvent.click(screen.getByRole('button', { name: '全て選択' }))
+    expect(screen.queryByRole('button', { name: '施設を追加' })).toBeNull()
+    fireEvent.click(select)
     fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
     expect(select.getAttribute('aria-expanded')).toBe('false')
     expect(screen.getByRole('menuitem', { name: '手動で追加' })).toBeTruthy()

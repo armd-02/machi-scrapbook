@@ -460,6 +460,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
 
   // 選択タブを離れると一括操作の対象と移動先をリセットする。
   const openTool = (tool) => {
+    if (tool === 'select') setAddMenuOpen(false)
     setDeleteConfirmKey(null)
     setBulkAction(null)
     if (categoryEdit) {
@@ -790,10 +791,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
         </div>
       )}
       <AddFacilityFab
-        onClick={() => {
-          if (categoryEdit) openTool(null)
-          setAddMenuOpen((open) => !open)
-        }}
+        onClick={() => setAddMenuOpen((open) => !open)}
         aria-haspopup="menu"
         aria-expanded={addMenuOpen}
         className="z-30"
@@ -1011,7 +1009,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
           ) : null}
         </WorkspaceToolPanel>
       ) : null}
-      {addFacilityControls}
+      {!categoryEdit && addFacilityControls}
 
       <div className="shrink-0 px-3 pt-2">
         <ScrapbookBar

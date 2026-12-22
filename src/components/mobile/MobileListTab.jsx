@@ -377,10 +377,6 @@ function ResultList({ barrierFree }) {
     setBulkDeleteConfirm(false)
     setActiveTool((active) => active === tool ? null : tool)
   }
-  const openAddFacility = () => {
-    if (selecting) openTool(null)
-    setAddLocalOpen(true)
-  }
   const handleFacilitySelect = (item, geometry, options) => {
     if (barrierFree) {
       setSelectedBundleKey(null)
@@ -745,7 +741,7 @@ function ResultList({ barrierFree }) {
           </p>
         )}
       </div>
-      <AddFacilityFab onClick={openAddFacility} />
+      {!selecting && <AddFacilityFab onClick={() => setAddLocalOpen(true)} />}
       {/* (#73 U2) 保存フィードバックのトースト（画面下部・約3秒で消滅） */}
       {memoToast && (
         <div className="fixed inset-x-0 bottom-0 z-30 px-3 pointer-events-none pb-3">

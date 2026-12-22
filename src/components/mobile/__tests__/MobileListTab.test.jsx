@@ -815,18 +815,20 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     list.style.scrollPaddingTop = '12px'
     vi.spyOn(list, 'getBoundingClientRect').mockReturnValue({ top: 100 })
     const cards = [...list.querySelectorAll('.card-grid > *')]
-    const firstRect = vi.spyOn(cards[0], 'getBoundingClientRect').mockReturnValue({ top: 132 })
+    vi.spyOn(cards[0], 'getBoundingClientRect').mockReturnValue({ top: 132 })
     cards.slice(1).forEach((card) => {
       vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({ top: 300 })
     })
 
     list.scrollTop = 200
+    fireEvent(list, new Event('scrollend'))
+    expect(list.scrollTop).toBe(200)
+    fireEvent.touchMove(list)
     fireEvent.scroll(list)
     expect(list.scrollTop).toBe(200)
     fireEvent(list, new Event('scrollend'))
     expect(list.scrollTop).toBe(220)
 
-    firstRect.mockReturnValue({ top: 200 })
     fireEvent(list, new Event('scrollend'))
     expect(list.scrollTop).toBe(220)
   })
@@ -887,6 +889,11 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     const feature = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/30')
     const card = document.getElementById('facility-card-node/30')
     const list = card.closest('.overflow-y-auto')
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue({ top: 100 })
+    for (const row of list.querySelectorAll('.card-grid > *')) {
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ top: row === card ? 120 : 300 })
+    }
+    fireEvent.wheel(list, { deltaY: 40 })
     card.scrollIntoView = vi.fn()
     act(() => {
       map.fire('click', 'poi-icon', {
@@ -902,6 +909,9 @@ describe('MobileListTab: 結果マップ（折りたたみ式・修正）', () =
     // カードが選択され、スクロールも呼ばれる
     expect(card.className).toContain('facility-card--selected')
     expect(card.scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'start', behavior: 'smooth' }))
+    list.scrollTop = 200
+    fireEvent(list, new Event('scrollend'))
+    expect(list.scrollTop).toBe(200)
   })
 
   it('一覧のWi-Fi・電源・車椅子・料理ジャンルの絞り込みを地図のピンにも反映する', async () => {
@@ -1855,9 +1865,11 @@ describe('MobileListTab: 登録冊子', () => {
     resetScrapbooksStore()
   })
 
-  it('選択中の施設追加で選択を終了して追加画面を開く', () => {
+  it('選択モードを終了すると施設追加ボタンが再表示される', () => {
     render(<Harness preActions={preActions} />)
     const select = screen.getByRole('button', { name: '選択' })
+    fireEvent.click(select)
+    expect(screen.queryByRole('button', { name: '施設を追加' })).toBeNull()
     fireEvent.click(select)
     fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
     expect(select.getAttribute('aria-expanded')).toBe('false')

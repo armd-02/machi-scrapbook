@@ -1,8 +1,10 @@
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 
 // 最後の行もリスト上端まで動かせるよう、行の高さを除いた分だけ末尾を空ける。
 // カード全件を監視せず、列数や詳細の開閉によって伸縮するグリッドだけを監視する。
 export function useCardListSnap(listRef, items, selection, cardId, { snapAfterScroll = false } = {}) {
+  const manualScroll = useRef(false)
+
   useLayoutEffect(() => {
     const list = listRef.current
     if (!list) return
@@ -28,7 +30,16 @@ export function useCardListSnap(listRef, items, selection, cardId, { snapAfterSc
     const list = listRef.current
     if (!list || !snapAfterScroll) return
 
-    const snap = () => {
+    const markManualScroll = () => { manualScroll.current = true }
+    const onKeyDown = (event) => {
+      if (event.target === list && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) {
+        markManualScroll()
+      }
+    }
+
+    const snap = (event) => {
+      if (event.target !== list || !manualScroll.current) return
+      manualScroll.current = false
       if (list.scrollTop <= 0) return
       const padding = parseFloat(getComputedStyle(list).scrollPaddingTop) || 0
       const top = list.getBoundingClientRect().top + list.clientTop + padding
@@ -39,14 +50,22 @@ export function useCardListSnap(listRef, items, selection, cardId, { snapAfterSc
           closestOffset = offset
         }
       }
-      // 補正によって再発火する scrollend は、1px 未満の誤差なら無視する。
       if (closestOffset !== null && Math.abs(closestOffset) >= 1) {
         list.scrollTop += closestOffset
       }
     }
 
+    list.addEventListener('touchmove', markManualScroll, { passive: true })
+    list.addEventListener('wheel', markManualScroll, { passive: true })
+    list.addEventListener('keydown', onKeyDown)
     list.addEventListener('scrollend', snap)
-    return () => list.removeEventListener('scrollend', snap)
+    return () => {
+      manualScroll.current = false
+      list.removeEventListener('touchmove', markManualScroll)
+      list.removeEventListener('wheel', markManualScroll)
+      list.removeEventListener('keydown', onKeyDown)
+      list.removeEventListener('scrollend', snap)
+    }
   }, [listRef, snapAfterScroll])
 
   // 地図を開いた後の位置で揃える。同じピンの再選択にも対応する。
@@ -55,6 +74,7 @@ export function useCardListSnap(listRef, items, selection, cardId, { snapAfterSc
     const list = listRef.current
     const card = list?.ownerDocument.getElementById(cardId)
     if (!card || !list.contains(card)) return
+    manualScroll.current = false
     card.scrollIntoView?.({
       block: 'start',
       inline: 'nearest',
