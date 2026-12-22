@@ -833,8 +833,8 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
 
     // スピナー表示中も入力は無効化されない（disabled にならない）
     expect(getLocationInput().disabled).toBe(false)
-    // 右パディングが広がっている（スピナーのスペース確保: pr-9）
-    expect(getLocationInput().className).toContain('pr-9')
+    // 右パディングが広がっている（スピナーと消去ボタンのスペースを確保）
+    expect(getLocationInput().className).toContain('pr-16')
     // 「地名検索」ボタン自身も実行中は無効化される
     expect(within(section).getByRole('button', { name: '地名検索' }).disabled).toBe(true)
 
