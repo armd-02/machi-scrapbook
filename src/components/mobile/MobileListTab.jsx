@@ -685,7 +685,7 @@ function ResultList({ barrierFree }) {
         <NewBookDialog atLimit={books.length >= MAX_BOOKS} limit={MAX_BOOKS}
           onCreate={createRegistrationBook} onClose={closeNewBook} error={createBookError} />
       )}
-      <div ref={listRef} className={`facility-list ${activeTool === 'map' ? 'with-map' : ''} flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3`}>
+      <div ref={listRef} className="facility-list search-results-facility-list flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
         {status === 'idle' && (
           <p className="text-sm text-slate-500 text-center pt-8">
             検索を実行すると、結果がこの一覧に表示されます。

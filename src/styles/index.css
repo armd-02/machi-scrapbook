@@ -660,6 +660,8 @@ body {
   scroll-snap-type: y proximity;
   scroll-padding-top: 0.75rem;
 }
+/* 検索結果はカード位置への吸着を外し、フリックの慣性で連続移動できるようにする。 */
+.facility-list.search-results-facility-list { scroll-snap-type: none; }
 .facility-list .card-grid > *,
 .facility-list > :first-child:not(.card-grid) {
   scroll-snap-align: start;
