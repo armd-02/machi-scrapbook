@@ -27,6 +27,7 @@ vi.mock('../../../utils/adminApi', () => ({
   fetchAdminMe: vi.fn(),
   fetchAdminStats: vi.fn(),
   fetchAdminOperations: vi.fn(),
+  fetchAdminUsers: vi.fn(),
   repairAdminMemo: vi.fn(),
   fetchAdminGuild: vi.fn(),
   fetchAdmins: vi.fn(),
@@ -76,6 +77,10 @@ beforeEach(() => {
   adminApi.fetchAdminStats.mockResolvedValue(stats)
   adminApi.fetchAdminGuild.mockResolvedValue(guild)
   adminApi.fetchAdmins.mockResolvedValue([envAdmin])
+  adminApi.fetchAdminUsers.mockResolvedValue([
+    { osm_id: 7, display_name: 'admin user' },
+    { osm_id: 8, display_name: 'user two' },
+  ])
 })
 
 afterEach(() => {
@@ -184,10 +189,16 @@ it('ユーザー別の同期結果を表示し、確認後に異常な評価を�
   adminApi.repairAdminMemo.mockResolvedValue(undefined)
   render(<AdminPage />)
 
-  fireEvent.change(await screen.findByRole('textbox', { name: 'OSM ユーザー ID' }), { target: { value: '8' } })
+  // 表示名からユーザーを選ぶ（空欄＝全ユーザーのセレクト）
+  fireEvent.change(await screen.findByRole('combobox', { name: 'OSM ユーザー' }), { target: { value: '8' } })
   fireEvent.click(screen.getByRole('button', { name: '表示・更新' }))
   expect(await screen.findByText(/失敗（HTTP 400）.*osmid は必須/)).toBeTruthy()
   expect(adminApi.fetchAdminOperations).toHaveBeenCalledWith(bearer, '8')
+  // セレクトの選択肢は表示名＋（OSM ID）
+  const userSelect = screen.getByRole('combobox', { name: 'OSM ユーザー' })
+  expect([...userSelect.options].map((o) => o.textContent)).toEqual([
+    '全ユーザー', 'admin user（7）', 'user two（8）',
+  ])
   fireEvent.click(screen.getByRole('button', { name: '月次' }))
   expect(screen.getByText('2026-12-01 〜 2026-12-31')).toBeTruthy()
 

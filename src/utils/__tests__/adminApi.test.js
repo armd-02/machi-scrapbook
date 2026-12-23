@@ -12,6 +12,7 @@ import {
   fetchAdminGuild,
   fetchAdminMe,
   fetchAdminStats,
+  fetchAdminUsers,
   fetchAdmins,
   removeAdmin,
 } from '../adminApi.js'
@@ -27,6 +28,7 @@ const statsPayload = {
 }
 const guildPayload = { guild_check: 'ok', facilities: [{ memo_id: 'local/1', name: '公園' }], unresolved: [] }
 const adminsPayload = { admins: [{ osm_id: 7, display_name: 'admin user', source: 'env' }] }
+const usersPayload = { users: [{ osm_id: 7, display_name: 'admin user' }, { osm_id: 8, display_name: 'user two' }] }
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -85,6 +87,26 @@ describe('fetchAdminGuild', () => {
   it('facilities が配列でなければ拒否する', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ guild_check: 'ok', facilities: null, unresolved: [] })))
     await expect(fetchAdminGuild(bearer)).rejects.toBeInstanceOf(ScrapbookApiError)
+  })
+})
+
+describe('fetchAdminUsers', () => {
+  it('action=users の一覧を返す', async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json(usersPayload))
+    vi.stubGlobal('fetch', fetch)
+
+    await expect(fetchAdminUsers(bearer)).resolves.toEqual(usersPayload.users)
+    expect(fetch.mock.calls[0][0]).toMatch(/\?action=users$/)
+  })
+
+  it('users が配列でなければ拒否する', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ users: null })))
+    await expect(fetchAdminUsers(bearer)).rejects.toBeInstanceOf(ScrapbookApiError)
+  })
+
+  it('osm_id か表示名が不正な行があれば拒否する', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ users: [{ osm_id: 7 }] })))
+    await expect(fetchAdminUsers(bearer)).rejects.toBeInstanceOf(ScrapbookApiError)
   })
 })
 

@@ -234,6 +234,19 @@ try {
     [$status] = $api->guild($regularToken);
     check('guild: 非管理者は 403', $status === 403);
 
+    /* ユーザー一覧（運用状況の対象セレクト用） */
+    check('users: 非管理者は 403', $api->users($regularToken)[0] === 403);
+    [$status, $payload] = $api->users($envToken);
+    $userList = $payload['users'] ?? [];
+    check('users: 全ユーザーを osm_id・表示名で返す',
+        $status === 200 && count($userList) === 5
+        && count(array_filter($userList, static fn ($u) => isset($u['osm_id'], $u['display_name'])
+            && is_int($u['osm_id']) && is_string($u['display_name']))) === 5);
+    $names = array_column($userList, 'display_name');
+    $sortedNames = $names;
+    sort($sortedNames);
+    check('users: 表示名の昇順', $names === $sortedNames);
+
     /* 運用状況と施設カードの修整 */
     $sync = new SyncApi($db);
     $sync->sync($regularToken, []);

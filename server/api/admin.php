@@ -21,6 +21,7 @@
  *                                          施設種別・都道府県）
  * - GET ?action=guild:                     local 施設（osmid が 'local/' のメモ）の一覧と
  *                                          未解決絞り込み＋guild 解決状態
+ * - GET ?action=users:                     ユーザー一覧（{ users: [ { osm_id, display_name } ] }）
  *
  * ハンドラは [HTTPステータス, レスポンス配列] を返す。
  */
@@ -252,6 +253,25 @@ class AdminApi
     }
 
     /* ------------------------------------------------------------------ */
+    /* GET ?action=users                                                    */
+    /* ------------------------------------------------------------------ */
+
+    /** ユーザー一覧（osm_id と表示名）。運用状況の対象選択などに使う。 */
+    public function users(?string $bearer): array
+    {
+        [$status, $error, $user] = $this->requireAdmin($bearer);
+        if ($user === null) {
+            return [$status, $error];
+        }
+        $rows = $this->db->pdo()->query(
+            'SELECT osm_id, display_name FROM users ORDER BY display_name ASC'
+        )->fetchAll();
+        return [200, ['users' => array_map(static fn (array $row) => [
+            'osm_id' => (int) $row['osm_id'],
+            'display_name' => (string) $row['display_name'],
+        ], $rows)]];
+    }
+
     /* GET ?action=stats                                                    */
     /* ------------------------------------------------------------------ */
 
@@ -544,6 +564,7 @@ if (!defined('SCRAPBOOK_API_SMOKE')
             [$status, $payload] = match ($action) {
                 'me' => $api->me($bearer),
                 'admins' => $api->listAdmins($bearer),
+                'users' => $api->users($bearer),
                 'stats' => $api->stats($bearer),
                 'operations' => $api->operations($bearer, $_GET['osm_id'] ?? null),
                 'guild' => $api->guild(

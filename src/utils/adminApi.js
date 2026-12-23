@@ -7,6 +7,7 @@
  * - GET ?action=stats  → { totals: { books: {total,public,private}, memos, users },
  *                          users: [...], categories: [...], prefectures: [...] }
  * - GET ?action=guild[&unresolved=1] → { guild_check, facilities, unresolved }
+ * - GET ?action=users  → { users: [{ osm_id, display_name }] }
  * - GET ?action=admins → { admins: [{ osm_id, display_name, source, ... }] }
  * - POST ?action=admins { osm_id, display_name? } → { admins }
  * - DELETE ?action=admins&osm_id=N → { admins }
@@ -67,6 +68,16 @@ export async function fetchAdminMe(bearer) {
     throw new ScrapbookApiError({ message: 'ログイン情報の応答形式が不正です' })
   }
   return payload
+}
+
+/** ユーザー一覧（osm_id・表示名）。運用状況の対象選択などに使う。 */
+export async function fetchAdminUsers(bearer) {
+  const payload = await adminRequest('GET', new URLSearchParams({ action: 'users' }), { bearer })
+  if (!Array.isArray(payload?.users) || !payload.users.every((u) => u != null
+    && Number.isSafeInteger(u.osm_id) && typeof u.display_name === 'string')) {
+    throw new ScrapbookApiError({ message: 'ユーザー一覧の応答形式が不正です' })
+  }
+  return payload.users
 }
 
 /** 集計（冊子・施設カード・ユーザーの合計と、ユーザー別・種別別・都道府県別）。 */

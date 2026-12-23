@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { fetchAdminOperations, repairAdminMemo } from '../../utils/adminApi'
+import { useEffect, useState } from 'react'
+import { fetchAdminOperations, fetchAdminUsers, repairAdminMemo } from '../../utils/adminApi'
 
 const buttonClass = 'rounded border border-primary-300 px-3 py-1.5 text-sm disabled:opacity-50'
 const dateTime = new Intl.DateTimeFormat('ja-JP', {
@@ -33,6 +33,7 @@ function PeriodTable({ rows }) {
 
 export default function AdminOperationsPanel({ bearer }) {
   const [osmId, setOsmId] = useState('')
+  const [users, setUsers] = useState(null)
   const [loadedId, setLoadedId] = useState('')
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -40,6 +41,14 @@ export default function AdminOperationsPanel({ bearer }) {
   const [notice, setNotice] = useState('')
   const [target, setTarget] = useState(null)
   const [period, setPeriod] = useState('weeks')
+
+  useEffect(() => {
+    let cancelled = false
+    fetchAdminUsers(bearer)
+      .then((list) => { if (!cancelled) setUsers(list) })
+      .catch(() => { if (!cancelled) setUsers([]) })
+    return () => { cancelled = true }
+  }, [bearer])
 
   async function load(event) {
     event.preventDefault()
@@ -81,10 +90,16 @@ export default function AdminOperationsPanel({ bearer }) {
     <div className="space-y-4 text-stone-800" aria-busy={busy}>
       <form onSubmit={load} className="flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-sm">
-          OSM ユーザー ID
-          <input inputMode="numeric" pattern="[0-9]*" placeholder="空欄は全ユーザー"
-            value={osmId} onChange={(event) => setOsmId(event.target.value)} disabled={busy}
-            className="rounded border border-stone-300 px-2 py-1.5" />
+          OSM ユーザー
+          <select value={osmId} onChange={(event) => setOsmId(event.target.value)} disabled={busy}
+            className="rounded border border-stone-300 px-2 py-1.5">
+            <option value="">全ユーザー</option>
+            {(users ?? []).map((user) => (
+              <option key={user.osm_id} value={String(user.osm_id)}>
+                {user.display_name}（{user.osm_id}）
+              </option>
+            ))}
+          </select>
         </label>
         <button className={buttonClass} disabled={busy}>表示・更新</button>
       </form>
