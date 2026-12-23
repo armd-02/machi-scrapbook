@@ -134,3 +134,22 @@ export async function removeAdmin(bearer, osmId) {
   }
   return payload.admins
 }
+export async function fetchAdminOperations(bearer, osmId = '') {
+  const params = new URLSearchParams({ action: 'operations' })
+  if (osmId) params.set('osm_id', osmId)
+  const payload = await adminRequest('GET', params, { bearer })
+  if (!['activity', 'issues', 'weeks', 'months'].every((key) => Array.isArray(payload?.[key]))) {
+    throw new ScrapbookApiError({ message: '運用データの応答形式が不正です' })
+  }
+  return payload
+}
+
+export async function repairAdminMemo(bearer, memoId, issue) {
+  const payload = await adminRequest('POST', new URLSearchParams({ action: 'repair' }), {
+    bearer,
+    body: { memo_id: memoId, issue },
+  })
+  if (payload?.repaired !== true) {
+    throw new ScrapbookApiError({ message: '修整結果の応答形式が不正です' })
+  }
+}

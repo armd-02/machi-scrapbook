@@ -43,6 +43,34 @@ class SyncApi
             return [401, ['error' => '認証が必要です']];
         }
         $osmId = (int) $user['osm_id'];
+        $operations = new AdminOperations($this->db->pdo());
+        $pdo = $this->db->pdo();
+        $pdo->beginTransaction();
+        try {
+            $result = $this->applySync($osmId, $body);
+            if ($result[0] === 200) {
+                $operations->recordSync($osmId, 200);
+                $pdo->commit();
+                return $result;
+            }
+            $pdo->rollBack();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            try {
+                $operations->recordSync($osmId, 500);
+            } catch (Throwable $logError) {
+                error_log('Scrapbook sync activity: ' . $logError->getMessage());
+            }
+            throw $error;
+        }
+        $operations->recordSync($osmId, $result[0], $result[1]['error']);
+        return $result;
+    }
+
+    private function applySync(int $osmId, array $body): array
+    {
 
         $deletedBooks = $body['deleted_books'] ?? [];
         if (!is_array($deletedBooks)) {

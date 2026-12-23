@@ -17,6 +17,7 @@ $serverDir = dirname(__DIR__);
 require $serverDir . '/lib/ScrapbookDb.php';
 require $serverDir . '/lib/HttpUtil.php';
 require $serverDir . '/api/admin.php';
+require $serverDir . '/api/sync.php';
 
 $dbPath = tempnam(sys_get_temp_dir(), 'scrapbook_admin_smoke_');
 if ($dbPath === false) {
@@ -232,6 +233,54 @@ try {
 
     [$status] = $api->guild($regularToken);
     check('guild: 非管理者は 403', $status === 403);
+
+    /* 運用状況と施設カードの修整 */
+    $sync = new SyncApi($db);
+    $sync->sync($regularToken, []);
+    [$status] = $sync->sync($regularToken, [
+        'books' => [['book_key' => 'rollback-test']],
+        'creates' => [['book_key' => 'rollback-test']],
+    ]);
+    check('sync: 失敗したバッチの途中書き込みを戻す',
+        $status === 400 && $db->getBook(3001, 'rollback-test') === null);
+    $sync->sync($envToken, []);
+
+    $faulty = $db->upsertMemo((int) $bookA['id'], 'node/501', [
+        'name' => '修整対象', 'rating' => 6, 'latitude' => 100, 'longitude' => 135,
+    ]);
+    $memoId = (int) $faulty['id'];
+    check('operations: 非管理者は 403', $api->operations($regularToken, null)[0] === 403);
+    check('operations: 不正なユーザー指定は 400', $api->operations($envToken, ['3001'])[0] === 400);
+    [$status, $report] = $api->operations($envToken, '3001');
+    check('operations: ユーザーの同期失敗と成功を新しい順に返す',
+        $status === 200 && array_column($report['activity'], 'status') === [400, 200]
+        && $report['activity'][0]['detail'] === 'creates の osmid は必須です');
+    foreach (['weeks', 'months'] as $period) {
+        check("operations: $period の今期集計",
+            $report[$period][0]['total'] === 2
+            && $report[$period][0]['failed'] === 1 && $report[$period][0]['active_users'] === 1
+            && $report[$period][1]['total'] === 0);
+    }
+    [$status, $report] = $api->operations($envToken, null);
+    check('operations: 異常な座標と評価を検出',
+        $status === 200 && $report['issues'][0]['id'] === $memoId
+        && $report['issues'][0]['bad_coordinates'] === 1 && $report['issues'][0]['bad_rating'] === 1);
+    $repair = ['memo_id' => $memoId, 'issue' => 'coordinates'];
+    check('repair: 非管理者は 403', $api->repair($regularToken, $repair)[0] === 403);
+    check('repair: 座標の修整に成功', $api->repair($envToken, $repair)[0] === 200);
+    check('repair: 修整済みは再変更しない', $api->repair($envToken, $repair)[0] === 409);
+    $audit = $db->pdo()->query('SELECT * FROM admin_repairs')->fetch();
+    check('repair: 管理者 ID と修整前の値を記録',
+        $audit['admin_osm_id'] === 1001 && json_decode($audit['previous_values'], true) === [
+            'latitude' => '100.0', 'longitude' => '135.0',
+        ]);
+    $report = $api->operations($envToken, null)[1];
+    check('repair: 評価とカード名を保持',
+        $report['issues'][0]['bad_coordinates'] === 0 && $report['issues'][0]['rating'] === '6'
+        && $report['issues'][0]['name'] === '修整対象');
+    check('repair: 異常な評価を取り除く',
+        $api->repair($envToken, ['memo_id' => $memoId, 'issue' => 'rating'])[0] === 200
+        && $api->operations($envToken, null)[1]['issues'] === []);
 
     /* 6. 最後の1人は削除できない ------------------------------------------ */
     // 環境変数を外し、テーブル管理者1人の状態にする。

@@ -1850,6 +1850,7 @@ describe('MobileListTab: 登録冊子', () => {
   ]
 
   beforeEach(() => {
+    localStorage.removeItem('machi-registration-guide-done-v1')
     localStorage.removeItem(MEMOCHO_STORAGE_KEY)
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([{ id: 'outing', name: '遊ぶ・巡る' }]))
     localStorage.removeItem(REGISTRATION_BOOK_STORAGE_KEY)
@@ -1863,6 +1864,24 @@ describe('MobileListTab: 登録冊子', () => {
     localStorage.removeItem(SCRAPBOOKS_STORAGE_KEY)
     resetMemochoStore()
     resetScrapbooksStore()
+  })
+
+  it('初回ガイドから保存先を選択し、保存するとガイドが終了する', () => {
+    render(<Harness preActions={preActions} />)
+    fireEvent.click(screen.getByRole('button', { name: '施設を保存する冊子を選びましょう' }))
+    fireEvent.click(within(screen.getByRole('group', { name: '冊子一覧' })).getByRole('button', { name: '遊ぶ・巡る' }))
+    expect(screen.getByText(/気になる施設の「＋ 保存」/)).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: 'スクラップブックに追加' })[0])
+    expect(screen.queryByLabelText('冊子登録ガイド')).toBeNull()
+    expect(localStorage.getItem('machi-registration-guide-done-v1')).toBe('1')
+  })
+
+  it('閉じたガイドは次回の表示でも出さない', () => {
+    const view = render(<Harness preActions={preActions} />)
+    fireEvent.click(screen.getByRole('button', { name: '冊子登録ガイドを閉じる' }))
+    view.unmount()
+    render(<Harness preActions={preActions} />)
+    expect(screen.queryByLabelText('冊子登録ガイド')).toBeNull()
   })
 
   it('選択モードを終了すると施設追加ボタンが再表示される', () => {

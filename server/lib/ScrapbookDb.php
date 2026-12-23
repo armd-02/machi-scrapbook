@@ -11,6 +11,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/AdminOperations.php';
+
 class ScrapbookDb
 {
     private PDO $pdo;
@@ -32,6 +34,7 @@ class ScrapbookDb
         $this->pdo->exec('PRAGMA busy_timeout=5000');
         $this->pdo->exec('PRAGMA synchronous=NORMAL');
         $this->createSchema();
+        AdminOperations::createSchema($this->pdo);
     }
 
     /** 後続ピースや移行スクリプト用に PDO を公開する */

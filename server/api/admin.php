@@ -489,6 +489,36 @@ class AdminApi
 
     /* ------------------------------------------------------------------ */
 
+    public function operations(?string $bearer, mixed $osmId): array
+    {
+        [$status, $error, $user] = $this->requireAdmin($bearer);
+        if ($user === null) {
+            return [$status, $error];
+        }
+        if ($osmId !== null && filter_var($osmId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+            return [400, ['error' => 'OSM ユーザー ID は正の整数で指定してください']];
+        }
+        return [200, (new AdminOperations($this->db->pdo()))->overview($osmId === null ? null : (int) $osmId)];
+    }
+
+    public function repair(?string $bearer, array $body): array
+    {
+        [$status, $error, $user] = $this->requireAdmin($bearer);
+        if ($user === null) {
+            return [$status, $error];
+        }
+        $memoId = $body['memo_id'] ?? null;
+        $issue = $body['issue'] ?? null;
+        if (!is_int($memoId) || $memoId <= 0 || !in_array($issue, ['coordinates', 'rating'], true)) {
+            return [400, ['error' => '施設カード ID と修整する項目を指定してください']];
+        }
+        $operations = new AdminOperations($this->db->pdo());
+        if (!$operations->repair((int) $user['osm_id'], $memoId, $issue)) {
+            return [409, ['error' => '修整対象が変わりました。一覧を更新してください']];
+        }
+        return [200, ['repaired' => true]];
+    }
+
     private function readData(string $filename): array
     {
         $path = __DIR__ . '/../data/' . $filename;
@@ -515,6 +545,7 @@ if (!defined('SCRAPBOOK_API_SMOKE')
                 'me' => $api->me($bearer),
                 'admins' => $api->listAdmins($bearer),
                 'stats' => $api->stats($bearer),
+                'operations' => $api->operations($bearer, $_GET['osm_id'] ?? null),
                 'guild' => $api->guild(
                     $bearer,
                     isset($_GET['unresolved']) && $_GET['unresolved'] !== '0' && $_GET['unresolved'] !== 'false'
@@ -522,7 +553,11 @@ if (!defined('SCRAPBOOK_API_SMOKE')
                 default => [404, ['error' => '不明な action です']],
             };
         } elseif ($method === 'POST') {
-            [$status, $payload] = $api->addAdmin(HttpUtil::bearerToken(), HttpUtil::jsonBody());
+            [$status, $payload] = match ($action) {
+                'admins', '' => $api->addAdmin(HttpUtil::bearerToken(), HttpUtil::jsonBody()),
+                'repair' => $api->repair(HttpUtil::bearerToken(), HttpUtil::jsonBody()),
+                default => [404, ['error' => '不明な action です']],
+            };
         } elseif ($method === 'DELETE') {
             $osmId = isset($_GET['osm_id']) && is_string($_GET['osm_id']) && ctype_digit($_GET['osm_id'])
                 ? (int) $_GET['osm_id']
@@ -542,5 +577,6 @@ if (!defined('SCRAPBOOK_API_SMOKE')
         $status = 500;
         $payload = ['error' => 'サーバーエラーが発生しました'];
     }
+    header('Cache-Control: no-store');
     HttpUtil::sendJson($payload, $status);
 }

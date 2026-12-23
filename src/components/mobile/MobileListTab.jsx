@@ -60,6 +60,29 @@ import { getCmmOsmSession, startCmmOsmLogin } from '../../utils/cmmOsmSession'
  */
 
 const MAX_CARDS = 2000
+const BOOK_GUIDE_KEY = 'machi-registration-guide-done-v1'
+
+function useBookGuide(hasItems) {
+  const [done, setDone] = useState(() => {
+    try {
+      return localStorage.getItem(BOOK_GUIDE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const dismiss = useCallback(() => {
+    setDone(true)
+    try {
+      localStorage.setItem(BOOK_GUIDE_KEY, '1')
+    } catch {
+      // 保存できない環境でも、この画面では閉じた状態を保つ。
+    }
+  }, [])
+  useEffect(() => {
+    if (hasItems && !done && isLastSaveOk()) dismiss()
+  }, [hasItems, done, dismiss])
+  return { show: !done && !hasItems, dismiss }
+}
 
 // (このエリアで再検索) 地図の表示範囲（bboxOverride）で新しい検索を実行する。
 // POI検索・バリアフリー検索の共通ハンドラ。
@@ -240,6 +263,7 @@ function ResultList({ barrierFree }) {
   }
 
   const memocho = useMemocho()
+  const bookGuide = useBookGuide(memocho.items.length > 0)
   // (results-book-edit) 編集対象（登録冊子）のアクティブメモ件数（削除確認の案内に表示）
   const targetBookCount = useMemo(
     () => memocho.active.filter((it) => normalizeBookId(it.bookId) === targetBookId).length,
@@ -658,6 +682,25 @@ function ResultList({ barrierFree }) {
           </button>
           {registrationBookList}
         </div>
+      )}
+      {hasResults && visible.length > 0 && bookGuide.show && !activeTool &&
+        !bookPickerOpen && !bookEditOpen && !creatingBook && !addLocalOpen && (
+        <aside aria-label="冊子登録ガイド"
+          className="mx-3 mt-1 flex shrink-0 items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 pl-2 text-xs text-amber-950">
+          <span aria-hidden="true" className="rounded-full bg-amber-100 px-2 py-1 font-bold">
+            {targetBook ? '2/2' : '1/2'}
+          </span>
+          {targetBook ? (
+            <p className="flex-1">気になる施設の「＋ 保存」をタップ</p>
+          ) : (
+            <button type="button" onClick={() => setBookPickerOpen(true)}
+              className="min-h-11 flex-1 text-left font-semibold underline underline-offset-4">
+              施設を保存する冊子を選びましょう
+            </button>
+          )}
+          <button type="button" aria-label="冊子登録ガイドを閉じる" onClick={bookGuide.dismiss}
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-amber-100">×</button>
+        </aside>
       )}
       {/* (results-book-edit) 登録冊子の編集: スクラップブック画面の「冊子の管理」と
           同じ BookEditForm を使う（編集は選択中の冊子に対する操作） */}

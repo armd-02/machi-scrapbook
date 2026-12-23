@@ -1,3 +1,4 @@
+import AdminOperationsPanel from './AdminOperationsPanel'
 import { facilityName } from '../../utils/facilityLabels'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -566,6 +567,11 @@ export default function AdminPage() {
                 </button>
               </div>
             ) : null}
+            {me?.is_admin && (
+              <Section title="運用状況とデータ修整">
+                <AdminOperationsPanel bearer={bearerRef.current} />
+              </Section>
+            )}
             {stats ? (
               <>
                 <TotalsSection stats={stats} />

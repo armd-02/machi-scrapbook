@@ -26,6 +26,8 @@ import { ScrapbookApiError } from '../../../utils/scrapbookApi'
 vi.mock('../../../utils/adminApi', () => ({
   fetchAdminMe: vi.fn(),
   fetchAdminStats: vi.fn(),
+  fetchAdminOperations: vi.fn(),
+  repairAdminMemo: vi.fn(),
   fetchAdminGuild: vi.fn(),
   fetchAdmins: vi.fn(),
   addAdmin: vi.fn(),
@@ -165,6 +167,36 @@ describe('管理者ダッシュボード', () => {
     await renderAsAdmin()
     expect(screen.getByText(/GA4: 未設定/)).toBeTruthy()
   })
+})
+
+it('ユーザー別の同期結果を表示し、確認後に異常な評価を修整する', async () => {
+  cmmOsmSession.takeAdminLoginHandoff.mockReturnValue({ token: bearer })
+  const report = {
+    activity: [{
+      id: 1, osm_id: 8, display_name: 'user two', status: 400,
+      detail: 'creates の osmid は必須です', created_at: '2026-12-22T00:00:00Z',
+    }],
+    issues: [{ id: 21, name: 'テスト施設', rating: '9', bad_rating: 1, bad_coordinates: 0 }],
+    weeks: [{ start: '2026-12-21', end: '2026-12-27', total: 1, failed: 1, active_users: 0 }],
+    months: [{ start: '2026-12-01', end: '2026-12-31', total: 1, failed: 1, active_users: 0 }],
+  }
+  adminApi.fetchAdminOperations.mockResolvedValueOnce(report).mockResolvedValueOnce({ ...report, issues: [] })
+  adminApi.repairAdminMemo.mockResolvedValue(undefined)
+  render(<AdminPage />)
+
+  fireEvent.change(await screen.findByRole('textbox', { name: 'OSM ユーザー ID' }), { target: { value: '8' } })
+  fireEvent.click(screen.getByRole('button', { name: '表示・更新' }))
+  expect(await screen.findByText(/失敗（HTTP 400）.*osmid は必須/)).toBeTruthy()
+  expect(adminApi.fetchAdminOperations).toHaveBeenCalledWith(bearer, '8')
+  fireEvent.click(screen.getByRole('button', { name: '月次' }))
+  expect(screen.getByText('2026-12-01 〜 2026-12-31')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: '評価を修整' }))
+  expect(adminApi.repairAdminMemo).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '修整を実行' }))
+  expect(await screen.findByText('座標と評価に異常は見つかりませんでした。')).toBeTruthy()
+  expect(adminApi.repairAdminMemo).toHaveBeenCalledWith(bearer, 21, 'rating')
+  expect(adminApi.fetchAdminOperations).toHaveBeenCalledTimes(2)
 })
 
 describe('管理者管理', () => {
