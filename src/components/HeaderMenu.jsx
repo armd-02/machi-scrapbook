@@ -36,6 +36,9 @@ import { loadSubmissionLinks, restoreSubmissionLinks } from '../utils/guildSubmi
  *
  * 表示中の画面に対応する操作だけを表示する。全消去は区切り線と赤字で分離する。
  *
+ * メニュー下部には両モード共通の「管理画面」項目を置き、タップで
+ * システム管理画面（/admin/ への独立エントリ）を同じタブで開く。
+ *
  * (design-p3) メニュー項目は全項目アイコンなしで揃える。旧来の 📄（CSV）と
  * 🗑（ごみ箱）・地図アイコン（GeoJSON）は線画アイコンの二重表現になるため
  * 撤去済み（✕/✓/⚠️ のステータスメッセージは「色が意味を持つ場所」なので残す）。
@@ -228,6 +231,12 @@ export default function HeaderMenu({ mode }) {
     closeMenu()
   }
 
+  // 「管理画面」: システム管理画面（/admin/ の独立エントリ）を同じタブで開く
+  const onOpenAdmin = () => {
+    closeMenu()
+    window.location.href = '/admin/'
+  }
+
   // 「ごみ箱」: スクラップブックタブのサブビューをごみ箱に切替える。
   // シェル側で memochoView が 'trash' になるとスクラップブックタブへ自動切替される
   const onOpenTrash = () => {
@@ -388,6 +397,19 @@ export default function HeaderMenu({ mode }) {
               </button>
             </>
           )}
+
+          {/* 両モード共通のフッター: 管理画面への導線 */}
+          <div className="border-t border-slate-200" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={onOpenAdmin}
+            className="w-full min-h-[44px] px-3 py-1.5 flex flex-col items-start gap-0.5 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
+            title="システム管理画面（/admin/）を開きます"
+          >
+            <span>管理画面</span>
+            <span className="text-[11px] text-slate-500">システム管理（/admin/）</span>
+          </button>
         </div>
       )}
 

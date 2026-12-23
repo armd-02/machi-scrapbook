@@ -399,7 +399,9 @@ describe('ヘッダーのハンバーガーメニュー', () => {
     const searchMenu = openMenu()
     expect(searchMenu.getByRole('menuitem', { name: /^CSVで保存/ }).disabled).toBe(true)
     expect(searchMenu.getByRole('menuitem', { name: /GeoJSONで保存/ }).disabled).toBe(true)
-    expect(searchMenu.getAllByRole('menuitem')).toHaveLength(2)
+    // 共通フッターの「管理画面」を含むので 3 項目
+    expect(searchMenu.getAllByRole('menuitem')).toHaveLength(3)
+    expect(searchMenu.getByRole('menuitem', { name: /管理画面/ })).toBeTruthy()
 
     clickTab('スクラップブック')
     expect(screen.queryByRole('menu')).toBeNull()

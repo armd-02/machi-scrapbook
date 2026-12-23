@@ -19,6 +19,7 @@
  *   結果・エラーメッセージ（role="status"）が出る
  * - 検索結果とスクラップブックの操作は表示中の画面に応じて出し分ける。
  *   全消去は危険操作として従来どおり赤字で区別表示
+ * - 両モード共通のフッターに「管理画面」項目があり、タップで /admin/ を開く
  * - 操作後のフィードバックはメニューの位置に role="status" のメッセージで表示。
  *   成功=✓・エラー=⚠️ アイコン付きで区別され、「メッセージを閉じる」（✕）で消せる。
  *   読み込みの結果・エラーもこのメッセージで通知される
@@ -128,7 +129,9 @@ describe('HeaderMenu: メニューの開閉', () => {
     expect(screen.getByRole('menuitem', { name: /^CSVで保存/ })).toBeTruthy()
     // (design-p3) GeoJSON の絵文字地図アイコン（svg）も廃止: 項目はアイコン無し
     expect(screen.getByRole('menuitem', { name: /GeoJSONで保存/ }).querySelector('svg[aria-hidden="true"]')).toBeNull()
-    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+    // 共通フッターの「管理画面」を含むので 3 項目
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+    expect(screen.getByRole('menuitem', { name: /管理画面/ })).toBeTruthy()
   })
 
   it('スクラップブック画面ではバックアップ・復元・ごみ箱などの操作を表示する', () => {
@@ -141,6 +144,8 @@ describe('HeaderMenu: メニューの開閉', () => {
     expect(screen.getByRole('menuitem', { name: /公開冊子を復元/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /^ごみ箱/ })).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: /登録施設を全件削除/ })).toBeTruthy()
+    // 共通フッターの「管理画面」も表示される
+    expect(screen.getByRole('menuitem', { name: /管理画面/ })).toBeTruthy()
   })
 
   it('再度 ☰ をクリックするとメニューが閉じる', () => {
@@ -773,5 +778,31 @@ describe('HeaderMenu: 公開冊子の復元 (#75)', () => {
     await waitFor(() => {
       expect(screen.getByRole('status').textContent).toContain('公開冊子を1冊分復元しました')
     })
+  })
+})
+
+describe('HeaderMenu: 管理画面（共通フッター）', () => {
+  const stubLocation = () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'location')
+    Object.defineProperty(window, 'location', { configurable: true, value: { href: '' } })
+    return () => {
+      if (original) Object.defineProperty(window, 'location', original)
+      else delete window.location
+    }
+  }
+
+  it.each(['search', 'memo'])('mode=%s で「管理画面」項目が表示され、タップで /admin/ を開きメニューが閉じる', (mode) => {
+    const restore = stubLocation()
+    try {
+      render(<Harness><HeaderMenu mode={mode} /></Harness>)
+      fireEvent.click(screen.getByRole('button', { name: 'メニュー' }))
+      const adminBtn = screen.getByRole('menuitem', { name: /管理画面/ })
+      expect(adminBtn.disabled).toBe(false)
+      fireEvent.click(adminBtn)
+      expect(window.location.href).toBe('/admin/')
+      expect(screen.queryByRole('menuitem')).toBeNull()
+    } finally {
+      restore()
+    }
   })
 })
