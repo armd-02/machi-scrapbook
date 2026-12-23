@@ -505,14 +505,14 @@ export default function AdminPage() {
   return (
     <div className="min-h-screen bg-primary-50 text-stone-800">
       <header className="border-b border-primary-200 bg-white/80">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-          <h1 className="text-lg font-bold text-primary-800">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3">
+          <h1 className="min-w-0 truncate whitespace-nowrap text-base font-bold text-primary-800 sm:text-lg">
             <a href="/" className="hover:underline">まちのスクラップブック</a>
-            <span className="mx-2 text-primary-300">|</span>
+            <span className="mx-1 text-primary-300 sm:mx-2">|</span>
             システム管理
           </h1>
           {status === 'ready' && me ? (
-            <span className="text-sm text-stone-600">{me.userid} さん</span>
+            <span className="shrink-0 whitespace-nowrap text-sm text-stone-600">{me.userid} さん</span>
           ) : null}
         </div>
       </header>

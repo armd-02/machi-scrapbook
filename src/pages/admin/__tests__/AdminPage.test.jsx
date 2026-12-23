@@ -130,6 +130,14 @@ describe('認証 state', () => {
     expect(screen.getByText('admin user さん')).toBeTruthy()
   })
 
+  it('ヘッダーのタイトルとユーザー名が折り返さないクラスを持つ', async () => {
+    await renderAsAdmin()
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading.className).toContain('whitespace-nowrap')
+    expect(screen.getByText('admin user さん').className).toContain('whitespace-nowrap')
+    expect(screen.getByText('admin user さん').className).toContain('shrink-0')
+  })
+
   it('me が 401 の場合は未ログイン表示に戻る', async () => {
     cmmOsmSession.getActiveBearerToken.mockReturnValue(bearer)
     adminApi.fetchAdminMe.mockRejectedValue(new ScrapbookApiError({ status: 401, message: '認証が必要です' }))
