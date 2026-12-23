@@ -124,6 +124,12 @@ describe('認証 state', () => {
     expect(adminApi.fetchAdminStats).not.toHaveBeenCalled()
   })
 
+  it('ヘッダーに「再読み込み」ボタンを出さない', async () => {
+    await renderAsAdmin()
+    expect(screen.queryByRole('button', { name: '再読み込み' })).toBeNull()
+    expect(screen.getByText('admin user さん')).toBeTruthy()
+  })
+
   it('me が 401 の場合は未ログイン表示に戻る', async () => {
     cmmOsmSession.getActiveBearerToken.mockReturnValue(bearer)
     adminApi.fetchAdminMe.mockRejectedValue(new ScrapbookApiError({ status: 401, message: '認証が必要です' }))

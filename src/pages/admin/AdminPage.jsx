@@ -23,10 +23,12 @@ import OperationNotice, { useOperationNotice } from '../../components/OperationN
  * 管理者管理 / GA4。
  *
  * 認証は通常同期と同じ OpenStreetMap ログイン（cmmOsmSession）を再利用する。
- * 管理画面へのログインは startCmmOsmLogin({ purpose: 'admin' }) で開始し、
- * OAuth 復帰時（メインアプリの /oauth/callback/）に sessionStorage 経由で
- * トークンを受け取る。未ログインならログイン導線、管理者でなければ
- * 「管理者権限がありません」を表示する。
+ * 通常ログイン済みなら、ページ遷移をまたいでも保持されるセッション（cmmOsmSession が
+ * sessionStorage に永続化するトークン）を getActiveBearerToken() で復元して流用し、そのまま
+ * 管理画面に入れる。未ログインの場合のみ startCmmOsmLogin({ purpose: 'admin' }) で認証
+ * を開始し、OAuth 復帰時（メインアプリの /oauth/callback/）に sessionStorage 経由で
+ * トークンを受け取る。管理者判定は従来どおりサーバー側（admin.php）で行う。
+ * 未ログインならログイン導線、管理者でなければ「管理者権限がありません」を表示する。
  */
 
 /* ---------- 小さな表示ヘルパー ---------- */
@@ -460,7 +462,8 @@ export default function AdminPage() {
     }
   }, [loadAll])
 
-  // 初回マウント: 管理画面ログインの受け渡し → なければメモリ内セッション → 無ければ未ログイン
+  // 初回マウント: 管理画面ログインの受け渡し → セッション（メモリ内または通常ログインの
+  // 永続化レコード）→ 無ければ未ログイン。通常ログイン済みならそのセッションを流用する。
   useEffect(() => {
     const handoff = takeAdminLoginHandoff()
     if (handoff?.error) setLoginError(handoff.error)
@@ -480,10 +483,6 @@ export default function AdminPage() {
     } catch (err) {
       setLoginError(err.message)
     }
-  }
-
-  async function handleReload() {
-    if (bearerRef.current) await runMe(bearerRef.current)
   }
 
   async function handleToggleUnresolvedOnly(value) {
@@ -512,17 +511,8 @@ export default function AdminPage() {
             <span className="mx-2 text-primary-300">|</span>
             システム管理
           </h1>
-          {status === 'ready' ? (
-            <div className="flex items-center gap-3 text-sm">
-              <span className="text-stone-600">{me ? `${me.userid} さん` : ''}</span>
-              <button
-                type="button"
-                onClick={handleReload}
-                className="rounded border border-primary-300 px-2 py-1 text-primary-700 hover:bg-primary-100"
-              >
-                再読み込み
-              </button>
-            </div>
+          {status === 'ready' && me ? (
+            <span className="text-sm text-stone-600">{me.userid} さん</span>
           ) : null}
         </div>
       </header>
@@ -560,7 +550,7 @@ export default function AdminPage() {
                 ⚠️ 読み込みに失敗しました: {pageError}
                 <button
                   type="button"
-                  onClick={handleReload}
+                  onClick={() => bearerRef.current && runMe(bearerRef.current)}
                   className="ml-3 rounded border border-red-300 px-2 py-0.5 hover:bg-red-100"
                 >
                   再試行

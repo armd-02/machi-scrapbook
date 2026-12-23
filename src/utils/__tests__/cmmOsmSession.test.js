@@ -4,6 +4,7 @@ import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getCmmOsmSession,
+  getActiveBearerToken,
   resumeCmmOsmSync,
   startCmmOsmLogin,
   takeAdminLoginHandoff,
@@ -11,6 +12,7 @@ import {
 } from '../cmmOsmSession.js'
 
 const adminHandoffKey = 'machi-admin-handoff-v1'
+const sessionKey = 'machi-cmm-session-v1'
 
 const origin = 'https://machi-scrapbook.openacrossbase.net'
 const callbackPath = '/oauth/callback/'
@@ -121,7 +123,11 @@ it('認可コードを一度だけ交換し、取得と一括保存に Bearer �
     deletes: [11],
   })
   expect(localStorage.length).toBe(0)
-  expect(sessionStorage.length).toBe(0)
+  // ログインセッションは sessionStorage に永続化される（管理画面など別ページでの流用用）
+  expect(JSON.parse(sessionStorage.getItem(sessionKey))).toMatchObject({
+    token, userid: profile.userid, osm_id: profile.osm_id,
+  })
+  expect(Object.keys(JSON.parse(sessionStorage.getItem(sessionKey)))).toEqual(['token', 'userid', 'osm_id', 'expiresAt'])
 })
 
 it('アクセストークンの期限後はセッションを再利用しない', async () => {
@@ -135,6 +141,38 @@ it('アクセストークンの期限後はセッションを再利用しない'
   expect(getCmmOsmSession()).toBe(session)
   now.mockReturnValue(expiresAt)
   expect(getCmmOsmSession()).toBeNull()
+  // 永続化レコードも同じ期限で無効化され、トークンは返らない
+  expect(getActiveBearerToken()).toBeNull()
+})
+
+it('通常ログイン済みなら、別ページ遷移後（メモリ内セッションなし）もトークンを流用できる', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(profile)))
+  await setCallback({ code: 'valid-code', state })
+  expect(sessionStorage.getItem(sessionKey)).not.toBeNull()
+
+  // /admin/ などの別エントリを模す: モジュールを fresh に再読み込み（メモリ内セッションは空）、
+  // sessionStorage は同一タブで共有されるので通常ログインのトークンを復元できる
+  vi.resetModules()
+  const fresh = await import('../cmmOsmSession.js')
+  expect(fresh.getActiveBearerToken()).toBe(token)
+  // セッション本体（同期メソッド付き）はページを跨がない（従来どおりメモリ内のみ）
+  expect(fresh.getCmmOsmSession()).toBeNull()
+
+  // 期限切れ・不正なレコードは流用しない
+  const invalid = [
+    { token, userid: 'u', osm_id: 1, expiresAt: Date.now() - 1 },
+    { token: 'short', userid: 'u', osm_id: 1, expiresAt: Date.now() + 1000 },
+    { token, userid: '', osm_id: 1, expiresAt: Date.now() + 1000 },
+    { token, userid: 'u', osm_id: 0, expiresAt: Date.now() + 1000 },
+    { token, userid: 'u', osm_id: 1 },
+    { broken: true },
+  ]
+  for (const entry of invalid) {
+    sessionStorage.setItem(sessionKey, JSON.stringify(entry))
+    expect(fresh.getActiveBearerToken()).toBeNull()
+  }
+  sessionStorage.setItem(sessionKey, 'not json')
+  expect(fresh.getActiveBearerToken()).toBeNull()
 })
 
 it('書き込みAPIが認証を拒否したセッションを再利用しない', async () => {
@@ -145,6 +183,9 @@ it('書き込みAPIが認証を拒否したセッションを再利用しない'
 
   await expect(session.writeBatch({ creates: [], updates: [], deletes: [] })).rejects.toMatchObject({ kind: 'auth' })
   expect(getCmmOsmSession()).toBeNull()
+  // 永続化レコードも削除され、別ページから流用できない
+  expect(sessionStorage.getItem(sessionKey)).toBeNull()
+  expect(getActiveBearerToken()).toBeNull()
 })
 
 it.each([

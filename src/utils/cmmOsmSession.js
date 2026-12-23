@@ -9,6 +9,12 @@ const PENDING_KEY = 'machi-cmm-oauth-v1'
 // /admin/ ページへ渡す（メモリ内のセッションはページを跨がないため）。
 const ADMIN_HANDOFF_KEY = 'machi-admin-handoff-v1'
 const ADMIN_RETURN_PATH = '/admin/'
+// ログインセッションの sessionStorage 永続化キー。セッション本体（同期メソッド付き）は
+// メモリ内のみにするが、トークン・身元・期限は sessionStorage に保存する。ページ遷移
+// （/admin/ など別エントリへの移動）でメモリ内セッションは消えるため、管理画面が
+// 通常ログインのセッションを流用できるようにするためのもの。同一タブ・同一オリジン限定で
+// タブを閉じれば消える。管理者判定は従来どおりサーバー側（admin.php）が行う。
+const SESSION_STORAGE_KEY = 'machi-cmm-session-v1'
 const FLOW_TIMEOUT_MS = 10 * 60 * 1000
 const SERVER_URL = 'https://armd-01.sakura.ne.jp/machi-scrapbook-server'
 const OSM_AUTHORIZE_URL = 'https://www.openstreetmap.org/oauth2/authorize'
@@ -29,12 +35,56 @@ export function getCmmOsmSession() {
 /**
  * ログイン中のセッションの Bearer トークンを返す（期限切れ・未ログインは null）。
  * 公開マップの評価登録（POST /api/ratings.php）など、セッション外のリクエスト
- * で認証付きで送りたいときに使う。トークンはモジュール内の閉じた変数に
- * のみ保持され、永続化しない。
+ * で認証付きで送りたいときに使う。
+ * 通常はメモリ内のセッションを返すが、ページ遷移後（メモリ内セッションが消えた後）は
+ * sessionStorage の永続化レコード（SESSION_STORAGE_KEY）から復元する。
+ * これにより通常ログイン済みのまま /admin/（管理画面）へ移っても再認証不要。
  */
 export function getActiveBearerToken() {
   if (activeSession && Date.now() >= activeSession.expiresAt) activeSession = null
-  return activeSession?.token ?? null
+  if (activeSession) return activeSession.token
+  return loadPersistedSession()?.token ?? null
+}
+
+/* ---------- ログインセッションの sessionStorage 永続化 ---------- */
+
+function persistSessionRecord({ token, userid, osm_id, expiresAt }) {
+  try {
+    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ token, userid, osm_id, expiresAt }))
+  } catch {
+    // ストレージが使えない場合はメモリ内セッションのみ（従来どおり）
+  }
+}
+
+function clearPersistedSession() {
+  try {
+    sessionStorage.removeItem(SESSION_STORAGE_KEY)
+  } catch {
+    // 同上
+  }
+}
+
+/** 永続化レコードを読み検証する。期限切れ・不正なレコードは null。 */
+function loadPersistedSession() {
+  let raw
+  try {
+    raw = sessionStorage.getItem(SESSION_STORAGE_KEY)
+  } catch {
+    return null
+  }
+  if (!raw) return null
+  let data
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!data || typeof data !== 'object') return null
+  if (typeof data.token !== 'string' || !/^[a-f0-9]{64}$/.test(data.token)) return null
+  if (typeof data.userid !== 'string' || data.userid.trim() === '') return null
+  if (!Number.isSafeInteger(data.osm_id) || data.osm_id <= 0) return null
+  if (!Number.isSafeInteger(data.expiresAt) || Date.now() >= data.expiresAt) return null
+  return { token: data.token, userid: data.userid, osm_id: data.osm_id, expiresAt: data.expiresAt }
 }
 
 function randomHex(length) {
@@ -142,16 +192,34 @@ async function finishLogin(callback, pending) {
     || !profile.userid.trim() || !Number.isSafeInteger(profile.osm_id) || profile.osm_id <= 0) {
     throw authError()
   }
-  const request = (path, options = {}) => apiRequest(path, {
-    ...options,
-    headers: { ...options.headers, Authorization: `Bearer ${profile.token}` },
-  }).catch((error) => {
-    if (error.kind === 'auth' && activeSession?.session === session) activeSession = null
-    throw error
-  })
-  const session = {
+  const session = buildSession(profile)
+  activeSession = { session, expiresAt: requestedAt + SESSION_TTL_MS, token: profile.token }
+  // 管理画面など別ページでのセッション流用用にトークンを sessionStorage へ永続化する
+  persistSessionRecord({
+    token: profile.token,
     userid: profile.userid,
     osm_id: profile.osm_id,
+    expiresAt: activeSession.expiresAt,
+  })
+  return session
+}
+
+/** Bearer トークンで使えるセッションオブジェクトを作る（finishLogin と復元用で共有）。 */
+function buildSession(profile) {
+  const { token, userid, osm_id } = profile
+  const request = (path, options = {}) => apiRequest(path, {
+    ...options,
+    headers: { ...options.headers, Authorization: `Bearer ${token}` },
+  }).catch((error) => {
+    if (error.kind === 'auth' && activeSession?.token === token) {
+      activeSession = null
+      clearPersistedSession()
+    }
+    throw error
+  })
+  return {
+    userid,
+    osm_id,
     async readSnapshot() {
       const result = await request('/api/memos.php')
       if (!Array.isArray(result?.books) || !Array.isArray(result?.memos)
@@ -191,8 +259,6 @@ async function finishLogin(callback, pending) {
       }
     },
   }
-  activeSession = { session, expiresAt: requestedAt + SESSION_TTL_MS, token: profile.token }
-  return session
 }
 
 // SQLite の ID を旧 CMM の投稿 ID と同じ保存欄で安全に区別する。
