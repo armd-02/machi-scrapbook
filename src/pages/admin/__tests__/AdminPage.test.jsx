@@ -17,7 +17,7 @@
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import AdminPage from '../AdminPage'
 import * as adminApi from '../../../utils/adminApi'
 import * as cmmOsmSession from '../../../utils/cmmOsmSession'
@@ -127,15 +127,26 @@ describe('認証 state', () => {
   it('ヘッダーに「再読み込み」ボタンを出さない', async () => {
     await renderAsAdmin()
     expect(screen.queryByRole('button', { name: '再読み込み' })).toBeNull()
-    expect(screen.getByText('admin user さん')).toBeTruthy()
+    expect(within(screen.getByRole('banner')).getByText('admin user')).toBeTruthy()
   })
 
   it('ヘッダーのタイトルとユーザー名が折り返さないクラスを持つ', async () => {
     await renderAsAdmin()
     const heading = screen.getByRole('heading', { level: 1 })
     expect(heading.className).toContain('whitespace-nowrap')
-    expect(screen.getByText('admin user さん').className).toContain('whitespace-nowrap')
-    expect(screen.getByText('admin user さん').className).toContain('shrink-0')
+    // タイトルは省略（truncate）せず1行で完全表示する
+    expect(heading.className).not.toContain('truncate')
+    const nameEl = within(screen.getByRole('banner')).getByText('admin user')
+    expect(nameEl.className).toContain('whitespace-nowrap')
+    expect(nameEl.className).toContain('shrink-0')
+  })
+
+  it('ユーザー名の横にアイコンが出る（「さん」は付けない）', async () => {
+    await renderAsAdmin()
+    expect(screen.queryByText(/さん/)).toBeNull()
+    const nameEl = within(screen.getByRole('banner')).getByText('admin user')
+    const icon = nameEl.querySelector('svg[aria-hidden="true"]')
+    expect(icon).toBeTruthy()
   })
 
   it('me が 401 の場合は未ログイン表示に戻る', async () => {
