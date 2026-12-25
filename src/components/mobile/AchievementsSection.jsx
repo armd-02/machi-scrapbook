@@ -1,12 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useSyncExternalStore, useMemo } from 'react'
 import {
   ACHIEVEMENT_DEFS,
   MUNICIPALITY_PREFIX,
   getAchievementDef,
-  loadAchievements,
 } from '../../utils/achievements'
-import { useMemocho } from '../../hooks/useMemocho'
-import { useScrapbooks } from '../../hooks/useScrapbooks'
+import { getAchievementState, subscribeAchievements } from '../../utils/achievementStore'
 
 /**
  * 実績セクション（「その他」タブの先頭に置く表示専用コンポーネント）。
@@ -17,9 +15,10 @@ import { useScrapbooks } from '../../hooks/useScrapbooks'
  *   （説明＝取り方）を表示する
  * - 市町村ごとの実績は解放済みのみ表示し、見出しに件数を添える
  *
- * データは localStorage（machi-achievements-v1）から読む。メモ帳・冊子の
- * ストアに subscribe しておき、変更があったたびに読み直す
- * （記録自体は各操作の共通経路／起動時スイープが行うため、ここは表示のみ）。
+ * データはachievementStore（サーバーが正）を購読して表示する。読み込み・記録は
+ * 起動時/ログイン時のスイープと各操作の共通経路が行うため、ここは表示のみ。
+ * 未ログイン時は実績を付けない（一覧は空＋ログインを促す案内）。
+ * サーバー取得の失敗時は一覧を空表示＋インラインエラー（role="alert"）を出す。
  */
 
 /** ISO文字列 → 「YYYY/M/D」表示。不正な日付なら空文字 */
@@ -30,15 +29,10 @@ function formatDay(iso) {
 }
 
 export default function AchievementsSection() {
-  // ストア購読用（表示更新のトリガー）。値そのものは使わないが、
-  // メモ帳・冊子の変更で再レンダーされ、下の useEffect で実績を読み直す
-  const { items } = useMemocho()
-  const { books } = useScrapbooks()
-
-  const [records, setRecords] = useState(loadAchievements)
-  useEffect(() => {
-    setRecords(loadAchievements())
-  }, [items, books])
+  const { status, records, error } = useSyncExternalStore(
+    subscribeAchievements,
+    getAchievementState
+  )
 
   const { unlocked, locked, muniCount } = useMemo(() => {
     const unlockedList = []
@@ -56,6 +50,25 @@ export default function AchievementsSection() {
     const lockedList = ACHIEVEMENT_DEFS.filter((def) => !Object.prototype.hasOwnProperty.call(records, def.id))
     return { unlocked: unlockedList, locked: lockedList, muniCount: muni }
   }, [records])
+
+  // 未ログイン・取得失敗・読み込み中は一覧を出さず、案内（またはエラー）のみ
+  if (status !== 'ready') {
+    return (
+      <section aria-label="実績" data-testid="achievements-section">
+        <h2 className="text-sm font-bold text-slate-800">実績</h2>
+        {status === 'logged-out' && (
+          <p className="mt-2 text-xs text-slate-500" data-testid="achievements-login-prompt">
+            ログインすると、まちデータの操作に応じて実績が記録されます。
+          </p>
+        )}
+        {status === 'error' && (
+          <p className="mt-2 text-xs text-red-600" role="alert" data-testid="achievements-error">
+            {error}
+          </p>
+        )}
+      </section>
+    )
+  }
 
   return (
     <section aria-label="実績" data-testid="achievements-section">

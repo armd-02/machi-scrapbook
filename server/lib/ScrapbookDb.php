@@ -143,6 +143,17 @@ CREATE TABLE IF NOT EXISTS ratings (
     UNIQUE(book_id, rater_key)
 )
 SQL);
+        // 実績の解放記録（server/api/achievements.php）。ユーザー単位で
+        // 実績IDごとの解放日時を持つ。既に登録済みの実績は上書きしない
+        // （INSERT OR IGNORE で追加のみの入口を共用する）。
+        $this->pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS achievements (
+    user_id        INTEGER NOT NULL REFERENCES users(osm_id),
+    achievement_id TEXT NOT NULL,
+    unlocked_at    TEXT NOT NULL,
+    PRIMARY KEY (user_id, achievement_id)
+)
+SQL);
         $this->pdo->exec(<<<'SQL'
 CREATE TABLE IF NOT EXISTS auth_tokens (
     token_hash TEXT PRIMARY KEY,
@@ -378,6 +389,37 @@ SQL);
             'avg' => $row === false || $row['avg'] === null ? null : (float) $row['avg'],
             'count' => (int) ($row['count'] ?? $row['cnt'] ?? 0),
         ];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* achievements（実績）                                                */
+    /* ------------------------------------------------------------------ */
+
+    /** 特定ユーザーの実績を解放順に返す（[{ achievement_id, unlocked_at }, ...]） */
+    public function listAchievements(int $osmId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT achievement_id, unlocked_at FROM achievements WHERE user_id = ? ORDER BY unlocked_at, achievement_id'
+        );
+        $stmt->execute([$osmId]);
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * 実績を追加する。既存の (user_id, achievement_id) は上書きしない
+     * （INSERT OR IGNORE）。$items は [実績ID => unlockedAt文字列]。
+     */
+    public function addAchievementsIfAbsent(int $osmId, array $items): void
+    {
+        if ($items === []) {
+            return;
+        }
+        $stmt = $this->pdo->prepare(
+            'INSERT OR IGNORE INTO achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)'
+        );
+        foreach ($items as $id => $unlockedAt) {
+            $stmt->execute([$osmId, (string) $id, (string) $unlockedAt]);
+        }
     }
 
     /* ------------------------------------------------------------------ */

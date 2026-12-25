@@ -5,6 +5,8 @@ import PublicFacilityMap, { bookletMapUrl } from '../PublicFacilityMap'
 import { fetchPublicBooks, fetchPublicBookMemos } from '../../../utils/scrapbookApi'
 
 vi.mock('../../../utils/scrapbookApi', () => ({
+  // achievementApi（実績ストア経由）が SCRAPBOOK_API_BASE_URL を読むため含める
+  SCRAPBOOK_API_BASE_URL: 'https://example.invalid/api',
   fetchPublicBooks: vi.fn(),
   fetchPublicBookMemos: vi.fn(),
   fetchPublicOwnerMemos: vi.fn(),

@@ -1,25 +1,19 @@
 /**
- * 実績（アチーブメント）の記録・判定コア。
+ * 実績（アチーブメント）の定義・判定コア。
  *
- * localStorage（キー: ACHIEVEMENTS_STORAGE_KEY）に
- * { [id]: { unlockedAt: ISO文字列 } } の形で保存する。
- * React 非依存の純粋な関数群（localStorage 入出力のみ）。
+ * 実績の定義（ACHIEVEMENT_DEFS / getAchievementDef）と、メモ・冊子データから
+ * 解放候補を導出する判定（deriveCandidates）を置く。React 非依存の純粋な関数群。
+ *
+ * 保存先はサーバー（server/api/achievements.php）。記録・読み込み・未ログイン時の
+ * 挙動は achievementStore.js（サーバー取得の失敗時は空表示）が担う。
+ * localStorage の既存記録（旧キー machi-achievements-v1）は移行しない
+ * （ユーザー決定 2026-12-25）ため、このキーは使わない。
  *
  * 実績の unlockedAt は「解放された瞬間（または根拠データの作成年月日）」を
  * 1つだけ持つ。既に記録済みの実績は上書きしない（二度目以降の操作では
  * 何も起きない）。
- *
- * 記録の入口は2つ:
- *   - recordAchievement(id): 操作側の明示的な記録（ハード削除など、
- *     データに残らない操作の補完）
- *   - deriveAchievements({ memoItems, books }): 既存データからの遡及判定。
- *     アプリ起動時・スクラップブック/冊子の変更時などから1回走らせる
- *
- * 表示（実績一覧UI）は別ピースのためここには含めない。
  */
 import { isDeletedItem } from './memocho'
-
-export const ACHIEVEMENTS_STORAGE_KEY = 'machi-achievements-v1'
 
 /** 市町村ごとの実績 ID の接頭辞（first-memo-in-<市町村名>） */
 export const MUNICIPALITY_PREFIX = 'first-memo-in-'
@@ -61,64 +55,8 @@ export function getAchievementDef(id) {
 }
 
 /** 妥当な ISO 文字列（日付として解釈できる非空文字列）かを返し、妥当ならそのまま返す */
-function validDate(value) {
+export function validDate(value) {
   return typeof value === 'string' && value !== '' && Number.isFinite(Date.parse(value)) ? value : null
-}
-
-/**
- * localStorage から実績記録を読む。
- * 未保存・壊れたJSON・オブジェクトでない・unlockedAt が不正なエントリは除外し、
- * 空オブジェクト {} を返す（寛容な方式）。
- * @returns {Record<string, { unlockedAt: string }>}
- */
-export function loadAchievements() {
-  let raw
-  try {
-    raw = localStorage.getItem(ACHIEVEMENTS_STORAGE_KEY)
-  } catch {
-    return {}
-  }
-  if (raw == null) return {}
-  try {
-    const data = JSON.parse(raw)
-    if (data == null || typeof data !== 'object' || Array.isArray(data)) return {}
-    const out = {}
-    for (const [id, entry] of Object.entries(data)) {
-      if (id === '') continue
-      if (entry != null && typeof entry === 'object' && validDate(entry.unlockedAt) !== null) {
-        out[id] = { unlockedAt: entry.unlockedAt }
-      }
-    }
-    return out
-  } catch {
-    return {}
-  }
-}
-
-/** 実績記録を localStorage へ保存する。失敗したら false を返す */
-export function saveAchievements(map) {
-  try {
-    localStorage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(map && typeof map === 'object' ? map : {}))
-    return true
-  } catch {
-    return false
-  }
-}
-
-/**
- * 実績を1件記録する（操作側からの明示的な記録用）。
- *
- * - id が空でない文字列でない場合は何もしない（false）
- * - 既に記録済みの実績は上書きしない（false）
- * - unlockedAt（ISO文字列）が妥当でなければ現在時刻を入れる
- * @returns {boolean} 実際に新規記録できた場合 true
- */
-export function recordAchievement(id, unlockedAt) {
-  if (typeof id !== 'string' || id === '') return false
-  const saved = loadAchievements()
-  if (Object.prototype.hasOwnProperty.call(saved, id)) return false
-  saved[id] = { unlockedAt: validDate(unlockedAt) || new Date().toISOString() }
-  return saveAchievements(saved)
 }
 
 /**
@@ -172,7 +110,7 @@ function nthDate(list, field, n) {
  * メモ・冊子データから解放済みの実績を導出する候補リストを作る。
  * 各要素 { id, unlockedAt: string|null }（null = 根拠データに日付がない）。
  */
-function deriveCandidates({ memoItems, books }) {
+export function deriveCandidates({ memoItems, books }) {
   const candidates = []
 
   const items = Array.isArray(memoItems)
@@ -247,33 +185,4 @@ function deriveCandidates({ memoItems, books }) {
   }
 
   return candidates
-}
-
-/**
- * 既存データ（スクラップブック・冊子）から遡及して実績を記録する。
- *
- * - 解放された実績は unlockedAt に根拠データの日付（addedAt / createdAt /
- *   deletedAt 等）があればそれ、なければ現在時刻を入れる
- * - 既に記録済みの実績は上書きしない（既存の unlockedAt を保持）
- * - memoItems / books が配列でない（省略含む）場合、その側の判定は行わない
- *   （例: メモの変更だけでは冊子系の実績は判定しない）
- *
- * @param {{ memoItems?: Array, books?: Array }} data
- * @returns {Record<string, string>} 今回 newly 解放された { id: unlockedAt }（無ければ {}）
- */
-export function deriveAchievements({ memoItems, books } = {}) {
-  const candidates = deriveCandidates({ memoItems, books })
-  if (candidates.length === 0) return {}
-  const saved = loadAchievements()
-  const now = new Date().toISOString()
-  const newly = {}
-  for (const candidate of candidates) {
-    if (Object.prototype.hasOwnProperty.call(saved, candidate.id)) continue
-    const unlockedAt = validDate(candidate.unlockedAt) || now
-    saved[candidate.id] = { unlockedAt }
-    newly[candidate.id] = unlockedAt
-  }
-  if (Object.keys(newly).length === 0) return {}
-  saveAchievements(saved)
-  return newly
 }

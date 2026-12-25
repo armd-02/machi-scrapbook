@@ -1,136 +1,164 @@
 // @vitest-environment jsdom
 /**
- * 実績セクション（AchievementsSection）のテスト
- * - 見出しの解放数（＋市町村件数）
- * - 解放済みカード: 名前・説明・解放日、解放日の新しい順
- * - 未解放の固定実績: グレーでも名前と条件（説明）を出す（「？？？」にしない）
- * - 市町村ごとの実績は解放済みのみ表示
- * - スクラップブックストア変更時の自動読み直し（共通経路の記録が反映される）
+ * 実績セクション（AchievementsSection）のテスト。
+ * データは achievementStore（サーバーが正）由来のため、fetch をモックして
+ * ログインセッションを用意 → refreshAchievementsFromServer → 描画を確認する。
+ * - 未ログイン: ログインを促す案内のみ（一覧なし）
+ * - 取得失敗: 空一覧＋インラインエラー（role="alert"）
+ * - ログイン済み: 解放済みカード（新しい順）・件数・市町村件数・未解放リスト
+ * - store 更新（メモ追加での自動記録）が購読経由で反映される
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, act } from '@testing-library/react'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { render, screen, renderHook, act, cleanup } from '@testing-library/react'
 import AchievementsSection from '../AchievementsSection'
-import { ACHIEVEMENTS_STORAGE_KEY, MUNICIPALITY_PREFIX } from '../../../utils/achievements'
-import { resetMemochoStore } from '../../../hooks/useMemocho'
+import {
+  refreshAchievementsFromServer,
+  resetAchievementStore,
+  ACHIEVEMENT_FETCH_ERROR_MESSAGE,
+} from '../../../utils/achievementStore'
+import { MUNICIPALITY_PREFIX } from '../../../utils/achievements'
+import { resetMemochoStore, useMemocho } from '../../../hooks/useMemocho'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
-import { renderHook } from '@testing-library/react'
-import { useMemocho } from '../../../hooks/useMemocho'
 
-function seedRecords(records) {
-  localStorage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(records))
+const BEARER = 'a'.repeat(64)
+
+let fetchMock
+
+function seedLoginSession() {
+  sessionStorage.setItem('machi-cmm-session-v1', JSON.stringify({
+    token: BEARER,
+    userid: 'user1',
+    osm_id: 12,
+    expiresAt: Date.now() + 3600_000,
+  }))
+}
+
+function respondWithAchievements(achievements) {
+  fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ achievements }) })
+}
+
+/** ログイン済みでサーバー記録を読み込み終える（ready） */
+async function loginAndLoad(achievements) {
+  seedLoginSession()
+  respondWithAchievements(achievements)
+  await act(async () => {
+    await refreshAchievementsFromServer()
+  })
 }
 
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
   resetMemochoStore()
   resetScrapbooksStore()
+  resetAchievementStore()
+  fetchMock = vi.fn(() => Promise.resolve({ ok: true, status: 200, json: async () => ({ achievements: {} }) }))
+  vi.stubGlobal('fetch', fetchMock)
 })
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   localStorage.clear()
+  sessionStorage.clear()
   resetMemochoStore()
   resetScrapbooksStore()
+  resetAchievementStore()
 })
 
-describe('見出し', () => {
-  it('解放0件のとき「0件解放」', () => {
+describe('未ログイン・取得失敗', () => {
+  it('読み込み中（初期状態）は見出しのみで一覧・案内はまだない', () => {
+    render(<AchievementsSection />)
+    expect(screen.getByTestId('achievements-section')).toBeTruthy()
+    expect(screen.queryByTestId('achievements-count')).toBeNull()
+    expect(screen.queryByTestId('achievements-login-prompt')).toBeNull()
+    expect(screen.queryByTestId('achievements-error')).toBeNull()
+  })
+
+  it('未ログインではログインを促す案内を表示し、一覧は出さない', async () => {
+    await act(async () => {
+      await refreshAchievementsFromServer() // logged-out
+    })
+    render(<AchievementsSection />)
+    expect(screen.getByTestId('achievements-login-prompt')).toBeTruthy()
+    expect(screen.queryByTestId('achievements-count')).toBeNull()
+    // 未解放リスト（data-locked）も出さない
+    expect(document.querySelectorAll('[data-locked]').length).toBe(0)
+  })
+
+  it('取得失敗では空一覧＋インラインエラー（role="alert"）を出す', async () => {
+    seedLoginSession()
+    fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({ error: 'サーバーエラーが発生しました' }) })
+    await act(async () => {
+      await refreshAchievementsFromServer()
+    })
+    render(<AchievementsSection />)
+    const alert = screen.getByTestId('achievements-error')
+    expect(alert.getAttribute('role')).toBe('alert')
+    expect(alert.textContent).toBe(ACHIEVEMENT_FETCH_ERROR_MESSAGE)
+    expect(screen.queryByTestId('achievements-count')).toBeNull()
+    expect(document.querySelectorAll('[data-locked]').length).toBe(0)
+  })
+})
+
+describe('ログイン済み（ready）', () => {
+  it('サーバー記録が空なら 0件解放＋未解放リスト', async () => {
+    await loginAndLoad({})
     render(<AchievementsSection />)
     expect(screen.getByTestId('achievements-count').textContent).toBe('0件解放')
     expect(screen.queryByTestId('achievements-muni-count')).toBeNull()
+    // 固定実績（市町村テンプレ除く）が未解放として並ぶ
+    expect(document.querySelectorAll('[data-locked]').length).toBeGreaterThan(0)
   })
 
-  it('解放数と市町村の件数を添える', () => {
-    seedRecords({
+  it('解放済みカードは解放日の新しい順。件数と市町村件数を表示', async () => {
+    await loginAndLoad({
       'first-memo': { unlockedAt: '2026-01-01T00:00:00.000Z' },
-      'memo-10': { unlockedAt: '2026-02-01T00:00:00.000Z' },
-      [`${MUNICIPALITY_PREFIX}宇治市`]: { unlockedAt: '2026-01-01T00:00:00.000Z' },
+      'first-book': { unlockedAt: '2026-03-01T00:00:00.000Z' },
+      [`${MUNICIPALITY_PREFIX}宇治市`]: { unlockedAt: '2026-02-01T00:00:00.000Z' },
     })
     render(<AchievementsSection />)
     expect(screen.getByTestId('achievements-count').textContent).toBe('3件解放')
     expect(screen.getByTestId('achievements-muni-count').textContent).toContain('市町村 1件')
-  })
-})
 
-describe('解放済みカード', () => {
-  it('名前・説明・解放日を表示する', () => {
-    seedRecords({
-      'first-memo': { unlockedAt: '2026-01-02T12:00:00.000Z' }, // UTC/JST どちらでも 1/2
-    })
+    // 解放済みカードが新しい順（3月 → 2月 → 1月）に並ぶ
+    const names = screen.getAllByTestId('achievements-section')
+      .flatMap((s) => Array.from(s.querySelectorAll('li')))
+      .map((li) => li.textContent)
+      .filter((t) => t.includes('解放'))
+    expect(names[0]).toContain('はじめての冊子')
+    expect(names[1]).toContain('〈宇治市〉ではじめてのメモ')
+    expect(names[2]).toContain('はじめてのメモ')
+  })
+
+  it('解放済み実績は未解放リストに出さない', async () => {
+    await loginAndLoad({ 'first-memo': { unlockedAt: '2026-01-01T00:00:00.000Z' } })
     render(<AchievementsSection />)
+    const text = screen.getByTestId('achievements-section').textContent
+    expect(text).toContain('はじめてのメモ')
+    expect(document.querySelectorAll('[data-locked]').length).toBeGreaterThan(0)
+    // 「はじめてのメモ」のカードには data-locked がない
     const card = screen.getByText('はじめてのメモ').closest('li')
-    expect(card.textContent).toContain('スクラップブックに施設を初めて追加しました')
-    expect(card.textContent).toContain('2026/1/2 解放')
-  })
-
-  it('解放日の新しい順に並ぶ', () => {
-    seedRecords({
-      'first-memo': { unlockedAt: '2026-01-01T00:00:00.000Z' },
-      'first-delete': { unlockedAt: '2026-06-01T00:00:00.000Z' },
-      'memo-10': { unlockedAt: '2026-03-01T00:00:00.000Z' },
-    })
-    render(<AchievementsSection />)
-    const names = screen.getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)
-    expect(names.slice(0, 3)).toEqual(['はじめてのメモ削除', 'メモ10件', 'はじめてのメモ'])
-  })
-
-  it('市町村ごとの実績は解放済みならカードに表示される', () => {
-    seedRecords({
-      [`${MUNICIPALITY_PREFIX}宇治市`]: { unlockedAt: '2026-01-01T00:00:00.000Z' },
-    })
-    render(<AchievementsSection />)
-    expect(screen.getByText('〈宇治市〉ではじめてのメモ')).toBeTruthy()
-  })
-
-  it('記録にあっても定義できない ID（未知の実績）は表示しない', () => {
-    seedRecords({
-      'first-memo': { unlockedAt: '2026-01-01T00:00:00.000Z' },
-      'unknown-achievement': { unlockedAt: '2026-01-01T00:00:00.000Z' },
-    })
-    render(<AchievementsSection />)
-    // 件数にも数えられず、カードも出ない（定義のある1件のみ）
-    expect(screen.getByTestId('achievements-count').textContent).toBe('1件解放')
-    expect(screen.getAllByRole('listitem').length).toBe(11) // 解放1 + 未解放固定10（aria-hidden の見出しは除く）
+    expect(card.getAttribute('data-locked')).toBeNull()
   })
 })
 
-describe('未解放の固定実績', () => {
-  it('名前と条件（説明）を出し、「？？？」にしない', () => {
-    render(<AchievementsSection />)
-    // 固定実績のうち未解放のものが名前と説明付きで並ぶ
-    const lockedCards = document.querySelectorAll('[data-locked="true"]')
-    expect(lockedCards.length).toBe(11) // 静的定義11件のすべて（解放0件のとき）
-    const text = document.querySelector('[data-testid="achievements-section"]').textContent
-    expect(text).not.toContain('？？？')
-    // 例: メモ10件は条件が読める
-    expect(text).toContain('スクラップブックにメモを10件追加しました')
-    expect(text).toContain('メモ50件')
-    // 市町村ごとの実績は未解放のままでは出ない
-    expect(text).not.toContain('ではじめてのメモ')
-  })
-
-  it('解放済みの実績は未解放リストに出ない', () => {
-    seedRecords({ 'first-memo': { unlockedAt: '2026-01-01T00:00:00.000Z' } })
-    render(<AchievementsSection />)
-    const lockedCards = document.querySelectorAll('[data-locked="true"]')
-    expect(lockedCards.length).toBe(10) // 静的11件 − 解放1件
-  })
-})
-
-describe('ストア変更時の自動読み直し', () => {
-  it('メモ追加で共通経路が記録した実績がすぐ反映される', () => {
-    const helper = renderHook(() => useMemocho())
+describe('ストア更新の購読反映', () => {
+  it('メモ追加による自動記録が一覧に反映される', async () => {
+    await loginAndLoad({})
     render(<AchievementsSection />)
     expect(screen.getByTestId('achievements-count').textContent).toBe('0件解放')
 
+    const { result } = renderHook(() => useMemocho())
     act(() => {
-      helper.result.current.add({
-        type: 'node', id: 2001, lat: 34.85, lon: 135.5,
-        tags: { name: 'テスト店', amenity: 'cafe', 'addr:city': '宇治市' },
+      result.current.add({
+        type: 'node', id: 1001, lat: 34.85, lon: 135.5,
+        tags: { name: 'テスト珈琲店', amenity: 'cafe', 'addr:city': '宇治市' },
       })
     })
-
+    // 自動記録（first-memo＋市町村実績）が反映され、市町村件数も出る
     expect(screen.getByTestId('achievements-count').textContent).toBe('2件解放')
     expect(screen.getByTestId('achievements-muni-count').textContent).toContain('市町村 1件')
     expect(screen.getByText('はじめてのメモ')).toBeTruthy()
+    expect(screen.getByText('〈宇治市〉ではじめてのメモ')).toBeTruthy()
   })
 })

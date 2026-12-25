@@ -1,7 +1,7 @@
 import { bookTheme } from '../utils/bookThemes'
 import { useEffect, useState } from 'react'
 import { getMemochoStoreItems } from './useMemocho'
-import { deriveAchievements } from '../utils/achievements'
+import { deriveAchievements } from '../utils/achievementStore'
 import { markUnsynced } from '../utils/unsyncedFlag'
 import {
   createBook,

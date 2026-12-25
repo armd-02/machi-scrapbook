@@ -27,7 +27,7 @@ import {
 } from '../utils/memocho'
 import { addCmmTombstones, cmmIdsOf, isValidCmmId } from '../utils/cmmTombstones'
 import { normalizeBookId } from '../utils/scrapbooks'
-import { deriveAchievements, recordAchievement } from '../utils/achievements'
+import { deriveAchievements, recordAchievement } from '../utils/achievementStore'
 import { markUnsynced } from '../utils/unsyncedFlag'
 
 /**

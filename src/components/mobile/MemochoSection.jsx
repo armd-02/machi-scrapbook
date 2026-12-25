@@ -35,6 +35,7 @@ import { useUnsyncedFlag } from '../../hooks/useUnsyncedFlag'
 import { useCmmRestore } from '../../hooks/useCmmRestore'
 import { cmmToMs, isSyncableMemo } from '../../utils/cmmSync'
 import { getCmmOsmSession, startCmmOsmLogin, takeCmmOsmReturn } from '../../utils/cmmOsmSession'
+import { syncAchievementsFromServer } from '../../utils/achievementSweep'
 import { publicMapUrl } from '../../utils/publicMapUrl'
 import { loadMigrationNotices, dismissMigrationNotices } from '../../utils/migrationNotices'
 import CmmSyncResultPanel from '../CmmSyncResultPanel'
@@ -241,11 +242,16 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     returned.then(async ({ session, error, purpose }) => {
       if (error) {
         setLoginError(error.message)
-      } else if (purpose === 'restore') {
-        // (Issue #75) 復元だけを実行（通常同期は行わない。CMM への書き込みなし）
-        await cmmRestore.runRestore(session)
       } else {
-        await cmmSync.runSync(session)
+        // ログイン完了: 実績をサーバーから読み込み、既存データから遡及して記録する
+        // （失敗してもログイン処理は続行。syncAchievementsFromServer は例外を投げない）
+        void syncAchievementsFromServer()
+        if (purpose === 'restore') {
+          // (Issue #75) 復元だけを実行（通常同期は行わない。CMM への書き込みなし）
+          await cmmRestore.runRestore(session)
+        } else {
+          await cmmSync.runSync(session)
+        }
       }
     }).finally(() => setCompletingLogin(false))
   }, [cmmSync.runSync, cmmRestore.runRestore])
