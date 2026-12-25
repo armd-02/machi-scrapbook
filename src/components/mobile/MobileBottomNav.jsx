@@ -3,8 +3,10 @@ import React from 'react'
 /**
  * (#59/#60) モバイル下部ナビゲーション（4タブ）
  *
- * - 検索 / 一覧 / スクラップブック / その他
+ * - 検索 / 一覧 / スクラップブック / 公開マップ / その他
  *   （地図は独立タブではなく検索タブ内に内蔵 #60）
+ * - 「公開マップ」はタブ切替ではなくリンク（押すと /map/ を開く）。
+ *   「その他」の中にある公開スクラップマップの入口は残す。
  * - タップ領域は 44px 以上（min-h 56px）
  * - ホームインジケータ領域は safe-area-inset-bottom で確保
  * - 非活性タブのコンポーネントはアンマウントしない（hidden）ため、
@@ -42,12 +44,20 @@ const ICONS = {
       <circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" />
     </svg>
   ),
+  map: (
+    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z" strokeLinejoin="round" />
+      <path d="M9 4v14M15 6v14" />
+    </svg>
+  ),
 }
 
+// href を持つ項目はタブ切替ではなくリンク（押すとそのURLを開く）
 export const MOBILE_TABS = [
   { id: 'search', label: '検索' },
   { id: 'list', label: '検索結果' },
   { id: 'memo', label: 'スクラップブック' },
+  { id: 'publicMap', label: '公開マップ', href: '/map/', icon: 'map' },
   { id: 'other', label: 'その他' },
 ]
 
@@ -56,6 +66,7 @@ export const MOBILE_TABS = [
 export const PC_TABS = [
   { id: 'search', label: '検索結果', icon: 'list' },
   { id: 'memo', label: 'スクラップブック' },
+  { id: 'publicMap', label: '公開マップ', href: '/map/', icon: 'map' },
   { id: 'other', label: 'その他' },
 ]
 
@@ -63,6 +74,7 @@ export const PC_TABS = [
 const GRID_COLS = {
   3: 'grid-cols-3',
   4: 'grid-cols-4',
+  5: 'grid-cols-5',
 }
 
 export default function MobileBottomNav({ active, onSelect, tabs = MOBILE_TABS }) {
@@ -73,6 +85,20 @@ export default function MobileBottomNav({ active, onSelect, tabs = MOBILE_TABS }
     >
       <div className={`grid ${GRID_COLS[tabs.length] || 'grid-cols-4'}`}>
         {tabs.map((tab) => {
+          const itemClass = `min-h-[56px] flex flex-col items-center justify-center gap-0.5 text-[11px] leading-none transition-colors text-slate-500 hover:text-slate-600`
+          if (tab.href) {
+            // リンク項目（タブ切替ではなく別ページへ遷移する）
+            return (
+              <a
+                key={tab.id}
+                href={tab.href}
+                className={itemClass}
+              >
+                {ICONS[tab.icon ?? tab.id]}
+                <span>{tab.label}</span>
+              </a>
+            )
+          }
           const isActive = active === tab.id
           return (
             <button

@@ -6,7 +6,8 @@ import MobileBottomNav, { MOBILE_TABS } from '../MobileBottomNav'
 
 /**
  * (#59/#60) モバイル下部ナビゲーション
- * - 4タブ（検索/一覧/スクラップブック/その他。地図は検索タブ内に内蔵 #60）
+ * - 5項目（検索/一覧/スクラップブック/公開マップ/その他。地図は検索タブ内に内蔵 #60）
+ * - 「公開マップ」はタブ切替ではなくリンク（押すと /map/ を開く）
  * - アクティブタブに aria-current="page"
  * - クリックで onSelect(id)
  * - タップターゲット44px以上（min-h-[56px]）
@@ -16,14 +17,24 @@ import MobileBottomNav, { MOBILE_TABS } from '../MobileBottomNav'
 afterEach(() => cleanup())
 
 describe('MobileBottomNav', () => {
-  it('検索/一覧/スクラップブック/その他の4タブが並んでいる', () => {
+  it('検索/一覧/スクラップブック/公開マップ/その他の5項目が並んでいる', () => {
     render(<MobileBottomNav active="search" onSelect={vi.fn()} />)
     const nav = screen.getByRole('navigation', { name: 'モバイルナビゲーション' })
-    expect(MOBILE_TABS).toHaveLength(4)
-    expect(MOBILE_TABS.map((t) => t.id)).toEqual(['search', 'list', 'memo', 'other'])
-    for (const { label } of MOBILE_TABS) {
-      expect(within(nav).getByRole('button', { name: label })).toBeTruthy()
+    expect(MOBILE_TABS).toHaveLength(5)
+    expect(MOBILE_TABS.map((t) => t.id)).toEqual(['search', 'list', 'memo', 'publicMap', 'other'])
+    for (const tab of MOBILE_TABS) {
+      const role = tab.href ? 'link' : 'button'
+      expect(within(nav).getByRole(role, { name: tab.label })).toBeTruthy()
     }
+  })
+
+  it('「公開マップ」はリンク（/map/ へ遷移）で onSelect は呼ばれない', () => {
+    const onSelect = vi.fn()
+    render(<MobileBottomNav active="search" onSelect={onSelect} />)
+    const link = screen.getByRole('link', { name: '公開マップ' })
+    expect(link.getAttribute('href')).toBe('/map/')
+    fireEvent.click(link)
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
   it('アクティブタブに aria-current="page" が付く', () => {
@@ -44,6 +55,14 @@ describe('MobileBottomNav', () => {
     render(<MobileBottomNav active="search" onSelect={onSelect} />)
     fireEvent.click(screen.getByRole('button', { name: 'スクラップブック' }))
     expect(onSelect).toHaveBeenCalledWith('memo')
+  })
+
+  it('PCタブにも「スクラップブック」と「その他」の間に公開マップのリンクがある', async () => {
+    const { PC_TABS } = await import('../MobileBottomNav')
+    expect(PC_TABS.map((t) => t.id)).toEqual(['search', 'memo', 'publicMap', 'other'])
+    const link = PC_TABS.find((t) => t.id === 'publicMap')
+    expect(link.label).toBe('公開マップ')
+    expect(link.href).toBe('/map/')
   })
 
   it('タップターゲット44px以上・safe-area対応', () => {
