@@ -644,9 +644,10 @@ describe('MobileFacilityCard: Wikipedia「Wiki」チップとWikidataリンク�
       expect(chips.firstElementChild.getAttribute('aria-expanded')).toBe('false')
       expect(chips.lastElementChild).toBe(links[0])
       expect(screen.getByTestId('facility-badges').querySelector('[aria-label="車椅子対応"]')).toBeTruthy()
-      // (design-fix-chip-labels) 車椅子チップと同じピル型デザイン
-      expect(links.every((l) => l.className.includes('rounded-full'))).toBe(true)
-      expect(chips.className).toContain('[&>a]:h-9')
+      // 操作列では施設情報ボタンとリンクの高さ・角丸をそろえる
+      expect(chips.firstElementChild.className).toContain('h-8 rounded-md')
+      expect(chips.className).toContain('[&>a]:h-8')
+      expect(chips.className).toContain('[&>a]:rounded-md')
       expect(links.every((l) => l.className.includes('ring-1'))).toBe(true)
     } finally {
       request.mockRestore()
@@ -1374,7 +1375,7 @@ describe('MobileFacilityCard: カード表面に種別バッジを出さず、�
     expect(screen.getByText('喫茶店')).toBeTruthy()
     const addBtn = screen.getByRole('button', { name: 'スクラップブックに追加' })
     expect(addBtn.parentElement).toBe(screen.getByTestId('corner-icons'))
-    expect(addBtn.className).toContain('h-9')
+    expect(addBtn.className).toContain('h-8')
     // 施設情報を開くと種別行が出る
     fireEvent.click(screen.getByRole('button', { name: '施設情報' }))
     expect(screen.getByText('喫茶店')).toBeTruthy()
@@ -1556,7 +1557,7 @@ describe('MobileFacilityCard: 保存ボタンの配置', () => {
     await waitFor(() => expect(container.querySelector('img[src^="data:image/jpeg"]')).toBeTruthy())
     const btn = addBtn()
     expect(btn.className).not.toContain('absolute')
-    expect(btn.className).toContain('h-9')
+    expect(btn.className).toContain('h-8')
     expect(btn.previousElementSibling).toBe(screen.getByRole('button', { name: '施設情報' }))
     // タイトル行（距離表示の行）の中には属さない
     expect(btn.closest('.justify-between')).toBeNull()

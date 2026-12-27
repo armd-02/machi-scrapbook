@@ -100,7 +100,7 @@ export function PowerWifiValue({ state, icon }) {
 // タップ領域は疑似要素 .tap-44（44x44 の中央绝对配置）で確保し、
 // 見た目はチップサイズのまま維持する。
 const TOGGLE_CHIP_BASE =
-  'tap-44 pointer-events-auto inline-flex h-5 items-center gap-0.5 rounded-full px-1.5 text-[10px] font-semibold leading-none shadow-sm ring-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
+  'tap-44 pointer-events-auto inline-flex items-center gap-0.5 font-semibold leading-none shadow-sm ring-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
 const TOGGLE_CHIP_CLOSED = 'bg-white/95 text-slate-800 ring-slate-300 hover:bg-white'
 const TOGGLE_CHIP_OPEN = 'bg-primary-600 text-white ring-primary-600'
 
@@ -121,7 +121,7 @@ export function FacilityInfoToggle({ open, onToggle, large = false }) {
         e.stopPropagation()
         onToggle()
       }}
-      className={`${TOGGLE_CHIP_BASE} ${large ? "h-9! px-3! text-xs!" : ""} ${open ? TOGGLE_CHIP_OPEN : TOGGLE_CHIP_CLOSED}`}
+      className={`${TOGGLE_CHIP_BASE} ${large ? 'h-8 rounded-md px-2 text-xs' : 'h-5 rounded-full px-1.5 text-[10px]'} ${open ? TOGGLE_CHIP_OPEN : TOGGLE_CHIP_CLOSED}`}
     >
       <span aria-hidden="true">{open ? '▾' : '▸'}</span>
       施設情報

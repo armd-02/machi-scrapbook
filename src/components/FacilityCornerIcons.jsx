@@ -95,7 +95,7 @@ export default function FacilityCornerIcons({ tags, compact = false, wiki = fals
   return (
     <div
       className={layout === "actions"
-        ? "flex flex-wrap items-center gap-2 px-3 py-2 border-t border-slate-200 [&>a]:h-9 [&>a]:px-2 [&>a]:text-xs"
+        ? "flex flex-wrap items-center gap-2 px-3 py-1.5 border-t border-slate-200 [&>a]:h-8 [&>a]:rounded-md [&>a]:px-2 [&>a]:text-xs"
         : layout === "badges"
           ? "flex flex-wrap items-center gap-1 [&>span]:h-[22px] [&>span]:text-[11px]"
           : "pointer-events-none absolute bottom-1 right-1 z-10 flex max-w-[114px] flex-wrap items-center justify-end gap-1"}

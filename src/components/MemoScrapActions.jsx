@@ -64,7 +64,7 @@ export function MemoScrapButton({ registered, onClick, inline = false }) {
       aria-pressed={registered}
       title={label}
       className={inline
-        ? `inline-flex h-9 items-center rounded-full px-2.5 text-xs font-semibold ring-1 ${registered ? 'bg-green-50 text-green-800 ring-green-300' : 'bg-green-700 text-white ring-green-700'}`
+        ? `inline-flex h-8 items-center rounded-md px-2 text-xs font-semibold ring-1 ${registered ? 'bg-green-50 text-green-800 ring-green-300' : 'bg-green-700 text-white ring-green-700'}`
         : `absolute right-1 top-1 z-30 shrink-0 card-action-btn ${registered ? 'card-action-btn--delete' : 'card-action-btn--add'}`}
     >
       {inline ? (registered ? '✓ 保存済み' : '＋ 保存') : (registered ? '✕' : '＋')}
