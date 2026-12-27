@@ -15,7 +15,6 @@ import { memochoKeyOf } from '../utils/memocho'
  *   マウント時）。全行一斉に取得しない
  * - サムネイルはメモリキャッシュのみ（resultThumbs）。再生成しても即返る
  * - enabled=false の間は写真・サムネイルとも何もしない
- *   （公開マップの行は選択＝展開されるまで生成しない）
  *
  * @param {{ type?: string, id?: number|string, lat?: number|null, lon?: number|null, tags?: object }} result
  * @param {{ enabled?: boolean, mapImage?: string|null }} [options]

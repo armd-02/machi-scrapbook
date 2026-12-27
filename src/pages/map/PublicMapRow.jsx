@@ -26,7 +26,7 @@ import FacilityCornerIcons from '../../components/FacilityCornerIcons'
  *     （アプリ側の showMapThumb レイアウトと同じ位置・サイズ感）
  * 写真の取得経路もアプリ側と同じ useFacilityThumbnail
  * （image / wikimedia_commons / wikidata P18 / wikipedia → 地図サムネイル）。
- * 選択＝展開されるまで取得しない。
+ * カードが表示領域に入ると遅延読み込みする。
  */
 export function PublicMapRow({ item, onSelect, selected = false }) {
   const name = facilityName(item)
@@ -37,8 +37,7 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
   const iconUrl = facilityIconUrl(getFacilityIcon(tags))
 
   const [detailsOpen, setDetailsOpen] = useState(false)
-  // 写真／地図サムネイルは選択（展開）されてから遅延取得する（全行一斉取得しない）
-  const { rootRef, activePhoto, thumbnail, hasThumbnail } = useFacilityThumbnail(item, { enabled: selected })
+  const { rootRef, activePhoto, thumbnail, hasThumbnail } = useFacilityThumbnail(item)
 
   return (
     <div
@@ -117,12 +116,12 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
         </div>
       </div>
       {/* 写真／地図サムネイル（アプリ側の showMapThumb と同じ）: カード右側の
-          固定幅（118px・最低高さ112px）の帯がカード高さいっぱいに埋まる。
+          固定幅（118px）の帯がカード高さいっぱいに埋まる。
           帯を flex にし img を self-stretch にして広げる（percent 高さ h-full
           依存にしない）。MobileFacilityCard と同じ理由で、height:100% が解決
           できない環境では置換要素が本来の縦横比の高さに落ち込み横長写真で
           余白が出るため。 */}
-      {selected && hasThumbnail && (
+      {hasThumbnail && (
         <div className="relative flex [contain:size] w-[118px] shrink-0 self-stretch overflow-hidden rounded-r-[5px]">
           <img key={thumbnail} src={thumbnail}
             alt={activePhoto ? name + 'の写真' : ''}
