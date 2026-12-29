@@ -317,3 +317,31 @@ it('施設モード: 150m を超えて離れているウェイは束ねない（
   // 従来どおりの施設カード（束ねカードではない）
   expect(within(info).queryByText(/表示時に束ねたカード/)).toBeNull()
 })
+
+it('本体から開いた公開マップには、元の画面へ戻る操作がある', () => {
+  const referrer = vi.spyOn(document, 'referrer', 'get').mockReturnValue(`${window.location.origin}/?view=list`)
+  const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+  window.history.pushState({}, '', '/map/')
+  fetchPublicBooks.mockResolvedValue([])
+  fetchPublicBookMemos.mockResolvedValue([])
+  try {
+    render(<PublicFacilityMap />)
+    const link = screen.getByRole('link', { name: '← アプリに戻る' })
+    expect(link.getAttribute('href')).toContain('?view=list')
+    fireEvent.click(link)
+    expect(back).toHaveBeenCalledOnce()
+  } finally {
+    back.mockRestore()
+    referrer.mockRestore()
+  }
+})
+
+it('公開マップを直接開いた場合も本体への戻り先を表示する', () => {
+  const referrer = vi.spyOn(document, 'referrer', 'get').mockReturnValue('https://example.org/')
+  fetchPublicBooks.mockResolvedValue([])
+  fetchPublicBookMemos.mockResolvedValue([])
+  try {
+    render(<PublicFacilityMap />)
+    expect(screen.getByRole('link', { name: '← アプリに戻る' }).getAttribute('href')).toBe('/')
+  } finally { referrer.mockRestore() }
+})

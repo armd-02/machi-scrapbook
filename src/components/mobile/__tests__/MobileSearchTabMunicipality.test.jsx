@@ -365,9 +365,9 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
   it('「地図で検索」: 確定した場所があっても地図の表示範囲（liveBounds）で検索される', async () => {
     renderApp()
 
-    // 地名を入力して「地名検索」を押す（Nominatim結果を返す → 検索エリアが確定する: geocode）
+    // 地名を入力して「場所検索」を押す（Nominatim結果を返す → 検索エリアが確定する: geocode）
     fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
-    fireEvent.click(screen.getByRole('button', { name: '地名検索' }))
+    fireEvent.click(screen.getByRole('button', { name: '場所検索' }))
 
     // 検索エリアが設定される（確定場所: geocode）
     await waitFor(() => {

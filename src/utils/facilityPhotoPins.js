@@ -1,7 +1,7 @@
 /**
  * 施設写真ピン（2026-12-18 ユーザー依頼）。
  *
- * 地図上の施設ピンで、施設カードと同じく写真（image / wikimedia_commons /
+ * 地図上の施設ピンで、施設カードと同じく写真（wikimedia_commons /
  * wikidata P18 / wikipedia）を取得できる施設は、写真を丸く切り抜いた
  * アイコンピンとして表示する。写真が無い・取得に失敗した施設は呼び出し側で
  * 従来の種別アイコン（getFacilityIcon）にフォールバックする。
@@ -30,10 +30,10 @@ const urlCache = new Map()
 function photoSourcesOf(tags) {
   const t = tags || {}
   const commons = t.wikimedia_commons || t.wikimedic_commons
-  return photoSources(t.image, commons, t.wikidata, t.wikipedia)
+  return photoSources(commons, t.wikidata, t.wikipedia)
 }
 
-/** 写真の取得元（image / wikimedia_commons / wikidata P18 / wikipedia）があるか。 */
+/** 写真の取得元（wikimedia_commons / wikidata P18 / wikipedia）があるか。 */
 export function hasPhotoSource(tags) {
   return photoSourcesOf(tags).length > 0
 }

@@ -1,6 +1,8 @@
+import { useApp } from '../../context/AppContext'
 import { facilityName } from '../../utils/facilityLabels'
 import BookOptions from './BookOptions'
-import { BookPickerButton, BookPickerList, useBookPicker } from './BookPicker'
+import { useBookPicker } from './BookPicker'
+import BookToolbar from './BookToolbar'
 import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { NewBookDialog } from './BookThemePicker'
@@ -31,7 +33,6 @@ import { useScrapbooks } from '../../hooks/useScrapbooks'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
 import { normalizeBookId, DEFAULT_BOOK_ID, MAX_BOOKS } from '../../utils/scrapbooks'
 import { useCmmSync } from '../../hooks/useCmmSync'
-import { useUnsyncedFlag } from '../../hooks/useUnsyncedFlag'
 import { useCmmRestore } from '../../hooks/useCmmRestore'
 import { cmmToMs, isSyncableMemo } from '../../utils/cmmSync'
 import { getCmmOsmSession, startCmmOsmLogin, takeCmmOsmReturn } from '../../utils/cmmOsmSession'
@@ -148,7 +149,7 @@ function renderMemoWithLinks(memo) {
   )
 }
 
-const EMPTY_TEXT = 'まだ登録がありません。施設のカードや詳細の「スクラップブックに追加」から登録できます。'
+const EMPTY_TEXT = 'まだ登録がありません。検索結果で施設にチェックを入れ、画面下から登録できます。'
 
 // (CMM同期) 最終同期時刻（RFC3339）を「2026/01/18 14:32」のようなローカル表示に変換する。
 // 不正な値は null
@@ -170,6 +171,7 @@ const BOOK_FILTER_STORAGE_KEY = MEMOCHO_BOOK_FILTER_KEY
 const attemptedMapKeys = new Set()
 
 export default function MemochoSection({ view = 'list', onViewChange, onAddBySearch = null }) {
+  const { state: { memochoRegistration }, dispatch } = useApp()
   // items = 全件（アクティブ＋ごみ箱）/ active = アクティブ（deletedAt 無し）のみ
   const {
     items, active, trashItems: trashList,
@@ -366,30 +368,39 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     setPublicSyncPrompt(null)
   }
 
-  // (スクラップブックバー) 選択中のブック（'all' ＝ すべて）。localStorage に保存され、
+  // (スクラップブックバー) 選択中のブック。localStorage に保存され、
   // 次回開いたときも維持される
   const [bookFilter, setBookFilter] = useState(() => {
     try {
       const raw = localStorage.getItem(BOOK_FILTER_STORAGE_KEY)
-      if (raw == null) return 'all'
-      return raw === 'all' ? 'all' : normalizeBookId(raw)
+      return raw === 'all' ? 'default' : normalizeBookId(raw)
     } catch {
-      return 'all'
+      return 'default'
     }
   })
-  // 選択中のブックが削除済み（stale な選択）の場合は「すべて」にフォールバックする
+  // 選択中のブックが削除済み（stale な選択）の場合はデフォルト冊子にフォールバックする
   const effectiveBookFilter =
-    bookFilter === 'all' ? 'all' : books.some((b) => b.id === bookFilter) ? bookFilter : 'all'
+    books.some((b) => b.id === bookFilter) ? bookFilter : 'default'
 
   // ブック選択を localStorage に保存する（保存失敗は無視・表示中の状態は維持）
-  const selectBook = (id) => {
+  const selectBook = useCallback((id) => {
     setBookFilter(id)
     try {
       localStorage.setItem(BOOK_FILTER_STORAGE_KEY, id)
     } catch {
       // 無視（表示中の状態は維持される）
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    if (!memochoRegistration) return
+    selectBook(memochoRegistration.bookId)
+    setMemoFilters(DEFAULT_MEMO_FILTERS)
+    setActiveTool(null)
+    if (listRef.current) listRef.current.scrollTop = 0
+    setAddToast({ kind: 'success', transient: true, message: memochoRegistration.message })
+    dispatch({ type: 'CLEAR_MEMOCHO_REGISTRATION' })
+  }, [memochoRegistration, selectBook, setAddToast, dispatch])
 
   // カード一覧で冊子編集を開始・終了する。
   const categoryEdit = activeTool === 'select'
@@ -480,8 +491,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
 
   // 選択中ブックのアクティブメモ件数（削除確認に表示する）
   const selectedBookCount = useMemo(
-    () => (effectiveBookFilter === 'all' ? 0
-      : active.filter((it) => (it.bookId ?? 'default') === effectiveBookFilter).length),
+    () => active.filter((it) => (it.bookId ?? 'default') === effectiveBookFilter).length,
     [active, effectiveBookFilter]
   )
 
@@ -489,9 +499,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
   // 従来のフィルタ条件を AND 結合して適用する。bookId 無いアイテムは「デフォルト」
   // への所属とみなす。対象はアクティブアイテムのみ（ごみ箱は対象外）
   const bookFiltered = useMemo(
-    () => (effectiveBookFilter === 'all'
-      ? active
-      : active.filter((it) => (it.bookId ?? 'default') === effectiveBookFilter)),
+    () => active.filter((it) => (it.bookId ?? 'default') === effectiveBookFilter),
     [active, effectiveBookFilter]
   )
 
@@ -569,13 +577,12 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     setCheckedKeys(new Set(itemsToSelect.map(memochoItemKey)))
   }
 
-  // いずれかの条件が有効なら「絞り込み中」（純粋関数 isMemoFilterActive＋ブック選択）
-  const filtersActive = isMemoFilterActive(memoFilters) || effectiveBookFilter !== 'all'
+  // 冊子内の絞り込み条件が有効かを判定する。
+  const filtersActive = isMemoFilterActive(memoFilters)
 
-  // 「条件をリセット」: 従来のフィルタ条件＋ブック選択（「すべて」）をまとめてリセット
+  // 条件のリセット後も現在の冊子を表示する。
   const resetMemoFilters = () => {
     setMemoFilters(DEFAULT_MEMO_FILTERS)
-    selectBook('all')
   }
 
   // (ピースO) コンテキストメニュー: カードの右クリック/長押しでポップアップ
@@ -654,16 +661,26 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
   // (Issue #76) 同一施設が複数冊子に登録されている場合、bookId を含む複合キー
   // でピン選択を区別する（カードとの対応を 1:1 に保つ）
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(filtered, undefined, memochoItemKey)
+  const selectedFromMapRef = useRef(false)
 
   const handleFacilitySelect = (item, geometry, options) => {
+    selectedFromMapRef.current = false
     selectFacility(item, geometry, options)
     if (!categoryEdit && item.lat != null && item.lon != null) setActiveTool('map')
   }
 
+  const handleMapPinSelect = (item) => {
+    selectedFromMapRef.current = true
+    return selectPin(item)
+  }
+
   const selectedBundle = bundleInfoByItemKey.get(selectedKey)?.bundle
-  useCardListSnap(listRef, view === 'trash' ? null : filtered, selection, selectedBundle
+  // 一覧から選んだときは現在のスクロール位置を保つ。
+  const selectedCardId = selectedBundle
     ? `memocho-bundle-card-${selectedBundle.wayIds.join(',')}`
-    : selectedKey && `memocho-card-${selectedKey}`)
+    : selectedKey && `memocho-card-${selectedKey}`
+  useCardListSnap(listRef, view === 'trash' ? null : filtered, selection,
+    selectedFromMapRef.current ? selectedCardId : null)
 
   // (追加2択) スクラップブックの「今見ている場所」の中心 [経度, 緯度]。
   // メモマップの現在中心（mapCenterRef: onViewportChange で追跡。一度も開いて
@@ -693,7 +710,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
   // （利用者が種別を選んで検索する既存フローのまま）
   const handleAddBySearch = () => {
     setAddMenuOpen(false)
-    if (effectiveBookFilter !== 'all') setRegistrationBookId(effectiveBookFilter)
+    setRegistrationBookId(effectiveBookFilter)
     onAddBySearch?.({ center: scrapbookCenter() })
   }
 
@@ -811,7 +828,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
     // その下の flex-1 overflow-y-auto エリアでフィルタ・カードリストがスクロールする
     <section aria-label="スクラップブック" data-book-theme={bookTheme(books.find((b) => b.id === effectiveBookFilter)?.theme)} className="relative h-full flex flex-col scrapbook-bg memo-section [container-type:size]">
       <WorkspaceHeading title="スクラップブック">
-        {filtersActive
+        {(filtersActive || bookFiltered.length !== active.length)
           ? `全${active.length.toLocaleString()}件中、${filtered.length.toLocaleString()}件を表示`
           : `${active.length}件`}
       </WorkspaceHeading>
@@ -915,6 +932,34 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
         </div>
       )}
 
+      <div className="shrink-0 px-3 pt-2">
+        <ScrapbookBar
+          books={books}
+          bookFilter={effectiveBookFilter}
+          onSelectBook={selectBook}
+          onCreate={createBook}
+          onRename={renameBook}
+          onSetDescription={setBookDescription}
+          onSetTheme={setBookTheme}
+          onSetPublic={handleSetPublic}
+          onDelete={handleDeleteBook}
+          bookCount={selectedBookCount}
+          onSyncClick={handleSyncClick}
+          onTakedownClick={handleTakedownClick}
+          loginError={loginError}
+          syncing={completingLogin || cmmSync.syncing || cmmRestore.restoring}
+          lastSyncAt={cmmSync.lastSyncAt}
+          syncResult={cmmSync.result}
+          onSyncClose={cmmSync.dismissResult}
+          lastUserId={cmmSync.lastUserId}
+        />
+        {bookChangeNotice && (
+          <OperationNotice kind={bookChangeNotice.kind} className="mt-1" onDismiss={() => setBookChangeNotice(null)}>
+            {bookChangeNotice.message}
+          </OperationNotice>
+        )}
+      </div>
+
       {active.length > 0 ? (
         <WorkspaceToolPanel
           tools={[
@@ -932,7 +977,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               onRequestClose={() => setActiveTool(null)}
               panelClassName=""
               results={mapItems}
-              onMarkerClick={selectPin}
+              onMarkerClick={handleMapPinSelect}
               selection={selection}
               heightStorageKey="mapHeight.memocho"
               showWindowControls
@@ -1017,34 +1062,6 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
       ) : null}
       {!categoryEdit && addFacilityControls}
 
-      <div className="shrink-0 px-3 pt-2">
-        <ScrapbookBar
-          books={books}
-          bookFilter={effectiveBookFilter}
-          onSelectBook={selectBook}
-          onCreate={createBook}
-          onRename={renameBook}
-          onSetDescription={setBookDescription}
-          onSetTheme={setBookTheme}
-          onSetPublic={handleSetPublic}
-          onDelete={handleDeleteBook}
-          bookCount={selectedBookCount}
-          onSyncClick={handleSyncClick}
-          onTakedownClick={handleTakedownClick}
-          loginError={loginError}
-          syncing={completingLogin || cmmSync.syncing || cmmRestore.restoring}
-          lastSyncAt={cmmSync.lastSyncAt}
-          syncResult={cmmSync.result}
-          onSyncClose={cmmSync.dismissResult}
-          lastUserId={cmmSync.lastUserId}
-        />
-        {bookChangeNotice && (
-          <OperationNotice kind={bookChangeNotice.kind} className="mt-1" onDismiss={() => setBookChangeNotice(null)}>
-            {bookChangeNotice.message}
-          </OperationNotice>
-        )}
-      </div>
-
       {/* カードリスト: 独立スクロール（地図は上部に固定される） */}
       <div ref={listRef} className={`memo-list facility-list ${activeTool === 'map' ? 'with-map' : ''} flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3`}>
         {/* (#77 第1段階-2) 「追加しました」通知 */}
@@ -1054,9 +1071,9 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
 
         {filterSummary && <p className="text-xs text-slate-600 break-words">{filterSummary}</p>}
         {/* 一覧（0件のときは案内文、絞り込みで0件のときはリセット案内） */}
-        {active.length === 0 ? (
+        {bookFiltered.length === 0 ? (
           <p className="text-sm text-slate-500 bg-[#fffdf7]/70 border-2 border-dashed border-[#e3d3ae] rounded-md p-4 text-center">
-            {EMPTY_TEXT}
+            {active.length === 0 ? EMPTY_TEXT : 'この冊子に施設はまだありません。'}
           </p>
         ) : filtered.length === 0 ? (
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-center space-y-2">
@@ -1237,7 +1254,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
         <LocalFacilityAddPanel
           initialCenter={scrapbookCenter()}
           initialZoom={mapCenterRef.current ? mapZoomRef.current : null}
-          defaultBookId={effectiveBookFilter === 'all' ? '' : effectiveBookFilter}
+          defaultBookId={effectiveBookFilter}
           onClose={() => setAddLocalOpen(false)}
           onSaved={(name, bookId) => {
             const bookName = books.find((b) => b.id === bookId)?.name
@@ -1492,7 +1509,7 @@ function MemochoCard({
               event.stopPropagation()
               onConfirmDeleteShow?.()
             }}
-            className="inline-flex h-9 items-center rounded-full bg-white px-2.5 text-xs font-semibold text-red-700 ring-1 ring-red-200"
+            className="inline-flex h-9 items-center rounded-md bg-white px-2.5 text-xs font-semibold text-red-700 ring-1 ring-red-200"
           >
             削除
           </button>
@@ -1512,14 +1529,14 @@ function MemochoCard({
  *
  * - 冊子名から一覧を開き、冊子を切り替えるか選択中の冊子を編集する。
  * - 共有から公開設定を変更する。反映対象は公開設定済みの全冊子。
- *   URL は選択中の公開冊子、または「すべての冊子」なら公開冊子一覧を指す。
+ *   URL は選択中の公開冊子、または公開冊子一覧を指す。
  * - (バックグラウンド同期) アプリ起動時（このコンポーネントの初回マウント）に
  *   ログイン済みなら、既存の同期経路で静かに1回同期する（結果パネルもエラーも
  *   出さない。最終同期時刻は更新される）。未ログイン時は何もしない
  *
  * @param {Array} books 現在あるブック配列（既定ブックが先頭）
- * @param {string} bookFilter 選択中のブックID（'all' ＝ すべて）
- * @param {(id: string) => void} onSelectBook 選択の切替（'all' も可）
+ * @param {string} bookFilter 選択中のブックID
+ * @param {(id: string) => void} onSelectBook 選択の切替
  * @param {(name: string) => object|null} onCreate 新規作成。作ったブックを返す
  * @param {(id: string, name: string) => boolean} onRename 名前変更
  * @param {(id: string, description: string) => boolean} onSetDescription 説明文の設定（空文字可）
@@ -1550,15 +1567,10 @@ function ScrapbookBar({
   const [copyFeedback, setCopyNotice] = useOperationNotice()
   const setCopyFeedback = (message) => setCopyNotice(message ? { kind: 'info', message } : null)
 
-  const selected = bookFilter === 'all' ? null : (books.find((b) => b.id === bookFilter) ?? null)
+  const selected = books.find((b) => b.id === bookFilter) ?? null
   const bookList = Array.isArray(books) ? books : []
   // 公開設定済みの冊子が1つでもあるか（同期ボタン・取り下げ導線で共用）
   const hasPublicBook = bookList.some((b) => b != null && b.public === true)
-  // (unsynced-indicator) 未同期の変更があるかを同期ボタンに表す。公開冊子が
-  // 無いときは表示しない（ユーザー依頼 2026-12-17）
-  const unsynced = useUnsyncedFlag()
-  const showUnsynced = hasPublicBook && unsynced
-  const syncLabel = showUnsynced ? '未同期の変更があります。同期' : '同期'
   const linkBook = selected != null && selected.public ? selected : null
   // (ピースH) ブック数の上限（デフォルト含む 100 冊）に達しているか
   const atBookLimit = bookList.length >= MAX_BOOKS
@@ -1630,54 +1642,26 @@ function ScrapbookBar({
             検索結果タブの登録冊子セレクト（MobileListTab）と同じ BookPickerList の
             floating モードを使う */}
         <div className={`relative flex items-center gap-2 ${pickerOpen ? 'z-30' : ''}`}>
-          <BookPickerButton picker={picker} value={bookFilter} book={selected}
-            placeholder="すべての冊子" label="スクラップブック" />
-          {/* (design-p1) アイコンのみのボタンには短い文字ラベルを添える（追加／共有／反映） */}
-          <button type="button" className="memo-tool w-12 flex-col rounded-lg border border-slate-200 bg-white"
-            aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加" onClick={() => { setPickerOpen(false); setCreating(true) }}>
-            <MemoIcon name="bookAdd" />
-            <span className="memo-tool-label">冊子追加</span>
-          </button>
-          <button type="button" className="memo-tool w-12 flex-col rounded-lg border border-slate-200 bg-white"
-            aria-label="共有" title="共有"
-            aria-expanded={shareOpen && !pickerOpen}
-            onClick={() => {
-              setPickerOpen(false)
-              setCopyFeedback('')
-              setOpenPanel(shareOpen && !pickerOpen ? null : 'share')
+          <BookToolbar picker={picker} books={bookList} value={bookFilter} book={selected}
+            placeholder="冊子を選択" label="スクラップブック"
+            syncing={syncing} onSync={onSyncClick}
+            onSelect={selectBook} onCreate={() => setCreating(true)}
+            onEdit={(id) => {
+              selectBook(id)
+              setOpenPanel('manage')
             }}>
-            <MemoIcon name="share" />
-            <span className="memo-tool-label">共有</span>
-          </button>
-          {/* 端末に公開冊子がなくても、サーバーから取り込めるよう同期を許可する。 */}
-          <button type="button" className="memo-tool relative w-12 flex-col rounded-lg border border-slate-200 bg-white disabled:opacity-40"
-            onClick={onSyncClick}
-            disabled={syncing}
-            aria-label={syncLabel}
-            aria-busy={syncing}
-            title={syncLabel}>
-            {syncing ? (
-              <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
-            ) : (
-              <MemoIcon name="sync" />
-            )}
-            <span className="memo-tool-label">同期</span>
-            {/* (design-fix-unsynced-dot) 未同期の変更があることを表す小さな丸（ドット）。
-                意味はボタン自身の aria-label / title（「未同期の変更があります」）で
-                伝えるため、ドット自体は aria-hidden。絶対配置なので
-                ボタンサイズ・配置は変わらない */}
-            {showUnsynced && (
-              <span aria-hidden="true" className="memo-unsynced-dot absolute right-1 top-1 size-2 rounded-full bg-primary-600" />
-            )}
-          </button>
-          {pickerOpen && (
-            <BookPickerList picker={picker} books={books} value={bookFilter} includeAll floating
-              onSelect={selectBook}
-              onEdit={(id) => {
-                selectBook(id)
-                setOpenPanel('manage')
-              }} />
-          )}
+            <button type="button" className="memo-tool w-12 flex-col rounded-lg border border-slate-200 bg-white"
+              aria-label="共有" title="共有"
+              aria-expanded={shareOpen && !pickerOpen}
+              onClick={() => {
+                setPickerOpen(false)
+                setCopyFeedback('')
+                setOpenPanel(shareOpen && !pickerOpen ? null : 'share')
+              }}>
+              <MemoIcon name="share" />
+              <span className="memo-tool-label">共有</span>
+            </button>
+          </BookToolbar>
         </div>
         {!pickerOpen && openPanel && (
           <div className="memo-book-options space-y-3">
@@ -1711,7 +1695,7 @@ function ScrapbookBar({
                     </p>
                     {!selected.public && hasSyncRecord && (
                       <p className="text-xs text-slate-600">
-                        {hasPublicBook ? '公開済みの内容を取り下げるには「すべての冊子」で「同期」を実行してください。'
+                        {hasPublicBook ? '公開済みの内容を取り下げるには「同期」を実行してください。'
                           : '以前に公開した内容は、取り下げるまで公開マップに残ります。'}
                       </p>
                     )}
@@ -1773,15 +1757,15 @@ function ScrapbookBar({
             {manageOpen && (
               <BookEditForm
                 book={selected}
-                emptyHint="上の「すべての冊子」を押して、編集する冊子を選んでください。"
+                emptyHint="上のメニューから編集する冊子を選んでください。"
                 onRename={onRename}
                 onSetDescription={onSetDescription}
                 onSetTheme={onSetTheme}
                 onDelete={onDelete}
                 bookCount={bookCount}
                 onDeleted={(id) => {
-                  // 削除したブックが選択中だった場合は「すべて」に戻す
-                  if (bookFilter === id) onSelectBook('all')
+                  // 削除したブックが選択中だった場合はデフォルト冊子に戻す
+                  if (bookFilter === id) onSelectBook('default')
                   setOpenPanel(null)
                 }}
                 onClose={() => {

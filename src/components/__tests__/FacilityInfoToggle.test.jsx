@@ -5,7 +5,7 @@
  * 公式/Wikiチップと同じサイズ・余白にする）。
  *
  * - 見た目は FacilityCornerIcons の「Wiki」「公式」チップと同一
- *   （h-5・px-1.5・text-[10px]・font-semibold・rounded-full・ring-1・
+ *   （h-5・px-1.5・text-[10px]・font-semibold・rounded-md・ring-1・
  *   shadow-sm・閉時は bg-white/95 + ring-slate-300）。
  * - 開いているときは primary-600 の塗り＋白文字で開閉状態を区別する。
  * - 開閉のシェブロン（閉 ▸ / 開 ▾）と aria-expanded は従来どおり。
@@ -26,7 +26,7 @@ describe('FacilityInfoToggle: 右下チップ（公式/Wiki）と同じサイズ
     render(<FacilityInfoToggle open={false} onToggle={onToggle} />)
     const button = screen.getByRole('button', { name: '施設情報' })
     // チップと同一の見た目: 角丸ピル＋実高さ h-5＋余白 px-1.5＋小さな文字
-    expect(button.className).toContain('rounded-full')
+    expect(button.className).toContain('rounded-md')
     expect(button.className).toContain('h-5')
     expect(button.className).toContain('px-1.5')
     expect(button.className).toContain('text-[10px]')

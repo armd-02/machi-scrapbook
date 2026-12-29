@@ -115,7 +115,7 @@ function getOtherPlaceInput() {
   return within(otherTab()).getByPlaceholderText(PLACE_INPUT)
 }
 function getOtherGeocodeButton() {
-  return within(within(otherTab()).getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '地名検索' })
+  return within(within(otherTab()).getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })
 }
 function getOtherFetchAllButton() {
   return within(otherTab()).getByRole('button', { name: /この場所の施設を取得|取得中…/ })

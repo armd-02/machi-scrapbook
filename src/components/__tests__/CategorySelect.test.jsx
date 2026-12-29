@@ -10,12 +10,56 @@ const items = [
   { id: 3, tags: { leisure: 'park' } },
   { id: 4, tags: { tourism: 'hotel' } },
 ]
-function Harness({ initial = null }) {
+function Harness({ initial = null, results = items }) {
   const [value, setValue] = useState(initial)
-  return <><CategorySelect items={items} value={value} onChange={setValue} /><output>{applyResultFilters(items, { catFilter: value }).map((r) => r.id).join(',')}</output></>
+  return <><CategorySelect items={results} value={value} onChange={setValue} /><output>{applyResultFilters(results, { catFilter: value }).map((r) => r.id).join(',')}</output></>
 }
 afterEach(cleanup)
 describe('CategorySelect', () => {
+  it('料理ジャンルが異なるレストランを種別では一括選択する', () => {
+    const results = [
+      items[0],
+      { id: 5, tags: { amenity: 'restaurant', cuisine: 'noodle' } },
+      { id: 6, tags: { amenity: 'restaurant', cuisine: 'indian' } },
+      { id: 7, tags: { amenity: 'restaurant' } },
+    ]
+    render(<Harness initial={[]} results={results} />)
+    const button = screen.getByRole('button', { name: '種別で絞り込む' })
+    fireEvent.click(button)
+    const restaurant = screen.getByRole('checkbox', { name: 'レストラン（3件）' })
+    expect(screen.queryByRole('checkbox', { name: /麺類|インド料理/ })).toBeNull()
+    fireEvent.click(restaurant)
+    expect(screen.getByRole('status').textContent).toBe('5,6,7')
+    expect(button.textContent).toBe('レストラン ▾')
+    fireEvent.click(restaurant)
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
+
+  it('自動販売機をまとめて選択でき、展開すると取扱品ごとに切り替えられる', () => {
+    const results = [
+      items[0],
+      { id: 5, tags: { amenity: 'vending_machine', vending: 'drinks' } },
+      { id: 6, tags: { amenity: 'vending_machine', vending: 'cigarettes' } },
+      { id: 7, tags: { amenity: 'vending_machine' } },
+    ]
+    render(<Harness initial={['喫茶店']} results={results} />)
+    const button = screen.getByRole('button', { name: '種別で絞り込む' })
+    expect(button.textContent).toContain('自動販売機を除く')
+    fireEvent.click(button)
+    const parent = screen.getByRole('checkbox', { name: '自動販売機' })
+    const expand = screen.getByRole('button', { name: '自動販売機（3件）' })
+    expect(expand.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(parent)
+    expect(screen.getByRole('status').textContent).toBe('1,5,6,7')
+    fireEvent.click(expand)
+    fireEvent.click(screen.getByRole('checkbox', { name: '飲料自動販売機（1件）' }))
+    expect(parent.indeterminate).toBe(true)
+    expect(screen.getByRole('status').textContent).toBe('1,6,7')
+    fireEvent.click(parent)
+    fireEvent.click(parent)
+    expect(parent.indeterminate).toBe(false)
+    expect(screen.getByRole('status').textContent).toBe('1')
+  })
   it('未設定（null）では全チェック・全表示で「種別: すべて」。外すと明示的選択になる', () => {
     render(<Harness initial={null} />)
     const button = screen.getByRole('button', { name: '種別で絞り込む' })

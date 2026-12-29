@@ -865,10 +865,10 @@ function MobileResultsMap({ kind = 'poi', onMarkerClick = null, onMapReady = nul
         ]
       } else {
         map.addSource(POI_SOURCE_ID, {
-          // (クラスタ表示) 重なり基準（clusterRadius 44・clusterMaxZoom 14）で
+          // (クラスタ表示) 重なり基準（clusterRadius 44・clusterMaxZoom 13）で
           // 近いピンを件数クラスタにする。全画面の既定動作（画面ごとの
           // opt-in は廃止・コードレベルで統一 2026-12-21）。
-          type: 'geojson', data: EMPTY_FC, cluster: true, clusterRadius: 44, clusterMaxZoom: 14,
+          type: 'geojson', data: EMPTY_FC, cluster: true, clusterRadius: 44, clusterMaxZoom: 13,
         })
         for (const layer of [POI_BACKGROUND_LAYER_DEF, POI_ICON_LAYER_DEF, POI_FALLBACK_LAYER_DEF, POI_LABEL_LAYER_DEF]) {
           // クラスタポイント（point_count 付き）は個別ピンレイヤには載せない

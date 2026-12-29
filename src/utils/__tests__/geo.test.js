@@ -1284,6 +1284,11 @@ describe('dataRadiusM（検索円をデータ取得半径に合わせる）', ()
 })
 
 describe('displayNameWithOperator（履歴・テキストボックス用の表示名に事業者名を付ける）', () => {
+  it('駅候補は所在地と事業者を入力欄にも表示する', () => {
+    expect(displayNameWithOperator({ name: '富田', displayName: '富田', kind: '駅', prefecture: '大阪府', city: '高槻市' })).toBe('富田（駅・大阪府高槻市）')
+    expect(displayNameWithOperator({ name: '吹田', displayName: '吹田', kind: '駅', operator: '阪急電鉄', prefecture: '大阪府' })).toBe('吹田（阪急電鉄・大阪府）')
+  })
+
   it('operator フィールド（stations.json 由来）を表示名に付ける', () => {
     expect(displayNameWithOperator({ displayName: '大阪梅田', operator: '阪急電鉄' })).toBe('大阪梅田（阪急電鉄）')
     expect(displayNameWithOperator({ displayName: '大阪梅田', operator: '阪神電気鉄道' })).toBe('大阪梅田（阪神電気鉄道）')

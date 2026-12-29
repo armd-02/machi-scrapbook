@@ -136,7 +136,7 @@ function MobileChips({ value, onChange, onPurposeChange = () => {} }) {
               type="button"
               onClick={() => tapCategory(cat.id)}
               aria-pressed={value === cat.id}
-              className={`min-h-[44px] rounded-full border px-3 text-sm transition-colors ${
+              className={`min-h-[44px] rounded-md border px-3 text-sm transition-colors ${
                 value === cat.id
                   ? 'bg-primary-600 border-primary-600 text-white'
                   : 'bg-white border-slate-200 text-slate-700 active:bg-slate-50'

@@ -32,16 +32,7 @@ export function splitCompoundSearch(input, stations, municipalities) {
     if (!matches.length) continue
     return matches.map(station => {
       const name = station.name.replace(/駅$/, '') + '駅'
-      // 駅ファイルには住所がないため、同名の場合のみ自治体の範囲で補う。
-      const city = matches.length > 1 && municipalities.find(({ bbox }) => bbox &&
-        station.lat >= bbox.south && station.lat <= bbox.north &&
-        station.lon >= bbox.west && station.lon <= bbox.east)
-      const region = city ? city.prefecture + city.name : ''
-      const detail = matches.length > 1 ? region || [station.lat, station.lon].join(', ') : ''
-      return {
-        ...station, term, place: name, radius: 500,
-        label: detail ? name + '（' + detail + '）' : name
-      }
+      return { ...station, term, place: name, radius: 500 }
     })
   }
   return null

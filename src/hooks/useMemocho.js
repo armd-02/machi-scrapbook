@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   addMemocho,
   addMemochoBulk,
@@ -57,8 +57,7 @@ function getStore() {
   return storeItems
 }
 
-function setStore(items) {
-  storeItems = items
+function setStore(items, { keepOnFailure = true } = {}) {
   let ok = true
   try {
     saveMemocho(items)
@@ -68,6 +67,8 @@ function setStore(items) {
     ok = false
   }
   lastSaveOk = ok
+  if (!ok && !keepOnFailure) return false
+  storeItems = items
   listeners.forEach((listener) => listener(items))
   // (unsynced-indicator) 「未同期の変更」フラグは保存の中心経路で立てる
   // （ユーザー依頼 2026-12-17）。同期成功時に clearUnsynced で下ろす（useCmmSync）。
@@ -144,8 +145,8 @@ export function resetMemochoStore() {
  *   toggle(result, bookId?) 未登録なら追加、ごみ箱なら復元して指定冊子に入れる（'added'）。
  *                           登録済みならごみ箱へ（'removed'）。bookId 未指定なら既定冊子（'default'）。
  *                           指定冊子単位で動作し、他冊子の登録には影響しない（Issue #76 第3段階）
- *   addMany(sources, bookId) （一括）検索結果を複数冊子へ追加（addMemocho を畳み込み・
- *                           ストア更新は1回）。実際に追加/復元した件数を返す
+ *   addMany(sources, bookId) 検索結果を指定冊子へ一括登録する。
+ *                           保存に成功した追加・復元の件数を返す
  *   trashMany(keys, bookId)  （一括）複数キーを指定冊子の範囲でごみ箱へ（trashMemocho を畳み込み・
  *                           ストア更新は1回）。実際にごみ箱へ移った件数を返す
  *   setMemo(key, text, bookId?)  そのキーのメモ文字列を差し替える（bookId 指定ならその冊子のみ）
@@ -165,20 +166,24 @@ export function resetMemochoStore() {
  *   moveBook(fromBookId, toBookId)  指定ブックの全アイテムを別のブックへ移す（true/false）
  *   setPublic 等のブック操作は useScrapbooks 側にある
  */
-export function useMemocho() {
+export function useMemocho({ subscribe = true } = {}) {
   const [items, setItems] = useState(getStore)
+  const active = useMemo(() => activeItems(items), [items])
 
   useEffect(() => {
+    if (!subscribe) return undefined
+    // 購読を再開したときは、休止中に加わった変更も反映する。
+    setItems(getStore())
     const listener = (next) => setItems(next)
     listeners.add(listener)
     return () => listeners.delete(listener)
-  }, [])
+  }, [subscribe])
 
   return {
     items,
 
     // 通常の一覧表示・件数・絞り込み・CSV 書き出しの対象（アクティブのみ）
-    active: activeItems(items),
+    active,
 
     // ごみ箱ビューで使うアイテム
     trashItems: trashItems(items),
@@ -271,13 +276,11 @@ export function useMemocho() {
       return restored
     },
 
-    // 「全て追加」など、複数施設を一括で追加する（addMemocho を1件ずつ畳み込み、
-    // ストア更新は1回）。実際に追加/復元された件数を返す
+    // 保存失敗時はストアを更新せず、同じ選択内容でやり直せるようにする。
     addMany: (sources, bookId) => {
       const current = getStore()
       const { items: next, added } = addMemochoBulk(current, sources, bookId)
-      if (added > 0) setStore(next)
-      return added
+      return added > 0 && setStore(next, { keepOnFailure: false }) ? added : 0
     },
 
     // 「全て削除」など、複数キーを一括でごみ箱へ移す（trashMemocho を畳み込み、

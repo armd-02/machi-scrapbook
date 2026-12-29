@@ -412,3 +412,18 @@ describe('unifySuggestCandidates', () => {
       .toEqual(['宇治市'])
   })
 })
+
+
+describe('駅候補の所在地', () => {
+  it('確認済みの富田駅を高槻市とし、重なる範囲から市名を推測しない', async () => {
+    const { withStationRegion } = await import('../stationCandidates')
+    const cities = [
+      { name: '茨木市', prefecture: '大阪府', bbox: { south: 34.77663, north: 34.9288, west: 135.4959, east: 135.60626 } },
+      { name: '高槻市', prefecture: '大阪府', bbox: { south: 34.78051, north: 34.97667, west: 135.55719, east: 135.67264 } },
+    ]
+    const station = { name: '富田', kind: '駅', lat: 34.83512, lon: 135.5926 }
+    expect(withStationRegion(station, cities)).toMatchObject({ prefecture: '大阪府', city: '高槻市' })
+    expect(withStationRegion({ ...station, name: '別の駅' }, cities)).toMatchObject({ prefecture: '大阪府' })
+    expect(withStationRegion({ ...station, name: '別の駅' }, cities).city).toBeUndefined()
+  })
+})

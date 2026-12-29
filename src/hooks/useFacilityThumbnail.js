@@ -7,7 +7,7 @@ import { memochoKeyOf } from '../utils/memocho'
  * 施設の写真／地図サムネイルの読み込み（アプリの施設カード MobileFacilityCard と
  * 公開マップの施設行 PublicMapRow で共有する共通ロジック）。
  *
- * - 写真: photoSources（image / wikimedia_commons / wikidata P18 / wikipedia の順）
+ * - 写真: photoSources（wikimedia_commons / wikidata P18 / wikipedia の順）
  *   を逐次に試す。 loadImage エラー時に次の出典へ進む（nextPhoto）
  * - 地図サムネイル: 写真と並行して resultThumbs の queueThumb（逐次キュー）で
  *   遅延生成。写真が無ければこちらに落ちる
@@ -32,8 +32,8 @@ export function useFacilityThumbnail(result, { enabled = true, mapImage } = {}) 
   const tags = result.tags || {}
   const commons = tags.wikimedia_commons || tags.wikimedic_commons
   const sources = useMemo(() => enabled
-    ? photoSources(tags.image, commons, tags.wikidata, tags.wikipedia)
-    : [], [enabled, tags.image, commons, tags.wikidata, tags.wikipedia])
+    ? photoSources(commons, tags.wikidata, tags.wikipedia)
+    : [], [enabled, commons, tags.wikidata, tags.wikipedia])
   const [photo, setPhoto] = useState(null)
   const activePhoto = photo?.sources === sources ? photo : null
   const [thumb, setThumb] = useState(undefined) // undefined=未生成・null=失敗・string=dataURL

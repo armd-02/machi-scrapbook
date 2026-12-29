@@ -43,7 +43,7 @@ export function NewBookDialog({ onCreate, onClose, atLimit, limit, error }) {
       }}>
         <div className="flex items-center justify-between">
           <h2 id={title} className="scrapbook-title text-lg font-bold">新しい冊子を作成</h2>
-          <button type="button" aria-label="閉じる" onClick={onClose} className="grid size-10 place-items-center rounded-full bg-white/70">
+          <button type="button" aria-label="閉じる" onClick={onClose} className="grid size-10 place-items-center rounded-md bg-white/70">
             <MemoIcon name="close" />
           </button>
         </div>

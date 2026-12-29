@@ -79,6 +79,24 @@ import './publicMapLayout.css'
  * appReducer 状態を AppContext.Provider で包む（results prop を常に
  * 明示的に渡しているため、state 側のフォールバックは使われない）。
  */
+function BackToPublicMap() {
+  const fromMap = (() => {
+    try {
+      const referrer = new URL(document.referrer)
+      return referrer.origin === window.location.origin && referrer.pathname === '/map/'
+    } catch { return false }
+  })()
+  return (
+    <a href="/map/" onClick={(event) => {
+      if (!fromMap || window.history.length <= 1 || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      window.history.back()
+    }} className="inline-flex min-h-11 items-center px-3 text-sm font-medium text-primary-700 hover:bg-slate-50">
+      ← 公開マップに戻る
+    </a>
+  )
+}
+
 export default function PublicMapPage() {
   const { userid, book, bookKey } = useMemo(() => {
     const listUrl = window.history.state?.publicBookNavigation?.listUrl
@@ -330,6 +348,7 @@ export default function PublicMapPage() {
         {/* (共通ヘッダー) アプリ本体と同じ形のヘッダー: アイコン＋タイトル
             （アプリ本体へのリンク）＋ハンバーガーメニュー（PublicMapMenu） */}
         <ScrapbookHeaderLayout
+          navigation={showDirectDetail ? <BackToPublicMap /> : null}
           title={
             showDirectDetail ? (
               // 直接詳細: 冊子名＋所有者をヘッダーに出す。冊子名はリンクにしない
@@ -760,7 +779,7 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
           onClick={() => setDescOpen(true)}
           aria-label="冊子の説明文を表示"
           title="冊子の説明文"
-          className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-full border border-amber-200 bg-white text-amber-800 shadow hover:bg-amber-50"
+          className="absolute right-3 top-3 z-20 grid h-11 w-11 place-items-center rounded-md border border-amber-200 bg-white text-amber-800 shadow hover:bg-amber-50"
         >
           <MemoIcon name="envelope" className="size-5" />
         </button>
@@ -787,7 +806,7 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
                   type="button"
                   onClick={() => setDescOpen(false)}
                   aria-label="閉じる"
-                  className="desc-letter-close grid h-9 w-9 shrink-0 place-items-center rounded-full"
+                  className="desc-letter-close grid h-9 w-9 shrink-0 place-items-center rounded-md"
                 >
                   <MemoIcon name="close" />
                 </button>
@@ -888,8 +907,6 @@ function PublicMapDetailView({ theme, listItems, showBack = false, onBack = null
             onPowerChange={(v) => setMemoFilters((f) => ({ ...f, power: v }))}
             wheelchairValue={memoFilters.wheelchair}
             onWheelchairChange={(v) => setMemoFilters((f) => ({ ...f, wheelchair: v }))}
-            wikiValue={memoFilters.wiki}
-            onWikiChange={(v) => setMemoFilters((f) => ({ ...f, wiki: v }))}
           />
           {/* 評価と種別詳細は1行にまとめる（幅が足りない画面では
               PairedFilterRow の flex-wrap で折り返す） */}

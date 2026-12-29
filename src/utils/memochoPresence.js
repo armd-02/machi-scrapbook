@@ -103,8 +103,12 @@ export function selectPresenceTargets(items, { max = PRESENCE_CHECK_MAX_ITEMS } 
  * armd-01 の span 制限は bbox 指定時のみであり、ID クエリは制限の対象外。
  */
 export function buildPresenceQuery(targets) {
-  const ids = targets.map((item) => `"${item.type}/${item.id}"`).join(',')
-  return `[out:json][timeout:25];nwr(id:${ids});out ids;`
+  const selectors = []
+  for (const type of ['node', 'way', 'relation']) {
+    const ids = targets.filter((item) => item.type === type).map((item) => item.id)
+    if (ids.length > 0) selectors.push(`${type}(id:${ids.join(',')});`)
+  }
+  return `[out:json][timeout:25];(${selectors.join('')});out ids;`
 }
 
 /**

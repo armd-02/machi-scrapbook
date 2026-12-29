@@ -202,12 +202,14 @@ describe('submitFacilityCorrectionIntake（情報の間違い報告: ギルド�
 
   it.each([
     ['node', 1], ['way', 2], ['relation', 3],
-  ])('OSM 地物（%s/%i）も送れる（external_id に型とIDを含め、source_info にも明記する）', async (type, id) => {
+  ])('OSM 地物（%s/%i）の型とIDを構造化項目と source_info に含める', async (type, id) => {
     respond({ submission_id: 1 }, 201)
     expect(await api.submitFacilityCorrectionIntake({ type, id, tags: { name: 'x' }, lat: 1, lon: 1 }, correction)).toEqual({ submission_id: 1 })
     const params = new URL(fetchMock.mock.calls[0][0]).searchParams
     expect(params.get('external_id')).toMatch(new RegExp(`^correction-${type}-${id}-${tokenPattern}$`))
     expect(params.get('source_info')).toContain(`報告対象: OSM ${type}/${id}`)
+    expect(params.get('osm_type')).toBe(type)
+    expect(params.get('osm_id')).toBe(String(id))
   })
 
   it('ローカル施設の external_id も報告ごとに一意（correction-local-<uuid>-<token>）', async () => {
@@ -216,6 +218,8 @@ describe('submitFacilityCorrectionIntake（情報の間違い報告: ギルド�
     const params = new URL(fetchMock.mock.calls[0][0]).searchParams
     expect(params.get('external_id')).toMatch(new RegExp(`^correction-local-uuid-1234-${tokenPattern}$`))
     expect(params.get('source_info')).toContain('報告対象: 手動追加施設（uuid-1234）')
+    expect(params.has('osm_type')).toBe(false)
+    expect(params.has('osm_id')).toBe(false)
   })
 
   it.each([200, 201])('状態 %i で submission_id を返す', async (status) => {

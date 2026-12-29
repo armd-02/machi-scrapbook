@@ -31,7 +31,7 @@ export function BookPickerButton({ picker, value, book, placeholder, label, them
       {book?.public && (
         <span className="shrink-0 rounded-full bg-primary-600 px-1.5 py-px text-[10px] font-bold leading-4 text-white">公開</span>
       )}
-      <span aria-hidden="true">{picker.open ? '▾' : '▸'}</span>
+      <span aria-hidden="true">{picker.open ? '▴' : '▾'}</span>
     </button>
   )
 }
@@ -68,7 +68,7 @@ export function BookPickerList({ picker, books, value, onSelect, onEdit, onCreat
   }
 
   return (
-    <div className={`memo-book-options rounded-lg border border-slate-200 bg-white ${floating ? "absolute inset-x-0 top-full mt-1 shadow-lg" : "basis-full"}`}
+    <div className={`memo-book-options rounded-lg border border-slate-200 bg-white ${floating ? "memo-book-options-floating absolute inset-x-0 top-full mt-1 shadow-lg" : "basis-full"}`}
       onKeyDown={(event) => { if (event.key === 'Escape') picker.close() }}>
       {onCreate && (
         <button type="button" onClick={onCreate}

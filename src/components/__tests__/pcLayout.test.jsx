@@ -203,7 +203,7 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     await expectRightListVisible()
 
     // (折りたたみフィルタバー) 一覧の絞り込みパネルを開いてから操作する
-    fireEvent.click(within(getRightPane()).getByRole('button', { name: /^絞り込み/ }))
+    fireEvent.click(within(getRightPane()).getByRole('button', { name: '条件（絞り込み）' }))
 
     // 一覧で名前フィルタを設定
     const nameInput = within(getRightPane()).getByPlaceholderText('名前・メモで絞り込む')
@@ -215,7 +215,7 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     // フッター「スクラップブック」→ 右ペインがスクラップブックへ
     clickTab('スクラップブック')
     await waitFor(() => {
-      expect(within(getRightPane()).getByText('まだ登録がありません。施設のカードや詳細の「スクラップブックに追加」から登録できます。')).toBeTruthy()
+      expect(within(getRightPane()).getByText('まだ登録がありません。検索結果で施設にチェックを入れ、画面下から登録できます。')).toBeTruthy()
     })
     expect(tabIsCurrent('スクラップブック')).toBe(true)
     expect(tabIsCurrent('検索結果')).toBe(false)
@@ -230,6 +230,22 @@ describe('PC 2ペインレイアウト（幅 >= 1024px）', () => {
     })
     expect(within(getRightPane()).getByPlaceholderText('名前・メモで絞り込む').value).toBe('珈琲')
     expect(tabIsCurrent('検索結果')).toBe(true)
+  }, IT_TIMEOUT)
+
+  it('検索結果の下から登録すると、右ペインに登録先のスクラップブックが開く', async () => {
+    renderApp()
+    await runMapSearch()
+    await expectRightListVisible()
+    const pane = within(getRightPane())
+    fireEvent.click(pane.getByRole('button', { name: /^登録冊子：/ }))
+    fireEvent.click(within(pane.getByRole('group', { name: '冊子一覧' })).getByRole('button', { name: 'デフォルト' }))
+    fireEvent.click(pane.getByRole('checkbox', { name: /テスト珈琲店を登録対象に選ぶ/ }))
+    fireEvent.click(pane.getByRole('button', { name: '1件を登録' }))
+
+    await waitFor(() => expect(tabIsCurrent('スクラップブック')).toBe(true))
+    expect(pane.getByRole('button', { name: 'スクラップブック：デフォルト' })).toBeTruthy()
+    expect(pane.getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
+    expect(pane.getByText(/1件を『デフォルト』に登録しました/)).toBeTruthy()
   }, IT_TIMEOUT)
 
   it('フッター「その他」: 右ペインに「その他」が表示され、左ペイン（検索＋フッター）は常時表示。フッター「検索結果」で右ペインの一覧へ', async () => {

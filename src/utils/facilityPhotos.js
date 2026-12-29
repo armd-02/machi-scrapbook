@@ -74,7 +74,7 @@ function cached(key, load) {
   return pending
 }
 
-function fromTag(raw, commonsOnly = false) {
+function fromCommonsTag(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return null
   let title = raw.trim()
   if (/^https?:/i.test(title)) {
@@ -83,7 +83,7 @@ function fromTag(raw, commonsOnly = false) {
       if (url.username || url.password) return null
       if (url.hostname !== 'commons.wikimedia.org') {
         if (url.protocol !== 'https:') return null
-        if (commonsOnly && !['upload.wikimedia.org', 'thumb.wikimedia.org'].includes(url.hostname)) return null
+        if (!['upload.wikimedia.org', 'thumb.wikimedia.org'].includes(url.hostname)) return null
         if (/\.html?$/i.test(url.pathname)) return null
         return async () => ({ url: url.href, source: url.href, author: '画像の出典' })
       }
@@ -97,8 +97,8 @@ function fromTag(raw, commonsOnly = false) {
   return () => cached(file, () => mediaPhoto(file))
 }
 
-export function photoSources(image, commons, wikidata, wikipedia) {
-  const sources = [fromTag(image), fromTag(commons, true)].filter(Boolean)
+export function photoSources(commons, wikidata, wikipedia) {
+  const sources = [fromCommonsTag(commons)].filter(Boolean)
   const qid = parseWikidataTag(wikidata)
   const article = parseWikipediaTag(wikipedia)
   if (qid) sources.push(() => cached(qid, () => wikidataPhoto(qid)))

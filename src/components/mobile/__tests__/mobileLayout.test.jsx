@@ -122,6 +122,7 @@ const STATION_ROWS = [
   ['大阪駅', 34.706, 135.496, 0],
   // (#xx) 検索サンプル「高槻駅周辺のカフェ」で解決するJR高槻駅の候補（stations.json の「高槻」）
   ['高槻', 34.85162, 135.61767, 0],
+  ['富田', 34.83512, 135.5926, 0],
   // (#xx) 地名検索のローカル駅解決（完全一致）: 「上野公園」のような駅名を含まない
   // 地名が部分一致で「上野」に引っ掛からないことを検証するための候補（駅サフィックスなし）
   ['上野', 35.7140191, 139.7739291, 0],
@@ -299,7 +300,7 @@ function setupFetchMock() {
 }
 
 // Geolocation API のモック（jsdom には実装が無い）。現在位置は固定値
-// （34.7, 135.5）。周辺候補の取得と「地名検索」の viewbox 付けに使う
+// （34.7, 135.5）。周辺候補の取得と「場所検索」の viewbox 付けに使う
 function setupGeolocationMock() {
   Object.defineProperty(navigator, 'geolocation', {
     configurable: true,
@@ -397,7 +398,7 @@ function getMapAreaSearchButton() {
 }
 
 // (#63) 「検索エリアが設定済み」状態をテスト上で再現する: 地名を入力して
-// 「地名検索」を押す（fetchモックが「梅田」のNominatim結果を返す → 検索エリアに
+// 「場所検索」を押す（fetchモックが「梅田」のNominatim結果を返す → 検索エリアに
 // 設定される）。成功（緑＋入力欄に候補の表示名が入る）を待って返す。
 // 後続でタイル選択+「指定した場所と種別で検索」で実際に検索するテストがこれを利用する。
 // （トップ画面には地図を描画しないため、旧「ユーザーが地図を動かした」の
@@ -431,11 +432,11 @@ function getTopSearchButton() {
   return within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: '指定した場所と種別で検索' })
 }
 
-// (#63) 場所入力欄の右側の「地名検索」ボタン（ジオコードの入口）。
+// (#63) 場所入力欄の右側の「場所検索」ボタン（ジオコードの入口）。
 // 「どこで探すか」セクション内にスコープする。押下（または入力欄でEnter）で
 // 入力テキストを Nominatim でジオコードし、検索エリアを設定する。
 function getGeocodeButton() {
-  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '地名検索' })
+  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })
 }
 
 async function selectMunicipality(prefText, munText, prefLabel = '都道府県', munLabel = '市区町村') {
@@ -929,7 +930,7 @@ describe('(#59) 一覧タブ: クライアント側フィルタ', () => {
     expect(screen.getByText('全3件')).toBeTruthy()
 
     // (折りたたみフィルタバー) 絞り込みパネルを開いてから名前フィルタを操作する
-    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
+    fireEvent.click(screen.getByRole('button', { name: '条件（絞り込み）' }))
 
     // 施設名フィルタ: 「珈琲」→ テスト珈琲店の1件のみ
     const nameInput = screen.getByLabelText('名前・メモで絞り込む')
@@ -1285,8 +1286,8 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     // タイル下の「指定した場所と種別で検索」ボタン（施設検索の実行入口）が表示される
     expect(getTopSearchButton()).toBeTruthy()
     // 場所入力欄の右にあった旧「検索する」ボタン（ジオコード入口）は
-    // 「地名検索」ボタンに置き換わっている
-    expect(within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '地名検索' })).toBeTruthy()
+    // 「場所検索」ボタンに置き換わっている
+    expect(within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })).toBeTruthy()
     expect(within(screen.getByRole('region', { name: 'どこで探すか' })).queryByRole('button', { name: '検索する' })).toBeNull()
 
     // 従来フォーム固有の要素はトップでは表示されない
@@ -1299,6 +1300,22 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     const mapBlock = within(searchTab()).queryByTestId('map-block')
     expect(mapBlock).toBeTruthy()
     expect(mapBlock.hasAttribute('hidden')).toBe(true)
+  }, IT_TIMEOUT)
+
+  it('高槻駅のカフェは食べる検索の後に喫茶店だけへ絞り込む', async () => {
+    mediaMatches = false
+    overpassElements = [
+      { type: 'node', id: 8801, lat: 34.85162, lon: 135.61767, tags: { name: '喫茶テスト', amenity: 'cafe' } },
+      { type: 'node', id: 8802, lat: 34.85163, lon: 135.61768, tags: { name: '食堂テスト', amenity: 'restaurant' } },
+    ]
+    renderApp()
+    await act(async () => { await loadStationFile(); await loadMunicipalities() })
+    fireEvent.click(within(screen.getByRole('region', { name: '検索サンプル' })).getByRole('button', { name: /高槻駅のカフェ/ }))
+    await screen.findByText('食堂テスト')
+    expect(screen.getByText('喫茶テスト')).toBeTruthy()
+    expect(screen.getByText('種別を「喫茶店」に絞り込みます')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByText('食堂テスト')).toBeNull(), { timeout: 5000 })
+    expect(screen.getByText('喫茶テスト')).toBeTruthy()
   }, IT_TIMEOUT)
 
   it.each([
@@ -1314,10 +1331,10 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
       setup: () => { nominatimRows = [UENO_ROW] },
     }],
     [false, {
-      title: /高槻駅周辺のカフェ/,
+      title: /高槻駅のカフェ/,
       categoryTag: 'amenity=cafe',
       wheelchairOnly: false,
-      place: 'JR高槻駅周辺',
+      place: '高槻駅',
       initialWheelchair: null,
       purposeTile: '食べる',
       // 駅サジェスト（stations.json）で解決する高槻駅の候補（点のみ、boundingbox なし）
@@ -1372,7 +1389,8 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     }
     expect(overpassCalls[0]).toContain(categoryTag)
     expect(overpassCalls[0].includes('[wheelchair=yes]')).toBe(wheelchairOnly)
-    expect(overpassCalls[0]).not.toContain('amenity=restaurant')
+    if (place === '高槻駅') expect(overpassCalls[0]).toContain('amenity=restaurant')
+    else expect(overpassCalls[0]).not.toContain('amenity=restaurant')
     await waitFor(() => {
       if (mobile) expect(tabIsCurrent('検索結果')).toBe(true)
       else expect(screen.getByTestId('pc-right-list').hidden).toBe(false)
@@ -1380,7 +1398,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
 
     // (#xx) 結果フィルタの車椅子: wheelchair-toilets サンプルのみ初期値でチェック済み
     // (折りたたみフィルタバー) 車椅子チェックは折りたたみパネル内なので先に開く
-    fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
+    if (screen.getByRole('button', { name: '条件（絞り込み）' }).getAttribute('aria-expanded') !== 'true') fireEvent.click(screen.getByRole('button', { name: '条件（絞り込み）' }))
     const wheelchairCheckbox = screen.getByRole('checkbox', { name: '車椅子' })
     expect(wheelchairCheckbox.checked).toBe(Boolean(initialWheelchair))
 
@@ -1475,7 +1493,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
       return { ok: false, status: 404, headers: new Map(), json: async () => ({}) }
     })
 
-    // 地名を入力して「地名検索」を押す。旧仕様では巨大bboxが検索エリアに設定
+    // 地名を入力して「場所検索」を押す。旧仕様では巨大bboxが検索エリアに設定
     // され、後段のcriteria検証（checkBboxSize）で弾かれたが、新仕様では
     // BBOX面積ベースの「広すぎる」ガード（isSearchAreaTooLarge: 1,000 km²以上）が
     // 地名検索段階で遮断し、検索エリアは設定されない。
@@ -1631,7 +1649,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     // 検証エラーであり通信エラーではない: 「接続エラー」ラベルが付かない
     expect(screen.queryByText(/接続エラー/)).toBeNull()
 
-    // ガイダンス文言（地名の「地名検索」または自治体選択の案内）も表示される
+    // ガイダンス文言（地名の「場所検索」または自治体選択の案内）も表示される
     expect(within(searchTab()).getByText(/「都道府県で探す」で自治体を選択してください/)).toBeTruthy()
 
     // (改行) 案内メッセージは文の区切りで改行され、3行で表示される。
@@ -1640,7 +1658,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     const lines = banner.textContent.split('\n')
     expect(lines).toHaveLength(3)
     expect(lines[0]).toBe('⚠️ 場所がまだ設定されていません。')
-    expect(lines[1]).toBe('地名・駅名を入力して「地名検索」を押すか、')
+    expect(lines[1]).toBe('地名・駅名を入力して「場所検索」を押すか、')
     expect(lines[2]).toBe('「都道府県で探す」で自治体を選択してください。')
     expect(banner.className).toContain('whitespace-pre-line')
   }, IT_TIMEOUT)
@@ -1698,11 +1716,11 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     expect(screen.getByText('3件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
-  it('地名入力で「地名検索」（geocode）の後、タイル選択+「指定した場所と種別で検索」でその範囲で検索が実行される', async () => {
+  it('地名入力で「場所検索」（geocode）の後、タイル選択+「指定した場所と種別で検索」でその範囲で検索が実行される', async () => {
     overpassElements = OVERPASS_ELEMENTS_UMEDA
     renderApp()
 
-    // 地名を入力して「地名検索」を押す（fetchモックがNominatim結果を返す → 検索エリア設定）
+    // 地名を入力して「場所検索」を押す（fetchモックがNominatim結果を返す → 検索エリア設定）
     fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
     fireEvent.click(getGeocodeButton())
     await chooseUmedaArea()
@@ -1828,32 +1846,32 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     // 「梅田」入力 → サジェストの駅候補は事業者名付きで提示される
     fireEvent.focus(input)
     fireEvent.change(input, { target: { value: '梅田' } })
-    const hankyu = await screen.findByRole('option', { name: '梅田駅（阪急電鉄）' }, { timeout: 8000 })
-    expect(screen.getByRole('option', { name: '梅田駅（阪神電気鉄道）' })).toBeTruthy()
+    const hankyu = await screen.findByRole('option', { name: '梅田駅（阪急電鉄・大阪府）' }, { timeout: 8000 })
+    expect(screen.getByRole('option', { name: '梅田駅（阪神電気鉄道・大阪府）' })).toBeTruthy()
 
     // 阪急梅田を選択 → テキストボックスの表示に事業者名が含まれる
     fireEvent.click(hankyu)
-    await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄）'), { timeout: 8000 })
+    await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄・大阪府）'), { timeout: 8000 })
 
     // 履歴の表示名にも事業者名が含まれる。保存形式は bbox 非保存の新形式
     // （座標＋自治体フラグ）。種別表示（kind）も保存される
     const saved = JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))
     expect(saved[0]).toMatchObject({
-      query: '梅田', displayName: '梅田駅（阪急電鉄）', municipality: false,
+      query: '梅田', displayName: '梅田駅（阪急電鉄・大阪府）', municipality: false,
       center: { lat: 34.7024, lon: 135.4981 }, kind: '阪急電鉄'
     })
 
-    // 事業者名付きテキストのまま「地名検索」を押しても検索を壊さない（設定済みで再geocodeしない）
+    // 事業者名付きテキストのまま「場所検索」を押しても検索を壊さない（設定済みで再geocodeしない）
     expect(geoCalls).toBe(0)
     fireEvent.click(getGeocodeButton())
-    await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄）'), { timeout: 3000 })
+    await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄・大阪府）'), { timeout: 3000 })
     expect(geoCalls).toBe(0)
 
     // 阪神梅田を選択 → 履歴で別エントリとして残る（同名でも事業者名で区別）
     fireEvent.change(input, { target: { value: '梅田' } })
-    const hanshin = await screen.findByRole('option', { name: '梅田駅（阪神電気鉄道）' }, { timeout: 8000 })
+    const hanshin = await screen.findByRole('option', { name: '梅田駅（阪神電気鉄道・大阪府）' }, { timeout: 8000 })
     fireEvent.click(hanshin)
-    await waitFor(() => expect(input.value).toBe('梅田駅（阪神電気鉄道）'), { timeout: 8000 })
+    await waitFor(() => expect(input.value).toBe('梅田駅（阪神電気鉄道・大阪府）'), { timeout: 8000 })
     await waitFor(() => expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(2), { timeout: 8000 })
 
     // 履歴表示: 事業者名で区別された2件が出る（「梅田（梅田駅…）」の二重付けなし）
@@ -1861,12 +1879,12 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     fireEvent.focus(input)
     await waitFor(() => expect(screen.getByRole('listbox', { name: '地名の候補' })).toBeTruthy(), { timeout: 8000 })
     expect(within(searchTab()).getByText('最近使った地名')).toBeTruthy()
-    expect(screen.getByRole('option', { name: '梅田駅（阪急電鉄）' })).toBeTruthy()
-    expect(screen.getByRole('option', { name: '梅田駅（阪神電気鉄道）' })).toBeTruthy()
+    expect(screen.getByRole('option', { name: '梅田駅（阪急電鉄・大阪府）' })).toBeTruthy()
+    expect(screen.getByRole('option', { name: '梅田駅（阪神電気鉄道・大阪府）' })).toBeTruthy()
 
     // 履歴から選んでも座標・範囲が維持される（保存済みbboxで再確認される）
-    fireEvent.click(screen.getByRole('option', { name: '梅田駅（阪急電鉄）' }))
-    await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄）'), { timeout: 8000 })
+    fireEvent.click(screen.getByRole('option', { name: '梅田駅（阪急電鉄・大阪府）' }))
+    await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄・大阪府）'), { timeout: 8000 })
     // 種別チップは廃止済み（design-fix-remove-labels）: 選択後も入力欄の近くには出ない
     expect(screen.queryByTestId('place-kind-chip')).toBeNull()
     expect(JSON.parse(localStorage.getItem(PLACE_HISTORY_KEY))).toHaveLength(2)
@@ -1921,7 +1939,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     const scrollIntoView = vi.fn()
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true })
     try {
-      // 地名を入力して「地名検索」で検索エリアを設定（場所のみ確定、種別は未選択）
+      // 地名を入力して「場所検索」で検索エリアを設定（場所のみ確定、種別は未選択）
       await setAreaByGeocode()
       // タイルを選択せず「指定した場所と種別で検索」 → 種別未選択エラー
       fireEvent.click(getTopSearchButton())
@@ -2084,7 +2102,7 @@ describe('(place) 場所入力欄の緑色表示（検索エリア設定成功�
     })
     renderApp()
 
-    // 場所が見つからない地名で「地名検索」
+    // 場所が見つからない地名で「場所検索」
     fireEvent.change(getPlaceInput(), { target: { value: 'zzz見つからない' } })
     fireEvent.click(getGeocodeButton())
 
@@ -2130,6 +2148,52 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     })
   }
 
+  it('富田駅をサジェストから選ぶと、所在地が入力欄に残る', async () => {
+    renderApp()
+    await loadLocalData()
+    fireEvent.focus(getPlaceInput())
+    fireEvent.change(getPlaceInput(), { target: { value: '富田' } })
+    fireEvent.click(screen.getByRole('option', { name: '富田（駅・大阪府高槻市）' }))
+    expect(getPlaceInput().value).toBe('富田（駅・大阪府高槻市）')
+  }, IT_TIMEOUT)
+
+  it('「高槻 カフェ」は候補を表示し、選ぶまで確定しない', async () => {
+    renderApp()
+    await loadLocalData()
+    fireEvent.focus(getPlaceInput())
+    fireEvent.change(getPlaceInput(), { target: { value: '高槻 カフェ' } })
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(0)
+    expect(getPlaceInput().className).not.toContain('border-green-500')
+    fireEvent.click(getGeocodeButton())
+    expect(getPlaceInput().value).toBe('高槻 カフェ')
+    fireEvent.click(screen.getAllByRole('option')[0])
+    expect(getPlaceInput().className).toContain('border-green-500')
+    expect(facilityOverpassCalls()).toHaveLength(0)
+  }, IT_TIMEOUT)
+
+  it('駅名と施設の種別を入力すると、場所と目的だけを設定する', async () => {
+    renderApp()
+    await loadLocalData()
+    fireEvent.focus(getPlaceInput())
+    fireEvent.change(getPlaceInput(), { target: { value: '高槻駅 カフェ' } })
+    expect(screen.getByRole('option', { name: /高槻/ })).toBeTruthy()
+    fireEvent.click(getGeocodeButton())
+    expect(getPlaceInput().value).toBe('高槻駅 カフェ')
+    fireEvent.click(screen.getByRole('option', { name: /高槻/ }))
+
+    expect(getPlaceInput().value).toContain('高槻')
+    expect(getPlaceInput().value).not.toContain('カフェ')
+    expect(screen.getByRole('button', { name: '食べる' }).getAttribute('aria-pressed')).toBe('true')
+    expect(tabIsCurrent('検索')).toBe(true)
+    expect(facilityOverpassCalls()).toHaveLength(0)
+
+    fireEvent.click(getTopSearchButton())
+    await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true))
+    expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
+    expect(facilityOverpassCalls()[0]).toContain('amenity=restaurant')
+    expect(facilityOverpassCalls()[0]).toContain('around:1000,34.851620,135.617670')
+  }, IT_TIMEOUT)
+
   it('店名と駅名を分けて検索し、半径を広げても店名と中心を維持する', async () => {
     overpassElements = [
       { type: 'node', id: 11, lat: 34.85078, lon: 135.618, tags: { name: 'スターバックス駅前店', amenity: 'cafe' } },
@@ -2139,7 +2203,12 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     renderApp()
     await loadLocalData()
     fireEvent.change(getPlaceInput(), { target: { value: 'スターバックス　高槻駅' } })
-    fireEvent.click(screen.getByRole('button', { name: '施設検索' }))
+    fireEvent.click(getGeocodeButton())
+    fireEvent.click(screen.getByRole('option', { name: /高槻/ }))
+    expect(getPlaceInput().className).toContain('border-green-500')
+    expect(facilityOverpassCalls()).toHaveLength(0)
+    expect(tabIsCurrent('検索')).toBe(true)
+    fireEvent.click(getTopSearchButton())
     await screen.findByText('スターバックス駅前店')
     expect(screen.queryByText('スターバックス東店')).toBeNull()
     expect(nominatimCalls).toBe(0)
@@ -2150,7 +2219,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     expect(facilityOverpassCalls().at(-1)).toContain('Starbucks')
   }, IT_TIMEOUT)
 
-  it('駅名を含む入力で「地名検索」すると Nominatim も問い合わせ、駅候補だけなら自動確定する', async () => {
+  it('駅名を含む入力で「場所検索」すると Nominatim も問い合わせ、駅候補だけなら自動確定する', async () => {
     // Nominatim・名前検索が何も返さないケース: 統合結果は駅候補だけになる
     nominatimRows = []
     renderApp()
@@ -2228,7 +2297,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     expect(getPlaceInput().value).toBe('上野公園, 文田, 東京都')
   }, IT_TIMEOUT)
 
-  it('自治体名で「地名検索」すると完全一致の範囲が確定される（Nominatim は行かない）', async () => {
+  it('自治体名で「場所検索」すると完全一致の範囲が確定される（Nominatim は行かない）', async () => {
     renderApp()
     await loadLocalData()
     // 「東山区」は自治体の完全一致（fixture に東山区あり）
@@ -2289,7 +2358,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
 
     // ラベル形式: 名称（種別）。距離は名前と分けて右寄せの別要素で表示する
     // （ユーザー指摘 2026-12-19）。距離が0mなら距離表記はない
-    expect(screen.getByRole('option', { name: /梅田駅（駅）/ })).toBeTruthy()
+    expect(screen.getByRole('option', { name: /梅田駅（駅・大阪府）/ })).toBeTruthy()
     // 地区候補: 名称部分に距離が混ざらず、距離（約100〜199m 程度）が別途出る
     const wardOption = screen.getByRole('option', { name: /梅田（地区）/ })
     expect(wardOption.textContent).not.toContain('地区・')
@@ -2358,13 +2427,13 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     fireEvent.click(screen.getByRole('option', { name: /梅田駅/ }))
 
     // エリア設定: 入力欄が緑＋候補の表示名（displayName）が入る
-    // （「地名検索」で場所が見つかったときと同じ流れ。設定文言は廃止）。
+    // （「場所検索」で場所が見つかったときと同じ流れ。設定文言は廃止）。
     // 駅（点）→ around 半径1.0km（当該点中心）の範囲が検索エリアになる
     await waitFor(() => {
       const input = getPlaceInput()
       expect(input.className).toContain('border-green-500')
     }, { timeout: 8000 })
-    expect(getPlaceInput().value).toBe('梅田駅')
+    expect(getPlaceInput().value).toBe('梅田駅（駅・大阪府）')
     // リストは閉じる
     expect(screen.queryByRole('listbox')).toBeNull()
     // 施設検索はまだ実行されていない（around:5000 の周辺取得クエリは別物）
@@ -2391,7 +2460,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     expect(screen.queryByRole('heading', { name: /テスト書店/ })).toBeNull()
   }, IT_TIMEOUT)
 
-  it('「地名検索」で候補が複数（2件以上）だと候補リスト＋「候補が複数あります。選んでください。」を表示し、施設検索は実行されない', async () => {
+  it('「場所検索」で候補が複数（2件以上）だと候補リスト＋「候補が複数あります。選んでください。」を表示し、施設検索は実行されない', async () => {
     nominatimRows = [KAGOSHI_UEMACHI_ROW, OSAKA_UEMACHI_ROW]
     renderApp()
     fireEvent.change(getPlaceInput(), { target: { value: '上本町' } })
@@ -2402,7 +2471,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     expect(screen.queryByRole('listbox')).toBeNull()
     expect(nominatimCalls).toBe(0)
 
-    // 「地名検索」: 1件目を勝手に選ばず、複数候補の提示にする
+    // 「場所検索」: 1件目を勝手に選ばず、複数候補の提示にする
     fireEvent.click(getGeocodeButton())
     await waitFor(() => {
       expect(screen.getByText(/候補が複数あります/)).toBeTruthy()
@@ -2447,7 +2516,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     await new Promise((r) => setTimeout(r, 300))
     expect(nominatimCalls).toBe(0)
 
-    // 「地名検索」: Nominatim（1件）と名前検索（2件）を統合して複数候補を提示する
+    // 「場所検索」: Nominatim（1件）と名前検索（2件）を統合して複数候補を提示する
     fireEvent.click(getGeocodeButton())
     await waitFor(() => {
       expect(screen.getByText(/候補が複数あります/)).toBeTruthy()
@@ -2467,7 +2536,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     renderApp()
     fireEvent.change(getPlaceInput(), { target: { value: '上本町' } })
 
-    // 「地名検索」→ 複数候補の提示 → 鹿児島市側の候補をタップ
+    // 「場所検索」→ 複数候補の提示 → 鹿児島市側の候補をタップ
     fireEvent.click(getGeocodeButton())
     await waitFor(() => {
       expect(screen.getByText(/候補が複数あります/)).toBeTruthy()
@@ -2494,13 +2563,13 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
   }, IT_TIMEOUT)
 
-  it('「地名検索」の問い合わせ中に入力欄右端にスピナーが表示され、完了で消える（入力は無効化されない）', async () => {
+  it('「場所検索」の問い合わせ中に入力欄右端にスピナーが表示され、完了で消える（入力は無効化されない）', async () => {
     renderApp()
     // Nominatim の fetch を未解決に保つ（リクエストを実際に Pending 状態にする）
     nominatimDeferred = createDeferred()
 
     const input = getPlaceInput()
-    // 地名を入力して「地名検索」を押す → Nominatim リクエスト開始でスピナー表示
+    // 地名を入力して「場所検索」を押す → Nominatim リクエスト開始でスピナー表示
     fireEvent.change(input, { target: { value: '梅田' } })
     fireEvent.click(getGeocodeButton())
 
@@ -2514,7 +2583,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     expect(inputDuring.disabled).toBe(false)
     // 右パディングが広がっている（スピナーと消去ボタンのスペースを確保）
     expect(inputDuring.className).toContain('pr-16')
-    // 「地名検索」ボタン自体は問い合わせ中なので無効化される
+    // 「場所検索」ボタン自体は問い合わせ中なので無効化される
     expect(getGeocodeButton().disabled).toBe(true)
 
     // リクエスト完了 → スピナー消滅。駅と地名の候補から範囲を選ぶ。

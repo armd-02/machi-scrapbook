@@ -222,26 +222,27 @@ describe('公開マップのURLをコピー', () => {
     expect(writeText).not.toHaveBeenCalled()
   })
 
-  it('「すべて」選択中も有効で、冊子一覧のURL（book_keyなし・useridのみ）をコピーする', async () => {
+  it('以前の「すべて」の保存設定はデフォルト冊子に戻り、その公開URLをコピーする', async () => {
     const writeText = mockClipboard()
     localStorage.setItem(CMM_LAST_USERID_KEY, JSON.stringify('user1'))
     seedBooks([
       { id: 'default', name: 'デフォルト', createdAt: '2026-01-01T00:00:00Z', public: true },
       { id: 'sb_park', name: '公園', public: false },
     ])
-    renderSection()
-    // 「すべて」に切り替える。公開冊子があるのでボタンは有効
-    selectBook('all')
-    expect(copyButton().disabled).toBe(false)
+    localStorage.setItem('machi-memocho-book-filter', 'all')
+    render(<SectionHarness />)
+    expect(bookSelect().value).toBe('default')
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
     fireEvent.click(copyButton())
     await screen.findByText('公開マップのURLをコピーしました')
     const url = new URL(writeText.mock.calls.at(-1)[0])
+    const selected = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY)).find(book => book.id === 'default')
     expect(url.searchParams.get('userid')).toBe('user1')
-    expect(url.searchParams.has('book_key')).toBe(false)
+    expect(url.searchParams.get('book_key')).toBe(selected.bookKey)
     expect(url.searchParams.has('book')).toBe(false)
   })
 
-  it('非公開冊子からすべてに戻すと、冊子一覧のURL（book_keyなし・useridのみ）をコピーする', async () => {
+  it('非公開冊子から公開冊子に戻すと、選択した冊子のURLをコピーする', async () => {
     const writeText = mockClipboard()
     localStorage.setItem(CMM_LAST_USERID_KEY, JSON.stringify('user1'))
     seedBooks([
@@ -250,20 +251,19 @@ describe('公開マップのURLをコピー', () => {
     ])
     renderSection()
     selectBook('sb_park')
-    // 同期ボタンは操作行にあり全公開冊子が対象なので、非公開冊子選択中でも有効のまま
     expect(syncButton().disabled).toBe(false)
-    selectBook('all')
-
-    expect(copyButton().disabled).toBe(false)
+    expect(screen.queryByRole('button', { name: '公開マップのURLをコピー' })).toBeNull()
+    selectBook('default')
     fireEvent.click(copyButton())
     await screen.findByText('公開マップのURLをコピーしました')
     const url = new URL(writeText.mock.calls.at(-1)[0])
+    const selected = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY)).find(book => book.id === 'default')
     expect(url.searchParams.get('userid')).toBe('user1')
-    expect(url.searchParams.has('book_key')).toBe(false)
+    expect(url.searchParams.get('book_key')).toBe(selected.bookKey)
     expect(url.searchParams.has('book')).toBe(false)
   })
 
-  it('非公開冊子からすべてに戻して、冊子一覧のURLを開く', async () => {
+  it('非公開冊子から公開冊子に戻して、選択した冊子の公開マップを開く', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
     localStorage.setItem(CMM_LAST_SYNC_KEY, JSON.stringify('2026-01-18T14:32:00Z'))
     localStorage.setItem(CMM_LAST_USERID_KEY, JSON.stringify('user1'))
@@ -273,17 +273,17 @@ describe('公開マップのURLをコピー', () => {
     ])
     renderSection()
     selectBook('sb_park')
-    // 同期ボタンは操作行にあり選択中の冊子に依存しない（sync-button-scrapbook）
     expect(syncButton().disabled).toBe(false)
-    selectBook('all')
-
+    expect(screen.queryByRole('button', { name: '自分の公開マップを開く' })).toBeNull()
+    selectBook('default')
     const open = screen.getByRole('button', { name: '自分の公開マップを開く' })
     expect(open.disabled).toBe(false)
     fireEvent.click(open)
     expect(openSpy).toHaveBeenCalledTimes(1)
     const url = new URL(openSpy.mock.calls.at(-1)[0])
+    const selected = JSON.parse(localStorage.getItem(SCRAPBOOKS_STORAGE_KEY)).find(book => book.id === 'default')
     expect(url.searchParams.get('userid')).toBe('user1')
-    expect(url.searchParams.has('book_key')).toBe(false)
+    expect(url.searchParams.get('book_key')).toBe(selected.bookKey)
     expect(url.searchParams.has('book')).toBe(false)
   })
 })

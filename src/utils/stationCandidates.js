@@ -24,6 +24,24 @@
 
 import { haversineKm, MAX_NEARBY_SUGGEST } from './nearbyCandidates'
 
+// 駅データに住所がないため、確認済みの所在地だけ個別に補う。
+const KNOWN_STATION_REGIONS = [
+  { name: '富田', lat: 34.83512, lon: 135.5926, prefecture: '大阪府', city: '高槻市' },
+]
+
+export function withStationRegion(station, municipalities) {
+  if (!['駅', '路面電車', 'ケーブルカー'].includes(station.kind) || station.prefecture || station.city) return station
+  const known = KNOWN_STATION_REGIONS.find(item => item.name === station.name &&
+    haversineKm(item.lat, item.lon, station.lat, station.lon) < 0.1)
+  if (known) return { ...station, prefecture: known.prefecture, city: known.city }
+  const matches = (municipalities || []).filter(({ bbox }) => bbox &&
+    station.lat >= bbox.south && station.lat <= bbox.north &&
+    station.lon >= bbox.west && station.lon <= bbox.east)
+  if (matches.length === 1) return { ...station, prefecture: matches[0].prefecture, city: matches[0].name }
+  const prefectures = [...new Set(matches.map(item => item.prefecture).filter(Boolean))]
+  return prefectures.length === 1 ? { ...station, prefecture: prefectures[0] } : station
+}
+
 // stations.json の種別コード → 候補の kind ラベル
 export const STATION_KIND_LABELS = {
   0: '駅',

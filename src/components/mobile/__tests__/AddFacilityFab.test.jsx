@@ -35,7 +35,7 @@ describe('AddFacilityFab: 右下＋ボタン（FAB）共通コンポーネント
     expect(cls).toContain('border-2')
     expect(cls).toContain('border-primary-800')
     // 丸型・右下固定
-    expect(cls).toContain('rounded-full')
+    expect(cls).toContain('rounded-md')
     expect(cls).toContain('absolute')
     expect(cls).toContain('right-4')
     expect(cls).toContain('bottom-4')

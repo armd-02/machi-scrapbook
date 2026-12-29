@@ -15,11 +15,11 @@ import { calculateBboxAreaKm2, MAX_SEARCH_AREA_KM2 } from '../../../utils/geo'
  * 以上で「広すぎる」とし、国・外国の州・都道府県などの広すぎる範囲を
  * すべてこの判定でカバーする。
  *
- * - 都道府県サイズの候補（大阪府・約25,800 km²）: 「地名検索」でエラー表示され、
+ * - 都道府県サイズの候補（大阪府・約25,800 km²）: 「場所検索」でエラー表示され、
  *   検索エリアは設定されず Overpass へのリクエストが行かない
- * - 国サイズの候補（日本・約263万 km²）: 「地名検索」で同様にエラー表示、
+ * - 国サイズの候補（日本・約263万 km²）: 「場所検索」で同様にエラー表示、
  *   Overpass へのリクエストなし
- * - 市サイズの候補（約225 km²）: 「地名検索」で検索エリアが通常どおり設定され、
+ * - 市サイズの候補（約225 km²）: 「場所検索」で検索エリアが通常どおり設定され、
  *   「指定した場所と種別で検索」で施設検索が実行される
  *
  * 市区町村の例外: 市区町村レベルの行政区域は大きさによらずガードの対象外
@@ -237,9 +237,9 @@ function getTopSearchButton() {
   return within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: '指定した場所と種別で検索' })
 }
 
-// 地名入力欄の右の「地名検索」ボタン（「どこで探すか」セクション内にスコープ）
+// 地名入力欄の右の「場所検索」ボタン（「どこで探すか」セクション内にスコープ）
 function getGeocodeButton() {
-  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '地名検索' })
+  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })
 }
 
 // (#63) 施設検索の Overpass クエリを集計する。地名検索（geocode）は常に全国名前検索
@@ -291,11 +291,11 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(calculateBboxAreaKm2(CITY_BBOX)).toBeLessThan(MAX_SEARCH_AREA_KM2)
   })
 
-  it('都道府県サイズの候補（大阪府）で「地名検索」を押すとエラーが表示され、検索エリアが設定されず Overpass へリクエストが行かない', async () => {
+  it('都道府県サイズの候補（大阪府）で「場所検索」を押すとエラーが表示され、検索エリアが設定されず Overpass へリクエストが行かない', async () => {
     renderApp()
     await waitForMuniDataLoaded()
 
-    // 「大阪府」と入力 → 「地名検索」（Nominatim ジオコード）
+    // 「大阪府」と入力 → 「場所検索」（Nominatim ジオコード）
     fireEvent.change(getPlaceInput(), { target: { value: '大阪府' } })
     fireEvent.click(getGeocodeButton())
 
@@ -316,11 +316,11 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(tabIsCurrent('検索')).toBe(true)
   }, IT_TIMEOUT)
 
-  it('都道府県サイズの候補（大阪府）で「地名検索」すると「広すぎる」エラーになり、続けて「指定した場所と種別で検索」を押しても施設検索のクエリは発行されない', async () => {
+  it('都道府県サイズの候補（大阪府）で「場所検索」すると「広すぎる」エラーになり、続けて「指定した場所と種別で検索」を押しても施設検索のクエリは発行されない', async () => {
     renderApp()
     await waitForMuniDataLoaded()
 
-    // タイル選択 → 地名入力 → 「地名検索」
+    // タイル選択 → 地名入力 → 「場所検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: '大阪府' } })
     fireEvent.click(getGeocodeButton())
@@ -346,7 +346,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(facilityOverpassCalls()).toHaveLength(0)
   }, IT_TIMEOUT)
 
-  it('国サイズの候補（日本）で「地名検索」を押しても施設検索のクエリは発行されず、「広すぎる」エラーになる', async () => {
+  it('国サイズの候補（日本）で「場所検索」を押しても施設検索のクエリは発行されず、「広すぎる」エラーになる', async () => {
     nominatimRows = [JAPAN_ROW]
     renderApp()
     await waitForMuniDataLoaded()
@@ -369,14 +369,14 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(tabIsCurrent('検索')).toBe(true)
   }, IT_TIMEOUT)
 
-  it('市区町村の例外: 大きな市（高山市相当・面積1,000 km²超）で「地名検索」するとエラーにならず検索エリアが設定され、施設検索のクエリが発行される', async () => {
+  it('市区町村の例外: 大きな市（高山市相当・面積1,000 km²超）で「場所検索」するとエラーにならず検索エリアが設定され、施設検索のクエリが発行される', async () => {
     nominatimRows = [TAKAYAMA_CITY_ROW]
     // 高山市のBBOX内にある検索結果要素（filterByBbox で範囲内のみ表示される）
     overpassElements = [{ type: 'node', id: 6001, lat: 36.15, lon: 137.2, tags: { name: '高山市珈琲店', amenity: 'cafe' } }]
     renderApp()
     await waitForMuniDataLoaded()
 
-    // タイル選択 → 「高山市」と入力 → 「地名検索」
+    // タイル選択 → 「高山市」と入力 → 「場所検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
     fireEvent.click(getGeocodeButton())
@@ -403,14 +403,14 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(screen.getByText('1件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
-  it('市区町村の例外: 大きな市（高山市相当・面積1,000 km²超）で「地名検索」を押してもエラーにならず施設検索のクエリが発行される', async () => {
+  it('市区町村の例外: 大きな市（高山市相当・面積1,000 km²超）で「場所検索」を押してもエラーにならず施設検索のクエリが発行される', async () => {
     nominatimRows = [TAKAYAMA_CITY_ROW]
     // 高山市のBBOX内にある検索結果要素（filterByBbox で範囲内のみ表示される）
     overpassElements = [{ type: 'node', id: 6001, lat: 36.15, lon: 137.2, tags: { name: '高山市珈琲店', amenity: 'cafe' } }]
     renderApp()
     await waitForMuniDataLoaded()
 
-    // タイル選択 → 地名入力 → 「地名検索」
+    // タイル選択 → 地名入力 → 「場所検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
     fireEvent.click(getGeocodeButton())
@@ -435,14 +435,14 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     expect(screen.getByText('1件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
-  it('市区町村の例外: 「地名検索」の複数候補のうち大きな市（高山市相当）を選んでもエラーにならず検索エリアが設定される', async () => {
+  it('市区町村の例外: 「場所検索」の複数候補のうち大きな市（高山市相当）を選んでもエラーにならず検索エリアが設定される', async () => {
     // 高山市と、その市内にある高山駅の2候補（駅の表示名に「高山市」を
     // 含むため検索語と関係する候補として残る）。高山市はガードの例外（city）
     nominatimRows = [TAKAYAMA_CITY_ROW, TAKAYAMA_STATION_ROW]
     renderApp()
     await waitForMuniDataLoaded()
 
-    // 「高山市」と入力 → 「地名検索」: 2候補 → リストを提示（1件目を勝手に選ばない）
+    // 「高山市」と入力 → 「場所検索」: 2候補 → リストを提示（1件目を勝手に選ばない）
     fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
     fireEvent.click(getGeocodeButton())
 
@@ -476,7 +476,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     renderApp()
     await waitForMuniDataLoaded()
 
-    // タイル選択 → 地名入力 → 「地名検索」
+    // タイル選択 → 地名入力 → 「場所検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: 'テスト市' } })
     fireEvent.click(getGeocodeButton())

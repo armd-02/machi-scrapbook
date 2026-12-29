@@ -16,7 +16,7 @@
  * - タイルの下に「検索する」ボタン: 押下（または場所入力欄で Enter）で初めて
  *   施設検索が実行される（成功でリストタブへ自動切替）。
  *
- * 「地名検索」押下時の流れ（親の handleGeocodePlace で実行）:
+ * 「場所検索」押下時の流れ（親の handleGeocodePlace で実行）:
  * ① 入力した地名を Nominatim でジオコードする（1リクエスト/秒の制限）。
  *    現在位置が取得できていれば viewbox（現在地中心 ±0.15度）を付けて
  *    近傍の結果を優先する。bounded=1 は付けない。
@@ -28,7 +28,7 @@
  * 「指定した場所と種別で検索」押下時の流れ（親の handleTopSearch で実行）:
  * ① ジオコードは行わない。「設定済みの検索エリア＋選ばれたタイル」で
  *    施設検索を実行するだけ。
- * ② エリアが未設定なら検索せず、「先に場所を指定してください（「地名検索」
+ * ② エリアが未設定なら検索せず、「先に場所を指定してください（「場所検索」
  *    か「都道府県で探す」で）」趣旨の案内を出す。
  * ③ タイル（種別）が選ばれていなければ検索せず「種別を選んでください」
  *    趣旨の案内を出す。
@@ -40,7 +40,7 @@
  * - 周辺キャッシュ（入力欄フォーカス時に現在位置から5km圏内の駅・地区・
  *   大きな公園を Overpass で1回取得した結果）の名前部分一致
  *
- * 検索範囲は「設定済みの検索エリア」（state.bbox）。「地名検索」での
+ * 検索範囲は「設定済みの検索エリア」（state.bbox）。「場所検索」での
  * geocode または「都道府県で探す」での自治体選択で設定される。
  * トップ画面には地図を描画しない（#63）。地図は親（MobileSearchTab）
  * が常時マウントした単一インスタンスとして保持し、「地図で検索」タブが
@@ -80,9 +80,9 @@ export function QuickTopIntro() {
 }
 
 /**
- * 場所指定: 地名・駅名を入力し、「地名検索」を押すと geocode → 検索エリア確定 が実行される。
+ * 場所指定: 地名・駅名を入力し、「場所検索」を押すと geocode → 検索エリア確定 が実行される。
  *
- * 入力欄の右に「地名検索」ボタンを置く（onGeocode を渡した場合）: 押下（または
+ * 入力欄の右に「場所検索」ボタンを置く（onGeocode を渡した場合）: 押下（または
  * 入力欄で Enter）で Nominatim ジオコードを実行し、検索エリアを設定する。
  * 施設検索は目的タイルの下にある「指定した場所と種別で検索」ボタンで行う。
  *
@@ -91,11 +91,11 @@ export function QuickTopIntro() {
  *
  * @param {string} placeQuery 場所入力値（親が管理: 切替時に状態を保持）
  * @param {(value: string) => void} onPlaceQueryChange
- * @param {(() => void) | null} onGeocode 「地名検索」実行（親で Nominatim
+ * @param {(() => void) | null} onGeocode 「場所検索」実行（親で Nominatim
  *   ジオコード→検索エリア設定）。入力欄で Enter を押したときにも呼ばれる
  * @param {(() => void) | null} onFocus 地名入力欄のフォーカス時（親で周辺
  *   候補の取得を起動）
- * @param {boolean} [geocodeDisabled] 「地名検索」ボタンを無効化（ジオコード実行中等）
+ * @param {boolean} [geocodeDisabled] 「場所検索」ボタンを無効化（ジオコード実行中等）
  * @param {string | null} searchError 地名検索エラー
  * @param {string | null} [stationError] 駅ファイル（stations.json）の読み込み
  *   失敗エラー。場所入力まわりに通信エラーとして表示（駅候補は出ない）
@@ -118,7 +118,7 @@ export function QuickTopIntro() {
  *   指定した場合、removable フラグ付きの候補行（履歴）の右側に×ボタンが出る。
  *   押下でその履歴だけが削除される（地名選択は発火しない）。
  * @param {(() => void) | null} [onUseCurrentLocation] 「現在地付近」ボタン（入力欄の
- *   右・「地名検索」ボタンの隣、アイコンのみ）の押下。指定した場合にのみ表示。
+ *   右・「場所検索」ボタンの隣、アイコンのみ）の押下。指定した場合にのみ表示。
  *   押下で現在位置を確定した場所（表示名「現在地付近」）として設定する（親で処理）。
  * @param {boolean} [locating] 現在位置取得中。「現在地付近」ボタンを無効化し
  *   ボタン内をスピナーにする。
@@ -144,10 +144,9 @@ export function QuickTopPlaceInput({
   locating = false,
   highlight = false,
   // (#59) 同一ブロックを複数タブで描画する際（検索タブ/その他タブ）に id を衝突させない
-  compound = false,
   id = 'quick-place-input'
 }) {
-  // 入力欄で Enter を押した場合は「地名検索」ボタンと同じ動作（ジオコード実行）
+  // 入力欄で Enter を押した場合は「場所検索」ボタンと同じ動作（ジオコード実行）
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && onGeocode && !disabled && !geocodeDisabled) {
       e.preventDefault()
@@ -179,7 +178,7 @@ export function QuickTopPlaceInput({
           onChange={onPlaceQueryChange}
           onKeyDown={handleKeyDown}
           onFocus={onFocus}
-          geocodeLabel={compound ? '施設検索' : '地名検索'}
+          geocodeLabel="場所検索"
           onGeocode={onGeocode}
           placeholder="地名・駅名（例: 大阪駅）"
           disabled={disabled}
@@ -281,11 +280,12 @@ export function QuickTopTiles({
 export const SEARCH_TEMPLATES = [
   {
     id: 'station-cafe',
-    category: 'cafe',
-    label: '高槻駅周辺のカフェ',
-    description: 'JR高槻駅のすぐ近くで探す',
+    purpose: '食べる',
+    label: '高槻駅のカフェ',
+    description: '高槻駅周辺で喫茶店を探す',
     icon: '☕',
-    place: 'JR高槻駅周辺',
+    place: '高槻駅',
+    resultCategory: '喫茶店',
     // (#xx) 場所は「駅サジェスト」の候補名で指定する（point・boundingbox の保持を廃止）。
     // 検索実行時に stations.json の「高槻」駅候補を解決し、地名検索と同じ経路
     // （searchAreaFromGeocode）で検索範囲を導出する。
@@ -298,7 +298,7 @@ export const SEARCH_TEMPLATES = [
     description: '上野公園周辺で対応の登録があるトイレを探す',
     icon: '♿',
     place: '上野公園周辺',
-    // (#xx) 場所は「地名検索」の候補名で指定する（point・boundingbox の保持を廃止）。
+    // (#xx) 場所は「場所検索」の候補名で指定する（point・boundingbox の保持を廃止）。
     // 検索実行時に Nominatim（geocodeCandidates）で「上野公園」の候補を解決し、
     // 地名検索と同じ経路（searchAreaFromGeocode）で検索範囲を導出する。
     location: { kind: 'geocode', name: '上野公園' },

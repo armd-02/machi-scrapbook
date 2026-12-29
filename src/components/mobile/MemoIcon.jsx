@@ -9,7 +9,7 @@ import React from 'react'
 const paths = {
   bookAdd: 'M4 19V5a2 2 0 0 1 2-2h12v6M4 19a2 2 0 0 1 2-2h5M4 19a2 2 0 0 0 2 2h6M8 3v14m6-2h8m-4-4v8',
   share: 'M8 11l8-5M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
-  sync: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
+  sync: 'M20 4v5h-5M4 10a8 8 0 0 1 13.7-4L20 9M4 20v-5h5M20 14a8 8 0 0 1-13.7 4L4 15',
   map: 'm3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15',
   filter: 'M3 4h18l-7 8v6l-4 2v-8z',
   select: 'M14 4H4v16h16v-9M8 11l4 4L21 4',

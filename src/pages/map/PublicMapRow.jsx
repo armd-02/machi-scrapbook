@@ -25,7 +25,7 @@ import FacilityCornerIcons from '../../components/FacilityCornerIcons'
  *   - 写真／地図サムネイルはカード右側の固定幅（118px・全高）の帯
  *     （アプリ側の showMapThumb レイアウトと同じ位置・サイズ感）
  * 写真の取得経路もアプリ側と同じ useFacilityThumbnail
- * （image / wikimedia_commons / wikidata P18 / wikipedia → 地図サムネイル）。
+ * （wikimedia_commons / wikidata P18 / wikipedia → 地図サムネイル）。
  * カードが表示領域に入ると遅延読み込みする。
  */
 export function PublicMapRow({ item, onSelect, selected = false }) {
@@ -96,11 +96,7 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
                 </p>
               )}
               {/* (book-name-header) 冊子名は行に表示しない（ヘッダーに集約・ユーザー指摘 2026-12-21）
-              {/* (facility-info-unify) 連絡先行: 電話・Webサイト 🌐 リンクは
-                  「施設情報」の開閉に関係なく常時表示（アプリ側の compact
-                  カードと同じ）。施設情報は開閉内の FacilityInfoRows に統一
-                  （種別・住所・営業時間・カテゴリ項目・Wikidata・OSM ID・
-                  写真出典など。アプリ側の施設カードと同一の定義） */}
+              {/* 連絡先はアプリ側の施設カードと同じく表面に最大2件表示する。 */}
               <FacilityContactRows result={item} />
               {/* (public-map-info-open) 「施設情報」はタップでのみ開閉する。
                   開閉ボタンは右下の設備チップ列（FacilityCornerIcons の
@@ -108,7 +104,10 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
                   開くとアプリ側カードと同じ全項目の施設情報が表示される
                   （種別行は常にあるため、空セクションになることはない） */}
               {detailsOpen && (
-                <FacilityInfoRows result={item} photo={activePhoto} />
+                <>
+                  <FacilityContactRows result={item} overflow />
+                  <FacilityInfoRows result={item} photo={activePhoto} showEquipmentDetails />
+                </>
               )}
               {/* 追加・削除ボタンは置かない（実機指示 2026-12-12） */}
             </div>
@@ -134,14 +133,12 @@ export function PublicMapRow({ item, onSelect, selected = false }) {
           Wi-Fi マーク（design-fix-wifi-icon: SVG・design-fix-chip-labels:
           有りが「有」／無りが「無」・未記録は非表示）・車椅子 ♿ を同じデザインの
           チップで並べる。施設情報を開かなくても見える。
-          (official-site-chip) 🌐＋「公式」リンクチップも同じ列末尾に並べる。
           (facility-info-button-smaller) 選択行では「施設情報」開閉ボタンを
           同じサイズ・余白のチップとして列末尾に並べる（未選択行は従来どおり
           ボタン非表示）。タップ領域44px（疑似要素 .tap-44）で維持 */}
       <FacilityCornerIcons
         tags={tags}
         compact
-        site
         action={selected ? (
           <FacilityInfoToggle
             open={detailsOpen}

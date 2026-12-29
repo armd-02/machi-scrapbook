@@ -431,8 +431,15 @@ export function initialCategoryFilterForPurpose(purposeName, results) {
   const excludedIds = INITIAL_CATEGORY_EXCLUSIONS[purposeName]
   if (!excludedIds || excludedIds.length === 0) return null
   const excludedLabels = new Set(excludedIds.map((id) => categoryTypeLabel(id)).filter(Boolean))
-  if (excludedLabels.size === 0) return null
-  const labels = new Set((results || []).map((r) => facilityTypeLabel(r)))
+  const labels = new Set()
+  for (const result of results || []) {
+    const label = facilityTypeLabel(result)
+    labels.add(label)
+    // 取扱品によって別ラベルになる自販機も、OSM の基本タグで判定する。
+    if (purposeName === '買う' && result?.tags?.amenity === 'vending_machine') {
+      excludedLabels.add(label)
+    }
+  }
   // 除外対象のラベルが結果に無い場合は除外不要（フィルタをセットしない）
   if (![...excludedLabels].some((label) => labels.has(label))) return null
   return [...labels].filter((label) => !excludedLabels.has(label))
@@ -491,7 +498,14 @@ function genreTokens(item, key) {
   return raw.split(';').map((value) => value.trim().toLowerCase()).filter(Boolean)
 }
 
+const UNREGISTERED_GENRE = 'unregistered'
+
+function genreValues(item) {
+  return GENRE_GROUPS.flatMap(({ key }) => genreTokens(item, key).map((token) => `${key}:${token}`))
+}
+
 export function genreLabelOf(value) {
+  if (value === UNREGISTERED_GENRE) return 'ジャンル未登録'
   const separator = value.indexOf(':')
   const key = value.slice(0, separator)
   const token = value.slice(separator + 1)
@@ -500,19 +514,29 @@ export function genreLabelOf(value) {
 }
 
 export function genreFacetGroups(items) {
-  return GENRE_GROUPS.map(({ key, label }) => {
-    const counts = new Map()
-    for (const item of items) {
-      for (const token of new Set(genreTokens(item, key))) {
-        counts.set(token, (counts.get(token) ?? 0) + 1)
-      }
+  const counts = new Map()
+  let unregisteredCount = 0
+  for (const item of items) {
+    const values = new Set(genreValues(item))
+    if (values.size === 0) unregisteredCount += 1
+    for (const value of values) {
+      counts.set(value, (counts.get(value) ?? 0) + 1)
     }
-    const facets = Array.from(counts, ([token, count]) => {
-      const value = `${key}:${token}`
-      return { value, count, label: genreLabelOf(value) }
-    }).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ja'))
+  }
+  const groups = GENRE_GROUPS.map(({ key, label }) => {
+    const facets = [...counts]
+      .filter(([value]) => value.startsWith(`${key}:`))
+      .map(([value, count]) => ({ value, count, label: genreLabelOf(value) }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ja'))
     return { key, label, facets }
   }).filter(({ facets }) => facets.length > 0)
+  if (groups.length > 0 && unregisteredCount > 0) {
+    groups.push({
+      key: UNREGISTERED_GENRE,
+      facets: [{ value: UNREGISTERED_GENRE, count: unregisteredCount, label: genreLabelOf(UNREGISTERED_GENRE) }],
+    })
+  }
+  return groups
 }
 
 export function hasActiveFilters(filters) {
@@ -589,9 +613,10 @@ export function applyResultFilters(results, filters) {
 
   if (Array.isArray(f.genres)) {
     const selected = new Set(f.genres)
-    out = out.filter((item) => GENRE_GROUPS.some(({ key }) =>
-      genreTokens(item, key).some((token) => selected.has(`${key}:${token}`))
-    ))
+    out = out.filter((item) => {
+      const values = genreValues(item)
+      return values.length === 0 ? selected.has(UNREGISTERED_GENRE) : values.some((value) => selected.has(value))
+    })
   }
 
   // 一覧・まちメモ帳共通: WiFi / 電源 / 車椅子 / ★評価

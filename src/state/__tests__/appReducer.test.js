@@ -167,10 +167,11 @@ describe('データ取得後の目的ミラー (#44)', () => {
 })
 
 describe('SET_RESULTS: 目的ごとの初期種別フィルタ（#xx「買う」は自販機を除く）', () => {
-  it('「買う」の検索完了で、自販機を除いた初期catFilterが設定される', () => {
+  it('「買う」の検索完了で、取扱品別の自販機も初期catFilterから除外する', () => {
     const results = [
       { type: 'node', id: 1, tags: { shop: 'convenience' } },
-      { type: 'node', id: 2, tags: { amenity: 'vending_machine' } }
+      { type: 'node', id: 2, tags: { amenity: 'vending_machine', vending: 'drinks' } },
+      { type: 'node', id: 3, tags: { amenity: 'vending_machine', vending: 'cigarettes' } }
     ]
     let s = mapState()
     s = appReducer(s, { type: 'SET_SIMPLE_SEARCH', payload: { purpose: '買う' } })

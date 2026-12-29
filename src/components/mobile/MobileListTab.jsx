@@ -1,15 +1,16 @@
-import { BookPickerButton, BookPickerList, useBookPicker } from './BookPicker'
+import { useBookPicker } from './BookPicker'
+import BookToolbar from './BookToolbar'
 import { NewBookDialog } from './BookThemePicker'
 import { bookTheme } from '../../utils/bookThemes'
 import OperationNotice, { useOperationNotice } from '../OperationNotice'
 import { compoundCriteria } from '../../utils/compoundSearch'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useApp } from '../../context/AppContext'
 import { applyResultFilters, hasActiveFilters, genreLabelOf, cuisineLabelOf } from '../../utils/resultFilters'
 import MobileFacilityCard, { FacilityCardCheckbox } from './MobileFacilityCard'
-import MemoIcon from './MemoIcon'
 import CollapsibleResultsMap from './CollapsibleResultsMap'
-import WorkspaceToolPanel from './WorkspaceToolPanel'
+import MemoIcon from './MemoIcon'
 import WorkspaceFilters from './WorkspaceFilters'
 import WorkspaceHeading from './WorkspaceHeading'
 import BarrierFreeLegend from '../BarrierFreeLegend'
@@ -23,11 +24,12 @@ import { ATTRIBUTE_LABELS } from '../../utils/statistics'
 import { barrierFreeTypeLabel, tactileStatus, lengthLabel, signalLabels, barrierFreeGroup, isFootwayWay } from '../../utils/barrierFreeResults'
 import { bundleSidewalkWays } from '../../utils/barrierFreeBundles'
 import BarrierFreeBundleCard from './BarrierFreeBundleCard'
-import { facilityName, hasFacilityName } from '../../utils/facilityLabels'
+import { facilityName, hasFacilityName, facilityTypeLabel } from '../../utils/facilityLabels'
 import { kerbDetailLabel } from '../../utils/barrierFree'
 import { barrierFreeToMapGeoJSON } from '../../utils/barrierFreeGeoJSON'
 import { useCardListSnap } from '../../hooks/useCardListSnap'
 import { useFacilityMapSelection } from '../../hooks/useFacilityMapSelection'
+import { useIsMobile } from '../../hooks/useIsMobile'
 import { useScrapbooks } from '../../hooks/useScrapbooks'
 import BookEditForm from './BookEditForm'
 import LocalFacilityAddPanel from './LocalFacilityAddPanel'
@@ -36,15 +38,15 @@ import { isValidBbox } from '../../utils/searchBbox'
 import { searchCenterOf } from '../../utils/geo'
 import { haversineKm } from '../../utils/nearbyCandidates'
 import { useRegistrationBook } from '../../hooks/useRegistrationBook'
-import { isLastSaveOk, useMemocho } from '../../hooks/useMemocho'
-import { memochoKeyOf } from '../../utils/memocho'
+import { getMemochoStoreItems, isLastSaveOk, useMemocho } from '../../hooks/useMemocho'
+import { memochoKeyOf, isLocalFacility } from '../../utils/memocho'
+import { submitLocalFacility } from '../../utils/guildIntake'
 import { useSearch } from '../../hooks/useSearch'
 import { buildSearchCriteria } from '../../utils/searchCriteria'
 import { DEFAULT_BOOK_NAME, DEFAULT_BOOK_ID, MAX_BOOKS, normalizeBookId } from '../../utils/scrapbooks'
 import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
 // (registration-sync-flow-review) 手動同期（公開地図へ反映）: スクラップブック画面と同じフロー
 import { useCmmSync } from '../../hooks/useCmmSync'
-import { useUnsyncedFlag } from '../../hooks/useUnsyncedFlag'
 import { getCmmOsmSession, startCmmOsmLogin } from '../../utils/cmmOsmSession'
 
 /**
@@ -61,6 +63,23 @@ import { getCmmOsmSession, startCmmOsmLogin } from '../../utils/cmmOsmSession'
 
 const MAX_CARDS = 2000
 const BOOK_GUIDE_KEY = 'machi-registration-guide-done-v1'
+const PENDING_FACILITIES_KEY = 'machi-pending-facilities-v1'
+
+function readPendingFacilities() {
+  try {
+    const items = JSON.parse(sessionStorage.getItem(PENDING_FACILITIES_KEY) || '[]')
+    const savedKeys = new Set(getMemochoStoreItems().map(memochoKeyOf))
+    return Array.isArray(items) ? items.filter(item => isLocalFacility(item) && !savedKeys.has(memochoKeyOf(item))) : []
+  } catch { return [] }
+}
+
+function writePendingFacilities(items) {
+  try {
+    if (items.length) sessionStorage.setItem(PENDING_FACILITIES_KEY, JSON.stringify(items))
+    else sessionStorage.removeItem(PENDING_FACILITIES_KEY)
+    return true
+  } catch { return false }
+}
 
 function useBookGuide(hasItems) {
   const [done, setDone] = useState(() => {
@@ -115,14 +134,35 @@ export default function MobileListTab() {
 }
 
 function ResultList({ barrierFree }) {
+  const listToolsId = useId()
+  const isMobile = useIsMobile()
+  const filterButtonRef = useRef(null)
   const { state, dispatch } = useApp()
-  const { results, status, resultFilters, searchSource, resultSample, resultCompound, resultContext } = state
+  const { results: searchResults, status, resultFilters, searchSource, resultSample, resultCompound, resultContext } = state
+  const [pendingFacilities, setPendingFacilities] = useState(readPendingFacilities)
+  const results = useMemo(() => pendingFacilities.length ? [...pendingFacilities, ...searchResults] : searchResults,
+    [pendingFacilities, searchResults])
   const { books, create: createBook, rename: renameBook, remove: removeBook, setDescription: setBookDescription, setTheme: setBookTheme } = useScrapbooks()
   // (#76 V3) 登録先冊子はモジュールストア＋localStorage に持ち、一覧タブと詳細シートで共有する
   const { selectedRegistrationBookId, setRegistrationBookId } = useRegistrationBook()
   const [dismissedSample, setDismissedSample] = useState(null)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [activeTool, setActiveTool] = useState(null)
+  const sampleTimer = useRef(null)
+  const [sampleNarrowing, setSampleNarrowing] = useState(false)
+  useEffect(() => {
+    if (status !== 'success' || !resultSample?.resultCategory) return
+    const category = resultSample.resultCategory
+    setActiveTool('filter')
+    setSampleNarrowing(true)
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    sampleTimer.current = setTimeout(() => {
+      dispatch({ type: 'SET_RESULT_FILTERS', payload: { catFilter: searchResults.some(item => facilityTypeLabel(item) === category) ? [category] : [] } })
+      setSampleNarrowing(false)
+      sampleTimer.current = null
+    }, reducedMotion ? 0 : 1500)
+    return () => { clearTimeout(sampleTimer.current); sampleTimer.current = null }
+  }, [status, resultSample, searchResults, dispatch])
   const targetBookId = books.some((book) => book.id === selectedRegistrationBookId)
     ? selectedRegistrationBookId
     : barrierFree ? DEFAULT_BOOK_ID : ''
@@ -160,8 +200,6 @@ function ResultList({ barrierFree }) {
   const syncHint = (book) => (book?.public === true
     ? '。「同期」で公開マップに反映できます'
     : '。非公開の冊子なので公開マップには反映されません')
-  const handleMemoAdded = (bookName) =>
-    setMemoToast({ kind: 'success', transient: true, message: bookName ? `『${bookName}』に保存しました${syncHint(targetBook)}` : '保存しました' })
   const handleMemoFailed = () =>
     setMemoToast({ kind: 'error', message: '保存できませんでした。容量不足の可能性があります' })
 
@@ -175,12 +213,20 @@ function ResultList({ barrierFree }) {
   // 選択肢はカードに現れる施設タイプラベル（日本語）で、検索フォームのカテゴリとは独立。
   const searchFormType = searchSource === 'municipality' ? 'SET_MUNICIPALITY_SEARCH' : 'SET_SIMPLE_SEARCH'
 
-  const setFilters = (patch) => dispatch({ type: 'SET_RESULT_FILTERS', payload: patch })
+  const setFilters = (patch) => {
+    if (sampleTimer.current !== null) {
+      clearTimeout(sampleTimer.current)
+      sampleTimer.current = null
+      setSampleNarrowing(false)
+    }
+    dispatch({ type: 'SET_RESULT_FILTERS', payload: patch })
+  }
 
   // (#44) PCのResultsPanelと共通のフィルタロジック（resultFilters.js）を使う
+  const deferredFilters = useDeferredValue(listFilters)
   const filtered = useMemo(
-    () => applyResultFilters(results, listFilters),
-    [results, listFilters]
+    () => applyResultFilters(results, deferredFilters),
+    [results, deferredFilters]
   )
   const filtersActive = hasActiveFilters(listFilters)
   // 検索目的と並び順は、利用者が一覧で追加した絞り込みには含めない。
@@ -214,7 +260,7 @@ function ResultList({ barrierFree }) {
   const resultTitle = `${place ? place + 'の' : ''}${titleSubject ? `「${titleSubject}」` : ''}検索結果`
   const totalLabel = `全${(results || []).length.toLocaleString()}件`
   const resultCount = narrowing ? `${totalLabel}中、${filtered.length.toLocaleString()}件を表示` : totalLabel
-  const hasResults = status === 'success' && (results || []).length > 0
+  const hasResults = (status === 'success' || (pendingFacilities.length > 0 && status !== 'loading')) && results.length > 0
   // (research-area-reload) 結果パネル（マップ/絞り込み/選択）が再検索中の loading で
   // アンマウントされ、検索成功後にマップが再作成されていた（白フラッシュ→タイル再取得
   // →視点リセットで「画面が再読み込みされた」ように見える）。
@@ -224,7 +270,7 @@ function ResultList({ barrierFree }) {
     || (status === 'success' && !!state.resultSearchArea)
     || (status === 'loading' && ((results || []).length > 0 || !!state.resultSearchArea))
   const visible = useMemo(() => filtered.slice(0, MAX_CARDS), [filtered])
-  // 一括追加・一括削除のトースト/確認文で使う登録先冊子名
+  // 一括追加のトーストで使う登録先冊子名
   const targetBook = books.find((book) => book.id === targetBookId)
   const targetBookName = targetBook?.name || DEFAULT_BOOK_NAME
   const bookPicker = useBookPicker()
@@ -258,7 +304,6 @@ function ResultList({ barrierFree }) {
       return
     }
     setRegistrationBookId(book.id)
-    setBulkDeleteConfirm(false)
     closeNewBook()
   }
 
@@ -276,10 +321,6 @@ function ResultList({ barrierFree }) {
   // （sync-result-after）同期完了後に反映した冊子一覧（冊子名＋件数）を添える。
   // 公開冊子がなくても取り込み可能。同期中は二重押しできないようにする（syncing）。
   const cmmSync = useCmmSync()
-  // (unsynced-indicator) 未同期の変更があるかを同期ボタンに表す。公開冊子が
-  // 無いときは表示しない（ユーザー依頼 2026-12-17）。無効化条件は不変
-  const unsynced = useUnsyncedFlag()
-
   // (results-book-edit) 編集フォームからの冊子削除: スクラップブック画面の
   // handleDeleteBook と同じく、メモを「デフォルト」へ移してから削除し、
   // 公開済みなら静かに同期する（公開マップへの残存を防ぐ）
@@ -296,7 +337,6 @@ function ResultList({ barrierFree }) {
     if (session) cmmSync.runSync(session, { silent: true })
     return true
   }
-  const hasPublicBook = books.some((b) => b != null && b.public === true)
 
   // (sync-result-after) 「公開地図へ反映」の入口: 確認なしで即認証→同期を実行する
   // （MemochoSection の runSyncFlow と同じ分岐）
@@ -328,80 +368,89 @@ function ResultList({ barrierFree }) {
     }
   }
 
-  const selecting = activeTool === 'select'
   const [checkedKeys, setCheckedKeys] = useState(() => new Set())
-  const [bulkDeleteConfirm, setBulkDeleteConfirm] = useState(false)
   const selectedItems = visible.filter((item) => checkedKeys.has(memochoKeyOf(item)))
   const registeredCount = !targetBookId ? 0 : selectedItems.filter((item) => memocho.has(memochoKeyOf(item), targetBookId)).length
 
   useEffect(() => {
     setCheckedKeys(new Set())
-    setBulkDeleteConfirm(false)
-  }, [results])
+  }, [searchResults])
 
-  const toggleChecked = (key) => {
-    setBulkDeleteConfirm(false)
+  useEffect(() => {
+    const visibleKeys = new Set(visible.map(memochoKeyOf))
+    setCheckedKeys((previous) => {
+      const remaining = new Set([...previous].filter((key) => visibleKeys.has(key)))
+      return remaining.size === previous.size ? previous : remaining
+    })
+  }, [visible])
+
+  const checkItems = useCallback((keys, checked) => {
     setCheckedKeys((previous) => {
       const next = new Set(previous)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
+      for (const key of keys) {
+        if (checked) next.add(key)
+        else next.delete(key)
+      }
       return next
     })
-  }
+  }, [])
+
+  const registrationCount = selectedItems.length - registeredCount
 
   const handleBulkAdd = () => {
-    if (!targetBookId) return
+    if (!targetBookId || registrationCount === 0) return
+    const pendingKeys = new Set(pendingFacilities.map(memochoKeyOf))
+    const toSubmit = selectedItems.filter(item => pendingKeys.has(memochoKeyOf(item)) && !memocho.has(memochoKeyOf(item), targetBookId))
     const added = memocho.addMany(selectedItems, targetBookId)
     if (added === 0 || !isLastSaveOk()) {
       handleMemoFailed()
       return
     }
-    setCheckedKeys(new Set())
-    setMemoToast({ kind: 'success', transient: true, message: `${added}件を『${targetBookName}』に追加しました${syncHint(targetBook)}` })
-  }
-
-  const handleBulkRemove = () => {
-    if (!targetBookId || registeredCount === 0) return
-    const trashed = memocho.trashMany(selectedItems.map(memochoKeyOf), targetBookId)
-    setBulkDeleteConfirm(false)
-    if (trashed === 0 || !isLastSaveOk()) {
-      setMemoToast({ kind: 'error', message: '選択した施設を削除できませんでした' })
-      return
+    if (toSubmit.length) {
+      const savedKeys = new Set(toSubmit.map(memochoKeyOf))
+      const remaining = pendingFacilities.filter(item => !savedKeys.has(memochoKeyOf(item)))
+      writePendingFacilities(remaining)
+      setPendingFacilities(remaining)
+      for (const facility of toSubmit) void submitLocalFacility(facility)
     }
+    if (bookGuide.show) bookGuide.dismiss()
     setCheckedKeys(new Set())
-    setMemoToast({ kind: 'success', message: `${trashed}件を『${targetBookName}』から削除しました` })
+    setActiveTool(null)
+    setMemoToast(null)
+    dispatch({
+      type: 'COMPLETE_MEMOCHO_REGISTRATION',
+      payload: { bookId: targetBookId, message: `${added}件を『${targetBookName}』に登録しました${syncHint(targetBook)}` },
+    })
   }
 
-  const registrationBookButton = (
-    <BookPickerButton picker={bookPicker} value={targetBookId} book={targetBook}
-      placeholder="冊子を選択" label="登録冊子" theme={bookTheme(targetBook?.theme)} />
-  )
-  const registrationBookList = bookPicker.open && (
-    <BookPickerList picker={bookPicker} books={books} value={targetBookId} floating
-      onCreate={() => {
-        bookPicker.close()
-        setCreatingBook(true)
-      }}
-      onSelect={(id) => {
-        setRegistrationBookId(id)
-        setBulkDeleteConfirm(false)
-      }}
-      onEdit={(id) => {
-        // 編集は選択中の冊子に対する操作: 選んだ冊子を登録冊子にして編集フォームを開く
-        setRegistrationBookId(id)
-        setBulkDeleteConfirm(false)
-        setBookEditOpen(true)
-      }} />
-  )
+  const addPendingFacility = (facility) => {
+    const next = [facility, ...pendingFacilities]
+    const stored = writePendingFacilities(next)
+    setPendingFacilities(next)
+    const willShow = applyResultFilters([facility, ...results], listFilters).some(item => memochoKeyOf(item) === memochoKeyOf(facility))
+    if (willShow) setCheckedKeys(previous => new Set([...previous, memochoKeyOf(facility)]))
+    const visibility = willShow ? '検索結果に追加しました。冊子を選んで登録してください。' : '登録待ちに追加しました。現在の条件では表示されないため、条件をリセットしてください。'
+    setMemoToast({ kind: stored ? 'success' : 'error', message: stored ? visibility : `${visibility} このタブを閉じると登録待ちは失われます。` })
+  }
+  const removePendingFacility = (facility) => {
+    const key = memochoKeyOf(facility)
+    const remaining = pendingFacilities.filter(item => memochoKeyOf(item) !== key)
+    writePendingFacilities(remaining)
+    setPendingFacilities(remaining)
+    setCheckedKeys(previous => { const next = new Set(previous); next.delete(key); return next })
+  }
 
   const { selection, selectedKey, selectFacility, selectPin } = useFacilityMapSelection(visible, results)
   const openTool = (tool) => {
+    if (sampleTimer.current !== null) {
+      clearTimeout(sampleTimer.current)
+      sampleTimer.current = null
+      setSampleNarrowing(false)
+    }
     bookPicker.setOpen(false)
-    setCheckedKeys(new Set())
-    setBulkDeleteConfirm(false)
     setActiveTool((active) => active === tool ? null : tool)
   }
-  const handleFacilitySelect = (item, geometry, options) => {
+  const handleFacilitySelect = useCallback((item, geometry, options) => {
     if (barrierFree) {
       setSelectedBundleKey(null)
       geometry = barrierFreeToMapGeoJSON([item]).features[0]?.geometry
@@ -409,10 +458,9 @@ function ResultList({ barrierFree }) {
     selectFacility(item, geometry, options)
     const key = `${item.type}/${item.id}`
     if (selectedKey !== key && (geometry || (Number.isFinite(item.lon) && Number.isFinite(item.lat)))) {
-      setBulkDeleteConfirm(false)
       setActiveTool('map')
     }
-  }
+  }, [barrierFree, selectFacility, selectedKey])
   const listRef = useRef(null)
   const { search } = useSearch()
   const handleResearchArea = useResearchArea(search)
@@ -440,15 +488,16 @@ function ResultList({ barrierFree }) {
     const key = memochoKeyOf(r)
     // 一括操作は保存単位と同じく、区間ごとに選択できるようにする。
     const info = bundleInfoByKey.get(key)
-    if (info && !selecting) {
+    if (info) {
       if (!info.primary) return null
       const ids = info.bundle.wayIds
       return (
         <BarrierFreeBundleCard
-          key={`${targetBookId}-${key}`}
+          key={key}
           bundle={info.bundle}
           ways={ids.map(id => wayByKey.get(id)).filter(Boolean)}
-          registrationBookId={targetBookId}
+          checkedKeys={checkedKeys}
+          onCheck={checkItems}
           cardId={`barrier-free-bundle-card-${ids.join(',')}`}
           selected={activeBundle === info.bundle}
           onSelect={() => {
@@ -459,34 +508,34 @@ function ResultList({ barrierFree }) {
       )
     }
     return (
-      <MobileFacilityCard
+      <ResultFacilityCard
         key={`${r.type}/${r.id}`}
         result={r}
         distanceKm={searchCenter && typeof r.lat === 'number' && typeof r.lon === 'number' ? haversineKm(searchCenter.lat, searchCenter.lon, r.lat, r.lon) : null}
-        extraBadges={barrierFree ? barrierFreeBadges(r) : null}
+        barrierFree={barrierFree}
         cardId={`${prefix}-${r.type}/${r.id}`}
-        registrationBookId={targetBookId}
         selected={selectedKey === `${r.type}/${r.id}`}
-        showMapThumb
-        onSelect={selecting ? () => toggleChecked(memochoKeyOf(r)) : handleFacilitySelect}
-        selectionOnly={selecting}
-        hideMemoToggle={selecting || !targetBookId}
-        cornerAction={selecting && (
-          <FacilityCardCheckbox
-            label={`${facilityName(r, '（名称無し）')}を追加・削除対象に選ぶ`}
-            checked={checkedKeys.has(memochoKeyOf(r))}
-            onChange={() => toggleChecked(memochoKeyOf(r))}
-          />
-        )}
-        onMemoAdded={handleMemoAdded}
-        onMemoFailed={handleMemoFailed}
+        checked={checkedKeys.has(key)}
+        onCheck={checkItems}
+        onSelect={handleFacilitySelect}
+        onRemovePending={pendingFacilities.includes(r) ? removePendingFacility : null}
       />
     )
   }
 
+  const mapToggle = (
+    <button type="button"
+      className="memo-tool w-full min-w-0 flex-1 rounded-t-md"
+      aria-expanded={activeTool === 'map'}
+      onClick={() => openTool('map')}>
+      <MemoIcon name="map" />
+      マップ
+    </button>
+  )
+
   return (
     <div className="relative h-full flex flex-col scrapbook-bg [container-type:size]">
-      {status === 'success' && (
+      {(status === 'success' || hasResults) && (
         <WorkspaceHeading title={resultTitle}>
           {hasResults && !barrierFree ? (
             <button type="button" aria-expanded={summaryExpanded}
@@ -521,6 +570,7 @@ function ResultList({ barrierFree }) {
             <div role="status">
               <p className="font-semibold text-primary-800">{resultSample.label}の検索結果</p>
               <p>検索した場所 <strong>{resultSample.place}</strong></p>
+              {sampleNarrowing && <p className="animate-pulse motion-reduce:animate-none">種別を「{resultSample.resultCategory}」に絞り込みます</p>}
             </div>
             <button
               type="button"
@@ -533,21 +583,13 @@ function ResultList({ barrierFree }) {
           </div>
           {hasResults && (
             <p className="mt-1">
-              <span aria-hidden="true">↓ </span>検索結果マップで施設の位置を確認し、保存先の冊子を選び、施設カードの「＋ 保存」でスクラップブックに保存できます。
+              <span aria-hidden="true">↓ </span>検索結果マップで施設の位置を確認し、保存先の冊子を選び、登録する施設を選ぶと、まとめてスクラップブックに保存できます。
             </p>
           )}
         </aside>
       )}
-      {showResultsPanel ? (
-        <WorkspaceToolPanel
-          tools={[
-            { key: 'map', label: 'マップ' },
-            { key: 'filter', label: '絞り込み', applied: hasExtraFilters, available: hasResults },
-            { key: 'select', label: '選択', available: hasResults },
-          ]}
-          activeTool={activeTool}
-          onToolClick={openTool}
-        >
+      {showResultsPanel && (
+        <div className="scrap-paper mx-3 mt-2 shrink-0">
           {activeTool === 'map' ? (
             <>
               <CollapsibleResultsMap
@@ -560,6 +602,7 @@ function ResultList({ barrierFree }) {
                 results={visible}
                 fitPoiDensity={!barrierFree}
                 showWindowControls
+                headerStart={mapToggle}
                 onMarkerClick={handleMarkerSelect}
                 selection={selection}
                 // (検索の中心マーカー) 距離表示の基準点を地図にマーカーで示す
@@ -572,219 +615,196 @@ function ResultList({ barrierFree }) {
               />
               {barrierFree && <BarrierFreeLegend twoColumns />}
             </>
-          ) : hasResults && activeTool === 'filter' && barrierFree ? (
-            <BarrierFreeFilters resultFilters={resultFilters} setFilters={setFilters} resetFilters={resetFilters} />
-          ) : hasResults && activeTool === 'filter' ? (
-            <WorkspaceFilters
-              items={results}
-              filters={resultFilters}
-              onChange={setFilters}
-              filtersActive={filtersActive}
-              onClearAll={resetFilters}
-              defaultSortLabel="距離の近い順"
-            />
-          ) : hasResults && selecting ? (
-            <div className="flex flex-wrap items-center gap-2 p-3">
-              {bulkDeleteConfirm ? (
-                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="一括削除の確認">
-                  <span className="text-xs font-bold text-red-700">
-                    選択した施設のうち{registeredCount}件を『{targetBookName}』から削除しますか？
-                  </span>
-                  {/* (design-p4) 確認ボタンは「キャンセル左・実行右」の統一順 */}
-                  <button
-                    type="button"
-                    onClick={() => setBulkDeleteConfirm(false)}
-                    className="min-h-11 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-600 hover:bg-[#faf3e3] focus-visible:outline-primary-500"
-                  >
-                    キャンセル
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleBulkRemove}
-                    className="min-h-11 rounded-lg border border-red-600 bg-red-600 px-2.5 text-xs font-bold text-white hover:bg-red-700 focus-visible:outline-primary-500"
-                  >
-                    削除する
-                  </button>
-                </div>
+          ) : mapToggle}
+        </div>
+      )}
+      <div className={`relative flex min-h-0 flex-1 flex-col ${hasResults
+        ? 'mx-3 mt-2 rounded-lg border border-[var(--book-line,#eadfc6)] bg-[var(--book-bg,#f7f3e9)]'
+        : ''}`}>
+        {hasResults && (
+          <div ref={registrationPickerRef} className={`relative flex shrink-0 items-center gap-2 rounded-t-lg border-b border-[var(--book-line,#eadfc6)] bg-[var(--book-paper,#fffdf7)] px-3 py-2 ${bookPicker.open ? "z-30" : ""}`}>
+            <span className="shrink-0 text-sm font-medium @max-[400px]:hidden">登録冊子</span>
+            <BookToolbar picker={bookPicker} books={books} value={targetBookId} book={targetBook}
+              placeholder="冊子を選択" label="登録冊子" theme={bookTheme(targetBook?.theme)}
+              syncing={cmmSync.syncing} onSync={runListSyncFlow}
+              onCreate={() => setCreatingBook(true)}
+              onSelect={(id) => {
+                setRegistrationBookId(id)
+              }}
+              onEdit={(id) => {
+                setRegistrationBookId(id)
+                setBookEditOpen(true)
+              }}>
+              <button type="button"
+                ref={filterButtonRef}
+                className="memo-tool relative w-12 flex-col rounded-lg border border-slate-200 bg-white"
+                aria-label="条件（絞り込み）"
+                title="絞り込み"
+                aria-expanded={activeTool === 'filter'}
+                aria-controls={listToolsId}
+                aria-description={hasExtraFilters ? '絞り込み条件を適用中' : undefined}
+                onClick={() => openTool('filter')}>
+                <MemoIcon name="filter" />
+                <span className="memo-tool-label">条件</span>
+                {hasExtraFilters && <span aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-primary-600" />}
+              </button>
+            </BookToolbar>
+          </div>
+        )}
+        {hasResults && (isMobile ? (
+          activeTool === 'filter' && (
+            <FilterSheet id={listToolsId} triggerRef={filterButtonRef} count={filtered.length}
+              updating={deferredFilters !== listFilters} onClose={() => setActiveTool(null)}>
+              {barrierFree ? (
+                <BarrierFreeFilters resultFilters={resultFilters} setFilters={setFilters} resetFilters={resetFilters} />
               ) : (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span aria-live="polite" className="text-sm text-slate-700">{selectedItems.length}件選択中</span>
-                    <button type="button" onClick={() => setCheckedKeys(new Set(visible.map(memochoKeyOf)))}
-                      disabled={visible.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
-                      {filtered.length > visible.length ? `表示中の${visible.length.toLocaleString()}件を選択` : '全て選択'}
-                    </button>
-                    <button type="button" onClick={() => setCheckedKeys(new Set())}
-                      disabled={selectedItems.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
-                      全て解除
-                    </button>
-                  </div>
-                  {/* (選択ボタン名) 意味が伝わるよう「選択を冊子へ追加／から削除」と明記。
-                      2ボタンは1行に並べ（flex-1で折り返し・はみ出しなし）スマホ幅でも収める。 */}
-                  <div className="mt-2 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={handleBulkAdd}
-                      disabled={!targetBookId || selectedItems.length === registeredCount}
-                      className="min-h-11 flex-1 whitespace-nowrap rounded-lg border border-primary-600 bg-primary-600 px-2 text-xs font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      選択を冊子へ追加
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        bookPicker.setOpen(false)
-                        setBulkDeleteConfirm(true)
-                      }}
-                      disabled={registeredCount === 0}
-                      className="min-h-11 flex-1 whitespace-nowrap rounded-lg border border-red-300 bg-white px-2 text-xs font-bold text-red-600 hover:bg-red-50 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      選択を冊子から削除
-                    </button>
-                  </div>
-                </>
+                <WorkspaceFilters compact items={results} filters={resultFilters} onChange={setFilters}
+                  filtersActive={filtersActive} onClearAll={resetFilters} defaultSortLabel="距離の近い順" />
               )}
-            </div>
-          ) : null}
-        </WorkspaceToolPanel>
-      ) : null}
-      {hasResults && (
-        <div ref={registrationPickerRef} className={`scrap-paper relative mx-3 mt-2 flex shrink-0 items-center gap-2 p-2 ${bookPicker.open ? "z-30" : ""}`}>
-          <span className="shrink-0 text-sm font-medium">登録冊子</span>
-          {registrationBookButton}
-          {/* (design-p1) アイコンのみのボタンには短い文字ラベルを添える（追加／反映） */}
-          <button type="button" className="memo-tool w-12 shrink-0 flex-col rounded-lg border border-slate-200 bg-white"
-            aria-label="冊子を追加" aria-haspopup="dialog" title="冊子を追加"
-            onClick={() => { bookPicker.close(); setCreatingBook(true) }}>
-            <MemoIcon name="bookAdd" />
-            <span className="memo-tool-label">冊子追加</span>
-          </button>
-          {/* 端末に公開冊子がなくても、サーバーから取り込めるよう同期を許可する。 */}
-          <button type="button" className="memo-tool relative w-12 shrink-0 flex-col rounded-lg border border-slate-200 bg-white disabled:opacity-40"
-            onClick={runListSyncFlow}
-            disabled={cmmSync.syncing}
-            aria-label={hasPublicBook && unsynced ? '未同期の変更があります。同期' : '同期'}
-            aria-busy={cmmSync.syncing}
-            title={hasPublicBook && unsynced ? '未同期の変更があります。同期' : '同期'}>
-            {cmmSync.syncing ? (
-              <span className="w-4 h-4 border-2 border-primary-600 border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+            </FilterSheet>
+          )
+        ) : (
+          <div id={listToolsId} className="shrink-0 border-b border-[var(--book-line,#eadfc6)] bg-[var(--book-paper,#fffdf7)]"
+            hidden={activeTool !== 'filter'}>
+            {activeTool === 'filter' && (barrierFree ? (
+              <BarrierFreeFilters resultFilters={resultFilters} setFilters={setFilters} resetFilters={resetFilters} />
             ) : (
-              <MemoIcon name="sync" />
+              <WorkspaceFilters compact items={results} filters={resultFilters} onChange={setFilters}
+                filtersActive={filtersActive} onClearAll={resetFilters} defaultSortLabel="距離の近い順" />
+            ))}
+          </div>
+        ))}
+        {hasResults && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-[var(--book-line,#eadfc6)] bg-[var(--book-paper,#fffdf7)] px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span aria-live="polite" className="text-sm text-slate-700">{selectedItems.length}件選択中</span>
+              <button type="button" onClick={() => setCheckedKeys(new Set(visible.map(memochoKeyOf)))}
+                disabled={visible.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
+                {filtered.length > visible.length ? `表示中の${visible.length.toLocaleString()}件を選択` : '全て選択'}
+              </button>
+              <button type="button" onClick={() => setCheckedKeys(new Set())}
+                disabled={selectedItems.length === 0} className="min-h-11 rounded-lg border bg-white px-2 text-sm disabled:opacity-40">
+                全て解除
+              </button>
+            </div>
+          </div>
+        )}
+        {hasResults && visible.length > 0 && bookGuide.show && !activeTool &&
+          !bookPickerOpen && !bookEditOpen && !creatingBook && !addLocalOpen && (
+          <aside aria-label="冊子登録ガイド"
+            className="mx-2 mt-1 flex shrink-0 items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 pl-2 text-xs text-amber-950">
+            <span aria-hidden="true" className="rounded-full bg-amber-100 px-2 py-1 font-bold">
+              {targetBook ? '2/2' : '1/2'}
+            </span>
+            {targetBook ? (
+              <p className="flex-1">カード右上のチェックを入れ、画面下で登録できます。</p>
+            ) : (
+              <button type="button" onClick={() => setBookPickerOpen(true)}
+                className="min-h-11 flex-1 text-left font-semibold underline underline-offset-4">
+                施設を保存する冊子を選びましょう
+              </button>
             )}
-            <span className="memo-tool-label">同期</span>
-            {/* (design-fix-unsynced-dot) 未同期の変更があることを表す小さな丸（ドット）。
-                意味はボタン自身の aria-label / title（「未同期の変更があります」）で
-                伝えるため、ドット自体は aria-hidden。絶対配置なので
-                ボタンサイズ・配置は変わらない */}
-            {hasPublicBook && unsynced && (
-              <span aria-hidden="true" className="memo-unsynced-dot absolute right-1 top-1 size-2 rounded-full bg-primary-600" />
-            )}
-          </button>
-          {registrationBookList}
-        </div>
-      )}
-      {hasResults && visible.length > 0 && bookGuide.show && !activeTool &&
-        !bookPickerOpen && !bookEditOpen && !creatingBook && !addLocalOpen && (
-        <aside aria-label="冊子登録ガイド"
-          className="mx-3 mt-1 flex shrink-0 items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 pl-2 text-xs text-amber-950">
-          <span aria-hidden="true" className="rounded-full bg-amber-100 px-2 py-1 font-bold">
-            {targetBook ? '2/2' : '1/2'}
-          </span>
-          {targetBook ? (
-            <p className="flex-1">気になる施設の「＋ 保存」をタップ</p>
-          ) : (
-            <button type="button" onClick={() => setBookPickerOpen(true)}
-              className="min-h-11 flex-1 text-left font-semibold underline underline-offset-4">
-              施設を保存する冊子を選びましょう
-            </button>
+            <button type="button" aria-label="冊子登録ガイドを閉じる" onClick={bookGuide.dismiss}
+              className="grid size-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-amber-100">×</button>
+          </aside>
+        )}
+        {/* (results-book-edit) 登録冊子の編集: スクラップブック画面の「冊子の管理」と
+            同じ BookEditForm を使う（編集は選択中の冊子に対する操作） */}
+        {hasResults && bookEditOpen && (
+          <div className="scrap-paper mx-2 mt-2 shrink-0 p-2">
+            <BookEditForm
+              book={targetBook}
+              emptyHint="上の一覧から編集する冊子を選んでください。"
+              onRename={renameBook}
+              onSetDescription={setBookDescription}
+              onSetTheme={setBookTheme}
+              onDelete={handleEditBookDelete}
+              bookCount={targetBookCount}
+              onDeleted={() => setBookEditOpen(false)}
+              onClose={() => setBookEditOpen(false)}
+              closeLabel="設定を閉じる"
+            />
+          </div>
+        )}
+        {creatingBook && (
+          <NewBookDialog atLimit={books.length >= MAX_BOOKS} limit={MAX_BOOKS}
+            onCreate={createRegistrationBook} onClose={closeNewBook} error={createBookError} />
+        )}
+        <div ref={listRef} className={`facility-list search-results-facility-list flex-1 overflow-y-auto overscroll-y-contain min-h-0 pt-3 pb-20 space-y-3 ${hasResults ? 'px-2' : 'px-3'}`}>
+          {status === 'idle' && (
+            <p className="text-sm text-slate-500 text-center pt-8">
+              検索を実行すると、結果がこの一覧に表示されます。
+            </p>
           )}
-          <button type="button" aria-label="冊子登録ガイドを閉じる" onClick={bookGuide.dismiss}
-            className="grid size-11 shrink-0 place-items-center rounded-lg text-lg hover:bg-amber-100">×</button>
-        </aside>
-      )}
-      {/* (results-book-edit) 登録冊子の編集: スクラップブック画面の「冊子の管理」と
-          同じ BookEditForm を使う（編集は選択中の冊子に対する操作） */}
-      {hasResults && bookEditOpen && (
-        <div className="scrap-paper mx-3 mt-2 shrink-0 p-2">
-          <BookEditForm
-            book={targetBook}
-            emptyHint="上の一覧から編集する冊子を選んでください。"
-            onRename={renameBook}
-            onSetDescription={setBookDescription}
-            onSetTheme={setBookTheme}
-            onDelete={handleEditBookDelete}
-            bookCount={targetBookCount}
-            onDeleted={() => setBookEditOpen(false)}
-            onClose={() => setBookEditOpen(false)}
-            closeLabel="設定を閉じる"
-          />
+
+          {status === 'success' && (results || []).length === 0 && (
+            <div className="text-center pt-8">
+              <p className="text-sm text-slate-500">
+                {barrierFree ? 'この地域ではバリアフリー関連の登録がありません。' : '見つかりませんでした。'}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                OpenStreetMapに未登録である可能性、または表記の違いで一致しない可能性があります。
+              </p>
+            </div>
+          )}
+
+          {hasResults && <LocalOsmDetectedPanel results={results} />}
+
+          {hasResults && summaryExpanded && (
+            <div className="scrap-paper p-3">
+              <WorkspacePowerWifiSummary results={filtered} className="pb-2" />
+              <AttributeCompleteness results={filtered} />
+            </div>
+          )}
+
+          {deferredFilters !== listFilters && <p role="status" className="text-xs text-slate-600">絞り込みを更新しています…</p>}
+          {hasResults && filterSummary && (
+            <p className="text-xs text-slate-600">{filterSummary}</p>
+          )}
+
+          {hasResults && filtered.length === 0 && (
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center space-y-2">
+              <p className="text-sm text-slate-700">現在の絞り込み条件に一致する{barrierFree ? '要素' : '施設'}はありません。</p>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="min-h-[44px] px-4 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium rounded-lg"
+              >
+                条件をリセット
+              </button>
+            </div>
+          )}
+
+          {barrierFree ? groups.map(({ title, items }) => items.length > 0 && (
+            <section key={title} className="space-y-2">
+              <h2 className="text-sm font-semibold text-slate-700">{title}</h2>
+              <div className="card-grid">{items.map(renderCard)}</div>
+            </section>
+          )) : (
+            <div className="card-grid">{visible.map(renderCard)}</div>
+          )}
+
+          {filtered.length > MAX_CARDS && (
+            <p className="text-xs text-slate-500 text-center">
+              最初の{MAX_CARDS.toLocaleString()}件を表示しています（全{filtered.length.toLocaleString()}件）。
+              絞り込みで対象を減らすと、ほかの施設を表示できます。
+            </p>
+          )}
+        </div>
+        <AddFacilityFab onClick={() => setAddLocalOpen(true)} />
+      </div>
+      {hasResults && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--book-line,#eadfc6)] bg-[var(--book-paper,#fffdf7)] px-3 py-2">
+          <span className="min-w-0 truncate text-sm text-slate-700">
+            {targetBook?.name ?? '登録冊子を選んでください'}
+          </span>
+          <button type="button" onClick={handleBulkAdd}
+            disabled={!targetBook || registrationCount === 0}
+            className="min-h-11 shrink-0 rounded-md bg-primary-600 px-4 text-sm font-bold text-white hover:bg-primary-700 focus-visible:outline-primary-500 disabled:opacity-40">
+            {registrationCount.toLocaleString()}件を登録
+          </button>
         </div>
       )}
-      {creatingBook && (
-        <NewBookDialog atLimit={books.length >= MAX_BOOKS} limit={MAX_BOOKS}
-          onCreate={createRegistrationBook} onClose={closeNewBook} error={createBookError} />
-      )}
-      <div ref={listRef} className="facility-list search-results-facility-list flex-1 overflow-y-auto overscroll-y-contain min-h-0 px-3 pt-3 pb-20 space-y-3">
-        {status === 'idle' && (
-          <p className="text-sm text-slate-500 text-center pt-8">
-            検索を実行すると、結果がこの一覧に表示されます。
-          </p>
-        )}
-
-        {status === 'success' && (results || []).length === 0 && (
-          <div className="text-center pt-8">
-            <p className="text-sm text-slate-500">
-              {barrierFree ? 'この地域ではバリアフリー関連の登録がありません。' : '見つかりませんでした。'}
-            </p>
-            <p className="text-xs text-slate-500 mt-1">
-              OpenStreetMapに未登録である可能性、または表記の違いで一致しない可能性があります。
-            </p>
-          </div>
-        )}
-
-        {hasResults && <LocalOsmDetectedPanel results={results} />}
-
-        {hasResults && summaryExpanded && (
-          <div className="scrap-paper p-3">
-            <WorkspacePowerWifiSummary results={filtered} className="pb-2" />
-            <AttributeCompleteness results={filtered} />
-          </div>
-        )}
-
-        {hasResults && filterSummary && (
-          <p className="text-xs text-slate-600">{filterSummary}</p>
-        )}
-
-        {hasResults && filtered.length === 0 && (
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center space-y-2">
-            <p className="text-sm text-slate-700">現在の絞り込み条件に一致する{barrierFree ? '要素' : '施設'}はありません。</p>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="min-h-[44px] px-4 border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium rounded-lg"
-            >
-              条件をリセット
-            </button>
-          </div>
-        )}
-
-        {barrierFree ? groups.map(({ title, items }) => items.length > 0 && (
-          <section key={title} className="space-y-2">
-            <h2 className="text-sm font-semibold text-slate-700">{title}</h2>
-            <div className="card-grid">{items.map(renderCard)}</div>
-          </section>
-        )) : (
-          <div className="card-grid">{visible.map(renderCard)}</div>
-        )}
-
-        {filtered.length > MAX_CARDS && (
-          <p className="text-xs text-slate-500 text-center">
-            最初の{MAX_CARDS.toLocaleString()}件を表示しています（全{filtered.length.toLocaleString()}件）。
-            絞り込みで対象を減らすと、ほかの施設を表示できます。
-          </p>
-        )}
-      </div>
-      {!selecting && <AddFacilityFab onClick={() => setAddLocalOpen(true)} />}
       {/* (#73 U2) 保存フィードバックのトースト（画面下部・約3秒で消滅） */}
       {memoToast && (
         <div className="fixed inset-x-0 bottom-0 z-30 px-3 pointer-events-none pb-3">
@@ -800,12 +820,8 @@ function ResultList({ barrierFree }) {
         <LocalFacilityAddPanel
           initialCenter={initialCenter}
           initialZoom={resultsMapZoom}
-          defaultBookId={targetBookId}
           onClose={() => setAddLocalOpen(false)}
-          onSaved={(name, bookId) => {
-            const bookName = books.find((b) => b.id === bookId)?.name
-            handleMemoAdded(bookName)
-          }}
+          onAddToResults={addPendingFacility}
         />
       )}
     </div>
@@ -846,6 +862,84 @@ function useBarrierGroups(visible, searchCenter) {
     }
   }, [visible, searchCenter])
 }
+
+function FilterSheet({ id, triggerRef, count, updating, onClose, children }) {
+  const sheetRef = useRef(null)
+  const closeRef = useRef(null)
+  useEffect(() => {
+    closeRef.current?.focus()
+    return () => triggerRef.current?.focus()
+  }, [triggerRef])
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'Escape') {
+      // 開いている選択肢は先に閉じる。
+      if (sheetRef.current?.querySelector('button[aria-expanded="true"]')) return
+      event.preventDefault()
+      onClose()
+      return
+    }
+    if (event.key !== 'Tab') return
+    const controls = [...sheetRef.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])')]
+      .filter(element => !element.closest('[hidden]'))
+    if (!controls.length) return
+    if (event.shiftKey && document.activeElement === controls[0]) {
+      event.preventDefault()
+      controls[controls.length - 1].focus()
+    } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
+      event.preventDefault()
+      controls[0].focus()
+    }
+  }
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-end bg-slate-900/50" onClick={onClose}>
+      <section ref={sheetRef} id={id} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`}
+        onClick={event => event.stopPropagation()} onKeyDown={handleKeyDown}
+        className="flex max-h-[85dvh] w-full flex-col rounded-t-2xl bg-[#fffdf7] shadow-xl [container-type:inline-size]">
+        <header className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-1">
+          <h2 id={`${id}-title`} className="text-base font-bold text-slate-800">条件で絞り込む</h2>
+          <button ref={closeRef} type="button" onClick={onClose} aria-label="条件を閉じる"
+            className="grid size-11 place-items-center rounded-lg text-xl text-slate-600 hover:bg-slate-100">×</button>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto px-1 py-2">{children}</div>
+        <footer className="shrink-0 border-t border-slate-200 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button type="button" onClick={onClose} className="min-h-11 w-full rounded-lg bg-primary-600 px-4 font-bold text-white">
+            {updating ? '更新中…' : `${count.toLocaleString()}件を表示`}
+          </button>
+        </footer>
+      </section>
+    </div>, document.body
+  )
+}
+
+// 一覧の条件だけが変わったとき、残っているカードの描画を再利用する。
+const ResultFacilityCard = React.memo(function ResultFacilityCard({ result, distanceKm, barrierFree, cardId, selected, checked, onCheck, onSelect, onRemovePending }) {
+  const key = memochoKeyOf(result)
+  return (
+    <MobileFacilityCard
+      result={result}
+      distanceKm={distanceKm}
+      extraBadges={barrierFree ? barrierFreeBadges(result) : null}
+      showWheelchairNo={!barrierFree}
+      cardId={cardId}
+      selected={selected}
+      showMapThumb
+      onSelect={onSelect}
+      cornerActionAtTop
+      hideMemoToggle
+      footer={onRemovePending && <button type="button" onClick={() => onRemovePending(result)}
+        className="min-h-11 text-xs text-slate-600 underline">登録待ちから除く</button>}
+      cornerAction={
+        <FacilityCardCheckbox
+          label={`${facilityName(result, '（名称無し）')}を登録対象に選ぶ`}
+          checked={checked}
+          onChange={(event) => onCheck([key], event.target.checked)}
+        />
+      }
+    />
+  )
+})
 
 function BarrierFreeFilters({ resultFilters, setFilters, resetFilters }) {
   return (

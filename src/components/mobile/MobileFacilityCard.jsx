@@ -22,12 +22,15 @@ import { FacilityInfoRows, FacilityInfoToggle, FacilityContactRows } from '../Fa
 // テスト・他コンポーネントの互換のために再エクスポート
 export { facilityName, formatAddress, safeWebsite }
 
-export function FacilityCardCheckbox({ label, checked, onChange }) {
+export function FacilityCardCheckbox({ label, checked, indeterminate = false, onChange }) {
   return (
     <label onClick={(event) => event.stopPropagation()}
-      className="tap-44 shrink-0 w-8 h-8 grid place-items-center rounded-full bg-white/90 shadow-sm border border-slate-200 cursor-pointer">
+      className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-md border-2 shadow-sm focus-within:ring-2 focus-within:ring-primary-500 ${checked
+        ? 'border-primary-800 bg-primary-600'
+        : 'border-primary-600 bg-amber-50 hover:bg-amber-100'}`}>
       <input type="checkbox" checked={checked} onChange={onChange} aria-label={label}
-        className="w-4 h-4 accent-primary-600" />
+        ref={(input) => { if (input) input.indeterminate = indeterminate }}
+        className="size-6 cursor-pointer accent-primary-800" />
     </label>
   )
 }
@@ -40,8 +43,7 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
  * してある（公開マップの施設行 PublicMapRow と同じ定義・同じ並び順）。
  *   - compact: カード表面に連絡先行（FacilityContactRows: 電話・🌐リンク）
  *     と「施設情報」開閉ボタン（FacilityInfoToggle）だけを出し、
- *     開閉内有全行（FacilityInfoRows）。電話・Webサイト行は表面と重複
- *     するため開閉内では出さない（phoneWebsite='hidden'）。
+ *     先頭2件に収まらない連絡先と施設情報は開閉内に表示する。
  *   - 非 compact: 開閉なしで全行。電話・Webサイト行は常時表示し、
  *     登録があればリンク（電話は tel:、Webサイトは外部リンク
  *     target=_blank）、未登録ならリンクにせず「-」と表記する
@@ -51,9 +53,7 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
  *   - (design-fix-wiki-chip-row) Wikipedia リンクは右下の設備チップ列の
  *     「Wiki」文字チップ（FacilityCornerIcons wiki prop）で、施設情報の内には
  *     表示しない。（旧: 縦積みアイコンボタン FacilityWikiIcons・削除済み）
- *   - (official-site-chip) 公式サイトも同様に右下のチップ列の 🌐＋「公式」
- *     リンクチップ（FacilityCornerIcons site prop）で表示する。カード本文の
- *     「公式サイト」リンク行は削除済み（重複しない）。
+ *   - 非 compact の公式サイトは右下の「公式」チップに表示する。
  *   - 車椅子バッジ・欠落フィルタ時の「未登録」表示は従来どおり。
  *     extraBadges 指定時（バリアフリーカードなど）は内蔵バッジを出さず、
  *     右下の設備チップ（FacilityCornerIcons）に統一する。
@@ -66,7 +66,7 @@ export function FacilityCardCheckbox({ label, checked, onChange }) {
  * distanceKm: 検索範囲の中心からの距離（km）。渡された場合だけ、
  *   施設名の行の右端に小さく「X.X km」と表示する（検索結果カード用）。
  */
-export default function MobileFacilityCard({ result, onSelect, compact = Boolean(onSelect), bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, cornerAction = null, selectionOnly = false, footer = null }) {
+export default function MobileFacilityCard({ result, onSelect, compact = Boolean(onSelect), bare = false, hideMemoToggle = false, cardId = null, selected = false, showMapThumb = false, mapImage, registrationBookId, onMemoAdded, onMemoFailed, distanceKm = null, extraBadges = null, showWheelchairNo = true, cornerAction = null, cornerActionAtTop = false, selectionOnly = false, footer = null }) {
   const tags = result.tags || {}
   const name = facilityName(result, '（名称無し）')
   const aliases = facilityAliases(result)
@@ -81,12 +81,12 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
   const iconUrl = facilityIconUrl(getFacilityIcon(tags))
 
   // スクラップブック（第2ピース）: この施設が登録済みかどうか
-  const { has, toggle } = useMemocho()
+  const { has, toggle } = useMemocho({ subscribe: !hideMemoToggle })
   const { books } = useScrapbooks()
   const osmId = memochoKeyOf(result)
   // (#76 V3) 保存判定は登録先冊子単位。registrationBookId が未指定（例: 公開地図）なら既定冊子。
   const regBook = registrationBookId ?? 'default'
-  const registered = has(osmId, regBook)
+  const registered = !hideMemoToggle && has(osmId, regBook)
   // 登録先（registrationBookId）の冊子名。保存成功フィードバックの文言に使う
   const targetBookName = books.find((b) => b.id === registrationBookId)?.name
 
@@ -174,6 +174,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       result={result}
       onLinkClick={stopOpen}
       hideWheelchairBadge={Boolean(extraBadges)}
+      showEquipmentDetails
       photo={activePhoto}
     />
   )
@@ -197,8 +198,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           {aliases.length > 0 && <span className="block text-xs font-normal text-slate-600">{aliases.join(" / ")}</span>}
         </h3>
         {isLocal && (
-          <span className="shrink-0 text-[11px] text-slate-600 bg-slate-100 border border-slate-300 rounded-md px-1.5 py-0.5">
-            手動追加
+          <span className="shrink-0 text-[10px] leading-tight text-slate-500 bg-slate-100 rounded px-1 py-0.5">
+            OSM未連携
           </span>
         )}
       </div>
@@ -209,8 +210,8 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       </div>
     </div>
   )
-  const centeredActions = !showMapThumb && !selectionOnly && cornerAction ? (
-    <div className="absolute right-1 top-1 z-20 flex flex-col items-center gap-1">
+  const topRightAction = cornerAction && (cornerActionAtTop || selectionOnly || !showMapThumb) ? (
+    <div className="absolute right-2 top-2 z-20">
       {cornerAction}
     </div>
   ) : null
@@ -224,7 +225,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
       {extraBadges}
       {!showMapThumb && memoConfirmBand}
       <FacilityContactRows result={result} onLinkClick={stopOpen} />
-      {detailsOpen && infoRows}
+      {detailsOpen && (<>
+        <FacilityContactRows result={result} onLinkClick={stopOpen} overflow />
+        {infoRows}
+      </>)}
     </>
   ) : (
     <>
@@ -256,9 +260,10 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
         {onSelect && !selectionOnly && (
           <MapSelectOverlay ariaLabel={`${name}を地図で選択`} onSelect={activateFacility} />
         )}
-        <div inert={selectionOnly ? '' : undefined} className="flex-1 min-w-0 min-h-[120px] p-3 space-y-1.5">
+        {topRightAction}
+        <div inert={selectionOnly ? '' : undefined}
+          className={`flex-1 min-w-0 min-h-[120px] p-3 space-y-1.5 ${topRightAction && !hasThumbnail ? 'pr-16' : ''}`}>
           {content}
-          <FacilityCornerIcons tags={tags} compact layout="badges" />
           {footer}
         </div>
         {hasThumbnail && (
@@ -277,15 +282,17 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
             </div>
           </div>
         )}
-        {selectionOnly ? (
-          <div className="flex basis-full items-center justify-between border-t border-slate-200 px-3 py-2">{infoToggle}{cornerAction}</div>
-        ) : (
-          <div className="basis-full min-w-0">
-            {memoConfirmBand}
-            <FacilityCornerIcons tags={tags} compact wiki site layout="actions"
-              action={<>{infoToggle}{memoToggle}{cornerAction}</>} />
+        <div className="basis-full min-w-0">
+          {!selectionOnly && memoConfirmBand}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-200 px-3 py-1.5">
+            {selectionOnly ? infoToggle : (
+              <FacilityCornerIcons tags={tags} site={!compact} layout="actions"
+                action={<>{infoToggle}{memoToggle}{!topRightAction && cornerAction}</>} />
+            )}
+            <FacilityCornerIcons tags={tags} compact wiki={!selectionOnly}
+              layout="badges" showWheelchairNo={showWheelchairNo} />
           </div>
-        )}
+        </div>
       </div>
     )
   }
@@ -301,7 +308,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
               : 'border-slate-200'}`}`}
     >
       {content}
-      {centeredActions}
+      {topRightAction}
       {/* (design-fix-plus-corner) ＋/✕ボタン: カード右上角に絶対配置 */}
       {memoToggle}
       {/* (card-compact / design-fix-power-chip) 右下の設備アイコン: compact は
@@ -313,7 +320,7 @@ export default function MobileFacilityCard({ result, onSelect, compact = Boolean
           (official-site-chip) site prop で🌐＋「公式」リンクチップを列末尾に追加する。
           (facility-info-button-smaller) action prop で「施設情報」開閉ボタンを
           同じサイズ・余白のチップとして列末尾に並べる */}
-      <FacilityCornerIcons tags={tags} compact wiki site action={infoToggle} />
+      <FacilityCornerIcons tags={tags} compact wiki site={!compact} action={infoToggle} />
     </div>
   )
 }

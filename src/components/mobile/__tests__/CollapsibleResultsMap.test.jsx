@@ -257,7 +257,7 @@ describe('CollapsibleResultsMap: クラスタ表示（既定動作・画面ご�
   })
   afterEach(() => cleanup())
 
-  it('results ソースが重なり基準でクラスタ化される（clusterRadius 44・clusterMaxZoom 14）', async () => {
+  it('results ソースが重なり基準でクラスタ化される（clusterRadius 44・clusterMaxZoom 13）', async () => {
     render(
       <Provider>
         <CollapsibleResultsMap results={[poiA]} initiallyOpen />
@@ -271,7 +271,7 @@ describe('CollapsibleResultsMap: クラスタ表示（既定動作・画面ご�
     const src = map._sources.get('results')
     expect(src.cluster).toBe(true)
     expect(src.clusterRadius).toBe(44)
-    expect(src.clusterMaxZoom).toBe(14)
+    expect(src.clusterMaxZoom).toBe(13)
     // クラスタ円＋件数ラベルのレイヤが追加され、通常ピンレイヤには
     // クラスタポイント除外フィルタが付く
     const ids = map._layers.map((l) => l.id)

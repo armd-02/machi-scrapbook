@@ -26,7 +26,7 @@
  * Wi-Fi は表示側が描く SVG マーク（icon は null）。
  * 色だけに頼らないため、各チップに意味を表す文字（text）を添える
  * （表示側は アイコン＋text のピルで描画する）。
- * トーンは 'yes' / 'limited' の2種（表示側の背景色分け用）。
+ * 施設カードでは、登録済みの非対応も中立色で表示できる。
  */
 import { wheelchairState } from './accessibility'
 import { powerWifiStatus } from './powerWifi'
@@ -35,23 +35,25 @@ import { facilityLinks } from './facilityLabels'
 
 /**
  * @param {object|null|undefined} tags OSM タグ
+ * @param {{showWheelchairNo?: boolean}} [options] 車椅子の非対応も表示する
  * @returns {Array<{key: string, icon: string, label: string, text: string, tone: 'yes'|'limited'|'no'}>}
  *          表示するアイコンの配列（並び順: 車椅子 → Wi-Fi → 電源）。
  *          text は色だけに頼らないための意味文字（表示側の文字バッジ）。
  *          該当なしは空配列。
  */
-export function cornerAmenityIcons(tags) {
+export function cornerAmenityIcons(tags, { showWheelchairNo = false } = {}) {
   const icons = []
   const wc = wheelchairState(tags)
   if (wc === 'yes') {
     icons.push({ key: 'wheelchair', icon: '♿', label: '車椅子対応', text: '対応', tone: 'yes' })
   } else if (wc === 'limited') {
     icons.push({ key: 'wheelchair', icon: '♿', label: '車椅子一部対応（条件付き）', text: '一部', tone: 'limited' })
+  } else if (wc === 'no' && showWheelchairNo) {
+    icons.push({ key: 'wheelchair', icon: '♿', label: '車椅子非対応', text: '非対応', tone: 'no' })
   }
-  // wheelchair=no は出さない（「あり」だけを出す方針に統一・design-p3）
   const { wifi, power } = powerWifiStatus(tags || {})
   // (design-fix-chip-labels) Wi-Fi は有りが「有」・無りが「無」。
-  // 未登録（unknown）は出さない。icon は null（表示側の SVG マーク）
+  // icon は null（表示側の SVG マーク）
   if (wifi === 'yes') {
     icons.push({ key: 'wifi', icon: null, label: 'Wi-Fi対応', text: '有', tone: 'yes' })
   } else if (wifi === 'no') {
@@ -69,7 +71,7 @@ export function cornerAmenityIcons(tags) {
 // (design-fix-chip-labels) Wi-Fi チップも意味文字（有／無）を付ける
 // （旧: マークのみ）。電源は cornerAmenityIcons が「あり」のみ含めるため、
 // なし・未登録ではここにも入らない。Wi-Fi は「無」（internet_access=no）
-// のときもここに含まれる（未登録は含まれない）。
+// のときもここに含まれる。
 export function cornerAmenityChipIcons(icons) {
   const list = icons ?? []
   return [

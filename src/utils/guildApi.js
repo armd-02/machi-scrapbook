@@ -178,7 +178,8 @@ function generateReportToken() {
  *   'way/34575789' のようにスラッシュはギルド受付の文字制約で 400 になるため使わない。
  *   同じ external_id を使い回すと既存申請が返って新規報告にならないため、
  *   末尾に UUID を付けて報告ごとに異なる値にする（ローカル施設も同様）。
- * - OSMの型とID（node/123 等）は source_info にも明記する
+ * - OSM施設では osm_type（node / way / relation）と osm_id（IDの文字列）を送る。
+ *   source_info にも報告対象（node/123 等）を明記する。手動追加施設では両パラメーターを省略する。
  * - その他のパラメーターは既存受付の仕様に合わせる:
  *     source_app（'machi-scrapbook'）、latitude / longitude、name（施設名）、
  *     tags（施設のタグを JSON 文字列化）、source_info（報告の内容を含む文）、
@@ -188,7 +189,7 @@ function generateReportToken() {
  * - 施設名・座標・種類・報告内容が揃わない場合は送らない（null を返す）
  * - 成功時は応答の submission_id を返す。失敗時は null
  *
- * @param {{type: 'node'|'way'|'relation'|'local', id: string|number, name?: string, lat: number, lon: number, tags?: object}} facility
+ * @param {({type: 'node'|'way'|'relation', id: number}|{type: 'local', id: string}) & {name?: string, lat: number, lon: number, tags?: object}} facility OSM施設のIDは整数、手動追加施設のIDは空でない文字列
  * @param {{kind: string, detail: string}} correction 間違っている内容の種類と正しい情報の自由記述
  * @returns {Promise<{submission_id: number}|null>}
  */
@@ -235,6 +236,10 @@ export async function submitFacilityCorrectionIntake(facility, correction) {
     source_info: sourceInfo,
     publish_consent: '1',
   })
+  if (facility.type !== 'local') {
+    params.set('osm_type', facility.type)
+    params.set('osm_id', String(facility.id))
+  }
   return sendIntake(params)
 }
 

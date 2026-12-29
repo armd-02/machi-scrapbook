@@ -1,10 +1,9 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { getFacilityIcon, facilityIconUrl, FACILITY_ICON_IMG_CLASS } from '../../utils/facilityIcon'
-import { useMemocho } from '../../hooks/useMemocho'
-import { memochoKeyOf } from '../../utils/memocho'
-import { MemoDeleteConfirmBand, MemoScrapButton } from '../MemoScrapActions'
 import { BundleChip, TactileBadge } from '../BundleCardChips'
 import MapSelectOverlay from '../MapSelectOverlay'
+import { FacilityCardCheckbox } from './MobileFacilityCard'
+import { memochoKeyOf } from '../../utils/memocho'
 
 /**
  * (#bf-way-bundle-search) バリアフリー検索: 連続した歩道ウェイを束ねた1枚カード。
@@ -16,40 +15,19 @@ import MapSelectOverlay from '../MapSelectOverlay'
  *
  * - 選択（onSelect）: 地図側で構成ウェイを線で強調するための状態。カードの
  *   タップで親がトグルする（MobileResultsMap の highlightKeys 経由）。
- * - 冊子登録: 構成ウェイを個別に登録する（ユーザー指示）。＋ボタンは
- *   addMany/trashMany で全構成ウェイをまとめて登録・削除し、登録済み判定は
- *   「全ウェイが登録済み」のときのみ。削除は MobileFacilityCard と同じ
- *   2段階確認帯（#73 U2）を踏む。
+ * - 冊子に登録する区間をまとめて、または個別に選択する。
  */
-export default function BarrierFreeBundleCard({ bundle, ways = [], registrationBookId = 'default', selected = false, onSelect, cardId = null }) {
-  const regBook = registrationBookId
-  const { has, addMany, trashMany } = useMemocho()
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const registeredCount = ways.filter((w) => has(memochoKeyOf(w), regBook)).length
-  const registered = ways.length > 0 && registeredCount === ways.length
-
+export default function BarrierFreeBundleCard({ bundle, ways = [], selected = false, onSelect, cardId = null, checkedKeys, onCheck }) {
   const title = bundle.name || bundle.typeLabel
   const iconUrl = facilityIconUrl(getFacilityIcon(ways[0]?.tags ?? { highway: bundle.highway }))
+  const keys = ways.map(memochoKeyOf)
+  const checkedCount = keys.filter((key) => checkedKeys.has(key)).length
 
-  // (card-compact) カード本体のタップは選択（地図強調）。＋/✕・確認帯は伝搬を止める
+  // (card-compact) カード本体のタップは選択（地図強調）。
   const selectFromCard = (event) => {
     if (event.target.closest('a, button, [role="button"]')) return
     onSelect?.()
   }
-
-  const onToggleMemo = (e) => {
-    e.stopPropagation()
-    if (registered) {
-      setConfirmDelete(true)
-      return
-    }
-    addMany(ways, regBook)
-  }
-  const confirmRemoveMemo = () => {
-    trashMany(ways.map(memochoKeyOf), regBook)
-    setConfirmDelete(false)
-  }
-  const cancelDeleteMemo = () => setConfirmDelete(false)
 
   return (
     <div
@@ -65,7 +43,15 @@ export default function BarrierFreeBundleCard({ bundle, ways = [], registrationB
           onSelect={() => onSelect?.()}
         />
       )}
-      <div className="flex items-start justify-between gap-1 pr-8">
+      <div className="absolute right-2 top-2 z-20">
+        <FacilityCardCheckbox
+          label={`${title}の全区間を選ぶ`}
+          checked={checkedCount === keys.length}
+          indeterminate={checkedCount > 0 && checkedCount < keys.length}
+          onChange={(event) => onCheck(keys, event.target.checked)}
+        />
+      </div>
+      <div className="flex items-start justify-between gap-1 pr-12">
         <div className="flex min-w-0 items-center gap-1.5">
           <img src={iconUrl} alt="" aria-hidden="true" className={`h-4 w-4 shrink-0 ${FACILITY_ICON_IMG_CLASS}`} loading="lazy" />
           <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{title}</h3>
@@ -84,16 +70,16 @@ export default function BarrierFreeBundleCard({ bundle, ways = [], registrationB
         <BundleChip>合計 {bundle.totalLengthM} m</BundleChip>
         <TactileBadge tactile={bundle.tactile} />
       </div>
-      <p className="text-[11px] text-slate-500">冊子には構成ウェイ{bundle.segmentCount}件を個別に登録します。</p>
-      {/* (#73 U2) 削除確認帯: 共通部品 MemoDeleteConfirmBand（通常カードと統一・
-          window.confirm 不使用の2段階確認） */}
-      {confirmDelete && (
-        <MemoDeleteConfirmBand onCancel={cancelDeleteMemo} onConfirm={confirmRemoveMemo} />
-      )}
-      {/* (design-fix-plus-corner / card-unify) ＋/✕ボタン: 共通部品
-          MemoScrapButton（.card-action-btn）。カード右上角に絶対配置
-          z-30 で選択オーバーレイより手前 */}
-      <MemoScrapButton registered={registered} onClick={onToggleMemo} />
+      <details onClick={(event) => event.stopPropagation()} className="text-xs text-slate-600">
+        <summary className="min-h-8 cursor-pointer py-2">区間ごとに選択</summary>
+        {keys.map((key, index) => (
+          <label key={key} className="flex min-h-11 cursor-pointer items-center gap-2">
+            <input type="checkbox" className="size-5 accent-primary-700"
+              checked={checkedKeys.has(key)} onChange={(event) => onCheck([key], event.target.checked)} />
+            区間 {index + 1}（{key}）
+          </label>
+        ))}
+      </details>
     </div>
   )
 }

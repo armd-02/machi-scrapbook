@@ -161,36 +161,15 @@ describe('(design-p4) 確認ダイアログは「キャンセル左・実行右�
     expectBefore(cancel, confirm)
   })
 
-  it('一覧タブの一括削除確認: キャンセルが左、削除するが右', () => {
-    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([
-      { ...cafeWithWeb, bookId: 'outing', memo: '' },
-    ]))
-    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([{ id: 'outing', name: '遊ぶ・巡る' }]))
-    render(<ListHarness preActions={[
-      { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
-      { type: 'SET_STATUS', payload: 'success' },
-    ]} />)
-    fireEvent.click(screen.getByRole('button', { name: '選択' }))
-    // 登録冊子を選ぶ
-    fireEvent.click(screen.getByRole('button', { name: /^登録冊子：/ }))
-    fireEvent.click(within(screen.getByRole('group', { name: '冊子一覧' })).getByRole('button', { name: '遊ぶ・巡る' }))
-    fireEvent.click(within(document.getElementById('facility-card-node/1')).getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: '選択を冊子から削除' }))
-    expect(screen.getByText(/から削除しますか？/)).toBeTruthy()
 
-    const cancel = screen.getByRole('button', { name: 'キャンセル' })
-    const confirm = screen.getByRole('button', { name: '削除する' })
-    expectBefore(cancel, confirm)
-    expect(cancel.className).toContain('min-h-11')
-    expect(confirm.className).toContain('min-h-11')
-  })
 })
 
 describe('(design-p4) 44px 未満の操作を底上げ', () => {
-  it('選択チェックボックスは tap-44 で命中領域を44×44に広げる（見た目は32pxのまま）', () => {
+  it('選択チェックボックスは44×44のラベル内に24pxのチェック欄を表示する', () => {
     render(<FacilityCardCheckbox label="テスト珈琲店を選択" checked={false} onChange={() => {}} />)
-    // tap-44 は見た目の円（32px）を外側ラベルに当てて命中領域だけ44×44に広げる
-    expect(document.querySelector('label').className).toContain('tap-44')
+    const checkbox = screen.getByRole('checkbox', { name: 'テスト珈琲店を選択' })
+    expect(checkbox.closest('label').className).toContain('size-11')
+    expect(checkbox.className).toContain('size-6')
   })
 
   it('「施設情報」開閉ボタンは44px（疑似要素 .tap-44 で確保・facility-info-button-smaller）', () => {
@@ -269,10 +248,9 @@ describe('(design-p4) 操作列の並びは画面間で固定（同期＝操作�
     const row = sync.parentElement
     const buttons = Array.from(row.querySelectorAll('button'))
     expect(buttons[buttons.length - 1]).toBe(sync)
-    // 並びは [冊子選択][追加][共有][反映]
+    // 並びは [冊子選択][共有][同期]
     expect(buttons.map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual([
       expect.stringMatching(/^スクラップブック：/),
-      '冊子を追加',
       '共有',
       expect.stringMatching(/同期/),
     ])
@@ -288,8 +266,11 @@ describe('(design-p4) 操作列の並びは画面間で固定（同期＝操作�
     const row = sync.parentElement
     const buttons = Array.from(row.querySelectorAll('button'))
     expect(buttons[buttons.length - 1]).toBe(sync)
-    // 並びは [冊子選択][追加][反映]
-    expect(buttons.length).toBeGreaterThanOrEqual(3)
+    expect(buttons).toEqual([
+      screen.getByRole('button', { name: /^登録冊子：/ }),
+      screen.getByRole('button', { name: '条件（絞り込み）' }),
+      sync,
+    ])
   })
 })
 

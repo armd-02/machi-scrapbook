@@ -89,7 +89,6 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
             {/* (#161) 場所指定（地名・駅名入力）。タブの外に出た説明・入力欄をここに配置 */}
             <QuickTopPlaceInput
               id={`quick-place-input-${idPrefix}`}
-              compound={Boolean(loc.compoundChoices)}
               placeQuery={placeQuery}
               onPlaceQueryChange={handlePlaceQueryChange}
               onGeocode={handleGeocodePlace}
@@ -183,7 +182,7 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
         <QuickTopTiles
           onTileTap={handleTileSelect}
           onSearch={topAreaTab === 'mapArea' ? handleMapAreaSearch : handleTopSearch}
-          selectedTileId={selectedTemplate ? getPurposeOfCategory(selectedTemplate.category) : selectedTile?.id}
+          selectedTileId={selectedTemplate ? (selectedTemplate.purpose || getPurposeOfCategory(selectedTemplate.category)) : selectedTile?.id}
           searching={state.status === 'loading'}
           disabled={state.status === 'loading'}
           searchLabel={topAreaTab === 'mapArea' ? 'この範囲で検索' : '指定した場所と種別で検索'}

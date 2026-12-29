@@ -45,6 +45,7 @@ export default function LocalFacilityAddPanel({
   defaultBookId = 'default',
   onClose = null,
   onSaved = null,
+  onAddToResults = null,
   // (#77 第1段階-4) 編集モード: 既存のローカル施設を訂正する。渡すと編集モードになる
   facility = null,
 }) {
@@ -99,13 +100,18 @@ export default function LocalFacilityAddPanel({
       onClose?.()
       return
     }
-    if (!books.some((book) => book.id === bookId)) {
-      setError('登録先の冊子を選んでください。')
-      return
-    }
     const newFacility = createLocalFacility({ name: trimmed, lat, lon, tags })
     if (!newFacility) {
       setError('位置を正しく取得できません。「位置を直す」で再指定してください。')
+      return
+    }
+    if (onAddToResults) {
+      onAddToResults(newFacility)
+      onClose?.()
+      return
+    }
+    if (!books.some((book) => book.id === bookId)) {
+      setError('登録先の冊子を選んでください。')
       return
     }
     const added = addLocal(newFacility, bookId)
@@ -173,7 +179,7 @@ export default function LocalFacilityAddPanel({
                 onClick={() => setStep('form')}
                 className="mt-3 w-full min-h-[44px] px-3 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                {isEdit ? 'この位置を使う' : 'この位置で登録'}
+                {isEdit ? 'この位置を使う' : onAddToResults ? 'この位置で次へ' : 'この位置で登録'}
               </button>
             </>
           ) : (
@@ -217,7 +223,7 @@ export default function LocalFacilityAddPanel({
                 </div>
 
                 {/* 登録先冊子（編集モードでは出さない: 全アイテムに反映される） */}
-                {!isEdit && (
+                {!isEdit && !onAddToResults && (
                   <div>
                     <label htmlFor="local-facility-book" className="block text-sm font-medium text-slate-700 mb-1">
                       登録先冊子
@@ -258,7 +264,7 @@ export default function LocalFacilityAddPanel({
                 type="submit"
                 className="mt-4 w-full min-h-[44px] px-3 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
               >
-                {isEdit ? '変更を保存' : 'スクラップブックに追加'}
+                {isEdit ? '変更を保存' : onAddToResults ? '検索結果に追加' : 'スクラップブックに追加'}
               </button>
             </form>
           )}

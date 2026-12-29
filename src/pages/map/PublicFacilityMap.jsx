@@ -33,6 +33,35 @@ const mapContext = { state: createInitialState() }
  * @returns {Promise<{groups: Array, failures: number}>} groups は座標付き
  *   （lat/lon は収載施設が無いとき null、points は常に配列）
  */
+function appReferrer() {
+  try {
+    if (!document.referrer) return null
+    const referrer = new URL(document.referrer)
+    const base = new URL(import.meta.env.BASE_URL, window.location.origin)
+    const indexPath = `${base.pathname.replace(/\/$/, '')}/index.html`
+    return referrer.origin === base.origin && (referrer.pathname === base.pathname || referrer.pathname === indexPath)
+      ? referrer.href : null
+  } catch { return null }
+}
+
+function PublicMapNavigation() {
+  const returnUrl = appReferrer()
+  return (
+    <div className="flex min-w-0 items-center overflow-x-auto">
+      <a href={returnUrl || import.meta.env.BASE_URL}
+        onClick={(event) => {
+          if (!returnUrl || window.history.length <= 1 || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          window.history.back()
+        }}
+        className="flex min-h-11 shrink-0 items-center whitespace-nowrap px-3 text-sm font-medium text-primary-700 hover:bg-slate-50">
+        ← アプリに戻る
+      </a>
+      <PublicDiscoveryNav current="map" inHeader />
+    </div>
+  )
+}
+
 async function loadBooklets() {
   const groups = booksToGroups(await fetchPublicBooks(null))
   const { facilities, failures } = await loadFacilities(null, null)
@@ -131,7 +160,7 @@ function BundleInfoCard({ bundle, members = [], onClose, footer = null }) {
           <h3 className="min-w-0 break-words text-base font-bold text-slate-800">{title}</h3>
         </div>
         <button type="button" aria-label="施設情報を閉じる" onClick={onClose}
-          className="size-11 shrink-0 rounded-full text-slate-700 hover:bg-slate-100">×</button>
+          className="size-11 shrink-0 rounded-md text-slate-700 hover:bg-slate-100">×</button>
       </div>
       <div className="mt-1 flex flex-wrap gap-1.5">
         <span className="inline-flex items-center rounded-full bg-[#f3e8cf] text-slate-600 px-2 py-0.5 text-xs">{bundle.segmentCount}区間</span>
@@ -377,7 +406,7 @@ export default function PublicFacilityMap() {
               <span className="scrapbook-title text-xl font-bold">まちの公開スクラップマップ</span>
             </a>
           }
-          navigation={<PublicDiscoveryNav current="map" inHeader />}
+          navigation={<PublicMapNavigation />}
           actions={<>
             <button type="button" aria-label="検索" title="検索" aria-expanded={searchOpen} aria-controls="public-map-search"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
@@ -515,7 +544,7 @@ export default function PublicFacilityMap() {
               ) : (
                 <MobileFacilityCard key={memochoKeyOf(selected)} compact showMapThumb hideMemoToggle result={selected} cornerAction={
                   <button type="button" aria-label="施設情報を閉じる" onClick={() => setSelected(null)}
-                    className="size-11 shrink-0 rounded-full text-slate-700 hover:bg-slate-100">×</button>
+                    className="size-11 shrink-0 rounded-md text-slate-700 hover:bg-slate-100">×</button>
                 } footer={booksFooter} />
               )}
             </section>

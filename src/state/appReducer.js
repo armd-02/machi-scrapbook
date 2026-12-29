@@ -56,7 +56,8 @@ export function createInitialState() {
     // まちメモ帳タブのサブビュー: 'list'（通常の一覧）| 'trash'（ごみ箱）。
     // ヘッダーメニューの「ごみ箱」で 'trash' に設定すると、シェルがメモ帳タブに
     // 自動切替し、MemochoSection がごみ箱ビューを表示する
-    memochoView: 'list'
+    memochoView: 'list',
+    memochoRegistration: null
   }
 }
 
@@ -138,7 +139,7 @@ export function appReducer(state, action) {
         ...state, results: action.payload, resultSample: action.sample ?? null,
         resultCompound: action.compound ?? null, resultContext: action.resultContext ?? null,
         resultSearchArea: action.searchArea ?? null,
-        resultFilters: action.compound ? createInitialState().resultFilters : state.resultFilters
+        resultFilters: action.compound || action.sample?.resultCategory ? createInitialState().resultFilters : state.resultFilters
       })
       // (#xx) 古い種別フィルタのリセット: catFilter のラベルが新しい結果に1つも
       // 存在しない場合（別の検索の残値）、applyResultFilters は種別絞り込みを
@@ -216,6 +217,11 @@ export function appReducer(state, action) {
       resultFilters.catFilter = normalizeCategoryFilter(resultFilters.catFilter)
       return { ...state, resultFilters }
     }
+
+    case 'COMPLETE_MEMOCHO_REGISTRATION':
+      return { ...state, screen: 'memo', memochoView: 'list', memochoRegistration: action.payload }
+    case 'CLEAR_MEMOCHO_REGISTRATION':
+      return { ...state, memochoRegistration: null }
 
     // まちメモ帳タブのサブビュー切替（'list' | 'trash'）
     case 'SET_MEMOCHO_VIEW':

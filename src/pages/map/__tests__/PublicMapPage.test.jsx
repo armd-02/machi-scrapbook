@@ -188,6 +188,21 @@ afterEach(() => {
 })
 
 describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
+  it('冊子詳細から公開マップへ戻れる', () => {
+    mockFetch({ books: [makeBook()], memos: [makeMemo()] })
+    setUrl(`/map/?userid=u1&book_key=${encodeURIComponent(BOOK_KEY)}`)
+    const referrer = vi.spyOn(document, 'referrer', 'get').mockReturnValue(`${window.location.origin}/map/`)
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {})
+    window.history.pushState({}, '', window.location.href)
+    try {
+      render(<PublicMapPage />)
+      const link = screen.getByRole('link', { name: '← 公開マップに戻る' })
+      expect(link.getAttribute('href')).toBe('/map/')
+      fireEvent.click(link)
+      expect(back).toHaveBeenCalledOnce()
+    } finally { back.mockRestore(); referrer.mockRestore() }
+  })
+
   it('カードと地図ピンが描画される', async () => {
     const calls = []
     mockFetch({
@@ -221,11 +236,11 @@ describe('userid と book_key 指定（冊子単位の詳細表示）', () => {
       expect(map._lastGeoJSON.data.features).toHaveLength(2)
     }, 3000)
     // (公開マップのクラスタ表示) 重なり基準のクラスタが有効（clusterRadius 44・
-    // clusterMaxZoom 14）。クラスタ円＋件数ラベルのレイヤも追加される
+    // clusterMaxZoom 13）。クラスタ円＋件数ラベルのレイヤも追加される
     const src = map._sources.get('results')
     expect(src.cluster).toBe(true)
     expect(src.clusterRadius).toBe(44)
-    expect(src.clusterMaxZoom).toBe(14)
+    expect(src.clusterMaxZoom).toBe(13)
     expect(map._layers.map((l) => l.id)).toContain('poi-cluster')
     expect(map._layers.map((l) => l.id)).toContain('poi-cluster-count')
     const cafe = map._lastGeoJSON.data.features.find((f) => f.properties.key === 'node/1001')

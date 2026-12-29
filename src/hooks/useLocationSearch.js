@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useApp } from '../context/AppContext'
+import { CATEGORIES, CUISINES, getPurposeOfCategory } from '../data/categories'
 import { splitCompoundSearch, compoundCriteria } from '../utils/compoundSearch'
 import { useSearch } from './useSearch'
 import { buildSearchCriteria } from '../utils/searchCriteria'
 import { boundsToBbox, isValidBbox } from '../utils/searchBbox'
 import { GEOCODE_CANDIDATE_LIMIT, checkBboxSize, geocodeCandidates, isBboxTooLarge, isMunicipalityCandidate, mergeGeocodeCandidates, searchAreaFromGeocode, searchAreaAroundGeocode, sortCandidatesByDistance, viewboxAround, overpassNameSearch, displayNameWithOperator, geocodeCandidateKindLabel } from '../utils/geo'
 import { matchNearbyCandidates } from '../utils/nearbyCandidates'
-import { loadStationFile, stationFileToCandidates, matchStationCandidates, matchStationCandidatesExact, combineSuggestCandidates, unifySuggestCandidates } from '../utils/stationCandidates'
+import { loadStationFile, stationFileToCandidates, matchStationCandidates, matchStationCandidatesExact, combineSuggestCandidates, unifySuggestCandidates, withStationRegion } from '../utils/stationCandidates'
 import { useNearbyPlaceCandidates } from './useNearbyPlaceCandidates'
 import { loadMunicipalities, matchMunicipalities, exactMatchMunicipalities, municipalityToCandidate, attachMunicipalityCenter } from '../utils/municipalities'
 import { loadPlaceHistory, rememberPlace, removePlaceHistory, historyEntryToBbox } from '../utils/placeHistory'
@@ -70,11 +71,11 @@ export function useLocationSearch(idPrefix = 'search') {
   // (top) 地名入力のサジェスト: 入力欄の下に表示する候補（自治体候補＋
   // Overpass 周辺キャッシュの端末内照合。入力中の Nominatim 問い合わせは行わない）
   const [suggestCandidates, setSuggestCandidates] = useState([])
-  // 「地名検索」実行中（明示的な Nominatim ジオコード）。地名入力欄右端の
-  // スピナー表示に使う（入力欄自体は無効化しない）。「地名検索」ボタンの
+  // 「場所検索」実行中（明示的な Nominatim ジオコード）。地名入力欄右端の
+  // スピナー表示に使う（入力欄自体は無効化しない）。「場所検索」ボタンの
   // 無効化・Enter のガードにも使う
   const [geocoding, setGeocoding] = useState(false)
-  // (top) 「現在地付近」ボタン（地名入力欄の右・「地名検索」ボタンの隣）:
+  // (top) 「現在地付近」ボタン（地名入力欄の右・「場所検索」ボタンの隣）:
   // 現在位置の取得中。取得中はボタンを無効化し、ボタン内にスピナーを表示
   const [locating, setLocating] = useState(false)
   // (top) 自治体サジェスト候補（municipalities.json からローカル計算）。Nominatim の
@@ -205,22 +206,24 @@ export function useLocationSearch(idPrefix = 'search') {
     return () => clearTimeout(t)
   }, [scrollToLocation])
 
-  // (top) 「地名検索」で候補が複数（2件以上）だったときの選択待ち候補。
+  // (top) 「場所検索」で候補が複数（2件以上）だったときの選択待ち候補。
   // 入力欄の下に「候補が複数あります。選んでください。」の案内付きで表示され、
   // 候補タップで検索エリアが設定される。施設検索は実行されない
   const [pendingCandidates, setPendingCandidates] = useState(null)
   // (top) 検索エリアが設定された地名（trim 済み入力値）。同じ名前で
-  // 「地名検索」を再度押したときは、geocode せず設定済みエリアを再利用する
-  // （複数候補の提示→選択→再度「地名検索」の流れで、提示がループしないように）
+  // 「場所検索」を再度押したときは、geocode せず設定済みエリアを再利用する
+  // （複数候補の提示→選択→再度「場所検索」の流れで、提示がループしないように）
   const [areaSetQuery, setAreaSetQuery] = useState(null)
+  const [confirmedCompound, setConfirmedCompound] = useState(null)
 
-  const confirmPlace = ({ query, displayName, bbox, remember = true, placeLabel = query || displayName, kind = null }) => {
+  const confirmPlace = ({ query, displayName, bbox, remember = true, placeLabel = query || displayName, kind = null, compound = null }) => {
     dispatch({ type: 'SET_BBOX', payload: bbox })
     setAreaName(displayName)
     setConfirmedPlaceLabel(placeLabel.split(/[,，]/, 1)[0].trim())
     setPlaceAreaSet(true)
     setPlaceQuery(displayName)
     setAreaSetQuery(displayName)
+    setConfirmedCompound(compound)
     setSearchError(null)
     setSuggestCandidates([])
     setMuniSuggest([])
@@ -306,7 +309,7 @@ export function useLocationSearch(idPrefix = 'search') {
       dispatch({
         type: 'SET_ERROR',
         // 文の区切りで改行（\n）。表示側は whitespace-pre-line で改行を保持する
-        payload: '場所がまだ設定されていません。\n地名・駅名を入力して「地名検索」を押すか、\n「都道府県で探す」で自治体を選択してください。',
+        payload: '場所がまだ設定されていません。\n地名・駅名を入力して「場所検索」を押すか、\n「都道府県で探す」で自治体を選択してください。',
         errorType: 'validation',
         errorKind: 'location'
       })
@@ -378,20 +381,49 @@ export function useLocationSearch(idPrefix = 'search') {
     ? splitCompoundSearch(placeQuery, stations, municipalities)
     : null, [idPrefix, placeQuery, stations, municipalities])
 
-  const searchCompound = target => {
-    const criteria = compoundCriteria(target)
-    confirmPlace({ displayName: placeQuery.trim(), bbox: criteria.bbox, remember: false })
+  const confirmCompoundPlace = (target) => {
+    const category = CATEGORIES.find(({ label }) => label === target.term)
+    const cuisine = CUISINES.find(({ label }) => label === target.term)
+    const purpose = getPurposeOfCategory(category?.id ?? (cuisine ? 'food_drink' : null))
+    if (purpose) {
+      const source = isMunicipalityCandidate(target) ? 'municipality' : 'geocode'
+      confirmPlace({
+        query: target.place,
+        displayName: displayNameWithOperator(target) || target.place,
+        placeLabel: target.place,
+        bbox: attachMunicipalityCenter({ ...areaForCandidate(target), source }, target),
+        kind: geocodeCandidateKindLabel(target),
+      })
+      handleTileSelect({ id: purpose, purpose })
+      return
+    }
+    confirmPlace({
+      displayName: placeQuery.trim(),
+      placeLabel: target.place,
+      bbox: compoundCriteria(target).bbox,
+      remember: false,
+      compound: target,
+    })
     setSelectedTemplate(null)
     setSelectedTile(null)
+  }
+
+  const searchCompound = (target) => {
+    if (state.status === 'loading') return
     dispatch({ type: 'SET_SEARCH_SOURCE', payload: 'map' })
     dispatch({ type: 'SET_SEARCH_MODE', payload: 'simple' })
     dispatch({ type: 'SET_SIMPLE_SEARCH', payload: { category: '', purpose: '', keyword: '', cuisine: '' } })
-    search(criteria)
+    search(compoundCriteria(target))
   }
 
   const handleTopSearch = () => {
     const selection = selectedTemplate ?? selectedTile
-    if (topAreaTab === 'place' && compoundChoices && !selection) return handleGeocodePlace()
+    if (topAreaTab === 'place' && !selection) {
+      if (confirmedCompound && placeAreaSet && placeQuery.trim() === areaSetQuery) {
+        return searchCompound(confirmedCompound)
+      }
+      if (compoundChoices) return handleGeocodePlace()
+    }
     return runTopSearch(selection, bbox)
   }
 
@@ -423,10 +455,10 @@ export function useLocationSearch(idPrefix = 'search') {
     if (template.initialWheelchairFilter) {
       dispatch({ type: 'SET_RESULT_FILTERS', payload: { wheelchair: template.initialWheelchairFilter } })
     }
-    runTopSearch(template, areaBbox, { place: template.place, label: template.label })
+    runTopSearch(template, areaBbox, { place: template.place, label: template.label, resultCategory: template.resultCategory })
   }
 
-  // (top) 地名入力欄の「地名検索」ボタン（または Enter）で実行する
+  // (top) 地名入力欄の「場所検索」ボタン（または Enter）で実行する
   // ジオコードフロー。Nominatim で地名を確定し、結果を検索エリアに設定する
   // （施設検索は実行しない。施設検索は「指定した場所と種別で検索」で行う）。
   // - 入力が空ならエラー案内
@@ -450,17 +482,14 @@ export function useLocationSearch(idPrefix = 'search') {
     }
     if (state.status === 'loading' || geocoding) return
 
-    if (compoundChoices) {
-      if (compoundChoices.length === 1) searchCompound(compoundChoices[0])
-      else {
-        setSearchError(null)
-        setPendingCandidates(compoundChoices)
-      }
-      return
-    }
-
     // 同じ地名のエリアが既に設定済みなら何もしない（再geocodeしない）
     if (placeAreaSet && q === areaSetQuery && bbox && isValidBbox(bbox)) return
+
+    if (compoundChoices) {
+      setSearchError(null)
+      setPendingCandidates(compoundChoices)
+      return
+    }
 
     // 端末内のローカルサジェスト（自治体・周辺キャッシュ）をクリアする。
     // ジオコードの結果（単一候補でのエリア設定、または複数候補の提示）が
@@ -624,7 +653,7 @@ export function useLocationSearch(idPrefix = 'search') {
     const criteria = buildMapAreaCriteria(mapBounds)
     if (criteria.ok !== true) return
     // 地図検索がエリアを引き継いだ時点で、以前に確定していた場所の状態は
-    // 無効になるためクリアする。残しておくと場所入力欄が緑のまま「地名検索」
+    // 無効になるためクリアする。残しておくと場所入力欄が緑のまま「場所検索」
     // がスキップされ、場所側検索が今回の地図範囲を使ってしまいます
     // （バグ修正: 場所側検索が前回の地図検索範囲を使う不具合）。
     setPlaceAreaSet(false)
@@ -677,7 +706,7 @@ export function useLocationSearch(idPrefix = 'search') {
   // それ以外（駅・地区・公園など自治体以外の地物）は around 半径 1.0km
   // （ユーザー依頼 2026-12-16。bbox.around メタデータ付き）。
   const handleCandidateSelect = (candidate) => {
-    if (candidate.term) return searchCompound(candidate)
+    if (candidate.term) return confirmCompoundPlace(candidate)
     // 候補の元のBBOXが広すぎる（国・外国の州・都道府県など）: 検索エリアを設定
     // せず（広範囲全域の巨大クエリを防ぐ）、場所入力欄の下でエラー表示
     // （searchError）で知らせる。通常候補（駅・地名など）は従来どおり
@@ -798,7 +827,7 @@ export function useLocationSearch(idPrefix = 'search') {
   // 分からない場合は現行の並び（自治体→駅・周辺）を維持。選択待ちなら
   // pendingCandidates を表示
   const showHistory = placeFocused && !placeQuery.trim() && placeHistory.length > 0
-  const unifiedSuggest = showHistory
+  const visibleCandidates = showHistory
     ? placeHistory.map((entry) => {
         // 表示ラベル: 検索語が表示名の先頭なら表示名だけを使う
         // （駅候補は表示名に事業者名が付く: 「大阪梅田」→「大阪梅田（阪急電鉄）
@@ -809,10 +838,11 @@ export function useLocationSearch(idPrefix = 'search') {
           : entry.query === entry.displayName ? entry.query : `${entry.query}（${entry.displayName}）`
         return { ...entry, label, removable: true }
       })
-    : pendingCandidates ?? (placeFocused ? unifySuggestCandidates(muniSuggest, suggestCandidates, suggestCenter, placeQuery) : [])
+    : pendingCandidates ?? (placeFocused ? compoundChoices ?? unifySuggestCandidates(muniSuggest, suggestCandidates, suggestCenter, placeQuery) : [])
+  const unifiedSuggest = showHistory ? visibleCandidates : visibleCandidates.map(candidate => withStationRegion(candidate, municipalities))
   const candidatesHeading = showHistory
     ? '最近使った地名'
-    : pendingCandidates ? '候補が複数あります。選んでください。' : null
+    : pendingCandidates ? (pendingCandidates.length === 1 ? '候補を選んでください。' : '候補が複数あります。選んでください。') : null
   // (トップ) 履歴エントリの選択: 履歴には範囲を保存しないため、保存済みの
   // 名前＋座標から範囲を作り直して確定する（historyEntryToBbox）。自治体は
   // municipalities.json を名前で引き直してbboxを復元し、引けない場合は
@@ -845,7 +875,7 @@ export function useLocationSearch(idPrefix = 'search') {
     // 地図
     mapRef, readMapBounds, mapBbox, mapHeight, handleMapResize: mapHeight.handleMapResize,
     // state
-    compoundChoices, placeQuery, setPlaceQuery, placeFocused, setPlaceFocused, placeHistory, setPlaceHistory,
+    placeQuery, setPlaceQuery, placeFocused, setPlaceFocused, placeHistory, setPlaceHistory,
     searchError, setSearchError, areaName, setAreaName, placeAreaSet, setPlaceAreaSet,
     selectedTile, setSelectedTile, selectedTemplate, setSelectedTemplate,
     topAreaTab, setTopAreaTab, scrollToLocation, setScrollToLocation, locationFlash, setLocationFlash,
@@ -875,7 +905,7 @@ function areaForCandidate(candidate, options = {}) {
 }
 
 // 「広すぎる」ガード（BBOX面積ベース: geo.js の isBboxTooLarge）で統一する
-// エラー文。候補選択時（handleCandidateSelect）と「地名検索」時
+// エラー文。候補選択時（handleCandidateSelect）と「場所検索」時
 // （handleGeocodePlace）で共通にする
 const tooLargeSearchError = (name) =>
   `『${(name || '').trim()}』の範囲が広すぎるため検索できません。市区町村や駅・地名を指定してください。`

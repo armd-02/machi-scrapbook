@@ -183,7 +183,7 @@ export function FilterInput({ label, value, onChange, className = 'w-full', filt
             onClick={() => onChange({ target: { value: '' } })}
             aria-label="キーワードをクリア"
             title="入力したキーワードを消します"
-            className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-500 flex items-center justify-center hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+            className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md text-slate-500 flex items-center justify-center hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
           >
             <span aria-hidden="true" className="text-sm leading-none">✕</span>
           </button>
@@ -238,7 +238,7 @@ const CHECKBOX_GROUP_CLASS =
 
 /**
  * チップ見た目のチェックボックス（1個）。既存のチップ（FilterChip）と同じ
- * ピル形状・色・サイズ（min-h-[44px]・px-3・text-xs・font-medium・rounded-full）
+ * ピル形状・色・サイズ（min-h-[44px]・px-3・text-xs・font-medium・rounded-lg）
  * で描画し、チェックボックスの箱（✓）を中に残す。選択中はチップと同じ
  * primary-600 の実色ピルになり、箱は accent を white に切り替えて視認性を保つ。
  *
@@ -325,24 +325,20 @@ export function FilterCheckboxRow({ label, value, onChange, filter = null, optio
 }
 
 /**
- * 設備（Wi-Fi・電源・車椅子・Wiki）の統合チェックボックス行。
+ * 設備（Wi-Fi・電源・車椅子）の統合チェックボックス行。
  *
- * 4つのフィルタを1行にまとめ、チェックボックスで絞り込む。Wi-Fi・電源・Wikiは
+ * 3つのフィルタをまとめ、チェックボックスで絞り込む。Wi-Fi・電源は
  * 独立したオン/オフ（複数 checked にできる ＝ AND）。車椅子は単一のチェックボックスで
  * 「一部対応以上」（gte_partial）を表現する（checked ＝ 'all' 以外）。unchecked ＝
  * その条件を絞らない（'all'）。従来の「なし」絞り込みは廃止（選択肢に 'no' が
  * 無いため UI から選択できない）。
  *
- * 状態は単一値のまま（Wi-Fi・電源・Wikiは 'all' | 'yes'、車椅子は
+ * 状態は単一値のまま（Wi-Fi・電源は 'all' | 'yes'、車椅子は
  * 'all' | 'gte_partial' | 'gte_yes'）。チェック時は 'gte_partial'、外したときは
  * 'all' を onWheelchairChange に渡す。絞り込みロジック（resultFilters.js）は変更
  * しない（両方 'yes' のとき AND になるのは既存の仕来り）。共有URLなどで 'gte_yes'
  * が入っている場合は checked 表示になり、外せば 'all'、付け直せば 'gte_partial'
  * になる（「対応可のみ」の選択肢はUIから無くなる）。
- *
- * Wiki は matchesWiki（tags.wikipedia の解釈可否。wikidata のみは対象外）で
- * 絞り込む。onWikiChange を渡した呼び出し側だけで Wiki チェックボックスを描画する
- * （未配線の呼び出し側で無効なチェックボックスが出ないようにする）。
  *
  * @param {string} wifiValue - 現在の Wi-Fi 状態（'all' | 'yes'）
  * @param {(v: string) => void} onWifiChange - 'yes' / 'all' を渡して呼ばれる
@@ -350,18 +346,14 @@ export function FilterCheckboxRow({ label, value, onChange, filter = null, optio
  * @param {(v: string) => void} onPowerChange
  * @param {string} [wheelchairValue] -現在の車椅子状態（'all' | 'gte_partial' | 'gte_yes'）
  * @param {(v: string) => void} [onWheelchairChange] - 'gte_partial' / 'all' を渡して呼ばれる
- * @param {string} [wikiValue] - 現在の Wiki 状態（'all' | 'yes'）
- * @param {(v: string) => void} [onWikiChange] - 'yes' / 'all' を渡して呼ばれる
  * @param {string} [className=''] - 追加クラス
  */
-export function WifiPowerRow({ wifiValue, onWifiChange, powerValue, onPowerChange, wheelchairValue, onWheelchairChange, wikiValue, onWikiChange, className = '' }) {
+export function WifiPowerRow({ wifiValue, onWifiChange, powerValue, onPowerChange, wheelchairValue, onWheelchairChange, className = '' }) {
   const wifiChecked = wifiValue === 'yes'
   const powerChecked = powerValue === 'yes'
   const wheelchairChecked = wheelchairValue != null && wheelchairValue !== 'all'
-  const wikiChecked = wikiValue === 'yes'
   return (
     <div className={`${className} ${ROW_CLASS}`}>
-      <FilterHeading icon="📶" heading="設備" />
       <div className="flex min-w-0 flex-1 flex-wrap gap-1.5" role="group" aria-label="設備で絞る">
         <CheckboxPill checked={wifiChecked} onChange={() => onWifiChange(wifiChecked ? 'all' : 'yes')}>
           Wi-Fi
@@ -372,11 +364,6 @@ export function WifiPowerRow({ wifiValue, onWifiChange, powerValue, onPowerChang
         <CheckboxPill checked={wheelchairChecked} onChange={() => onWheelchairChange(wheelchairChecked ? 'all' : 'gte_partial')}>
           車椅子
         </CheckboxPill>
-        {onWikiChange && (
-          <CheckboxPill checked={wikiChecked} onChange={() => onWikiChange(wikiChecked ? 'all' : 'yes')}>
-            Wiki
-          </CheckboxPill>
-        )}
       </div>
     </div>
   )
@@ -565,17 +552,27 @@ export function FacetSelect({ groups, value, onChange, label, labelOf, icon, lab
 /** 結果に存在する種別を件数降順で複数選択する共通フィルタ。 */
 export function CategorySelect({ items, value, onChange, className = 'w-full', filter = 'category', heading = undefined }) {
   const [open, setOpen] = useState(false)
+  const [vendingExpanded, setVendingExpanded] = useState(false)
   const rootRef = useRef(null)
   const buttonRef = useRef(null)
   const panelId = useId()
   const normalized = normalizeCategoryFilter(value)
-  const options = useMemo(() => {
+  const { options, vendingOptions, restaurantOptions } = useMemo(() => {
     const counts = new Map()
+    const vendingLabels = new Set()
+    const restaurantLabels = new Set()
     for (const item of items || []) {
       const label = facilityTypeLabel(item)
       counts.set(label, (counts.get(label) || 0) + 1)
+      if (item?.tags?.amenity === 'vending_machine') vendingLabels.add(label)
+      if (item?.tags?.amenity === 'restaurant') restaurantLabels.add(label)
     }
-    return [...counts].sort((a, b) => b[1] - a[1])
+    const sorted = [...counts].sort((a, b) => b[1] - a[1])
+    return {
+      options: sorted,
+      vendingOptions: vendingLabels.size > 1 ? sorted.filter(([label]) => vendingLabels.has(label)) : [],
+      restaurantOptions: sorted.filter(([label]) => restaurantLabels.has(label)),
+    }
   }, [items])
   // null = 未設定（全選択）。配列 = 明示的な選択（空配列 = 選択なし）。
   const allLabels = options.map(([label]) => label)
@@ -589,17 +586,51 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
     ? allLabels
     : selected
   const active = selectedEffective.filter((label) => options.some(([option]) => option === label))
-  const excluded = options.filter(([label]) => !selectedEffective.includes(label))
+  const excluded = allLabels.filter((label) => !selectedEffective.includes(label))
+  const vendingLabels = new Set(vendingOptions.map(([label]) => label))
+  const vendingSelectedCount = active.filter((label) => vendingLabels.has(label)).length
+  const vendingCount = vendingOptions.reduce((total, [, count]) => total + count, 0)
+  const vendingName = '自動販売機'
+  const restaurantName = 'レストラン'
+  const restaurantLabels = new Set(restaurantOptions.map(([label]) => label))
+  const restaurantSelectedCount = active.filter((label) => restaurantLabels.has(label)).length
+  const restaurantCount = restaurantOptions.reduce((total, [, count]) => total + count, 0)
+  const compactLabels = (labels, group, name) => {
+    if (!group.size || ![...group].every((label) => labels.includes(label))) return labels
+    const first = labels.find((label) => group.has(label))
+    return labels.flatMap((label) => label === first ? [name] : group.has(label) ? [] : [label])
+  }
+  const summarizeLabels = (labels) => compactLabels(
+    compactLabels(labels, vendingLabels, vendingName), restaurantLabels, restaurantName,
+  )
+  const activeSummary = summarizeLabels(active)
+  const excludedSummary = summarizeLabels(excluded)
+  const onlyVendingExcluded = vendingLabels.size > 0 && vendingSelectedCount === 0 && excludedSummary.length === 1
   const summary =
     normalized === null || active.length === options.length
       ? '種別: すべて'
       : active.length === 0
         ? '種別: 選択なし'
-        : excluded.length < active.length
+        : onlyVendingExcluded || excludedSummary.length < activeSummary.length
           // (#xx) 除外している方が少ない場合は除外側を表示（例: 「自販機を除く」）。
           // 初期フィルタで「自販機だけ外している」状態でも誤解を招かないようにする。
-          ? excluded.map(([label]) => label).join('・') + 'を除く'
-          : active[0] + (active.length > 1 ? ` ほか${active.length - 1}件` : '')
+          ? excludedSummary.join('・') + 'を除く'
+          : activeSummary[0] + (activeSummary.length > 1 ? ` ほか${activeSummary.length - 1}件` : '')
+  const toggleLabels = (labels, checked) => {
+    const next = new Set(selectedEffective)
+    for (const label of labels) {
+      if (checked) next.add(label)
+      else next.delete(label)
+    }
+    onChange([...next])
+  }
+  const renderOption = ([label, count], displayLabel = label) => (
+    <label key={label} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
+      <input type="checkbox" checked={selectedEffective.includes(label)}
+        onChange={(event) => toggleLabels([label], event.target.checked)} />
+      <span>{displayLabel}（{count.toLocaleString('ja-JP')}件）</span>
+    </label>
+  )
   useEffect(() => {
     if (!open) return
     const outside = (event) => {
@@ -626,18 +657,46 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
             <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange([])}>全て解除（0件表示）</button>
           </div>
           <div className="max-h-64 overflow-y-auto">
-            {options.map(([label, count]) => (
-              <label key={label} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
-                <input type="checkbox" checked={selectedEffective.includes(label)} onChange={(event) => {
-                  // null（全選択）状態から1つを外すと「全ラベルから外した1つを引いた配列」になる
-                  const next = event.target.checked
-                    ? (selectedEffective.includes(label) ? selectedEffective : [...selectedEffective, label])
-                    : selectedEffective.filter((v) => v !== label)
-                  onChange(next)
-                }} />
-                <span>{label}（{count.toLocaleString('ja-JP')}件）</span>
-              </label>
-            ))}
+            {options.map((option) => {
+              const [label] = option
+              if (restaurantLabels.has(label)) {
+                if (label !== restaurantOptions[0][0]) return null
+                return (
+                  <label key={label} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
+                    <input type="checkbox"
+                      ref={(input) => {
+                        if (input) input.indeterminate = restaurantSelectedCount > 0 && restaurantSelectedCount < restaurantOptions.length
+                      }}
+                      checked={restaurantSelectedCount === restaurantOptions.length}
+                      onChange={(event) => toggleLabels(restaurantLabels, event.target.checked)} />
+                    <span>{restaurantName}（{restaurantCount.toLocaleString('ja-JP')}件）</span>
+                  </label>
+                )
+              }
+              if (!vendingLabels.has(label)) return renderOption(option)
+              if (label !== vendingOptions[0][0]) return null
+              return (
+                <div key={label}>
+                  <div className="flex items-center gap-2 px-3 text-sm hover:bg-slate-50">
+                    <input type="checkbox" aria-label={vendingName}
+                      ref={(input) => {
+                        if (input) input.indeterminate = vendingSelectedCount > 0 && vendingSelectedCount < vendingOptions.length
+                      }}
+                      checked={vendingSelectedCount === vendingOptions.length}
+                      onChange={(event) => toggleLabels(vendingLabels, event.target.checked)} />
+                    <button type="button" aria-expanded={vendingExpanded} aria-controls={`${panelId}-vending`}
+                      className="flex min-h-[44px] flex-1 items-center justify-between gap-2 text-left"
+                      onClick={() => setVendingExpanded(!vendingExpanded)}>
+                      {vendingName}（{vendingCount.toLocaleString('ja-JP')}件）
+                      <span aria-hidden="true">{vendingExpanded ? '▴' : '▾'}</span>
+                    </button>
+                  </div>
+                  <div id={`${panelId}-vending`} hidden={!vendingExpanded} className="ml-5 border-l border-slate-200">
+                    {vendingOptions.map((child) => renderOption(child, child[0] === vendingName ? '取扱品の分類なし' : child[0]))}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}

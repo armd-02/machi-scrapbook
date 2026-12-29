@@ -2,7 +2,7 @@
 /**
  * facilityPhotoPins: 地図上の丸写真ピン用ヘルパーの単体テスト。
  *
- * - hasPhotoSource: image / wikimedia_commons（誤字 wikimedic_commons も）/
+ * - hasPhotoSource: wikimedia_commons（誤字 wikimedic_commons も）/
  *   wikidata / wikipedia のいずれかを持つピンだけを対象にする判定
  * - resolvePhotoUrl: photoSources（施设定場カードと同じ出典順・フォールバック）
  *   から最初の有効なURLを取り出し、key 単位で Promise をキャッシュする
@@ -51,9 +51,9 @@ afterEach(() => {
 })
 
 describe('hasPhotoSource', () => {
-  it('image タグ（URL・File: 表記）を持つ', () => {
-    expect(hasPhotoSource({ image: PHOTO_URL })).toBe(true)
-    expect(hasPhotoSource({ image: 'File:Cafe.jpg' })).toBe(true)
+  it('image タグ（URL・File: 表記）を写真の取得元にしない', () => {
+    expect(hasPhotoSource({ image: PHOTO_URL })).toBe(false)
+    expect(hasPhotoSource({ image: 'File:Cafe.jpg' })).toBe(false)
   })
 
   it('wikimedia_commons タグを持つ（誤字 wikimedic_commons も許容）', () => {
@@ -80,19 +80,18 @@ describe('hasPhotoSource', () => {
 })
 
 describe('resolvePhotoUrl', () => {
-  it('image タグの URL は通信せずそのまま返す', async () => {
+  it('image タグだけなら通信せず null を返す', async () => {
     const fetchSpy = vi.fn()
     vi.stubGlobal('fetch', fetchSpy)
     const url = await resolvePhotoUrl('node/1', { image: PHOTO_URL })
-    expect(url).toBe(PHOTO_URL)
+    expect(url).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('source の順に試し、最初の有効なURLを採用する（image が先・通信なし）', async () => {
-    // image タグ（通信なし・即成功）があれば commons より優先
+  it('image を無視して Commons の URL を採用する', async () => {
     const url = await resolvePhotoUrl('node/2', {
-      image: PHOTO_URL,
-      wikimedia_commons: 'File:Other.jpg',
+      image: 'https://photos.app.goo.gl/RS3g1pjQs7S1mogr9',
+      wikimedia_commons: PHOTO_URL,
     })
     expect(url).toBe(PHOTO_URL)
   })
@@ -134,9 +133,9 @@ describe('resolvePhotoUrl', () => {
   it('すべての source が失敗したら null を返し、再呼び出しでも通信しない（キャッシュ）', async () => {
     const fetchSpy = vi.fn(async () => ({ ok: false, status: 500 }))
     vi.stubGlobal('fetch', fetchSpy)
-    const first = await resolvePhotoUrl('node/5', { image: 'File:Cafe5.jpg' })
+    const first = await resolvePhotoUrl('node/5', { wikimedia_commons: 'File:Cafe5.jpg' })
     expect(first).toBe(null)
-    const second = await resolvePhotoUrl('node/5', { image: 'File:Cafe5.jpg' })
+    const second = await resolvePhotoUrl('node/5', { wikimedia_commons: 'File:Cafe5.jpg' })
     expect(second).toBe(null)
     // 失敗結果もキャッシュされ、2回目は通信しない
     expect(fetchSpy).toHaveBeenCalledTimes(1)
@@ -155,9 +154,9 @@ describe('resolvePhotoUrl', () => {
   it('clearPhotoUrlCache 後は再度通信する', async () => {
     const fetchSpy = vi.fn(async () => ({ ok: false, status: 500 }))
     vi.stubGlobal('fetch', fetchSpy)
-    await resolvePhotoUrl('node/7', { image: 'File:Cafe7.jpg' })
+    await resolvePhotoUrl('node/7', { wikimedia_commons: 'File:Cafe7.jpg' })
     clearPhotoUrlCache()
-    await resolvePhotoUrl('node/7', { image: 'File:Cafe7.jpg' })
+    await resolvePhotoUrl('node/7', { wikimedia_commons: 'File:Cafe7.jpg' })
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 

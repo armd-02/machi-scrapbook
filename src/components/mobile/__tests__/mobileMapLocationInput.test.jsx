@@ -7,12 +7,12 @@
  * 本テストはその統合挙動を検証する:
  *
  * - 地図モードの「どの街・エリアで探す？」セクションに場所入力欄＋検索範囲カード
- *   ＋「地名検索」ボタン
+ *   ＋「場所検索」ボタン
  * - 地名入力でサジェスト（自治体ローカル計算＋Overpass 周辺キャッシュの
  *   端末内照合。Nominatim は入力中に叩かない）→ 候補タップで検索エリアを設定
  *   （入力が緑＋候補の表示名（displayName）が入る＋ state.bbox に
  *    bboxSource: geocode で設定）
- * - 「地名検索」ボタン（または Enter）で Nominatim ジオコード → 単一候補で
+ * - 「場所検索」ボタン（または Enter）で Nominatim ジオコード → 単一候補で
  *   エリアが設定される（viewbox 付き。現在位置 mock が有効なら）
  * - 自治体の完全一致名は source: municipality で設定される
  * - 複数候補はリストを提示し、タップで選択（1件を勝手に選ばない）
@@ -168,7 +168,7 @@ let nominatimRows = [UEDA_ROW]
 // (place) Nominatim の fetch を「未解決」に保てる deferred（スピナー表示検証用）。
 // null のときは従来どおり nominatimRows を即返す（既存テストへの影響なし）
 let nominatimDeferred = null
-// 「地名検索」の viewbox・limit 付け検証用に Nominatim リクエストURLを記録
+// 「場所検索」の viewbox・limit 付け検証用に Nominatim リクエストURLを記録
 let nominatimUrls = []
 // 周辺候補取得の Overpass を失敗（500）にできるステータス
 let overpassStatus = 200
@@ -208,7 +208,7 @@ function setupMatchMedia() {
 }
 
 // Geolocation API のモック（jsdom には実装が無い）。現在位置は固定値
-// （34.7, 135.5）。周辺候補の取得と「地名検索」の viewbox 付けに使う。
+// （34.7, 135.5）。周辺候補の取得と「場所検索」の viewbox 付けに使う。
 // geoMode: 'ok'（既定・即返す）| 'fail'（拒否）| 'deferred'（テストが
 // geoOkCb を呼ぶまで未解決。位置取得進行中の再現）
 let geoMode = 'ok'
@@ -345,7 +345,7 @@ async function typeAndAwaitSuggest(query, { optionCount = 1 } = {}) {
 
 // 地名を入力してサジェストの等待はしない。Nominatim 経路を検証するため、ローカル
 // 候補（駅・自治体）が出ない地名「中野」を使う（駅ファイルに「中野」は無いため）。
-// この場合候補リストは出ず、「地名検索」で Nominatim を問い合わせる
+// この場合候補リストは出ず、「場所検索」で Nominatim を問い合わせる
 async function typeQuery(query) {
   fireEvent.focus(getLocationInput())
   fireEvent.change(getLocationInput(), { target: { value: query } })
@@ -542,7 +542,8 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     // 緑＋入力欄に候補の表示名（displayName）が入る（「設定しました」文言は出ない）
     const input = getLocationInput()
     expect(input.className).toContain('border-green-500')
-    expect(input.value).toBe('梅田駅')
+    // テスト用の自治体矩形は実際の地理と異なり、梅田駅を東大阪市に含む。
+    expect(input.value).toBe('梅田駅（駅・大阪府東大阪市）')
     expect(screen.queryByText(/検索エリアに.*を設定しました/)).toBeNull()
 
     // 種別チップは廃止済み（design-fix-remove-labels）: 選択後も種別表示は出ない
@@ -592,14 +593,14 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(texts).toContain('地区')
   })
 
-  it('入力欄でEnterを押すと「地名検索」が実行され、単一候補で検索エリアが確定される', async () => {
+  it('入力欄でEnterを押すと「場所検索」が実行され、単一候補で検索エリアが確定される', async () => {
     renderApp()
     await openMapMode()
 
     await typeQuery('中野')
     await confirmAndAwaitArea()
 
-    // Enter は Nominatim ジオコード（「地名検索」と同じ）。
+    // Enter は Nominatim ジオコード（「場所検索」と同じ）。
     // 単一候補（梅田: 範囲約4.3km²で拡大対象外）の範囲がそのまま採用される。
     // 入力欄には候補の表示名（displayName＝display_name）が入る
     expect(getLocationInput().className).toContain('border-green-500')
@@ -682,13 +683,13 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     }
   }, 15000)
 
-  it('「地名検索」で候補が複数の場合はリストを提示し、タップした候補のエリアが設定される', async () => {
+  it('「場所検索」で候補が複数の場合はリストを提示し、タップした候補のエリアが設定される', async () => {
     nominatimRows = [KAGOSHI_UEMACHI_ROW, OSAKA_UEMACHI_ROW]
     renderApp()
     await openMapMode()
 
     fireEvent.change(getLocationInput(), { target: { value: '上本町' } })
-    // Enter で「地名検索」を実行。Nominatim に候補が2件ある場合は
+    // Enter で「場所検索」を実行。Nominatim に候補が2件ある場合は
     // リストを提示する（1件目を勝手に選ばない）
     fireEvent.keyDown(getLocationInput(), { key: 'Enter' })
     await waitFor(() => {
@@ -714,7 +715,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     await openMapMode()
 
     fireEvent.change(getLocationInput(), { target: { value: '存在しない町' } })
-    // Enter で「地名検索」を試みる（実行中のローカルサジェストは自動でクリアされる）
+    // Enter で「場所検索」を試みる（実行中のローカルサジェストは自動でクリアされる）
     fireEvent.keyDown(getLocationInput(), { key: 'Enter' })
 
     await waitFor(() => {
@@ -725,13 +726,13 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(getMapInstance().getSource('bbox-overlay')).toBeNull()
   }, 15000)
 
-  it('広すぎる候補（都道府県レベル）は「地名検索」でエリアに設定されずエラーが表示される', async () => {
+  it('広すぎる候補（都道府県レベル）は「場所検索」でエリアに設定されずエラーが表示される', async () => {
     nominatimRows = [OSAKA_PREFECTURE_ROW]
     renderApp()
     await openMapMode()
 
     fireEvent.change(getLocationInput(), { target: { value: '大阪府' } })
-    // Enter で「地名検索」を実行。単一候補でも広すぎる場合は設定されず、
+    // Enter で「場所検索」を実行。単一候補でも広すぎる場合は設定されず、
     // エラーが案内される
     fireEvent.keyDown(getLocationInput(), { key: 'Enter' })
 
@@ -747,7 +748,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     renderApp()
     await openMapMode()
 
-    // 確定場所を設定（Enter→「地名検索」: 梅田。自治体以外の地物 →
+    // 確定場所を設定（Enter→「場所検索」: 梅田。自治体以外の地物 →
     // around 半径1.0kmの検索エリア）
     await typeQuery('中野')
     await confirmAndAwaitArea()
@@ -780,7 +781,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     renderApp()
     await openMapMode()
 
-    // 確定場所を設定（Enter→「地名検索」）
+    // 確定場所を設定（Enter→「場所検索」）
     await typeQuery('中野')
     await confirmAndAwaitArea()
     expect(getMapInstance().getSource('bbox-overlay')).toBeTruthy()
@@ -812,7 +813,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     }, { timeout: 8000 })
   }, 15000)
 
-  it('「地名検索」実行中に入力欄右端にスピナーが表示され、完了で消える（入力は無効化されない）', async () => {
+  it('「場所検索」実行中に入力欄右端にスピナーが表示され、完了で消える（入力は無効化されない）', async () => {
     renderApp()
     await openMapMode()
     // Nominatim の fetch を未解決に保つ（リクエストを実際に Pending 状態にする）
@@ -821,10 +822,10 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     const input = getLocationInput()
     fireEvent.change(input, { target: { value: '中野' } })
 
-    // 「地名検索」ボタンを押下 → geocodeCandidates が走り、
+    // 「場所検索」ボタンを押下 → geocodeCandidates が走り、
     // リクエスト開始でスピナーが表示される
     const section = screen.getByRole('region', { name: 'どこで探すか' })
-    fireEvent.click(within(section).getByRole('button', { name: '地名検索' }))
+    fireEvent.click(within(section).getByRole('button', { name: '場所検索' }))
 
     // スピナーが現れるまで待つ（率制限待ちを含む）
     await waitFor(() => {
@@ -835,8 +836,8 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(getLocationInput().disabled).toBe(false)
     // 右パディングが広がっている（スピナーと消去ボタンのスペースを確保）
     expect(getLocationInput().className).toContain('pr-16')
-    // 「地名検索」ボタン自身も実行中は無効化される
-    expect(within(section).getByRole('button', { name: '地名検索' }).disabled).toBe(true)
+    // 「場所検索」ボタン自身も実行中は無効化される
+    expect(within(section).getByRole('button', { name: '場所検索' }).disabled).toBe(true)
 
     // リクエスト完了（単一候補返却）→ スピナー消滅 ＋ エリア設定
     // （入力欄に候補の表示名が入る）
@@ -850,16 +851,16 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
   }, 15000)
 })
 
-// 「地名検索」の viewbox 付け（位置取得の確定待ち・距離順再ソート）
+// 「場所検索」の viewbox 付け（位置取得の確定待ち・距離順再ソート）
 //
 // 背景: viewbox が付かないと Nominatim が全国から返すため、現在地（摂津富田）
 // 付近の店舗が候補に入らなかった。修正後は:
 // - 位置が取れていれば（周辺 Overpass 取得の成否・完了に関係なく）viewbox を付ける
-// - 「地名検索」押下時に位置取得が進行中・未取得なら確定を待ってから問い合わせる
+// - 「場所検索」押下時に位置取得が進行中・未取得なら確定を待ってから問い合わせる
 // - viewbox 付きでは limit=40（GEOCODE_CANDIDATE_LIMIT）で取得し、現在位置からの距離順に
 //   並べ替えて先頭40件を候補とする（Nominatim は距離順に並べないため）
 // - 位置が取れない（拒否・失敗）場合は viewbox なし・limit=40
-describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
+describe('「場所検索」の viewbox 付けと距離順再ソート', () => {
   // 現在位置（34.7, 135.5）中心 ±0.15度の viewbox パラメータ値
   const EXPECTED_VIEWBOX = '135.35,34.85,135.65,34.55'
 
@@ -875,10 +876,10 @@ describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
     }, { timeout: 8000 })
   }
 
-  // 「地名検索」ボタンを押下する（トップ表示の場所入力欄）
+  // 「場所検索」ボタンを押下する（トップ表示の場所入力欄）
   function clickGeocode() {
     const section = screen.getByRole('region', { name: 'どこで探すか' })
-    fireEvent.click(within(section).getByRole('button', { name: '地名検索' }))
+    fireEvent.click(within(section).getByRole('button', { name: '場所検索' }))
   }
 
   it('位置取得に成功した直後（周辺 Overpass 取得が未完了）でも viewbox 付きで問い合わせされる', async () => {
@@ -925,7 +926,7 @@ describe('「地名検索」の viewbox 付けと距離順再ソート', () => {
     expect(nominatimParams().get('limit')).toBe('40')
   }, 15000)
 
-  it('「地名検索」押下時に位置取得が進行中なら、確定を待ってから viewbox 付きで問い合わせされる', async () => {
+  it('「場所検索」押下時に位置取得が進行中なら、確定を待ってから viewbox 付きで問い合わせされる', async () => {
     // 位置取得が未解決のまま（フォーカスで開始した取得が Pending）
     geoMode = 'deferred'
     renderApp()

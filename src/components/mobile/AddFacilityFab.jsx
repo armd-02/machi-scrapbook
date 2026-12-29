@@ -22,7 +22,7 @@ export default function AddFacilityFab({ onClick, className = '', ...rest }) {
       title="施設を追加"
       className={[
         'absolute right-4 bottom-4 z-20',
-        'grid size-14 place-items-center rounded-full',
+        'grid size-14 place-items-center rounded-md',
         'bg-primary-600 text-3xl font-bold text-white',
         'border-2 border-primary-800 shadow-lg',
         'hover:bg-primary-700 active:bg-primary-800',

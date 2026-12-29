@@ -69,7 +69,7 @@ export function FacilityCorrectionReport({ result }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex min-h-11 items-center gap-1 self-start rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        className="inline-flex min-h-11 items-center gap-1 self-start rounded-md border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
       >
         <span aria-hidden="true">{open ? '▾' : '▸'}</span>
         情報の間違いを報告
@@ -82,7 +82,7 @@ export function FacilityCorrectionReport({ result }) {
               {FACILITY_CORRECTION_KINDS.map((k) => (
                 <label
                   key={k.value}
-                  className={`inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-medium transition-colors ${
+                  className={`inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-md border px-3 text-xs font-medium transition-colors ${
                     kind === k.value
                       ? 'border-primary-600 bg-primary-600 text-white'
                       : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -139,7 +139,7 @@ export function FacilityCorrectionReport({ result }) {
           <button
             type="submit"
             disabled={phase === 'sending'}
-            className="inline-flex min-h-11 items-center rounded-full bg-primary-600 px-4 text-xs font-medium text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+            className="inline-flex min-h-11 items-center rounded-md bg-primary-600 px-4 text-xs font-medium text-white transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           >
             {phase === 'sending' ? '送信中…' : '報告を送る'}
           </button>

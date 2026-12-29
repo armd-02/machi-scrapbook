@@ -106,12 +106,15 @@ describe('selectPresenceTargets', () => {
 
 describe('buildPresenceQuery', () => {
   it('bboxなしのID一括クエリを生成し、全IDを含む', () => {
-    const targets = [makeItem({ type: 'node', id: 1 }), makeItem({ type: 'way', id: 22 }), makeItem({ type: 'relation', id: 333 })]
-    const query = buildPresenceQuery(targets)
-    expect(query).toContain('nwr(id:"node/1","way/22","relation/333")')
-    expect(query).toContain('out ids;')
-    // bbox を含まない（armd-01 の span 制限の対象外にするため）
-    expect(query).not.toMatch(/\([0-9]/)
+    const targets = [
+      makeItem({ type: 'node', id: 1 }),
+      makeItem({ type: 'way', id: 22 }),
+      makeItem({ type: 'relation', id: 333 }),
+      makeItem({ type: 'node', id: 4 }),
+    ]
+    expect(buildPresenceQuery(targets)).toBe(
+      '[out:json][timeout:25];(node(id:1,4);way(id:22);relation(id:333););out ids;',
+    )
   })
 })
 
@@ -309,8 +312,8 @@ describe('runMemochoPresenceCheck', () => {
       saveItems: vi.fn(),
     })
     expect(capturedQuery).not.toMatch(/\([0-9]/)
-    const idCount = (capturedQuery.match(/"(node|way|relation)\//g) || []).length
-    expect(idCount).toBe(PRESENCE_CHECK_MAX_ITEMS)
+    const ids = capturedQuery.match(/node\(id:([\d,]+)\)/)?.[1].split(',').map(Number)
+    expect(ids).toEqual(items.slice(0, PRESENCE_CHECK_MAX_ITEMS).map((item) => item.id))
   })
 })
 

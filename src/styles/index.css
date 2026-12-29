@@ -103,7 +103,7 @@ body {
  * (ピースS) 施設カードの円形アクションボタンの共通クラス:
  * MobileFacilityCard のメモ帳トグルボタン（検索結果・公開マップ）と、
  * MemochoCard（メモ帳）の削除ボタンを共用する。
- *   - .card-action-btn: ベース（w-8 h-8、円形、中央揃い）
+ *   - .card-action-btn: ベース（w-8 h-8、角丸、中央揃い）
  *   - .card-action-btn--add: 未登録時。緑背景（bg-green-600）に白の「＋」
  *   - .card-action-btn--delete: 登録済み・削除。白背景90%（bg-white/90）＋
  *     shadow ＋ border-slate-200 ＋ text-slate-500 の「✕」
@@ -114,7 +114,7 @@ body {
   height: 2rem;
   display: grid;
   place-items: center;
-  border-radius: 9999px;
+  border-radius: 0.375rem;
 }
 
 /* (design-fix-plus-absolute) position: relative は @layer components 内に宣言する。
@@ -539,6 +539,7 @@ body {
   overflow: visible;
 }
 .memo-book-options { max-width: 54rem; margin-inline: auto; width: 100%; }
+.memo-book-options.memo-book-options-floating { max-width: 28rem; }
 .memo-settings input[type="text"] { background: white; }
 .memo-section:has(.memo-settings) > :is(.memo-tools, .memo-list),
 .memo-section:has(.memo-book-options) > button[aria-label="施設を追加"] {
@@ -677,10 +678,29 @@ body {
 .workspace-facets [role="group"] { min-width: 0; }
 .workspace-facets button[aria-expanded] { padding-inline: 6px; }
 
+/* 検索結果の条件欄は3行にまとめ、一覧の表示領域を広げる。 */
 @container (max-width: 480px) {
-  .workspace-facets > div > span:first-child,
-  .workspace-equipment > span:first-child { display: none; }
-  .workspace-equipment [role="group"] { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .workspace-filters--compact {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+    grid-template-areas: "keyword sort sort" "equipment equipment equipment" "facets facets reset";
+    gap: 4px;
+  }
+  .workspace-filters--compact > * { margin-top: 0; }
+  .workspace-filters--compact .workspace-filter-primary,
+  .workspace-filters--compact .workspace-filter-sort-row { display: contents; }
+  .workspace-filters--compact .workspace-keyword { grid-area: keyword; }
+  .workspace-filters--compact .workspace-sort { grid-area: sort; }
+  .workspace-filters--compact .workspace-equipment { grid-area: equipment; }
+  .workspace-filters--compact .workspace-facets { grid-area: facets; gap: 4px; }
+  .workspace-filters--compact .workspace-reset { grid-area: reset; white-space: nowrap; }
+  .workspace-filters--compact .workspace-keyword > span:first-child,
+  .workspace-filters--compact .workspace-sort > span:first-child { display: none; }
+}
+
+@container (max-width: 480px) {
+  .workspace-facets > div > span:first-child { display: none; }
+  .workspace-equipment [role="group"] { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
   .workspace-equipment label { justify-content: center; gap: 4px; padding-inline: 2px; }
   .workspace-filters select, .workspace-facets button[aria-expanded] { font-size: 0.8125rem; }
 }

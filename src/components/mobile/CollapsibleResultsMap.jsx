@@ -61,6 +61,7 @@ export default function CollapsibleResultsMap({
   bbox = null,
   heightStorageKey = null,
   showWindowControls = false,
+  headerStart = null,
   // (Issue #76) 選択用キーの関数。複数冊子で同一施設を登録した場合、
   // bookId を含む複合キー（例: 'default/node/123'）を渡すことで選択を区別する
   keyOf = DEFAULT_KEY_OF,
@@ -152,7 +153,7 @@ export default function CollapsibleResultsMap({
       ? 'results-map-panel bg-white border border-slate-200 overflow-hidden fixed inset-0 z-50 flex flex-col'
       : `results-map-panel ${panelClassName} overflow-hidden${fillHeight ? ' h-full flex flex-col' : ''}`}>
       <div className="flex items-center justify-end shrink-0">
-        {(!collapsible || showWindowControls) && visible ? (
+        {headerStart ?? ((!collapsible || showWindowControls) && visible ? (
           // (見出し削除) 最大化中などの「🗺️ タイトル」見出しは不要なため
           // 削除した（ユーザー依頼 2026-12-17）。右端のボタン配置を維持する
           // ための空スペーサーだけを残す。公開マップの見出し行は従来どおり
@@ -168,7 +169,7 @@ export default function CollapsibleResultsMap({
             <span className="flex items-center gap-1.5"><MemoIcon name="map" />{title}</span>
             <span className="shrink-0 text-xs text-slate-500">{visible ? '地図を隠す' : '地図を表示'}</span>
           </button>
-        )}
+        ))}
         {showWindowControls && visible && (
           <>
             <button
@@ -231,7 +232,7 @@ export default function CollapsibleResultsMap({
             <button
               type="button"
               onClick={handleResearchArea}
-              className="absolute left-1/2 top-2 -translate-x-1/2 bg-white border border-slate-200 shadow rounded-full px-4 py-2 text-sm"
+              className="absolute left-1/2 top-2 -translate-x-1/2 bg-white border border-slate-200 shadow rounded-md px-4 py-2 text-sm"
             >
               このエリアで再検索
             </button>

@@ -404,7 +404,7 @@ describe('入口ボタン', () => {
     const btn = screen.getByRole('button', { name: '施設を追加' })
     expect(btn.title).toBe('施設を追加')
     expect(btn.textContent).toBe('＋')
-    expect(btn.className).toContain('rounded-full')
+    expect(btn.className).toContain('rounded-md')
     expect(btn.className).toContain('absolute')
     // (目立たせる 2026-12-18) 暖色primaryの背景＋縁取り＋影（共通FAB）
     expect(btn.className).toContain('bg-primary-600')
@@ -425,7 +425,7 @@ describe('入口ボタン', () => {
     const btn = screen.getByRole('button', { name: '施設を追加' })
     expect(btn.title).toBe('施設を追加')
     expect(btn.textContent).toBe('＋')
-    expect(btn.className).toContain('rounded-full')
+    expect(btn.className).toContain('rounded-md')
     expect(btn.className).toContain('absolute')
     // (目立たせる 2026-12-18) 暖色primaryの背景＋縁取り＋影（共通FAB）
     expect(btn.className).toContain('bg-primary-600')
@@ -445,7 +445,7 @@ describe('入口ボタン', () => {
     const btn = screen.getByRole('button', { name: '施設を追加' })
     expect(btn.title).toBe('施設を追加')
     expect(btn.textContent).toBe('＋')
-    expect(btn.className).toContain('rounded-full')
+    expect(btn.className).toContain('rounded-md')
     expect(btn.className).toContain('absolute')
     // (目立たせる 2026-12-18) 暖色primaryの背景＋縁取り＋影（共通FAB）
     expect(btn.className).toContain('bg-primary-600')

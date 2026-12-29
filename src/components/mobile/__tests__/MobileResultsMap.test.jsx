@@ -162,10 +162,10 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
     expect(src).toBeTruthy()
     expect(src.type).toBe('geojson')
     // (クラスタ表示) 全画面の既定動作: 重なり基準（clusterRadius 44・
-    // clusterMaxZoom 14）でクラスタ化される（画面ごとの opt-in は廃止済み）
+    // clusterMaxZoom 13）でクラスタ化される（画面ごとの opt-in は廃止済み）
     expect(src.cluster).toBe(true)
     expect(src.clusterRadius).toBe(44)
-    expect(src.clusterMaxZoom).toBe(14)
+    expect(src.clusterMaxZoom).toBe(13)
     // heading-cone-fill（現在地の向きコーン）が先に入るので2つ飛ばしで分割代入
     const [,, background, icon, fallback] = map._layers
     expect(map._layers.map((l) => l.id)).toEqual([
@@ -1229,20 +1229,20 @@ describe('MobileResultsMap: 冊子ポリゴン（公開マップ・冊子モー�
 // ===== 写真ピン（2026-12-18 指示: 写真がある施設定場は丸写真ピン） =====
 describe('MobileResultsMap: photoPinCandidates（表示範囲・上限・対象外）', () => {
   it('写真ソースがあるピンだけを対象にする', () => {
-    const withPhoto = { type: 'node', id: 1, name: 'x', lat: 34.85, lon: 135.5, tags: { image: 'https://upload.wikimedia.org/x.jpg' } }
+    const withPhoto = { type: 'node', id: 1, name: 'x', lat: 34.85, lon: 135.5, tags: { wikimedia_commons: 'https://upload.wikimedia.org/x.jpg' } }
     const noPhoto = { type: 'node', id: 2, name: 'y', lat: 34.85, lon: 135.5, tags: { amenity: 'cafe' } }
     expect(photoPinCandidates([withPhoto, noPhoto], null)).toEqual([withPhoto])
   })
 
   it('bounds を渡すと範囲内のピンだけ（mock 形式の getBounds()  ）', () => {
     const bounds = { _southWest: { lat: 34.8, lng: 135.4 }, _northEast: { lat: 34.9, lng: 135.6 } }
-    const inside = { type: 'node', id: 1, lat: 34.85, lon: 135.5, tags: { image: 'https://x/y.jpg' } }
-    const outside = { type: 'node', id: 2, lat: 34.7, lon: 135.5, tags: { image: 'https://x/y.jpg' } }
+    const inside = { type: 'node', id: 1, lat: 34.85, lon: 135.5, tags: { wikimedia_commons: 'https://upload.wikimedia.org/y.jpg' } }
+    const outside = { type: 'node', id: 2, lat: 34.7, lon: 135.5, tags: { wikimedia_commons: 'https://upload.wikimedia.org/y.jpg' } }
     expect(photoPinCandidates([inside, outside], bounds)).toEqual([inside])
   })
 
   it('冊子ピン（type=booklet）・バリアフリー（bf）・座標なしは対象外', () => {
-    const tags = { image: 'https://x/y.jpg' }
+    const tags = { wikimedia_commons: 'https://upload.wikimedia.org/y.jpg' }
     const booklet = { type: 'booklet', id: 1, lat: 34.85, lon: 135.5, tags }
     const bf = { type: 'way', id: 2, lat: 34.85, lon: 135.5, bf: { kind: 'way' }, tags }
     const noCoord = { type: 'node', id: 3, lat: null, lon: null, tags }
@@ -1252,18 +1252,18 @@ describe('MobileResultsMap: photoPinCandidates（表示範囲・上限・対象�
   it('上限 PHOTO_PIN_LIMIT（120）件までに抑える', () => {
     const many = Array.from({ length: 150 }, (_, i) => ({
       type: 'node', id: 1000 + i, lat: 34.85, lon: 135.5,
-      tags: { image: 'https://x/y.jpg' },
+      tags: { wikimedia_commons: 'https://upload.wikimedia.org/y.jpg' },
     }))
     expect(photoPinCandidates(many, null)).toHaveLength(120)
   })
 })
 
-describe('MobileResultsMap: 写真ピン（image 等のタグがある施設定場）', () => {
+describe('MobileResultsMap: 写真ピン（wikimedia_commons 等のタグがある施設定場）', () => {
   const PHOTO_URL = 'https://upload.wikimedia.org/wikipedia/commons/thumb/x/60/Cafe.jpg/330px-Cafe.jpg'
   // 表示範囲内（mock の既定 bounds: lat 34.8-34.9 / lon 135.4-135.6）の施設
   const photoPoi = {
     type: 'node', id: 9001, name: '写真カフェ', lat: 34.85, lon: 135.5,
-    tags: { amenity: 'cafe', name: '写真カフェ', 'name:ja': '日本語のカフェ名', image: PHOTO_URL },
+    tags: { amenity: 'cafe', name: '写真カフェ', 'name:ja': '日本語のカフェ名', wikimedia_commons: PHOTO_URL },
   }
   const plainPoi = {
     type: 'node', id: 9002, name: '通常カフェ', lat: 34.84, lon: 135.51,

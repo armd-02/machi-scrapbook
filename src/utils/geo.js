@@ -383,6 +383,9 @@ export function geocodeCandidateDistanceText(candidate) {
 export function displayNameWithOperator(candidate) {
   const dn = candidate && candidate.displayName
   if (typeof dn !== 'string' || !dn) return dn
+  if (['駅', '路面電車', 'ケーブルカー'].includes(candidate.kind) && (candidate.prefecture || candidate.city)) {
+    return geocodeCandidateLabel(candidate, { includeDistance: false })
+  }
   const rawOperator = typeof candidate.operator === 'string'
     ? candidate.operator
     : (candidate.tags && typeof candidate.tags.operator === 'string' ? candidate.tags.operator : '')

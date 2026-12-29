@@ -206,7 +206,7 @@ export default function MobileBatchMatch() {
               <button
                 key={val}
                 onClick={() => setStatusFilter(val)}
-                className={`min-h-[36px] px-3 text-xs rounded-full transition-colors ${
+                className={`min-h-[36px] px-3 text-xs rounded-md transition-colors ${
                   statusFilter === val ? 'bg-primary-600 text-white font-medium' : 'bg-slate-100 text-slate-600'
                 }`}
               >

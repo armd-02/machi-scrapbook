@@ -130,7 +130,7 @@ describe('MemochoSection: 基本表示', () => {
     expect(screen.getByRole('heading', { name: 'スクラップブック' })).toBeTruthy()
     expect(screen.getByText('0件')).toBeTruthy()
     expect(screen.getByText(/まだ登録がありません/)).toBeTruthy()
-    expect(screen.getByText(/スクラップブックに追加/)).toBeTruthy()
+    expect(screen.getByText(/検索結果で施設にチェックを入れ/)).toBeTruthy()
     // (#79) 書き出し・読み込み・全消去はヘッダーのハンバーガーメニューに統一済み。
     // セクション内にメニューボタン・ファイル入力は存在しない
     expect(screen.queryByRole('button', { name: 'スクラップブックメニュー' })).toBeNull()
@@ -1143,26 +1143,15 @@ describe('MemochoSection: 横長コンパクトフィルタバー（id 28。1行
     renderSection()
     fireEvent.click(screen.getByRole('button', { name: /^絞り込み/ }))
 
-    for (const name of ['設備で絞る']) {
-      const group = screen.getByRole('group', { name })
-      expect(group.className).toContain('flex-wrap')
-      expect(group.className).not.toContain('overflow-x-auto')
-      // 見出しはチップ群と同じ行（row）に横並び
-      const row = group.parentElement
-      expect(row.className).toContain('flex')
-      expect(row.className).toContain('min-h-[44px]')
-      expect(group.previousElementSibling).toBeTruthy()
-      expect(group.previousElementSibling.className).toContain('min-h-[44px]')
-    }
-
-    // 設備行: チェックボックス群は折り返し可能で、見出し（📶 設備）が同じ行に並ぶ
+    // 設備のチェックボックス群は見出しなしで折り返せる。
     const wc = wcCheck()
     const wcGroup = wc.parentElement.parentElement
     expect(wcGroup.className).toContain('flex')
     expect(wcGroup).toBe(screen.getByRole('group', { name: '設備で絞る' }))
     expect(wcGroup.className).toContain('flex-wrap')
-    expect(wcGroup.previousElementSibling).toBeTruthy()
-    expect(wcGroup.previousElementSibling.className).toContain('min-h-[44px]')
+    expect(wcGroup.className).not.toContain('overflow-x-auto')
+    expect(wcGroup.parentElement.className).toContain('min-h-[44px]')
+    expect(wcGroup.previousElementSibling).toBeNull()
 
     // 評価行: 星ボタン5つの1行（カードの★評価行と同じ。5つの小さいボタンは
     //   横にはみ出さないため overflow-x-auto は不要・改行しない flex 1行）
@@ -1239,7 +1228,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     })
   })
 
-  it('重なり基準でクラスタ表示される（公開マップと同じ clusterRadius 44・clusterMaxZoom 14）', async () => {
+  it('重なり基準でクラスタ表示される（公開マップと同じ clusterRadius 44・clusterMaxZoom 13）', async () => {
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem(), PARK]))
     renderSection()
     await openMemoMap()
@@ -1251,7 +1240,7 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     const src = map._sources.get('results')
     expect(src.cluster).toBe(true)
     expect(src.clusterRadius).toBe(44)
-    expect(src.clusterMaxZoom).toBe(14)
+    expect(src.clusterMaxZoom).toBe(13)
     // クラスタ円＋件数ラベルのレイヤが出る（公開マップと同一）
     const ids = map._layers.map((l) => l.id)
     expect(ids).toContain('poi-cluster')
@@ -1304,6 +1293,47 @@ describe('MemochoSection: メモマップ（保存済み施設を地図で表示
     })
     // 詳細シートは開かない
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('一覧の最後のカードを選んでも一覧をスクロールしない', async () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem(), PARK]))
+    renderSection()
+    await openMemoMap()
+    const scrollSpy = vi.fn()
+    Element.prototype.scrollIntoView = scrollSpy
+    try {
+      const cards = document.querySelectorAll('.memo-list [id^="memocho-card-"]')
+      expect(cards).toHaveLength(2)
+      const [first, last] = cards
+      fireEvent.click(first.querySelector('h3'))
+      fireEvent.click(last.querySelector('h3'))
+      expect(last.className).toContain('facility-card--selected')
+      expect(scrollSpy).not.toHaveBeenCalled()
+    } finally {
+      delete Element.prototype.scrollIntoView
+    }
+  })
+
+  it('別のカードを選ぶと同じ地図で施設へ移動し、一覧全体に再フィットしない', async () => {
+    localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem(), PARK]))
+    renderSection()
+    await openMemoMap()
+    const map = getMemoMap()
+    const cameraCalls = () => map._calls.filter(({ name }) => name === 'fitBounds' || name === 'easeTo')
+    await waitFor(() => expect(cameraCalls().some(({ name }) => name === 'fitBounds')).toBe(true))
+    const beforeSelection = cameraCalls().length
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('heading', { name: 'テスト珈琲店' }))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('heading', { name: PARK.name }))
+    })
+
+    expect(getMemoMap()).toBe(map)
+    const moves = cameraCalls().slice(beforeSelection)
+    expect(moves.map(({ name }) => name)).toEqual(['easeTo', 'easeTo'])
+    expect(moves.map(({ args }) => args[0].center)).toEqual([[135.5, 34.85], [PARK.lon, PARK.lat]])
   })
 
   it('ピンをタップすると対応カードへスクロールする（scrollIntoView が呼ばれる）', async () => {
@@ -1733,7 +1763,7 @@ describe('MemochoSection: カード列数の仕様を3画面で統一しCSSを�
 
 // 折りたたみ中も条件と並び順を保持する。
 describe('MemochoSection: フィルタの開閉と要約', () => {
-  it('設備・料理と星5の条件を要約し、種別の列挙は表示しない', () => {
+  it('条件を要約し、種別の変更で選べなくなったジャンルを解除する', () => {
     seedFilterItems()
     renderSection()
     const toggle = screen.getByRole('button', { name: /^絞り込み/ })
@@ -1744,13 +1774,14 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: '電源' }))
     fireEvent.click(wcCheck())
     fireEvent.click(ratingStar(5))
+    expect(screen.getByText('電源・車椅子・★5以上・ジャンル: ラーメン')).toBeTruthy()
     const category = screen.getByRole('button', { name: '種別で絞り込む' })
     fireEvent.click(category)
     const checks = within(screen.getByRole('group', { name: '種別の選択肢' })).getAllByRole('checkbox')
     // 未設定（全選択）なので、最初選択肢以外を外すと最初の選択肢だけが残る
     checks.slice(1).forEach((c) => fireEvent.click(c))
     fireEvent.click(toggle)
-    expect(screen.getByText('電源・車椅子・★5以上・ジャンル: ラーメン')).toBeTruthy()
+    expect(screen.getByText('電源・車椅子・★5以上')).toBeTruthy()
   })
 
   it('初期状態は閉じており、開閉後も適用条件の要約と絞り込み結果を保持する', () => {
@@ -1988,17 +2019,16 @@ describe('MemochoSection: 追加方法メニュー（右下＋の2択）', () =>
     expect(onAddBySearch).toHaveBeenCalledTimes(1)
   })
 
-  it('「検索して追加」は全冊子表示のときに既存の登録冊子を変更しない', () => {
+  it('「検索して追加」は冊子の選択が未設定ならデフォルト冊子を登録先にする', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([{ id: 'sb_cafe', name: 'カフェ' }]))
     localStorage.setItem(REGISTRATION_BOOK_STORAGE_KEY, 'sb_cafe')
     localStorage.setItem(MEMOCHO_STORAGE_KEY, JSON.stringify([makeItem()]))
     renderSection()
 
-    // ブック選択は「すべて」（未設定）のまま
     fireEvent.click(screen.getByRole('button', { name: '施設を追加' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /検索して追加/ }))
 
-    expect(localStorage.getItem(REGISTRATION_BOOK_STORAGE_KEY)).toBe('sb_cafe')
+    expect(localStorage.getItem(REGISTRATION_BOOK_STORAGE_KEY)).toBe('default')
   })
 })
 

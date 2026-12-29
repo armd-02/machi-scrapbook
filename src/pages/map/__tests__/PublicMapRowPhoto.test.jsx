@@ -3,7 +3,7 @@
  * (公開マップ・写真サムネイル) 施設行 PublicMapRow の写真／地図サムネイル表示テスト
  *
  * アプリ側カード（MobileFacilityCard）と同じ優先順位
- * （image / wikimedia_commons / wikidata P18 / wikipedia → 地図サムネイル）で、
+ * （wikimedia_commons / wikidata P18 / wikipedia → 地図サムネイル）で、
  * 施設情報を開いていない行にも写真または地図サムネイルを表示することを確認する。
  * fetch（Wikidata/Commons API）と mapCapture（地図合成）はモックして
  * ネットワークにはアクセスしない。
@@ -190,10 +190,10 @@ describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設�
   })
 
   it('施設情報を開いていない行にも写真を表示する', async () => {
-    const tags = { ...ITEM.tags, image: 'https://example.org/facility.jpg' }
+    const tags = { ...ITEM.tags, wikimedia_commons: 'https://upload.wikimedia.org/facility.jpg' }
     renderRow({ tags }, false)
     const photo = await screen.findByAltText('テスト寺院の写真')
-    expect(photo.getAttribute('src')).toBe(tags.image)
+    expect(photo.getAttribute('src')).toBe(tags.wikimedia_commons)
   })
 
   it('写真がない施設は、施設情報を開いていなくても地図サムネイルを表示する', async () => {
@@ -203,10 +203,10 @@ describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設�
     })
   })
 
-  it('写真の読み込みエラー時は次の出典へ進む（image → wikipedia）', async () => {
+  it('写真の読み込みエラー時は次の出典へ進む（Commons → Wikipedia）', async () => {
     const tags = {
       ...ITEM.tags,
-      image: 'https://example.org/broken.jpg',
+      wikimedia_commons: 'https://upload.wikimedia.org/broken.jpg',
       wikipedia: 'ja:Test',
     }
     const request = vi.spyOn(globalThis, 'fetch')
@@ -226,7 +226,7 @@ describe('PublicMapRow: 写真／地図サムネイル（公開マップ施設�
     try {
       const { container } = renderRow({ tags })
       const photo = await screen.findByAltText('テスト寺院の写真')
-      expect(photo.src).toBe('https://example.org/broken.jpg')
+      expect(photo.src).toBe('https://upload.wikimedia.org/broken.jpg')
       fireEvent.error(photo)
       await waitFor(() =>
         expect(screen.getByAltText('テスト寺院の写真').src).toBe('https://upload.wikimedia.org/test.jpg'))

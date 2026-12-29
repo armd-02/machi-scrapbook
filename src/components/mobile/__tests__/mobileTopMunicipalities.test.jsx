@@ -13,9 +13,9 @@ import { clearCache } from '../../../utils/overpass'
  *   入力中のジオコード問い合わせは行わない → Nominatim 候補は混ざらない）
  * - 候補を選ぶと自治体の bbox が検索エリアになる（handleCandidateSelect の流れ:
  *   入力欄が緑＋候補の表示名（displayName）が入る。施設検索は実行されない）
- * - 「宇治市」で「地名検索」と、自治体の完全一致で範囲が確定し、Nominatim を
+ * - 「宇治市」で「場所検索」と、自治体の完全一致で範囲が確定し、Nominatim を
  *   経由せずに自治体の範囲で施設検索（「指定した場所と種別で検索」）が進む
- * - 同名自治体（伊達市×2）の「地名検索」→ 自治体候補だけを複数候補として
+ * - 同名自治体（伊達市×2）の「場所検索」→ 自治体候補だけを複数候補として
  *   提示し、施設検索も Nominatim も実行されない
  *
  * MapLibre GL は WebGL が必要で jsdom では初期化できないためモジュール全体を
@@ -142,10 +142,10 @@ function getTopSearchButton() {
   return within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: '指定した場所と種別で検索' })
 }
 
-// 地名入力欄の右の「地名検索」ボタン（「どこで探すか」セクション内にスコープ）。
+// 地名入力欄の右の「場所検索」ボタン（「どこで探すか」セクション内にスコープ）。
 // Nominatim ジオコードを実行し、結果を検索エリアに設定する
 function getGeocodeButton() {
-  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '地名検索' })
+  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })
 }
 
 // 自治体データ（loadMunicipalities）の読み込み完了を待つ。
@@ -244,11 +244,11 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     expect(screen.getByText('2件見つかりました')).toBeTruthy()
   }, IT_TIMEOUT)
 
-  it('「宇治市」で「地名検索」→ 自治体の完全一致で範囲が確定し、Nominatimを経由せずに自治体の範囲で施設検索が進む', async () => {
+  it('「宇治市」で「場所検索」→ 自治体の完全一致で範囲が確定し、Nominatimを経由せずに自治体の範囲で施設検索が進む', async () => {
     renderApp()
     await waitForMuniDataLoaded()
 
-    // タイル選択 → 地名入力 → 「地名検索」（完全一致の自治体はローカル解決される）
+    // タイル選択 → 地名入力 → 「場所検索」（完全一致の自治体はローカル解決される）
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: '宇治市' } })
     fireEvent.click(getGeocodeButton())
@@ -271,7 +271,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     expect(nominatimCalls).toBe(0)
   }, IT_TIMEOUT)
 
-  it('同名自治体（伊達市×2）の「地名検索」→ 自治体候補だけを複数候補として提示し、施設検索もNominatimも実行されない', async () => {
+  it('同名自治体（伊達市×2）の「場所検索」→ 自治体候補だけを複数候補として提示し、施設検索もNominatimも実行されない', async () => {
     // 完全一致が2件以上: Nominatimは叩かず、自治体候補だけが複数候補として提示される
     nominatimRows = [UJI_STATION_ROW]
     renderApp()
@@ -286,7 +286,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
       '伊達市（自治体・福島県）',
     ])
 
-    // 「地名検索」: 1件目を勝手に選ばず、自治体候補だけを複数候補として提示。
+    // 「場所検索」: 1件目を勝手に選ばず、自治体候補だけを複数候補として提示。
     // 施設検索も実行されない
     fireEvent.click(getGeocodeButton())
     expect(screen.getByText(/候補が複数あります/)).toBeTruthy()

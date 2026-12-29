@@ -18,11 +18,11 @@ export function useFacilityMapSelection(visibleItems, resetKey, keyOf = memochoK
     if (selection && !visibleSelection) setSelection(null)
   }, [selection, visibleSelection])
 
-  const selectFacility = (item, geometry, { centerOnly = false } = {}) => {
+  const selectFacility = useCallback((item, geometry, { centerOnly = false } = {}) => {
     const key = keyOf(item)
     const next = geometry ? { key, geometry } : { key, lon: item.lon, lat: item.lat, ...(centerOnly && { centerOnly }) }
     setSelection((previous) => previous?.key === key ? null : next)
-  }
+  }, [keyOf])
   const selectPin = useCallback((item) => {
     const key = keyOf(item)
     if (!visibleKeys.has(key)) return null

@@ -121,11 +121,12 @@ describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
     // 1件目: 高槻駅周辺のカフェ（駅サジェストの候補名「高槻」で解決）
     expect(byId('station-cafe')).toEqual({
       id: 'station-cafe',
-      category: 'cafe',
-      label: '高槻駅周辺のカフェ',
-      description: 'JR高槻駅のすぐ近くで探す',
+      purpose: '食べる',
+      label: '高槻駅のカフェ',
+      description: '高槻駅周辺で喫茶店を探す',
       icon: '☕',
-      place: 'JR高槻駅周辺',
+      place: '高槻駅',
+      resultCategory: '喫茶店',
       location: { kind: 'station', name: '高槻' },
     })
 
@@ -188,7 +189,7 @@ describe('SEARCH_TEMPLATES: 検索サンプル（3件）', () => {
 
   it('サンプルの種別は所属する目的グループに一意に対応する（タイル選択状態の根拠）', () => {
     const byId = (id) => SEARCH_TEMPLATES.find((t) => t.id === id)
-    expect(getPurposeOfCategory(byId('station-cafe').category)).toBe('食べる')
+    expect(byId('station-cafe').purpose).toBe('食べる')
     expect(getPurposeOfCategory(byId('wheelchair-toilets').category)).toBe('公共・暮らし')
     expect(getPurposeOfCategory(byId('kyoto-worship').category)).toBe('寺社・教会')
   })

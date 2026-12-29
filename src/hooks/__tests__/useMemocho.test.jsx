@@ -49,6 +49,23 @@ function seeded(over) {
 }
 
 describe('useMemocho', () => {
+  it('購読を停止したカードは変更通知で再描画せず、再開時は最新状態に追いつく', () => {
+    let renders = 0
+    const { result, rerender } = renderHook(({ subscribe }) => {
+      renders++
+      return useMemocho({ subscribe })
+    }, { initialProps: { subscribe: false } })
+    const writer = renderHook(() => useMemocho())
+    const initialRenders = renders
+    act(() => { writer.result.current.add(COFFEE) })
+    expect(renders).toBe(initialRenders)
+    expect(result.current.items).toHaveLength(0)
+    rerender({ subscribe: true })
+    expect(result.current.has(memochoKeyOf(COFFEE))).toBe(true)
+    act(() => { writer.result.current.add(PARK) })
+    expect(result.current.has(memochoKeyOf(PARK))).toBe(true)
+  })
+
   it('初期状態は空配列（localStorage が空の場合）', () => {
     const { result } = renderHook(() => useMemocho())
     expect(result.current.items).toEqual([])
