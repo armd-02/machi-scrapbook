@@ -224,9 +224,15 @@ function ResultList({ barrierFree }) {
 
   // (#44) PCのResultsPanelと共通のフィルタロジック（resultFilters.js）を使う
   const deferredFilters = useDeferredValue(listFilters)
+  // 検索目的は新しい検索結果と同時に反映する。設備などの操作だけを遅延し、
+  // 目的外の施設が検索直後に一瞬表示されるのを防ぐ。
+  const displayFilters = useMemo(() => ({
+    ...deferredFilters,
+    purposeFilter: listFilters.purposeFilter,
+  }), [deferredFilters, listFilters.purposeFilter])
   const filtered = useMemo(
-    () => applyResultFilters(results, deferredFilters),
-    [results, deferredFilters]
+    () => applyResultFilters(results, displayFilters),
+    [results, displayFilters]
   )
   const filtersActive = hasActiveFilters(listFilters)
   // 検索目的と並び順は、利用者が一覧で追加した絞り込みには含めない。
