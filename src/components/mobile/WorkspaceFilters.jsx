@@ -26,7 +26,12 @@ export default function WorkspaceFilters({
   }
 
   return (
-    <div className={`workspace-filters space-y-1 p-2 ${compact ? 'workspace-filters--compact' : ''}`}>
+    <div
+      className={`workspace-filters space-y-1 p-2 ${compact ? 'workspace-filters--compact' : ''}`}
+      /* シート内（inlinePanels）では、シートの内容領域さいっぱいまで高さを伸ばし、
+         パネル行（minmax(0, 1fr)）に残りの高さを渡す。パネル内のリストは flex でそれを受ける。 */
+      style={inlinePanels ? { minHeight: '100%', gridTemplateRows: 'auto auto auto minmax(0, 1fr)' } : undefined}
+    >
       <div className="workspace-filter-primary flex flex-wrap items-center gap-1.5">
         <FilterInput
           label={KEYWORD_LABEL}
@@ -76,7 +81,7 @@ export default function WorkspaceFilters({
           })}
         />
       </div>
-      {inlinePanels && <div ref={setPanelTarget} className="workspace-inline-panel" />}
+      {inlinePanels && <div ref={setPanelTarget} className="workspace-inline-panel flex min-h-0 flex-1 flex-col overflow-hidden" />}
       <div className="workspace-filter-sort-row flex flex-wrap items-center gap-2">
         <FilterSelect
           label="並び順"

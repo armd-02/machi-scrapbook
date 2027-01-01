@@ -14,6 +14,12 @@ function Harness({ initial = null, results = items }) {
   const [value, setValue] = useState(initial)
   return <><CategorySelect items={results} value={value} onChange={setValue} /><output>{applyResultFilters(results, { catFilter: value }).map((r) => r.id).join(',')}</output></>
 }
+// シート内の開閉状態を親が保持する実運用（panelOpen/onPanelOpenChange）を再現する
+function PanelHarness({ items, panelTarget, open = false }) {
+  const [openState, setOpenState] = useState(open)
+  return <CategorySelect items={items} value={null} onChange={() => {}} panelTarget={panelTarget}
+    panelOpen={openState} onPanelOpenChange={setOpenState} />
+}
 afterEach(cleanup)
 describe('CategorySelect', () => {
   it('料理ジャンルが異なるレストランを種別では一括選択する', () => {
@@ -171,16 +177,33 @@ describe('CategorySelect', () => {
     expect(button.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('シート内表示（panelTarget）では選択肢リストが dvh 基準の高さになる', () => {
+  it('シート内表示（panelTarget）では先に見出しと閉じるボタン（×）があり、リストは flex で伸ばす', () => {
     const panelTarget = document.createElement('div')
     document.body.appendChild(panelTarget)
     render(<CategorySelect items={items} value={null} onChange={() => {}} panelTarget={panelTarget} />
     )
     fireEvent.click(screen.getByRole('button', { name: '種別で絞り込む' }))
+    expect(within(panelTarget).getByText('種別')).toBeTruthy()
     const list = panelTarget.querySelector('.overflow-y-auto')
     expect(list).not.toBeNull()
-    expect(list.className).toContain('max-h-[60dvh]')
+    // dvh などの数値指定ではなく flex で残りの高さいっぱいに伸ばす
+    expect(list.className).toContain('flex-1')
+    expect(list.className).not.toContain('max-h-[60dvh]')
     expect(list.className).not.toContain('max-h-64')
+    cleanup()
+    panelTarget.remove()
+  })
+
+  it('シート内表示（panelTarget）の × を押すとパネルが閉じ、元の絞り込み画面に戻る', () => {
+    const panelTarget = document.createElement('div')
+    document.body.appendChild(panelTarget)
+    render(<PanelHarness items={items} panelTarget={panelTarget} />)
+    fireEvent.click(screen.getByRole('button', { name: '種別で絞り込む' }))
+    expect(screen.getByRole('group', { name: '種別の選択肢' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '種別を閉じる' }))
+    expect(screen.queryByRole('group', { name: '種別の選択肢' })).toBeNull()
+    // 元の絞り込み画面（ボタン）はそのまま残る
+    expect(screen.getByRole('button', { name: '種別で絞り込む' })).toBeTruthy()
     cleanup()
     panelTarget.remove()
   })

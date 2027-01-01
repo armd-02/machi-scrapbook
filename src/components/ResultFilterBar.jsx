@@ -508,7 +508,16 @@ export function FacetSelect({ groups, value, onChange, label, labelOf, icon, lab
       : (facets.find((facet) => facet.value === selected[0])?.label ?? labelOf(selected[0])) + (selected.length > 1 ? ` ほか${selected.length - 1}件` : '')
 
   const optionsPanel = expanded && (
-    <div ref={panelRef} id={panelId} role="group" aria-label={`${label}の選択肢`} className={`${panelTarget ? 'relative min-w-0' : 'absolute top-full left-0 z-30 min-w-48'} w-full rounded-lg border border-slate-200 bg-white shadow-lg`}>
+    <div ref={panelRef} id={panelId} role="group" aria-label={`${label}の選択肢`} className={`${panelTarget ? 'relative min-w-0 flex min-h-0 flex-1 flex-col overflow-hidden' : 'absolute top-full left-0 z-30 min-w-48'} w-full rounded-lg border border-slate-200 bg-white shadow-lg`}>
+      {/* シート内（panelTarget）では先に見出しと閉じるボタン（×）を置き、
+          ×でパネルを閉じて元の絞り込み画面に戻る。リストは flex で残りを埋める。 */}
+      {panelTarget && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 pl-3 pr-1">
+          <span className="text-sm font-bold text-slate-800">{label}</span>
+          <button type="button" aria-label={`${label}を閉じる`} onClick={() => setOpen(false)}
+            className="grid size-11 place-items-center rounded-lg text-xl text-slate-600 hover:bg-slate-100">×</button>
+        </div>
+      )}
       <div className="flex gap-2 p-2 border-b border-slate-200">
         {multiple && <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange('')}>全て選択</button>}
         {/* (design-p4) 解除ボタンの文言改善: 複数選択では全チェックを外すと
@@ -517,7 +526,7 @@ export function FacetSelect({ groups, value, onChange, label, labelOf, icon, lab
             実態（絞り込みなしで全件表示に戻る）を明示する。 */}
         <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(multiple ? [] : '')}>{multiple ? '全て解除（0件表示）' : 'すべて表示に戻す'}</button>
       </div>
-      <div className="max-h-64 overflow-y-auto">
+      <div className={`${panelTarget ? 'min-h-0 flex-1 overflow-y-auto' : 'max-h-64 overflow-y-auto'}`}>
         {groups.map((group) => (
           <div key={group.key ?? label} role={group.label ? 'group' : undefined} aria-label={group.label}>
             {group.label && <p className="border-t border-slate-100 px-3 pt-2 text-xs font-semibold text-slate-600">{group.label}</p>}
@@ -656,14 +665,23 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
   }, [open, panelTarget])
   const meta = metaOf(filter)
   const optionsPanel = open && (
-    <div ref={panelRef} id={panelId} role="group" aria-label="種別の選択肢" className={`${panelTarget ? 'relative min-w-0' : 'absolute top-full left-0 z-30 min-w-48'} w-full rounded-lg border border-slate-200 bg-white shadow-lg`}>
+    <div ref={panelRef} id={panelId} role="group" aria-label="種別の選択肢" className={`${panelTarget ? 'relative min-w-0 flex min-h-0 flex-1 flex-col overflow-hidden' : 'absolute top-full left-0 z-30 min-w-48'} w-full rounded-lg border border-slate-200 bg-white shadow-lg`}>
+      {/* シート内（panelTarget）では先に見出しと閉じるボタン（×）を置き、
+          ×でパネルを閉じて元の絞り込み画面に戻る。リストは flex で残りを埋める。 */}
+      {panelTarget && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 pl-3 pr-1">
+          <span className="text-sm font-bold text-slate-800">種別</span>
+          <button type="button" aria-label="種別を閉じる" onClick={() => setOpen(false)}
+            className="grid size-11 place-items-center rounded-lg text-xl text-slate-600 hover:bg-slate-100">×</button>
+        </div>
+      )}
       <div className="flex gap-2 p-2 border-b border-slate-200">
         <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(options.map(([label]) => label))}>全て選択</button>
         {/* (design-p4) 全チェックを外すと「種別: 選択なし」＝0件表示になることを文言で示す */}
         <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange([])}>全て解除（0件表示）</button>
       </div>
-      {/* シート内（panelTarget）ではシートの空き高さを使う。通常ドロップダウンは従来どおり max-h-64 */}
-      <div className={`${panelTarget ? 'max-h-[60dvh]' : 'max-h-64'} overflow-y-auto`}>
+      {/* シート内（panelTarget）では flex で残りの高さいっぱいに伸ばす。通常ドロップダウンは従来どおり max-h-64 */}
+      <div className={`${panelTarget ? 'min-h-0 flex-1 overflow-y-auto' : 'max-h-64 overflow-y-auto'}`}>
         {options.map((option) => {
           const [label] = option
           if (restaurantLabels.has(label)) {

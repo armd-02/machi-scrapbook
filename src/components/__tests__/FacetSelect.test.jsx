@@ -109,3 +109,44 @@ describe('FacetSelect: 複数選択（multiple）', () => {
     expect(within(screen.getByRole('group', { name: 'ジャンルの選択肢' })).queryByRole('button', { name: 'すべて表示に戻す' })).toBeNull()
   })
 })
+
+describe('FacetSelect: シート内表示（panelTarget）', () => {
+  const PanelHarness = ({ groups, panelTarget }) => {
+    const [open, setOpen] = React.useState(false)
+    return <FacetSelect groups={groups} value={[]} onChange={vi.fn()} label="ジャンル" labelOf={labelOf} multiple
+      panelTarget={panelTarget} panelOpen={open} onPanelOpenChange={setOpen} />
+  }
+
+  it('先に見出しと閉じるボタン（×）があり、×でパネルが閉じて元の絞り込み画面に戻る', () => {
+    const panelTarget = document.createElement('div')
+    document.body.appendChild(panelTarget)
+    render(<PanelHarness groups={GROUPS} panelTarget={panelTarget} />)
+    fireEvent.click(screen.getByRole('button', { name: 'ジャンルで絞り込む' }))
+    expect(within(panelTarget).getByText('ジャンル')).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'ジャンルの選択肢' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'ジャンルを閉じる' }))
+    expect(screen.queryByRole('group', { name: 'ジャンルの選択肢' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'ジャンルで絞り込む' })).toBeTruthy()
+    panelTarget.remove()
+  })
+
+  it('選択肢リストは dvh などの数値指定ではなく flex で伸ばす', () => {
+    const panelTarget = document.createElement('div')
+    document.body.appendChild(panelTarget)
+    render(<PanelHarness groups={GROUPS} panelTarget={panelTarget} />)
+    fireEvent.click(screen.getByRole('button', { name: 'ジャンルで絞り込む' }))
+    const list = panelTarget.querySelector('.overflow-y-auto')
+    expect(list).not.toBeNull()
+    expect(list.className).toContain('flex-1')
+    expect(list.className).not.toContain('max-h-64')
+    panelTarget.remove()
+  })
+
+  it('通常のドロップダウン表示（panelTarget なし）では閉じるボタンが出ず、従来どおり max-h-64', () => {
+    render(<FacetSelect groups={GROUPS} value={[]} onChange={vi.fn()} label="ジャンル" labelOf={labelOf} multiple />)
+    fireEvent.click(screen.getByRole('button', { name: 'ジャンルで絞り込む' }))
+    expect(screen.queryByRole('button', { name: 'ジャンルを閉じる' })).toBeNull()
+    const list = screen.getByRole('group', { name: 'ジャンルの選択肢' }).querySelector('.overflow-y-auto')
+    expect(list.className).toContain('max-h-64')
+  })
+})

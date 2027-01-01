@@ -2605,6 +2605,13 @@ describe('検索結果のスマートフォン用条件シート', () => {
       fireEvent.pointerDown(category)
       fireEvent.click(category)
       categoryPanel = within(reopened).getByRole('group', { name: '種別の選択肢' })
+      // パネル先頭の × を押すと閉じ、元の絞り込み画面（ボタン行）に戻る
+      expect(within(categoryPanel).getByText('種別')).toBeTruthy()
+      fireEvent.click(within(categoryPanel).getByRole('button', { name: '種別を閉じる' }))
+      expect(within(reopened).queryByRole('group', { name: '種別の選択肢' })).toBeNull()
+      expect(within(reopened).getByRole('button', { name: '種別で絞り込む' })).toBeTruthy()
+      fireEvent.click(category)
+      categoryPanel = within(reopened).getByRole('group', { name: '種別の選択肢' })
       const cafeOption = within(categoryPanel).getByRole('checkbox', { name: '喫茶店（1件）' })
       fireEvent.pointerDown(cafeOption)
       fireEvent.click(cafeOption)
