@@ -99,6 +99,7 @@ export function municipalityToCandidate(m) {
     prefecture: m.prefecture || '',
     city: '',
     kind: '自治体',
+    municipalityCode: m.code ? String(m.code).slice(0, 5) : '',
     lat: c ? c.lat : (b ? (b.south + b.north) / 2 : null),
     lon: c ? c.lon : (b ? (b.west + b.east) / 2 : null),
     boundingbox: b || null,
@@ -122,6 +123,9 @@ export function municipalityToCandidate(m) {
 export function attachMunicipalityCenter(bbox, candidate) {
   if (!bbox) return bbox
   if (!candidate || candidate.kind !== '自治体') return bbox
+  if (Object.hasOwn(candidate, 'municipalityCode')) {
+    bbox = { ...bbox, municipalityCode: candidate.municipalityCode }
+  }
   const c = candidate.center
   if (c && typeof c.lat === 'number' && Number.isFinite(c.lat) && typeof c.lon === 'number' && Number.isFinite(c.lon)) {
     return { ...bbox, center: { lat: c.lat, lon: c.lon } }

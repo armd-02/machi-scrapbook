@@ -57,7 +57,7 @@ export function buildSearchCriteria(state, { mapBounds = null, bboxOverride = nu
       )
     }
     const sizeCheck = checkBboxSize(bbox)
-    if (sizeCheck.areaKm2 > MAX_AREA_KM2) {
+    if (sizeCheck.areaKm2 > MAX_AREA_KM2 && !bbox.municipalityCode) {
       return fail('too_large', sizeCheck.message, 'より小さい市区町村を選択してください。')
     }
 
@@ -74,7 +74,8 @@ export function buildSearchCriteria(state, { mapBounds = null, bboxOverride = nu
         keyword: '',
         cuisine: ms.cuisine || '',
         queryKind: 'barrier_free',
-        query: buildBarrierFreeQuery(bbox)
+        query: buildBarrierFreeQuery(bbox),
+        rebuildQuery: (area) => buildBarrierFreeQuery(area)
       }
     }
     const { query, keyword } = buildPoiQuery(bbox, ms.category, '', ms.cuisine, ms.purpose, wheelchairOnly)
@@ -88,7 +89,8 @@ export function buildSearchCriteria(state, { mapBounds = null, bboxOverride = nu
       keyword,
       cuisine: ms.cuisine,
       queryKind: 'poi',
-      query
+      query,
+      rebuildQuery: (area) => buildPoiQuery(area, ms.category, '', ms.cuisine, ms.purpose, wheelchairOnly).query
     }
   }
 
@@ -108,7 +110,7 @@ export function buildSearchCriteria(state, { mapBounds = null, bboxOverride = nu
   }
 
   const sizeCheck = checkBboxSize(bbox)
-  if (sizeCheck.areaKm2 > MAX_AREA_KM2) {
+  if (sizeCheck.areaKm2 > MAX_AREA_KM2 && !bbox.municipalityCode) {
     return fail('too_large', sizeCheck.message, '地図をズームインして範囲を狭めてください。')
   }
 

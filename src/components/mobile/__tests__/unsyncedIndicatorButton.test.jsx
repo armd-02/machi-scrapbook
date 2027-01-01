@@ -2,8 +2,7 @@
 /**
  * (unsynced-indicator) 同期ボタンへの「未同期の変更」表示のテスト
  *
- * スクラップブック画面（MemochoSection の ScrapbookBar）と検索結果タブ
- * （MobileListTab）の両方の同期ボタンを検証する。
+ * スクラップブック画面の同期ボタンと検索結果での非表示を検証する。
  *
  * 検証内容:
  * - 未同期フラグが立っている＋公開冊子があるとき、aria-label / title に
@@ -14,7 +13,7 @@
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, act } from '@testing-library/react'
+import { render, screen, cleanup } from '@testing-library/react'
 import MemochoSection from '../MemochoSection'
 import MobileListTab from '../MobileListTab'
 import { AppContext } from '../../../context/AppContext'
@@ -23,7 +22,7 @@ import { resetMemochoStore } from '../../../hooks/useMemocho'
 import { resetScrapbooksStore } from '../../../hooks/useScrapbooks'
 import { MEMOCHO_STORAGE_KEY } from '../../../utils/memocho'
 import { SCRAPBOOKS_STORAGE_KEY } from '../../../utils/scrapbooks'
-import { markUnsynced, clearUnsynced, resetUnsyncedState } from '../../../utils/unsyncedFlag'
+import { markUnsynced, resetUnsyncedState } from '../../../utils/unsyncedFlag'
 
 vi.mock('../../../utils/mapCapture', () => ({
   captureMapImage: vi.fn(async () => 'data:image/jpeg;base64,QUJD'),
@@ -146,60 +145,13 @@ describe('スクラップブック画面の同期ボタン（unsynced-indicator�
   })
 })
 
-describe('検索結果タブの同期ボタン（unsynced-indicator）', () => {
-  it('未同期フラグあり＋公開冊子ありで、未同期ドットと「未同期の変更があります」の aria-label / title が出る', () => {
+describe('検索結果タブ', () => {
+  it('未同期の公開冊子があっても同期ボタンを表示しない', () => {
     localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
       { id: 'pub', name: '公開冊子', public: true },
     ]))
     markUnsynced()
     render(<ListHarness preActions={listPreActions} />)
-
-    const sync = screen.getByRole('button', { name: '未同期の変更があります。同期' })
-    expect(sync.disabled).toBe(false)
-    expect(sync.getAttribute('title')).toBe('未同期の変更があります。同期')
-    const dot = unsyncedDot(sync)
-    expect(dot).toBeTruthy()
-    expect(dot.getAttribute('aria-hidden')).toBe('true')
-    expect(dot.textContent).toBe('')
-  })
-
-  it('未同期フラグが無ければ表示しない（aria-label / title は「公開地図へ反映」）', () => {
-    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
-      { id: 'pub', name: '公開冊子', public: true },
-    ]))
-    render(<ListHarness preActions={listPreActions} />)
-
-    const sync = screen.getByRole('button', { name: '同期' })
-    expect(sync.disabled).toBe(false)
-    expect(sync.getAttribute('title')).toBe('同期')
-    expect(unsyncedDot(sync)).toBeNull()
-  })
-
-  it('公開冊子が無いとき、未同期フラグが立っていても表示しない（同期は可能）', () => {
-    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
-      { id: 'secret', name: '非公開冊子' },
-    ]))
-    markUnsynced()
-    render(<ListHarness preActions={listPreActions} />)
-
-    const sync = screen.getByRole('button', { name: '同期' })
-    expect(sync.disabled).toBe(false)
-    expect(sync.getAttribute('title')).toBe('同期')
-    expect(unsyncedDot(sync)).toBeNull()
-  })
-
-  it('フラグを下ろすと（同期成功を再現）未同期ドットと aria-label が消える', () => {
-    localStorage.setItem(SCRAPBOOKS_STORAGE_KEY, JSON.stringify([
-      { id: 'pub', name: '公開冊子', public: true },
-    ]))
-    markUnsynced()
-    const view = render(<ListHarness preActions={listPreActions} />)
-    expect(view.container.querySelector('button[aria-label="未同期の変更があります。同期"]')).toBeTruthy()
-    expect(view.container.querySelector('.memo-unsynced-dot')).toBeTruthy()
-
-    act(() => { clearUnsynced() })
-    expect(view.container.querySelector('button[aria-label="未同期の変更があります。同期"]')).toBeNull()
-    expect(view.container.querySelector('.memo-unsynced-dot')).toBeNull()
-    expect(view.container.querySelector('button[aria-label="同期"]')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /同期/ })).toBeNull()
   })
 })

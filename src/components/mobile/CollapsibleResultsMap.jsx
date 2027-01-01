@@ -61,6 +61,8 @@ export default function CollapsibleResultsMap({
   bbox = null,
   heightStorageKey = null,
   showWindowControls = false,
+  overlayWindowControls = false,
+  mapOverlay = null,
   headerStart = null,
   // (Issue #76) 選択用キーの関数。複数冊子で同一施設を登録した場合、
   // bookId を含む複合キー（例: 'default/node/123'）を渡すことで選択を区別する
@@ -148,29 +150,7 @@ export default function CollapsibleResultsMap({
       setVisible(true)
     }
   }, [selection])
-  const panel = (
-    <div className={maximized
-      ? 'results-map-panel bg-white border border-slate-200 overflow-hidden fixed inset-0 z-50 flex flex-col'
-      : `results-map-panel ${panelClassName} overflow-hidden${fillHeight ? ' h-full flex flex-col' : ''}`}>
-      <div className="flex items-center justify-end shrink-0">
-        {headerStart ?? ((!collapsible || showWindowControls) && visible ? (
-          // (見出し削除) 最大化中などの「🗺️ タイトル」見出しは不要なため
-          // 削除した（ユーザー依頼 2026-12-17）。右端のボタン配置を維持する
-          // ための空スペーサーだけを残す。公開マップの見出し行は従来どおり
-          // CSS（publicMapLayout.css）で非表示。
-          <div className="flex-1 min-h-[44px]" aria-hidden="true" />
-        ) : (
-          <button
-            type="button"
-            onClick={() => { setVisible((v) => !v); setMaximized(false) }}
-            aria-expanded={visible}
-            className="flex-1 min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-sm font-medium text-slate-700"
-          >
-            <span className="flex items-center gap-1.5"><MemoIcon name="map" />{title}</span>
-            <span className="shrink-0 text-xs text-slate-500">{visible ? '地図を隠す' : '地図を表示'}</span>
-          </button>
-        ))}
-        {showWindowControls && visible && (
+  const windowControls = showWindowControls && visible && (
           <>
             <button
               type="button"
@@ -202,8 +182,31 @@ export default function CollapsibleResultsMap({
               </svg>
             </button>
           </>
-        )}
-      </div>
+  )
+  const panel = (
+    <div className={maximized
+      ? 'results-map-panel bg-white border border-slate-200 overflow-hidden fixed inset-0 z-50 flex flex-col'
+      : `results-map-panel ${panelClassName} overflow-hidden${fillHeight ? ' h-full flex flex-col' : ''}`}>
+      {(!overlayWindowControls || headerStart || (collapsible && !visible)) && <div className="flex items-center justify-end shrink-0">
+        {headerStart ?? ((!collapsible || showWindowControls) && visible ? (
+          // (見出し削除) 最大化中などの「🗺️ タイトル」見出しは不要なため
+          // 削除した（ユーザー依頼 2026-12-17）。右端のボタン配置を維持する
+          // ための空スペーサーだけを残す。公開マップの見出し行は従来どおり
+          // CSS（publicMapLayout.css）で非表示。
+          <div className="flex-1 min-h-[44px]" aria-hidden="true" />
+        ) : (
+          <button
+            type="button"
+            onClick={() => { setVisible((v) => !v); setMaximized(false) }}
+            aria-expanded={visible}
+            className="flex-1 min-h-[44px] px-3 py-2 flex items-center justify-between gap-2 text-sm font-medium text-slate-700"
+          >
+            <span className="flex items-center gap-1.5"><MemoIcon name="map" />{title}</span>
+            <span className="shrink-0 text-xs text-slate-500">{visible ? '地図を隠す' : '地図を表示'}</span>
+          </button>
+        ))}
+        {!overlayWindowControls && windowControls}
+      </div>}
       {visible && (
         <div className={`results-map-body relative ${maximized || fillHeight ? 'flex-1 min-h-0' : undefined}`}>
           <MobileResultsMap
@@ -228,6 +231,12 @@ export default function CollapsibleResultsMap({
             center={center}
             searchArea={searchArea}
           />
+          {mapOverlay}
+          {overlayWindowControls && showWindowControls && (
+            <div className="absolute right-2 top-2 z-10 flex overflow-hidden rounded-lg border border-slate-200 bg-white shadow-md">
+              {windowControls}
+            </div>
+          )}
           {onResearchArea && (
             <button
               type="button"

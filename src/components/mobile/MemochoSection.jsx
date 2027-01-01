@@ -3,13 +3,14 @@ import { facilityName } from '../../utils/facilityLabels'
 import BookOptions from './BookOptions'
 import { useBookPicker } from './BookPicker'
 import BookToolbar from './BookToolbar'
+import SelectionControls from './SelectionControls'
+import WorkspaceToolButton from './WorkspaceToolButton'
 import { queueDeletedBookKey } from '../../utils/deletedBookKeys'
-import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState, useCallback } from 'react'
 import { NewBookDialog } from './BookThemePicker'
 import BookEditForm from './BookEditForm'
 import { bookTheme } from '../../utils/bookThemes'
 import MemoIcon from './MemoIcon'
-import WorkspaceToolPanel from './WorkspaceToolPanel'
 import WorkspaceFilters from './WorkspaceFilters'
 import WorkspaceHeading from './WorkspaceHeading'
 import { genreLabelOf } from '../../utils/resultFilters'
@@ -191,6 +192,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
   // アプリ全体の resultFilters（App reducer）とは混ぜない（検索一覧・書き出しに影響しない）
   const [memoFilters, setMemoFilters] = useState(DEFAULT_MEMO_FILTERS)
   const listRef = useRef(null)
+  const toolsPanelId = useId()
   const [activeTool, setActiveTool] = useState(null)
   const { genres } = memoFilters
   const filterSummary = [
@@ -950,6 +952,17 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
           syncing={completingLogin || cmmSync.syncing || cmmRestore.restoring}
           lastSyncAt={cmmSync.lastSyncAt}
           syncResult={cmmSync.result}
+          toolButtons={active.length > 0 ? (
+            <>
+              {mapItems.length > 0 && <WorkspaceToolButton icon="map" label="マップ" expanded={activeTool === 'map'}
+                controls={toolsPanelId} onClick={() => openTool('map')} />}
+              <WorkspaceToolButton icon="filter" label="条件" accessibleLabel="絞り込み" expanded={activeTool === 'filter'}
+                controls={toolsPanelId} applied={isMemoFilterActive({ ...memoFilters, sortDir: 'none' })}
+                onClick={() => openTool('filter')} />
+              {(filtered.length > 0 || categoryEdit) && <WorkspaceToolButton icon="select" label="選択" expanded={categoryEdit}
+                controls={toolsPanelId} onClick={() => openTool('select')} />}
+            </>
+          ) : null}
           onSyncClose={cmmSync.dismissResult}
           lastUserId={cmmSync.lastUserId}
         />
@@ -961,15 +974,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
       </div>
 
       {active.length > 0 ? (
-        <WorkspaceToolPanel
-          tools={[
-            { key: 'map', label: 'マップ', available: mapItems.length > 0 },
-            { key: 'filter', label: '絞り込み', applied: isMemoFilterActive({ ...memoFilters, sortDir: 'none' }) },
-            { key: 'select', label: '選択', available: filtered.length > 0 || categoryEdit },
-          ]}
-          activeTool={activeTool}
-          onToolClick={openTool}
-        >
+        <div id={toolsPanelId} className="memo-tools scrap-paper mx-3 mt-2 shrink-0" hidden={!activeTool}>
           {activeTool === 'map' && mapItems.length > 0 ? (
             <CollapsibleResultsMap
               title="マップ"
@@ -981,6 +986,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               selection={selection}
               heightStorageKey="mapHeight.memocho"
               showWindowControls
+              overlayWindowControls
               // (追加2択) 現在中心とズームを保持する（初期表示時・moveend 時に通知）。
               // 「検索して追加」の検索場所と「手動で追加」の initialCenter/initialZoom に使う
               onViewportChange={(center, zoom) => {
@@ -1036,15 +1042,8 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
                 </>
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-x-2">
-                    <span className="font-semibold tabular-nums" aria-live="polite">{checkedKeys.size}件選択中</span>
-                    <div className="flex gap-1">
-                      <button type="button" onClick={() => updateBulkSelection(filtered)} disabled={filtered.length === 0}
-                        className="min-h-11 whitespace-nowrap px-2 text-primary-700 disabled:opacity-40">全て選択</button>
-                      <button type="button" onClick={() => updateBulkSelection([])} disabled={checkedKeys.size === 0}
-                        className="min-h-11 whitespace-nowrap px-2 text-primary-700 disabled:opacity-40">全て解除</button>
-                    </div>
-                  </div>
+                  <SelectionControls count={checkedKeys.size} canSelectAll={filtered.length > 0}
+                    onSelectAll={() => updateBulkSelection(filtered)} onClear={() => updateBulkSelection([])} />
                   {checkedKeys.size > 0 && (
                     <div className="grid grid-cols-2 gap-2">
                       {/* (選択ボタン名) 何に対する操作かを明瞭にする（search選択バーと同趣意） */}
@@ -1058,7 +1057,7 @@ export default function MemochoSection({ view = 'list', onViewChange, onAddBySea
               )}
             </div>
           ) : null}
-        </WorkspaceToolPanel>
+        </div>
       ) : null}
       {!categoryEdit && addFacilityControls}
 
@@ -1555,7 +1554,7 @@ function MemochoCard({
 function ScrapbookBar({
   books, bookFilter, onSelectBook, onCreate, onRename, onSetDescription, onSetTheme, onSetPublic, onDelete,
   bookCount,
-  onSyncClick, onTakedownClick, loginError, syncing, lastSyncAt, syncResult, onSyncClose, lastUserId
+  onSyncClick, onTakedownClick, loginError, syncing, lastSyncAt, syncResult, onSyncClose, lastUserId, toolButtons
 }) {
   // 冊子の管理フォーム（折りたたみ）の開閉。既定は閉じた状態
   const [openPanel, setOpenPanel] = useState(null)
@@ -1641,7 +1640,7 @@ function ScrapbookBar({
             重ねる（下の要素を押し下げない。ユーザー指示 2026-12-16）。
             検索結果タブの登録冊子セレクト（MobileListTab）と同じ BookPickerList の
             floating モードを使う */}
-        <div className={`relative flex items-center gap-2 ${pickerOpen ? 'z-30' : ''}`}>
+        <div className={`scrapbook-toolbar relative flex flex-wrap items-center gap-2 ${pickerOpen ? 'z-30' : ''}`}>
           <BookToolbar picker={picker} books={bookList} value={bookFilter} book={selected}
             placeholder="冊子を選択" label="スクラップブック"
             syncing={syncing} onSync={onSyncClick}
@@ -1650,7 +1649,8 @@ function ScrapbookBar({
               selectBook(id)
               setOpenPanel('manage')
             }}>
-            <button type="button" className="memo-tool w-12 flex-col rounded-lg border border-slate-200 bg-white"
+            {toolButtons}
+            <button type="button" className="memo-tool w-12 shrink-0 flex-col rounded-lg border border-slate-200 bg-white"
               aria-label="共有" title="共有"
               aria-expanded={shareOpen && !pickerOpen}
               onClick={() => {

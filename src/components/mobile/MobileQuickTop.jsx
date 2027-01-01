@@ -138,6 +138,7 @@ export function QuickTopPlaceInput({
   disabled = false,
   candidates = null,
   candidatesHeading = null,
+  placeFocused = false,
   onCandidateSelect = null,
   onCandidateRemove = null,
   onUseCurrentLocation = null,
@@ -162,6 +163,7 @@ export function QuickTopPlaceInput({
       disabled={disabled}
     />
   )
+  const showFurtherSearch = Boolean(onGeocode && placeQuery.trim() && !areaSet && (placeFocused || candidatesHeading))
 
   return (
     <section className="flex flex-col gap-2" aria-label="どこで探すか" onBlur={onPlaceBlur}>
@@ -178,8 +180,6 @@ export function QuickTopPlaceInput({
           onChange={onPlaceQueryChange}
           onKeyDown={handleKeyDown}
           onFocus={onFocus}
-          geocodeLabel="場所検索"
-          onGeocode={onGeocode}
           placeholder="地名・駅名（例: 大阪駅）"
           disabled={disabled}
           geocoding={geocoding}
@@ -190,9 +190,16 @@ export function QuickTopPlaceInput({
           highlight={highlight}
           errorId={locationError ? `${id}-error` : undefined}
         />
-        {candidateList && (
+        {(candidateList || showFurtherSearch) && (
           <div className="absolute inset-x-0 top-full z-40 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
             {candidateList}
+            {showFurtherSearch && (
+              <button type="button" onMouseDown={(event) => event.preventDefault()}
+                onClick={onGeocode} disabled={disabled || geocodeDisabled}
+                className="min-h-11 w-full rounded-lg px-3 text-left text-sm font-medium text-primary-700 hover:bg-primary-50 disabled:opacity-50">
+                「{placeQuery.trim()}」をさらに検索
+              </button>
+            )}
           </div>
         )}
       </div>

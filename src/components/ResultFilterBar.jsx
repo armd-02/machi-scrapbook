@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef, useId } from 'react'
+import { createPortal } from 'react-dom'
 import MemoIcon from './mobile/MemoIcon'
 import { facilityTypeLabel } from '../utils/facilityLabels'
 import { cuisineLabelOf, normalizeWheelchair, normalizeCategoryFilter } from '../utils/resultFilters'
@@ -472,20 +473,26 @@ export function CuisineChips({ facets, ...props }) {
     label={props.label ?? FILTER_META.cuisine.heading} />
 }
 
-export function FacetSelect({ groups, value, onChange, label, labelOf, icon, labelInButton = false, className = '', multiple = false, showEmpty = false }) {
-  const [open, setOpen] = useState(false)
+export function FacetSelect({ groups, value, onChange, label, labelOf, icon, labelInButton = false, className = '', multiple = false, showEmpty = false, panelTarget = null, panelOpen, onPanelOpenChange }) {
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = panelOpen ?? localOpen
+  const setOpen = onPanelOpenChange ?? setLocalOpen
   const rootRef = useRef(null)
+  const panelRef = useRef(null)
   const buttonRef = useRef(null)
   const panelId = useId()
 
   useEffect(() => {
-    if (!open) return
+    if (!open || panelTarget) return
     const outside = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false)
+      if (rootRef.current && !rootRef.current.contains(event.target) && !panelRef.current?.contains(event.target)) setOpen(false)
     }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
-  }, [open])
+  }, [open, panelTarget])
+  useEffect(() => {
+    if (open && panelTarget) panelRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, panelTarget])
 
   const facets = groups.flatMap((group) => group.facets ?? [])
   const empty = facets.length === 0
@@ -500,6 +507,43 @@ export function FacetSelect({ groups, value, onChange, label, labelOf, icon, lab
       ? 'すべて'
       : (facets.find((facet) => facet.value === selected[0])?.label ?? labelOf(selected[0])) + (selected.length > 1 ? ` ほか${selected.length - 1}件` : '')
 
+  const optionsPanel = expanded && (
+    <div ref={panelRef} id={panelId} role="group" aria-label={`${label}の選択肢`} className={`${panelTarget ? 'relative min-w-0' : 'absolute top-full left-0 z-30 min-w-48'} w-full rounded-lg border border-slate-200 bg-white shadow-lg`}>
+      <div className="flex gap-2 p-2 border-b border-slate-200">
+        {multiple && <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange('')}>全て選択</button>}
+        {/* (design-p4) 解除ボタンの文言改善: 複数選択では全チェックを外すと
+            選択なし＝0件表示になることを文言で示す。単一選択では
+            「すべて解除」が「全部消して0件」と誤読されやすいため、
+            実態（絞り込みなしで全件表示に戻る）を明示する。 */}
+        <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(multiple ? [] : '')}>{multiple ? '全て解除（0件表示）' : 'すべて表示に戻す'}</button>
+      </div>
+      <div className="max-h-64 overflow-y-auto">
+        {groups.map((group) => (
+          <div key={group.key ?? label} role={group.label ? 'group' : undefined} aria-label={group.label}>
+            {group.label && <p className="border-t border-slate-100 px-3 pt-2 text-xs font-semibold text-slate-600">{group.label}</p>}
+            {group.facets?.map((f) => (
+              <label key={f.value} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
+                {/* (design-p4) 単一選択はラジオ・複数選択はチェックボックスと形で分ける。
+                    単一モードでは同時選択1つ（他は自動解除）なので radio が形と挙動が一致する。
+                    状態の形（'' or 値 / 配列）と onChange の契約は変更しない。 */}
+                <input type={multiple ? 'checkbox' : 'radio'} name={multiple ? undefined : panelId} checked={selected.includes(f.value)} onChange={(event) => {
+                  const checked = event.target.checked
+                  if (!multiple) {
+                    onChange(checked ? f.value : '')
+                    return
+                  }
+                  const next = checked ? [...selected, f.value] : selected.filter((entry) => entry !== f.value)
+                  onChange(next)
+                }} />
+                <span>{f.label}（{f.count.toLocaleString('ja-JP')}件）</span>
+              </label>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+
   return (
     <div ref={rootRef} className={`${className} ${ROW_CLASS} relative`} onKeyDown={(event) => {
       if (event.key === 'Escape') { setOpen(false); buttonRef.current?.focus() }
@@ -509,51 +553,19 @@ export function FacetSelect({ groups, value, onChange, label, labelOf, icon, lab
         className={`flex flex-1 min-w-0 items-center gap-1 text-left disabled:text-slate-500 ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
         <span className="min-w-0 flex-1 truncate">{labelInButton && `${label}: `}{selectedLabel}</span><span aria-hidden="true" className="shrink-0"> ▾</span>
       </button>
-      {expanded && (
-        <div id={panelId} role="group" aria-label={`${label}の選択肢`} className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">
-          <div className="flex gap-2 p-2 border-b border-slate-200">
-            {multiple && <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange('')}>全て選択</button>}
-            {/* (design-p4) 解除ボタンの文言改善: 複数選択では全チェックを外すと
-                選択なし＝0件表示になることを文言で示す。単一選択では
-                「すべて解除」が「全部消して0件」と誤読されやすいため、
-                実態（絞り込みなしで全件表示に戻る）を明示する。 */}
-            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(multiple ? [] : '')}>{multiple ? '全て解除（0件表示）' : 'すべて表示に戻す'}</button>
-          </div>
-          <div className="max-h-64 overflow-y-auto">
-            {groups.map((group) => (
-              <div key={group.key ?? label} role={group.label ? 'group' : undefined} aria-label={group.label}>
-                {group.label && <p className="border-t border-slate-100 px-3 pt-2 text-xs font-semibold text-slate-600">{group.label}</p>}
-                {group.facets?.map((f) => (
-                  <label key={f.value} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
-                    {/* (design-p4) 単一選択はラジオ・複数選択はチェックボックスと形で分ける。
-                        単一モードでは同時選択1つ（他は自動解除）なので radio が形と挙動が一致する。
-                        状態の形（'' or 値 / 配列）と onChange の契約は変更しない。 */}
-                    <input type={multiple ? 'checkbox' : 'radio'} name={multiple ? undefined : panelId} checked={selected.includes(f.value)} onChange={(event) => {
-                      const checked = event.target.checked
-                      if (!multiple) {
-                        onChange(checked ? f.value : '')
-                        return
-                      }
-                      const next = checked ? [...selected, f.value] : selected.filter((entry) => entry !== f.value)
-                      onChange(next)
-                    }} />
-                    <span>{f.label}（{f.count.toLocaleString('ja-JP')}件）</span>
-                  </label>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {expanded && (panelTarget ? createPortal(optionsPanel, panelTarget) : optionsPanel)}
     </div>
   )
 }
 
 /** 結果に存在する種別を件数降順で複数選択する共通フィルタ。 */
-export function CategorySelect({ items, value, onChange, className = 'w-full', filter = 'category', heading = undefined }) {
-  const [open, setOpen] = useState(false)
+export function CategorySelect({ items, value, onChange, className = 'w-full', filter = 'category', heading = undefined, panelTarget = null, panelOpen, onPanelOpenChange }) {
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = panelOpen ?? localOpen
+  const setOpen = onPanelOpenChange ?? setLocalOpen
   const [vendingExpanded, setVendingExpanded] = useState(false)
   const rootRef = useRef(null)
+  const panelRef = useRef(null)
   const buttonRef = useRef(null)
   const panelId = useId()
   const normalized = normalizeCategoryFilter(value)
@@ -632,14 +644,69 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
     </label>
   )
   useEffect(() => {
-    if (!open) return
+    if (!open || panelTarget) return
     const outside = (event) => {
-      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false)
+      if (rootRef.current && !rootRef.current.contains(event.target) && !panelRef.current?.contains(event.target)) setOpen(false)
     }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
-  }, [open])
+  }, [open, panelTarget])
+  useEffect(() => {
+    if (open && panelTarget) panelRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, panelTarget])
   const meta = metaOf(filter)
+  const optionsPanel = open && (
+    <div ref={panelRef} id={panelId} role="group" aria-label="種別の選択肢" className={`${panelTarget ? 'relative min-w-0' : 'absolute top-full left-0 z-30 min-w-48'} w-full rounded-lg border border-slate-200 bg-white shadow-lg`}>
+      <div className="flex gap-2 p-2 border-b border-slate-200">
+        <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(options.map(([label]) => label))}>全て選択</button>
+        {/* (design-p4) 全チェックを外すと「種別: 選択なし」＝0件表示になることを文言で示す */}
+        <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange([])}>全て解除（0件表示）</button>
+      </div>
+      <div className="max-h-64 overflow-y-auto">
+        {options.map((option) => {
+          const [label] = option
+          if (restaurantLabels.has(label)) {
+            if (label !== restaurantOptions[0][0]) return null
+            return (
+              <label key={label} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
+                <input type="checkbox"
+                  ref={(input) => {
+                    if (input) input.indeterminate = restaurantSelectedCount > 0 && restaurantSelectedCount < restaurantOptions.length
+                  }}
+                  checked={restaurantSelectedCount === restaurantOptions.length}
+                  onChange={(event) => toggleLabels(restaurantLabels, event.target.checked)} />
+                <span>{restaurantName}（{restaurantCount.toLocaleString('ja-JP')}件）</span>
+              </label>
+            )
+          }
+          if (!vendingLabels.has(label)) return renderOption(option)
+          if (label !== vendingOptions[0][0]) return null
+          return (
+            <div key={label}>
+              <div className="flex items-center gap-2 px-3 text-sm hover:bg-slate-50">
+                <input type="checkbox" aria-label={vendingName}
+                  ref={(input) => {
+                    if (input) input.indeterminate = vendingSelectedCount > 0 && vendingSelectedCount < vendingOptions.length
+                  }}
+                  checked={vendingSelectedCount === vendingOptions.length}
+                  onChange={(event) => toggleLabels(vendingLabels, event.target.checked)} />
+                <button type="button" aria-expanded={vendingExpanded} aria-controls={`${panelId}-vending`}
+                  className="flex min-h-[44px] flex-1 items-center justify-between gap-2 text-left"
+                  onClick={() => setVendingExpanded(!vendingExpanded)}>
+                  {vendingName}（{vendingCount.toLocaleString('ja-JP')}件）
+                  <span aria-hidden="true">{vendingExpanded ? '▴' : '▾'}</span>
+                </button>
+              </div>
+              <div id={`${panelId}-vending`} hidden={!vendingExpanded} className="ml-5 border-l border-slate-200">
+                {vendingOptions.map((child) => renderOption(child, child[0] === vendingName ? '取扱品の分類なし' : child[0]))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+
   return (
     <div ref={rootRef} className={`${className} ${ROW_CLASS} relative`} onKeyDown={(event) => {
       if (event.key === 'Escape') { setOpen(false); buttonRef.current?.focus() }
@@ -649,57 +716,7 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
         className={`flex flex-1 min-w-0 items-center gap-1 text-left ${FIELD_CLASS}`} onClick={() => setOpen(!open)}>
         <span className="min-w-0 flex-1 truncate">{summary}</span><span aria-hidden="true" className="shrink-0"> ▾</span>
       </button>
-      {open && (
-        <div id={panelId} role="group" aria-label="種別の選択肢" className="absolute top-full left-0 z-30 w-full min-w-48 rounded-lg border border-slate-200 bg-white shadow-lg">
-          <div className="flex gap-2 p-2 border-b border-slate-200">
-            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange(options.map(([label]) => label))}>全て選択</button>
-            {/* (design-p4) 全チェックを外すと「種別: 選択なし」＝0件表示になることを文言で示す */}
-            <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange([])}>全て解除（0件表示）</button>
-          </div>
-          <div className="max-h-64 overflow-y-auto">
-            {options.map((option) => {
-              const [label] = option
-              if (restaurantLabels.has(label)) {
-                if (label !== restaurantOptions[0][0]) return null
-                return (
-                  <label key={label} className="flex items-center gap-2 min-h-[44px] px-3 text-sm hover:bg-slate-50 cursor-pointer">
-                    <input type="checkbox"
-                      ref={(input) => {
-                        if (input) input.indeterminate = restaurantSelectedCount > 0 && restaurantSelectedCount < restaurantOptions.length
-                      }}
-                      checked={restaurantSelectedCount === restaurantOptions.length}
-                      onChange={(event) => toggleLabels(restaurantLabels, event.target.checked)} />
-                    <span>{restaurantName}（{restaurantCount.toLocaleString('ja-JP')}件）</span>
-                  </label>
-                )
-              }
-              if (!vendingLabels.has(label)) return renderOption(option)
-              if (label !== vendingOptions[0][0]) return null
-              return (
-                <div key={label}>
-                  <div className="flex items-center gap-2 px-3 text-sm hover:bg-slate-50">
-                    <input type="checkbox" aria-label={vendingName}
-                      ref={(input) => {
-                        if (input) input.indeterminate = vendingSelectedCount > 0 && vendingSelectedCount < vendingOptions.length
-                      }}
-                      checked={vendingSelectedCount === vendingOptions.length}
-                      onChange={(event) => toggleLabels(vendingLabels, event.target.checked)} />
-                    <button type="button" aria-expanded={vendingExpanded} aria-controls={`${panelId}-vending`}
-                      className="flex min-h-[44px] flex-1 items-center justify-between gap-2 text-left"
-                      onClick={() => setVendingExpanded(!vendingExpanded)}>
-                      {vendingName}（{vendingCount.toLocaleString('ja-JP')}件）
-                      <span aria-hidden="true">{vendingExpanded ? '▴' : '▾'}</span>
-                    </button>
-                  </div>
-                  <div id={`${panelId}-vending`} hidden={!vendingExpanded} className="ml-5 border-l border-slate-200">
-                    {vendingOptions.map((child) => renderOption(child, child[0] === vendingName ? '取扱品の分類なし' : child[0]))}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {open && (panelTarget ? createPortal(optionsPanel, panelTarget) : optionsPanel)}
     </div>
   )
 }

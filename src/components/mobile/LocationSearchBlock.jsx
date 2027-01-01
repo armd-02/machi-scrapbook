@@ -53,7 +53,7 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
     mapRef, mapBbox, mapHeight,
     // 「場所の指定」セクション
     topAreaTab, setTopAreaTab,
-    placeQuery, handlePlaceQueryChange, handleGeocodePlace, handlePlaceFocus, handlePlaceBlur,
+    placeQuery, placeFocused, handlePlaceQueryChange, handleGeocodePlace, handlePlaceFocus, handlePlaceBlur,
     geocoding, searchError, stationError, placeAreaSet, unifiedSuggest, candidatesHeading, onPlaceSelect, handleHistoryRemove, showHistory,
     handleUseCurrentLocation, locating, locationFlash,
     selectedTemplate, muniCriteria, handleMuniSectionSearch,
@@ -103,6 +103,7 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
               disabled={state.status === 'loading'}
               candidates={unifiedSuggest}
               candidatesHeading={candidatesHeading}
+              placeFocused={placeFocused}
               onCandidateSelect={onPlaceSelect}
               onCandidateRemove={showHistory ? handleHistoryRemove : null}
               onUseCurrentLocation={handleUseCurrentLocation}
@@ -145,11 +146,11 @@ export default function LocationSearchBlock({ loc, registerAsShared = true, idPr
                 registerAsShared={registerAsShared}
                 onMapCreated={(map) => { mapRef.current = map }}
               />
+              <BarrierFreeLegend overlay />
             </div>
             {/* 凡例は地図ブロック側（固定領域）に置く。地図とセットで描画されるため、
                 本文のスクロールで凡例が流れていかない。（バリアフリー検索で結果1件以上
                 のときのみ表示。それ以外はnullで何も描画されない） */}
-            <BarrierFreeLegend />
             {/* 高さドラッグハンドル（共通フック useMapHeight の handleProps。
                 検索結果・メモ帳マップと同一の見た目・挙動）。
                 (map-height-bar-remove) 「地図の高さ」バーは廃止: グリップのみの最小ハンドル */}

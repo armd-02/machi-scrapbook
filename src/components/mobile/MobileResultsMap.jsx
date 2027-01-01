@@ -529,6 +529,7 @@ function extentOfGeoJSON(fc) {
     if (g.type === 'Point') consider(g.coordinates)
     else if (g.type === 'LineString') for (const c of g.coordinates) consider(c)
     else if (g.type === 'Polygon') for (const c of (g.coordinates && g.coordinates[0]) || []) consider(c)
+    else if (g.type === 'MultiPolygon') for (const polygon of g.coordinates || []) for (const c of polygon[0] || []) consider(c)
   }
 
   if (!found) return null

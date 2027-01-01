@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compoundCriteria, splitCompoundSearch } from '../compoundSearch'
+import { compoundCriteria, splitCompoundSearch, shouldResolveCompoundPlaceFirst } from '../compoundSearch'
 import { buildNameSearchQuery } from '../geo'
 import { haversineKm } from '../nearbyCandidates'
 
@@ -58,5 +58,10 @@ describe('場所と施設の複合検索', () => {
     expect(split('日本橋 スタバ').map(item => item.term)).toEqual(['スタバ', 'スタバ'])
     expect(split('高槻駅')).toBeNull()
     expect(split('Side Trip')).toBeNull()
+  })
+  it('自治体に続く不明な語は先に地名として調べ、既知の種別や駅の複合検索は維持する', () => {
+    expect(shouldResolveCompoundPlaceFirst(split('高槻市 母島'))).toBe(true)
+    expect(shouldResolveCompoundPlaceFirst(split('高槻市 図書館'))).toBe(false)
+    expect(shouldResolveCompoundPlaceFirst(split('高槻駅 スタバ'))).toBe(false)
   })
 })

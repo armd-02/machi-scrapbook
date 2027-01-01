@@ -368,6 +368,10 @@ body {
   border-color: #e2e8f0;
   color: #334155;
 }
+@container (max-width: 560px) {
+  .scrapbook-toolbar > .book-picker { flex-basis: 100%; }
+  .scrapbook-toolbar > .memo-book-options-floating { top: 44px; }
+}
 .book-picker-swatch {
   flex-shrink: 0;
   width: 0.875rem;
@@ -683,7 +687,7 @@ body {
   .workspace-filters--compact {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
-    grid-template-areas: "keyword sort sort" "equipment equipment equipment" "facets facets reset";
+    grid-template-areas: "keyword sort sort" "equipment equipment equipment" "facets facets reset" "panel panel panel";
     gap: 4px;
   }
   .workspace-filters--compact > * { margin-top: 0; }
@@ -693,7 +697,8 @@ body {
   .workspace-filters--compact .workspace-sort { grid-area: sort; }
   .workspace-filters--compact .workspace-equipment { grid-area: equipment; }
   .workspace-filters--compact .workspace-facets { grid-area: facets; gap: 4px; }
-  .workspace-filters--compact .workspace-reset { grid-area: reset; white-space: nowrap; }
+  .workspace-filters--compact .workspace-reset { grid-area: reset; align-self: start; white-space: nowrap; }
+  .workspace-filters--compact .workspace-inline-panel { grid-area: panel; }
   .workspace-filters--compact .workspace-keyword > span:first-child,
   .workspace-filters--compact .workspace-sort > span:first-child { display: none; }
 }

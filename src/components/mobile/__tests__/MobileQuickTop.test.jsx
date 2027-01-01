@@ -211,3 +211,28 @@ describe('QuickTopPlaceInput: 選択後の種別表示は廃止', () => {
     expect(label.parentElement.textContent).not.toContain('駅')
   })
 })
+
+describe('QuickTopPlaceInput: 候補の後から場所を検索', () => {
+  it('候補の末尾に検索ボタンを表示し、押すと検索する', () => {
+    const search = vi.fn()
+    render(<QuickTopPlaceInput placeQuery="母島" placeFocused onGeocode={search}
+      candidates={[{ name: '祖母島', kind: '駅', lat: 36.5, lon: 139 }]} />)
+    const button = screen.getByRole('button', { name: '「母島」をさらに検索' })
+    const option = screen.getByRole('option')
+    expect(option.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '場所検索' })).toBeNull()
+    fireEvent.click(button)
+    expect(search).toHaveBeenCalledTimes(1)
+  })
+  it('候補が0件でも検索でき、Enterでも検索する', () => {
+    const search = vi.fn()
+    render(<QuickTopPlaceInput placeQuery="母島" placeFocused onGeocode={search} candidates={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: '「母島」をさらに検索' }))
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    expect(search).toHaveBeenCalledTimes(2)
+  })
+  it('確定後は候補の検索ボタンを表示しない', () => {
+    render(<QuickTopPlaceInput placeQuery="母島" placeFocused areaSet onGeocode={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: '「母島」をさらに検索' })).toBeNull()
+  })
+})

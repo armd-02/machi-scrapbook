@@ -1,10 +1,12 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { CategorySelect, FacetSelect, FilterInput, FilterSelect, KEYWORD_LABEL, WifiPowerRow } from '../ResultFilterBar'
 import { applyResultFilters, genreFacetGroups, genreLabelOf } from '../../utils/resultFilters'
 
 export default function WorkspaceFilters({
-  items, categoryItems = items, filters, onChange, filtersActive, onClearAll, defaultSortLabel, compact = false, children,
+  items, categoryItems = items, filters, onChange, filtersActive, onClearAll, defaultSortLabel, compact = false, inlinePanels = false, children,
 }) {
+  const [panelTarget, setPanelTarget] = useState(null)
+  const [activePanel, setActivePanel] = useState(null)
   const groups = useMemo(
     () => genreFacetGroups(applyResultFilters(items, { catFilter: filters.catFilter })),
     [items, filters.catFilter],
@@ -47,6 +49,9 @@ export default function WorkspaceFilters({
       <div className="workspace-facets relative grid grid-cols-2 gap-2">
         <CategorySelect
           items={categoryItems}
+          panelTarget={inlinePanels ? panelTarget : null}
+          panelOpen={inlinePanels ? activePanel === 'category' : undefined}
+          onPanelOpenChange={inlinePanels ? (open) => setActivePanel(open ? 'category' : null) : undefined}
           value={filters.catFilter}
           onChange={changeCategory}
           className="min-w-0"
@@ -54,6 +59,9 @@ export default function WorkspaceFilters({
         />
         <FacetSelect
           className="min-w-0"
+          panelTarget={inlinePanels ? panelTarget : null}
+          panelOpen={inlinePanels ? activePanel === 'genre' : undefined}
+          onPanelOpenChange={inlinePanels ? (open) => setActivePanel(open ? 'genre' : null) : undefined}
           groups={groups}
           label="ジャンル"
           icon="🏷️"
@@ -68,6 +76,7 @@ export default function WorkspaceFilters({
           })}
         />
       </div>
+      {inlinePanels && <div ref={setPanelTarget} className="workspace-inline-panel" />}
       <div className="workspace-filter-sort-row flex flex-wrap items-center gap-2">
         <FilterSelect
           label="並び順"

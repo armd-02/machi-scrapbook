@@ -226,6 +226,18 @@ describe('MobileResultsMap: POI結果（kind="poi"）', () => {
     expect(callsOf(map, 'fitBounds').at(-1).args[0]).toEqual([[135.5, 34.7], [135.6, 34.8]])
   })
 
+  it('複数ポリゴンの境界を表示し、離れた区域も含めて地図を合わせる', async () => {
+    const searchArea = { type: 'MultiPolygon', coordinates: [
+      [[[135.5, 34.7], [135.6, 34.7], [135.6, 34.8], [135.5, 34.7]]],
+      [[[136, 35], [136.1, 35], [136.1, 35.1], [136, 35]]],
+    ] }
+    render(<Harness><MobileResultsMap searchArea={searchArea} /></Harness>)
+    await flushLoad()
+    const map = getMap()
+    expect(map.getSource('result-search-area')._data.features[0].geometry).toEqual(searchArea)
+    expect(callsOf(map, 'fitBounds').at(-1).args[0]).toEqual([[135.5, 34.7], [136.1, 35.1]])
+  })
+
   it('単一点の結果でもfitBoundsできる（範囲をわずかに拡張）', async () => {
     render(
       <Harness preActions={[

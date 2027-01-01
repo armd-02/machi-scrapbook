@@ -1792,7 +1792,7 @@ describe('MemochoSection: フィルタの開閉と要約', () => {
     expect(screen.queryByRole('textbox', { name: '名前・メモで絞り込む' })).toBeNull()
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(toggle.closest('.scrap-paper').contains(keywordInput())).toBe(true)
+    expect(document.getElementById(toggle.getAttribute('aria-controls')).contains(keywordInput())).toBe(true)
     fireEvent.change(keywordInput(), { target: { value: 'カフェ' } })
     fireEvent.click(within(wifiGroup()).getByRole('checkbox', { name: 'Wi-Fi' }))
     fireEvent.click(ratingStar(3))

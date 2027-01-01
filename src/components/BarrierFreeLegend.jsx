@@ -71,25 +71,25 @@ const FACILITY_ITEMS = [
 // 通常アイコンの URL（amenity=toilets の施設アイコン。他施設と同じ解決経路）
 const TOILET_ICON_URL = facilityIconUrl(getFacilityIcon({ amenity: 'toilets' }))
 
-export default function BarrierFreeLegend({ twoColumns = false }) {
+export default function BarrierFreeLegend({ twoColumns = false, overlay = false }) {
   const { state } = useApp()
   const [open, setOpen] = useState(false)
   const results = state.results || []
   if (state.resultKind !== 'barrier_free' || results.length === 0) return null
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-md">
+    <div className={overlay ? 'absolute bottom-3 left-2 z-10 flex flex-col-reverse items-start gap-1' : 'rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-md'}>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="mb-1 flex w-full items-center justify-between text-xs font-semibold text-slate-700"
+        className={overlay ? 'grid size-11 place-items-center rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 shadow-md' : 'mb-1 flex w-full items-center justify-between text-xs font-semibold text-slate-700'}
       >
         凡例
-        <span aria-hidden="true" className="text-slate-500">{open ? '▾' : '▸'}</span>
+        {!overlay && <span aria-hidden="true" className="text-slate-500">{open ? '▾' : '▸'}</span>}
       </button>
       {open && (
-      <div className={`space-y-2 ${twoColumns ? 'grid grid-flow-col grid-cols-2 gap-x-3' : ''}`}>
+      <div className={`${overlay ? 'max-h-[min(60dvh,240px)] max-w-[calc(100vw-3rem)] overflow-y-auto rounded-lg border border-slate-200 bg-white/95 p-3 shadow-md ' : ''}space-y-2 ${twoColumns ? 'grid grid-flow-col grid-cols-2 gap-x-3' : ''}`}>
         {/* (2026-12-17) グループ1: 経路（点字ブロック）＋通りやすさ（車椅子） */}
         <div>
           <div className="mb-0.5 text-[11px] font-medium text-slate-500">経路（通りやすさ・車椅子）</div>

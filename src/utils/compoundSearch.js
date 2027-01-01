@@ -5,6 +5,17 @@ import { matchStationCandidatesExact } from './stationCandidates'
 import { squareBboxAround, namePattern, searchAreaGeometry } from './geo'
 import { buildScopedPoiBody } from './overpass'
 
+// 自治体＋未知の語は、施設名だけでなく島・地区名の可能性もある。
+// 既知の施設種別は従来どおり即座に複合候補を出す。
+export function shouldResolveCompoundPlaceFirst(choices) {
+  return !!choices?.length && choices.every(choice =>
+    choice.kind === '自治体' &&
+    !CATEGORIES.some(category => category.label === choice.term) &&
+    !CUISINES.some(cuisine => cuisine.label === choice.term) &&
+    choice.term !== 'コンビニ'
+  )
+}
+
 export function splitCompoundSearch(input, stations, municipalities) {
   const words = input.trim().split(/\s+/)
   if (words.length < 2) return null

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useApp } from '../context/AppContext'
 import { CATEGORIES, CUISINES, getPurposeOfCategory } from '../data/categories'
-import { splitCompoundSearch, compoundCriteria } from '../utils/compoundSearch'
+import { splitCompoundSearch, compoundCriteria, shouldResolveCompoundPlaceFirst } from '../utils/compoundSearch'
 import { useSearch } from './useSearch'
 import { buildSearchCriteria } from '../utils/searchCriteria'
 import { boundsToBbox, isValidBbox } from '../utils/searchBbox'
@@ -309,7 +309,7 @@ export function useLocationSearch(idPrefix = 'search') {
       dispatch({
         type: 'SET_ERROR',
         // 文の区切りで改行（\n）。表示側は whitespace-pre-line で改行を保持する
-        payload: '場所がまだ設定されていません。\n地名・駅名を入力して「場所検索」を押すか、\n「都道府県で探す」で自治体を選択してください。',
+        payload: '場所がまだ設定されていません。\n地名・駅名を入力して候補を選ぶか「さらに検索」を押すか、\n「都道府県で探す」で自治体を選択してください。',
         errorType: 'validation',
         errorKind: 'location'
       })
@@ -380,6 +380,7 @@ export function useLocationSearch(idPrefix = 'search') {
   const compoundChoices = useMemo(() => idPrefix === 'search'
     ? splitCompoundSearch(placeQuery, stations, municipalities)
     : null, [idPrefix, placeQuery, stations, municipalities])
+  const resolvePlaceFirst = shouldResolveCompoundPlaceFirst(compoundChoices)
 
   const confirmCompoundPlace = (target) => {
     const category = CATEGORIES.find(({ label }) => label === target.term)
@@ -485,7 +486,7 @@ export function useLocationSearch(idPrefix = 'search') {
     // 同じ地名のエリアが既に設定済みなら何もしない（再geocodeしない）
     if (placeAreaSet && q === areaSetQuery && bbox && isValidBbox(bbox)) return
 
-    if (compoundChoices) {
+    if (compoundChoices && !resolvePlaceFirst) {
       setSearchError(null)
       setPendingCandidates(compoundChoices)
       return
@@ -557,7 +558,21 @@ export function useLocationSearch(idPrefix = 'search') {
       const nomSorted = viewbox
         ? sortCandidatesByDistance(nomCands, pos, GEOCODE_CANDIDATE_LIMIT)
         : nomCands
-      const cands = mergeGeocodeCandidates(nomSorted, nameSearchCands, pos, q, stationCands)
+      let cands = mergeGeocodeCandidates(nomSorted, nameSearchCands, pos, q, stationCands)
+
+      if (resolvePlaceFirst) {
+        const term = compoundChoices[0].term.normalize('NFKC').toLowerCase()
+        const matched = cands.filter(candidate => (candidate.name || '').normalize('NFKC').toLowerCase().includes(term))
+        if (matched.length) cands = matched
+        else if (/島$/.test(term)) {
+          setSearchError(`「${compoundChoices[0].term}」の場所を特定できませんでした。島名だけでもう一度検索してください。`)
+          return
+        }
+        else {
+          setPendingCandidates(compoundChoices)
+          return
+        }
+      }
 
       if (cands.length === 0) {
         setSearchError('場所が見つかりませんでした。別の表記で試してください。')
@@ -838,7 +853,7 @@ export function useLocationSearch(idPrefix = 'search') {
           : entry.query === entry.displayName ? entry.query : `${entry.query}（${entry.displayName}）`
         return { ...entry, label, removable: true }
       })
-    : pendingCandidates ?? (placeFocused ? compoundChoices ?? unifySuggestCandidates(muniSuggest, suggestCandidates, suggestCenter, placeQuery) : [])
+    : pendingCandidates ?? (placeFocused ? (!resolvePlaceFirst && compoundChoices) || unifySuggestCandidates(muniSuggest, suggestCandidates, suggestCenter, placeQuery) : [])
   const unifiedSuggest = showHistory ? visibleCandidates : visibleCandidates.map(candidate => withStationRegion(candidate, municipalities))
   const candidatesHeading = showHistory
     ? '最近使った地名'

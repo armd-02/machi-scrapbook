@@ -20,6 +20,7 @@ import { checkBboxSize, searchAreaGeometry, squareBboxAround, dataRadiusM, AROUN
 import { isValidBbox } from '../utils/searchBbox'
 import { getCategoryById } from '../data/categories'
 import { sortResultsDefault } from '../utils/resultSort'
+import { loadMunicipalityBoundary, filterByMunicipality, municipalityBoundaryGeometry, municipalityBoundaryBboxes } from '../utils/municipalityBoundary'
 
 /**
  * 検索実行のフック
@@ -75,7 +76,7 @@ export function useSearch() {
 
     // 範囲が大きすぎる場合のチェック（同様に検証エラーとして扱う）
     const sizeCheck = checkBboxSize(bbox)
-    if (sizeCheck.areaKm2 > 40000) {
+    if (sizeCheck.areaKm2 > 40000 && !bbox.municipalityCode) {
       dispatch({ type: 'SET_STATUS', payload: 'error' })
       dispatch({
         type: 'SET_ERROR',
@@ -166,7 +167,24 @@ export function useSearch() {
           getCategoryById(conditions?.category)?.label || conditions?.keyword,
       }
 
-      const { results, meta } = await executeOverpassQuery(query, {
+      let boundary = null
+      let boundaryUnavailable = false
+      if (Object.hasOwn(bbox, 'municipalityCode')) {
+        try {
+          boundary = await loadMunicipalityBoundary(bbox.municipalityCode, controller.signal)
+        } catch (error) {
+          if (controller.signal.aborted || error.name === 'AbortError') throw error
+          boundaryUnavailable = true
+        }
+      }
+      if (sizeCheck.areaKm2 > 40000 && (!boundary || typeof criteria?.rebuildQuery !== 'function')) {
+        throw new Error('自治体の境界を取得できないため、広い範囲を分けて検索できません。')
+      }
+      const areas = sizeCheck.areaKm2 > 40000 ? municipalityBoundaryBboxes(boundary) : [bbox]
+      if (areas.length > 100 || areas.some(area => !isValidBbox(area) || checkBboxSize(area).areaKm2 > 40000)) {
+        throw new Error('自治体の一部が広すぎるため検索できません。地図で範囲を指定してください。')
+      }
+      const queryOptions = {
         signal: controller.signal,
         // 第一候補エンドポイントは常に既定値（DEFAULT_ENDPOINT = 'custom'）。
         // 失敗時は executeOverpassQuery 側のフォールバック（FALLBACK_ENDPOINT_ORDER）が働く。
@@ -184,7 +202,16 @@ export function useSearch() {
               timeout: 150000
             }
           : {})
-      })
+      }
+      const combined = new Map()
+      const metadata = []
+      for (const area of areas) {
+        const response = await executeOverpassQuery(areas.length > 1 || area !== bbox ? criteria.rebuildQuery(area) : query, queryOptions)
+        metadata.push(response.meta)
+        for (const item of filterByBbox(response.results, area)) combined.set(`${item.type}/${item.id}`, item)
+      }
+      const results = [...combined.values()]
+      const meta = { ...metadata[0], elementCount: results.length, cached: metadata.every(m => m.cached), fallback: metadata.some(m => m.fallback), attempts: metadata.flatMap(m => m.attempts || []) }
 
       if (controller.signal.aborted) return
 
@@ -206,7 +233,7 @@ export function useSearch() {
       // 半径を最大（maxRadiusM）に広げて再検索し、その結果を最終結果とする。
       // 上限を超えたら最初の半径（1.0km）の結果をそのまま使う。追加検索中も
       // 検索中表示（loading）を維持し、失敗したら最初の結果を保持する
-      let finalResults = filtered
+      let finalResults = boundary ? filterByMunicipality(filtered, boundary) : filtered
       let finalBbox = bbox
       let finalMeta = meta
       if (aroundClip && aroundClip.maxRadiusM && aroundClip.radiusM < aroundClip.maxRadiusM &&
@@ -242,6 +269,26 @@ export function useSearch() {
           // 追加検索の失敗: 最初の（1.0km）検索結果を保持する
         }
       }
+      // 2kmでも10件以下なら、地方の施設を探せるよう5kmまで広げる。
+      if (finalBbox.around?.radiusM === 2000 && finalResults.length <= 10 &&
+          typeof criteria?.rebuildQuery === 'function' && !controller.signal.aborted) {
+        const area5 = {
+          ...finalBbox,
+          ...squareBboxAround({ lat: aroundClip.lat, lon: aroundClip.lon }, 10),
+          around: { ...aroundClip, radiusM: 5000 }
+        }
+        try {
+          const response = await executeOverpassQuery(criteria.rebuildQuery(area5), queryOptions)
+          if (controller.signal.aborted) return
+          finalResults = queryKind === 'barrier_free'
+            ? filterByBbox(response.results, area5, area5.around)
+            : filterByBbox(filterByKeyword(response.results, keyword), area5, area5.around)
+          finalBbox = area5
+          finalMeta = response.meta
+        } catch {
+          // 5kmの取得に失敗した場合は、成功済みの2kmの結果を保持する。
+        }
+      }
       if (controller.signal.aborted) return
 
       // デフォルト並び: bbox中心から近い順（並び順プルダウンの
@@ -272,12 +319,13 @@ export function useSearch() {
       dispatch({
         type: 'SET_RESULTS', payload: sortResultsDefault(withinRange, finalBbox),
         sample: criteria?.sample, compound: target, resultContext,
-        searchArea: areaGeom || criteria?.searchArea === undefined
+        searchCriteria: finalBbox.around && criteria?.rebuildQuery ? { ...criteria, bbox: finalBbox } : null,
+        searchArea: boundary ? municipalityBoundaryGeometry(boundary) : areaGeom || criteria?.searchArea === undefined
           ? searchAreaGeometry(finalBbox, areaGeom)
           : criteria.searchArea
       })
       dispatch({ type: 'SET_RESULT_KIND', payload: queryKind })
-      dispatch({ type: 'SET_FETCH_META', payload: finalMeta })
+      dispatch({ type: 'SET_FETCH_META', payload: { ...finalMeta, ...(finalBbox.around ? { searchRadiusM: finalBbox.around.radiusM } : {}), ...(boundaryUnavailable ? { boundaryUnavailable: true } : {}) } })
       // (around 検索) 半径を広げたときは確定範囲も更新する（地図の
       // 範囲表示・オーバーレイが広がった範囲を示すように）
       if (finalBbox !== bbox) {

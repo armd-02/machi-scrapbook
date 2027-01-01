@@ -316,3 +316,32 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     await waitFor(() => expect(tabIsCurrent('検索結果')).toBe(true), { timeout: 8000 })
   }, IT_TIMEOUT)
 })
+
+describe('自治体名に続く地名の検索', () => {
+  it('自治体全体と施設名に分解せず、入力全体で場所を検索して駅周辺を確定する', async () => {
+    render(<App />)
+    await waitForMuniDataLoaded()
+    fireEvent.change(getPlaceInput(), { target: { value: '宇治市 宇治駅' } })
+    fireEvent.click(getGeocodeButton())
+    await waitFor(() => expect(getPlaceInput().className).toContain('border-green-500'), { timeout: 8000 })
+    expect(nominatimCalls).toBeGreaterThan(0)
+    expect(getPlaceInput().value).toContain('宇治駅')
+    fireEvent.click(screen.getByRole('button', { name: /食べる/ }))
+    fireEvent.click(getTopSearchButton())
+    await waitFor(() => expect(overpassCalls.some(query => query.includes('around:1000,34.917400,135.842900'))).toBe(true), { timeout: 8000 })
+  }, IT_TIMEOUT)
+})
+
+describe('サジェスト末尾からの場所検索', () => {
+  it('候補がなくても入力した地名を検索し、候補が確定する', async () => {
+    render(<App />)
+    await waitForMuniDataLoaded()
+    const input = getPlaceInput()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '宇治駅' } })
+    fireEvent.click(screen.getByRole('button', { name: '「宇治駅」をさらに検索' }))
+    await waitFor(() => expect(input.className).toContain('border-green-500'), { timeout: 8000 })
+    expect(nominatimCalls).toBeGreaterThan(0)
+    expect(input.value).toContain('宇治駅')
+  }, IT_TIMEOUT)
+})

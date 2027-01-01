@@ -406,7 +406,7 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     expect(h.overpassCalls[0].query).not.toContain('34.700000')
   })
 
-  it('結果が1000件以下なら半径2.0kmで再検索し、その結果を最終結果とする（差分マージ不要）', async () => {
+  it('2kmで10件以下なら5kmまで再検索する', async () => {
     h.app.state = makeState()
     // 両queryで同じリストが返る（モック）: 1回目=1.0km円フィルタで1件、2回目=2.0km円で2件
     h.overpassResults = [nearCafe, farCafe]
@@ -414,9 +414,10 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     await runSearch(aroundCriteria({ searchArea: searchAreaGeometry(AROUND_BBOX) }))
 
     // 2段階検索: 2回目のqueryは around:2000
-    expect(h.overpassCalls).toHaveLength(2)
+    expect(h.overpassCalls).toHaveLength(3)
     expect(h.overpassCalls[1].query).toContain('around:2000,34.710000,135.510000')
-    // 最終結果は2回目（半径2.0km）のクリップ結果
+    expect(h.overpassCalls[2].query).toContain('around:5000,34.710000,135.510000')
+    // 最終結果は3回目（半径2.0km）のクリップ結果
     expect(resultsPayload()).toHaveLength(2)
     // 地図の検索エリアは円（64点+閉じ）。クエリ半径は2.0kmだが、円は
     // データ取得半径（中心から結果点までの最大距離）に合わせる
@@ -426,8 +427,8 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     // 確定範囲が広げた半径（2.0km）に更新される（クエリは変えない）
     const bboxPays = dispatched('SET_BBOX')
     expect(bboxPays).toHaveLength(2)
-    expect(bboxPays[1].payload.around.radiusM).toBe(2000)
-    const drawRadius = dataRadiusM(AROUND_CENTER, resultsPayload(), 2000)
+    expect(bboxPays[1].payload.around.radiusM).toBe(5000)
+    const drawRadius = dataRadiusM(AROUND_CENTER, resultsPayload(), 5000)
     // farCafe（中心から約1.7km）までデータがある → 2.0km円より小さいが全域ではない
     expect(drawRadius).toBeLessThan(2000)
     expect(drawRadius).toBeGreaterThan(1000)
@@ -504,9 +505,9 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     expect(h.overpassCalls[1].query).toContain('around:2000,34.710000,135.510000')
     // 確定範囲も従来どおりクエリの半径（2.0km）
     const bboxPays = dispatched('SET_BBOX')
-    expect(bboxPays[1].payload.around.radiusM).toBe(2000)
+    expect(bboxPays[1].payload.around.radiusM).toBe(5000)
     // 描画される円だけデータ取得半径（中心から最大距離・約300m）に縮む
-    const drawRadius = dataRadiusM(AROUND_CENTER, resultsPayload(), 2000)
+    const drawRadius = dataRadiusM(AROUND_CENTER, resultsPayload(), 5000)
     expect(drawRadius).toBeGreaterThan(250)
     expect(drawRadius).toBeLessThan(350)
     const area = dispatched('SET_RESULTS')[0].searchArea
@@ -530,9 +531,9 @@ describe('useSearch: around 検索と 1.0km→2.0km の2段階検索', () => {
     expect(h.overpassCalls[0].query).toBe('MOCK_BF_QUERY')
     expect(h.overpassCalls[1].query).toBe('MOCK_BF_QUERY:2000')
     const bboxPays = dispatched('SET_BBOX')
-    expect(bboxPays[1].payload.around.radiusM).toBe(2000)
+    expect(bboxPays[1].payload.around.radiusM).toBe(5000)
     // 描画される円はデータ半径（約300m）
-    const drawRadius = dataRadiusM(AROUND_CENTER, resultsPayload(), 2000)
+    const drawRadius = dataRadiusM(AROUND_CENTER, resultsPayload(), 5000)
     expect(drawRadius).toBeGreaterThan(250)
     expect(drawRadius).toBeLessThan(350)
     const area = dispatched('SET_RESULTS')[0].searchArea
@@ -588,5 +589,82 @@ describe('useSearch: 新しい検索に置き換えられたときの status 遷
 
     // idle は cancel() 自身のディスパッチ1回ぶん（catch 側はディスパッチしない）
     expect(dispatched('SET_STATUS').map((a) => a.payload)).toEqual(['loading', 'idle'])
+  })
+})
+
+describe('自治体境界を取得できない場合', () => {
+  it('矩形で検索を続け、結果に境界未取得を記録する', async () => {
+    h.app.state = makeState()
+    h.overpassResults = [{ type: 'node', id: 1, lat: 34.71, lon: 135.51, tags: { name: '施設' }, name: '施設' }]
+    await runSearch({ bbox: { ...SMALL_BBOX, municipalityCode: '' }, query: 'test', searchSource: 'map' })
+    expect(h.overpassCalls).toHaveLength(1)
+    expect(h.actions.find(a => a.type === 'SET_RESULTS').payload).toHaveLength(1)
+    expect(h.actions.find(a => a.type === 'SET_FETCH_META').payload.boundaryUnavailable).toBe(true)
+    expect(h.actions.some(a => a.type === 'SET_STATUS' && a.payload === 'success')).toBe(true)
+  })
+})
+
+describe('自治体境界を使う検索', () => {
+  it('範囲外の施設を除き、境界を結果地図の検索範囲に渡す', async () => {
+    const geometry = { type: 'Polygon', coordinates: [[[135.5,34.7],[135.51,34.7],[135.51,34.72],[135.5,34.72],[135.5,34.7]]] }
+    const boundary = { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { code: '27301' }, geometry }] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => boundary }))
+    try {
+      h.app.state = makeState()
+      h.overpassResults = [
+        { type: 'node', id: 1, lat: 34.71, lon: 135.505, name: '町内', tags: {} },
+        { type: 'node', id: 2, lat: 34.71, lon: 135.515, name: '町外', tags: {} },
+      ]
+      await runSearch({ bbox: { ...SMALL_BBOX, municipalityCode: '27301' }, query: 'test', searchSource: 'map' })
+      const result = h.actions.find(a => a.type === 'SET_RESULTS')
+      expect(result.payload.map(item => item.id)).toEqual([1])
+      expect(result.searchArea).toEqual({ type: 'MultiPolygon', coordinates: [geometry.coordinates] })
+    } finally { vi.unstubAllGlobals() }
+  })
+})
+
+describe('離れた区域を持つ自治体の検索', () => {
+  it('区域ごとに検索し、重複を除いてポリゴン外を表示しない', async () => {
+    const polygons = [
+      [[[135, 20], [135.2, 20], [135.2, 20.2], [135, 20.2], [135, 20]]],
+      [[[154, 27], [154.2, 27], [154.2, 27.2], [154, 27.2], [154, 27]]],
+    ]
+    const boundary = { features: [{ properties: { code: '13421' }, geometry: { type: 'MultiPolygon', coordinates: polygons } }] }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => boundary }))
+    try {
+      h.app.state = makeState()
+      h.overpassResults = [
+        { type: 'node', id: 1, lat: 20.1, lon: 135.1, name: '島1', tags: {} },
+        { type: 'node', id: 2, lat: 27.1, lon: 154.1, name: '島2', tags: {} },
+        { type: 'node', id: 3, lat: 24, lon: 145, name: '範囲外', tags: {} },
+      ]
+      await runSearch({ bbox: { south: 20, west: 135, north: 27.2, east: 154.2, municipalityCode: '13421' }, query: 'large', searchSource: 'map', rebuildQuery: area => `area:${area.west}` })
+      expect(h.overpassCalls.map(call => call.query)).toEqual(['area:135', 'area:154'])
+      expect(h.actions.find(a => a.type === 'SET_RESULTS').payload.map(item => item.id).sort()).toEqual([1, 2])
+    } finally { vi.unstubAllGlobals() }
+  })
+})
+
+describe('結果が少ない範囲検索', () => {
+  it('0件なら1km、2km、5kmを検索し、5kmの条件を保持する', async () => {
+    h.app.state = makeState()
+    h.overpassResults = []
+    const bbox = aroundSearchArea({ lat: 34.71, lon: 135.51 })
+    const rebuildQuery = area => `cafe:${area.around.radiusM}`
+    await runSearch({ bbox, query: rebuildQuery(bbox), rebuildQuery, keyword: '', searchSource: 'map' })
+    expect(h.overpassCalls.map(call => call.query)).toEqual(['cafe:1000', 'cafe:2000', 'cafe:5000'])
+    const action = dispatched('SET_RESULTS')[0]
+    expect(action.payload).toEqual([])
+    expect(action.searchCriteria.bbox.around.radiusM).toBe(5000)
+    expect(action.searchCriteria.rebuildQuery({ around: { radiusM: 10000 } })).toBe('cafe:10000')
+    expect(dispatched('SET_FETCH_META')[0].payload.searchRadiusM).toBe(5000)
+  })
+  it('指定された10kmの再検索はその半径で1回だけ行う', async () => {
+    h.app.state = makeState()
+    const bbox = aroundSearchArea({ lat: 34.71, lon: 135.51 }, { radiusM: 10000 })
+    const rebuildQuery = area => `cafe:${area.around.radiusM}`
+    await runSearch({ bbox, query: rebuildQuery(bbox), rebuildQuery, keyword: '', searchSource: 'map' })
+    expect(h.overpassCalls.map(call => call.query)).toEqual(['cafe:10000'])
+    expect(dispatched('SET_FETCH_META')[0].payload.searchRadiusM).toBe(10000)
   })
 })

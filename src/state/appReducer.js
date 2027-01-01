@@ -35,7 +35,7 @@ export function createInitialState() {
     bboxSource: null,
     status: 'idle',
     results: [],
-    resultSample: null, resultCompound: null, resultContext: null, resultSearchArea: null,
+    resultSample: null, resultCompound: null, resultContext: null, resultSearchArea: null, resultSearchCriteria: null,
     // (#62) 直近検索の結果種別: 'poi'（施設系）| 'barrier_free' | null（未取得）
     // バリアフリー検索の結果一覧は専用レイアウトで表示する（ResultsPanel / MobileListTab）
     resultKind: null,
@@ -138,7 +138,7 @@ export function appReducer(state, action) {
       const next = syncCategoryFilters({
         ...state, results: action.payload, resultSample: action.sample ?? null,
         resultCompound: action.compound ?? null, resultContext: action.resultContext ?? null,
-        resultSearchArea: action.searchArea ?? null,
+        resultSearchArea: action.searchArea ?? null, resultSearchCriteria: action.searchCriteria ?? null,
         resultFilters: action.compound || action.sample?.resultCategory ? createInitialState().resultFilters : state.resultFilters
       })
       // (#xx) 古い種別フィルタのリセット: catFilter のラベルが新しい結果に1つも
@@ -167,7 +167,7 @@ export function appReducer(state, action) {
     case 'SET_ERROR':
       return { ...state, error: action.payload, errorType: action.errorType || null, errorSuggestion: action.errorSuggestion || null, errorKind: action.errorKind || null }
     case 'CLEAR_RESULTS':
-      return { ...state, results: [], resultSample: null, resultCompound: null, resultContext: null, resultSearchArea: null, resultKind: null, error: null, errorType: null, errorSuggestion: null, errorKind: null, status: 'idle', fetchMeta: null }
+      return { ...state, results: [], resultSample: null, resultCompound: null, resultContext: null, resultSearchArea: null, resultSearchCriteria: null, resultKind: null, error: null, errorType: null, errorSuggestion: null, errorKind: null, status: 'idle', fetchMeta: null }
     case 'SET_SEARCH_SOURCE': {
       // (#49 改訂) モード切替時のカテゴリ・条件引き継ぎ（last-wins）
       // 切り元の値を切り先に**常に**引き継ぐ。両モードのカテゴリは共有の
