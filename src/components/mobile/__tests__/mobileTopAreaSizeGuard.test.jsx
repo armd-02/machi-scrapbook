@@ -237,15 +237,10 @@ function getTopSearchButton() {
   return within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: '指定した場所と種別で検索' })
 }
 
-// 地名入力欄の右の「場所検索」ボタン（「どこで探すか」セクション内にスコープ）
-function getGeocodeButton() {
-  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })
-}
-
 // (#63) 施設検索の Overpass クエリを集計する。地名検索（geocode）は常に全国名前検索
 // （nwr["name"~）を送るため、それを除いたクエリだけが施設検索クエリになる
 const facilityOverpassCalls = () =>
-  overpassCalls.filter((q) => !q.includes('nwr["name"~') && !q.includes('around:5000'))
+  overpassCalls.filter((q) => !q.includes('nwr["name"~') && !q.endsWith('out bb;'))
 
 // 自治体データ（loadMunicipalities）の読み込み完了を待つ
 async function waitForMuniDataLoaded() {
@@ -297,7 +292,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
 
     // 「大阪府」と入力 → 「場所検索」（Nominatim ジオコード）
     fireEvent.change(getPlaceInput(), { target: { value: '大阪府' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 単一候補でも広すぎる: 場所入力欄の下にエラー表示（searchError: role=alert）
     await waitFor(() => {
@@ -323,7 +318,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     // タイル選択 → 地名入力 → 「場所検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: '大阪府' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 「広すぎる」エラー（searchError）
     await waitFor(() => {
@@ -353,7 +348,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
 
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: '日本' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 「広すぎる」エラー（searchError）
     await waitFor(() => {
@@ -379,7 +374,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     // タイル選択 → 「高山市」と入力 → 「場所検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // addresstype='city' のためガードの例外: エラーにならず
     // 通常どおり検索エリアが設定される
@@ -413,7 +408,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     // タイル選択 → 地名入力 → 「場所検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 検索エリアが設定される（緑＋入力欄に候補の表示名が入る）
     await waitFor(() => {
@@ -444,7 +439,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
 
     // 「高山市」と入力 → 「場所検索」: 2候補 → リストを提示（1件目を勝手に選ばない）
     fireEvent.change(getPlaceInput(), { target: { value: '高山市' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 「候補が複数あります」の提示で高山市・高山駅の2件が表示される
     const listbox = await waitFor(() => {
@@ -479,7 +474,7 @@ describe('トップの「広すぎる」ガード（BBOX面積ベース判定）
     // タイル選択 → 地名入力 → 「場所検索」
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: 'テスト市' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 検索エリアが設定される（緑＋入力欄に候補の表示名「テスト市」が入る）
     await waitFor(() => {

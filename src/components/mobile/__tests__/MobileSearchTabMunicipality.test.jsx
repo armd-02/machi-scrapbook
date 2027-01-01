@@ -367,7 +367,7 @@ describe('(top) 「場所の指定」セクション（モバイル検索タブ�
 
     // 地名を入力して「場所検索」を押す（Nominatim結果を返す → 検索エリアが確定する: geocode）
     fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
-    fireEvent.click(screen.getByRole('button', { name: '場所検索' }))
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 検索エリアが設定される（確定場所: geocode）
     await waitFor(() => {

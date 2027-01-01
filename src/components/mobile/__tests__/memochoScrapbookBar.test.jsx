@@ -170,12 +170,19 @@ describe('バーの表示', () => {
     expect(screen.queryByRole('button', { name: '冊子の管理' })).toBeNull()
   })
 
-  it('冊子選択と共有と管理を並べ、共有と管理は一方だけ開く', () => {
+  it('冊子選択・マップ・条件・選択・共有・同期を並べ、共有状態は開いたときに表示する', () => {
     seedMemos([makeItem()])
     renderSection()
     const share = screen.getByRole('button', { name: '共有' })
     const sync = screen.getByRole('button', { name: '同期' })
-    expect(Array.from(bookSelect().parentElement.children)).toEqual([bookSelect(), share, sync])
+    expect(Array.from(bookSelect().parentElement.children)).toEqual([
+      bookSelect(),
+      screen.getByRole('button', { name: 'マップ' }),
+      screen.getByRole('button', { name: '絞り込み' }),
+      screen.getByRole('button', { name: '選択' }),
+      share,
+      sync,
+    ])
     expect(screen.queryByText('未同期')).toBeNull()
     expect(screen.queryByText('公開冊子がありません')).toBeNull()
     // (design-p1) アイコンのみのボタンに短い文字ラベルが添えられる
@@ -332,7 +339,8 @@ describe('ブック絞り込み', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '名前・メモで絞り込む' }), {
       target: { value: '該当なし' },
     })
-    fireEvent.click(within(screen.getByRole('button', { name: /^絞り込み/ }).closest('.memo-tools')).getByRole('button', { name: '条件をリセット' }))
+    const panelId = screen.getByRole('button', { name: /^絞り込み/ }).getAttribute('aria-controls')
+    fireEvent.click(within(document.getElementById(panelId)).getByRole('button', { name: '条件をリセット' }))
 
     expect(screen.getByRole('heading', { name: 'テスト珈琲店' })).toBeTruthy()
     expect(bookSelect().value).toBe('sb_cafe')
@@ -761,18 +769,17 @@ describe('別の冊子へ移動（チェック＋移動先指定）', () => {
     expect(screen.getByRole('button', { name: /を地図で選択/ })).toBeTruthy()
   })
 
-  it('冊子の管理フォーム外のカード一覧直前から移動モードを開始できる', () => {
+  it('冊子の管理フォーム外の操作列から移動モードを開始できる', () => {
     seedMemos([makeItem()])
     renderSection()
 
     const editButton = screen.getByRole('button', { name: '選択' })
 
     // 管理フォームを開いても、その中に移動モードのボタンは入っていない
-    // （「別の冊子へ移動」はフォーム外のカード一覧側にある）
     selectBook('default')
     openManage()
     expect(screen.getByLabelText('冊子の名前')).toBeTruthy()
-    const manageBlock = bookSelect().parentElement
+    const manageBlock = screen.getByLabelText('冊子の名前').closest('.memo-book-options')
     expect(within(manageBlock).queryByRole('button', { name: '選択' })).toBeNull()
     closeManage()
 

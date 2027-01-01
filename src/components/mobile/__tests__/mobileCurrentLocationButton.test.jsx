@@ -3,7 +3,7 @@
  * (#xx) 地名検索欄の「現在地付近」ボタン E2E テスト
  *
  * トップ画面の地名検索欄（QuickTopIntro「どこで探すか」セクション）には、
- * 「場所検索」ボタンの隣にアイコンのみ（照準マークの SVG・テキストラベルなし）
+ * 入力欄の隣にアイコンのみ（照準マークの SVG・テキストラベルなし）
  * の「現在地付近」ボタンがある。aria-label / title は「現在地付近」。
  *
  * 押下時の挙動:
@@ -13,8 +13,7 @@
  *   「現在地付近」）。以前に確定した場所があれば上書きする。
  * - 検索範囲は当該点中心の around 半径 1.0km（現在地は自治体以外の点状場所・
  *   ユーザー依頼 2026-12-16）。bbox.around メタデータ付きで source: 'geocode'
- *   を持ち「確定した場所」として扱われる。結果が上限以下なら半径 2.0km
- *   まで広がる（2段階検索）
+ *   を持ち「確定した場所」として扱われる。結果が少なければ半径2km、5kmへ段階的に広がる
  *   （resolveSearchBbox の確定優先・MapView fitBounds・AreaCard 表示）
  * - 施設検索は実行しない（「指定した場所と種別で検索」押下時まで待たせる）
  * - 位置情報が取得できない・拒否された場合は入力欄の下にエラーを提示
@@ -179,7 +178,7 @@ afterEach(() => {
 const IT_TIMEOUT = 15000
 
 describe('(#xx) 地名検索欄の「現在地付近」ボタン', () => {
-  it('「場所検索」ボタンの隣にアイコンのみ（テキストラベルなし）のボタンが表示される', async () => {
+  it('入力欄の隣にアイコンのみ（テキストラベルなし）のボタンが表示される', async () => {
     renderApp()
     const btn = getCurrentLocationButton()
 
@@ -189,10 +188,7 @@ describe('(#xx) 地名検索欄の「現在地付近」ボタン', () => {
     expect(btn.title).toBe('現在地付近')
     expect(btn.getAttribute('aria-label')).toBe('現在地付近')
 
-    // 「場所検索」と同一行（PlaceNameInput の入力行）に配置される
-    const geocodeBtn = within(screen.getByRole('region', { name: 'どこで探すか' }))
-      .getByRole('button', { name: '場所検索' })
-    expect(geocodeBtn.parentElement).toBe(btn.parentElement)
+    expect(btn.parentElement.contains(getPlaceInput())).toBe(true)
   }, IT_TIMEOUT)
 
   it('押下で現在位置が確定した場所になる（緑＋「現在地付近（座標）」＋当該点中心のaround半径1.0km）', async () => {
@@ -209,14 +205,14 @@ describe('(#xx) 地名検索欄の「現在地付近」ボタン', () => {
     expect(overpassCalls).toHaveLength(0)
 
     // 「指定した場所と種別で検索」→ 現在位置中心の around 半径1.0kmで検索される。
-    // モックは空結果（0件 ≤ 上限1000件）を返すため、半径2.0kmの追加検索も
-    // 実行される（2段階検索）
+    // 結果が空の場合は半径2km、5kmまで順に広げる。
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
-    await waitFor(() => expect(overpassCalls).toHaveLength(2), { timeout: 8000 })
+    await waitFor(() => expect(overpassCalls).toHaveLength(3), { timeout: 8000 })
     expect(overpassCalls[0]).toContain('around:1000,34.700000,135.500000')
     expect(overpassCalls[1]).toContain('around:2000,34.700000,135.500000')
-    // 2段階検索のbboxも当該点中心の正方形（半径×2の一辺）であること
+    expect(overpassCalls[2]).toContain('around:5000,34.700000,135.500000')
+    // 2kmへ拡張した検索のbboxも当該点中心の正方形（半径×2の一辺）であること
     const bbox = squareBboxAround(CURRENT_POS, 4)
     expect(overpassCalls[0]).not.toContain(
       [bbox.south, bbox.west, bbox.north, bbox.east].map((n) => n.toFixed(6)).join(',')

@@ -662,7 +662,8 @@ export function CategorySelect({ items, value, onChange, className = 'w-full', f
         {/* (design-p4) 全チェックを外すと「種別: 選択なし」＝0件表示になることを文言で示す */}
         <button type="button" className="min-h-[44px] px-2 text-sm text-primary-700" onClick={() => onChange([])}>全て解除（0件表示）</button>
       </div>
-      <div className="max-h-64 overflow-y-auto">
+      {/* シート内（panelTarget）ではシートの空き高さを使う。通常ドロップダウンは従来どおり max-h-64 */}
+      <div className={`${panelTarget ? 'max-h-[60dvh]' : 'max-h-64'} overflow-y-auto`}>
         {options.map((option) => {
           const [label] = option
           if (restaurantLabels.has(label)) {

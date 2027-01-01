@@ -114,9 +114,6 @@ const otherTab = () => screen.getByTestId('mobile-other-tab')
 function getOtherPlaceInput() {
   return within(otherTab()).getByPlaceholderText(PLACE_INPUT)
 }
-function getOtherGeocodeButton() {
-  return within(within(otherTab()).getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })
-}
 function getOtherFetchAllButton() {
   return within(otherTab()).getByRole('button', { name: /この場所の施設を取得|取得中…/ })
 }
@@ -196,7 +193,7 @@ describe('#59 その他タブの場所指定＋施設取得ブロック', () => 
 
     // その他タブのブロックで場所を指定（宇治市で地名検索、自治体の完全一致で確定）
     fireEvent.change(getOtherPlaceInput(), { target: { value: '宇治市' } })
-    fireEvent.click(getOtherGeocodeButton())
+    fireEvent.keyDown(getOtherPlaceInput(), { key: 'Enter' })
     await waitFor(() => {
       expect(getOtherPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })

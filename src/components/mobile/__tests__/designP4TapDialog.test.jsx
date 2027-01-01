@@ -248,22 +248,29 @@ describe('(design-p4) 操作列の並びは画面間で固定（同期＝操作�
     const row = sync.parentElement
     const buttons = Array.from(row.querySelectorAll('button'))
     expect(buttons[buttons.length - 1]).toBe(sync)
-    // 並びは [冊子選択][共有][同期]
+    // 並びは [冊子選択][マップ][条件][選択][共有][同期]
     expect(buttons.map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual([
       expect.stringMatching(/^スクラップブック：/),
+      'マップ',
+      '絞り込み',
+      '選択',
       '共有',
       expect.stringMatching(/同期/),
     ])
   })
 
-  it('一覧タブ: 冊子選択と条件を並べ、同期ボタンは表示しない', () => {
+  it('一覧タブ: 冊子選択・マップ・条件を並べ、同期ボタンは表示しない', () => {
     render(<ListHarness preActions={[
       { type: 'SET_RESULTS', payload: [cafeWithWeb, park] },
       { type: 'SET_STATUS', payload: 'success' },
     ]} />)
     const picker = screen.getByRole('button', { name: /^登録冊子：/ })
     const buttons = Array.from(picker.parentElement.querySelectorAll('button'))
-    expect(buttons).toEqual([picker, screen.getByRole('button', { name: '条件（絞り込み）' })])
+    expect(buttons).toEqual([
+      picker,
+      screen.getByRole('button', { name: 'マップ' }),
+      screen.getByRole('button', { name: '条件（絞り込み）' }),
+    ])
     expect(screen.queryByRole('button', { name: /同期/ })).toBeNull()
   })
 })

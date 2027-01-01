@@ -145,7 +145,7 @@ describe('場所入力検索で前回の地図検索範囲が使われる不具�
 
     // ===== 場所を確定する（梅田・地名検索） =====
     fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
-    fireEvent.click(screen.getByRole('button', { name: '場所検索' }))
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await waitFor(() => {
       expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
@@ -173,7 +173,7 @@ describe('場所入力検索で前回の地図検索範囲が使われる不具�
     }, { timeout: 8000 })
 
     // 場所を再確定する（「場所検索」でgeocodeされ、梅田の範囲が確定範囲になること）
-    fireEvent.click(screen.getByRole('button', { name: '場所検索' }))
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await waitFor(() => {
       expect(getPlaceInput().className).toContain('border-green-500')
     }, { timeout: 8000 })
@@ -213,7 +213,7 @@ describe('場所入力検索で前回の地図検索範囲が使われる不具�
     // ===== 2回目: 「地名・施設で探す」に場所を入力して確定し、種別検索 =====
     fireEvent.click(getTab(section, '地名・施設で探す'))
     fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
-    fireEvent.click(screen.getByRole('button', { name: '場所検索' }))
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     // 場所が確定する（入力欄が緑）
     await waitFor(() => {
       expect(getPlaceInput().className).toContain('border-green-500')

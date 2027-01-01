@@ -101,11 +101,12 @@ function setupFetchMock() {
       const body = options.body || ''
       const q = new URLSearchParams(body).get('data') || body
       overpassCalls.push(q)
+      const elements = q.includes('nwr["name"~') || q.endsWith('out bb;') ? [] : overpassElements
       return {
         ok: true,
         status: 200,
         headers: new Map(),
-        json: async () => ({ version: 0.6, generator: 'Overpass API', osm3s: {}, elements: overpassElements }),
+        json: async () => ({ version: 0.6, generator: 'Overpass API', osm3s: {}, elements }),
       }
     }
     return { ok: false, status: 404, headers: new Map(), json: async () => ({}) }
@@ -140,12 +141,6 @@ function tabIsCurrent(label) {
 // 施設検索のみ実行する（地名のジオコードはしない）
 function getTopSearchButton() {
   return within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: '指定した場所と種別で検索' })
-}
-
-// 地名入力欄の右の「場所検索」ボタン（「どこで探すか」セクション内にスコープ）。
-// Nominatim ジオコードを実行し、結果を検索エリアに設定する
-function getGeocodeButton() {
-  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })
 }
 
 // 自治体データ（loadMunicipalities）の読み込み完了を待つ。
@@ -251,7 +246,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
     // タイル選択 → 地名入力 → 「場所検索」（完全一致の自治体はローカル解決される）
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.change(getPlaceInput(), { target: { value: '宇治市' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // エリアが自治体のbboxで確定（緑＋入力欄に候補の表示名が入る）
     await waitFor(() => {
@@ -288,7 +283,7 @@ describe('(#68) トップの地名入力サジェストに自治体候補を組�
 
     // 「場所検索」: 1件目を勝手に選ばず、自治体候補だけを複数候補として提示。
     // 施設検索も実行されない
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     expect(screen.getByText(/候補が複数あります/)).toBeTruthy()
     opts = within(screen.getByRole('listbox')).getAllByRole('option')
     expect(opts.map((o) => o.textContent)).toEqual([
@@ -322,7 +317,7 @@ describe('自治体名に続く地名の検索', () => {
     render(<App />)
     await waitForMuniDataLoaded()
     fireEvent.change(getPlaceInput(), { target: { value: '宇治市 宇治駅' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await waitFor(() => expect(getPlaceInput().className).toContain('border-green-500'), { timeout: 8000 })
     expect(nominatimCalls).toBeGreaterThan(0)
     expect(getPlaceInput().value).toContain('宇治駅')
@@ -333,15 +328,23 @@ describe('自治体名に続く地名の検索', () => {
 })
 
 describe('サジェスト末尾からの場所検索', () => {
-  it('候補がなくても入力した地名を検索し、候補が確定する', async () => {
+  it('ローカル候補がない地名も「さらに検索」から確定できる', async () => {
+    nominatimRows = [{
+      ...UJI_STATION_ROW,
+      name: '宇治橋',
+      display_name: '宇治橋, 宇治市, 京都府, 日本',
+      class: 'man_made',
+      type: 'bridge',
+    }]
     render(<App />)
     await waitForMuniDataLoaded()
     const input = getPlaceInput()
     fireEvent.focus(input)
-    fireEvent.change(input, { target: { value: '宇治駅' } })
-    fireEvent.click(screen.getByRole('button', { name: '「宇治駅」をさらに検索' }))
+    fireEvent.change(input, { target: { value: '宇治橋' } })
+    expect(screen.queryByRole('option')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '「宇治橋」をさらに検索' }))
     await waitFor(() => expect(input.className).toContain('border-green-500'), { timeout: 8000 })
     expect(nominatimCalls).toBeGreaterThan(0)
-    expect(input.value).toContain('宇治駅')
+    expect(input.value).toContain('宇治橋')
   }, IT_TIMEOUT)
 })

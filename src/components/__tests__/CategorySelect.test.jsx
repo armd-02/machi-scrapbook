@@ -170,4 +170,26 @@ describe('CategorySelect', () => {
     fireEvent.keyDown(button, { key: 'Escape' })
     expect(button.getAttribute('aria-expanded')).toBe('false')
   })
+
+  it('シート内表示（panelTarget）では選択肢リストが dvh 基準の高さになる', () => {
+    const panelTarget = document.createElement('div')
+    document.body.appendChild(panelTarget)
+    render(<CategorySelect items={items} value={null} onChange={() => {}} panelTarget={panelTarget} />
+    )
+    fireEvent.click(screen.getByRole('button', { name: '種別で絞り込む' }))
+    const list = panelTarget.querySelector('.overflow-y-auto')
+    expect(list).not.toBeNull()
+    expect(list.className).toContain('max-h-[60dvh]')
+    expect(list.className).not.toContain('max-h-64')
+    cleanup()
+    panelTarget.remove()
+  })
+
+  it('通常のドロップダウン表示では選択肢リストが今までどおり max-h-64', () => {
+    render(<Harness initial={null} />)
+    fireEvent.click(screen.getByRole('button', { name: '種別で絞り込む' }))
+    const list = screen.getByRole('group', { name: '種別の選択肢' }).querySelector('.overflow-y-auto')
+    expect(list.className).toContain('max-h-64')
+    expect(list.className).not.toContain('max-h-[60dvh]')
+  })
 })

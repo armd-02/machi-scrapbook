@@ -174,7 +174,7 @@ describe('市区町村 テキスト入力＋サジェスト（PC variant）', ()
     // 親stateへの更新: code/name/bbox（旧 select の onChange と同一内容）
     expect(dispatchMock).toHaveBeenCalledWith({
       type: 'SET_MUNICIPALITY',
-      payload: { code: '272078', name: '高槻市', bbox: TAKATSUKI.bbox }
+      payload: { code: '272078', name: '高槻市', bbox: { ...TAKATSUKI.bbox, municipalityCode: '27207' } }
     })
   })
 
@@ -217,7 +217,7 @@ describe('市区町村 テキスト入力＋サジェスト（PC variant）', ()
     await waitFor(() => expect(input.value).toBe('高槻市'), { timeout: 3000 })
     expect(dispatchMock).toHaveBeenCalledWith({
       type: 'SET_MUNICIPALITY',
-      payload: { code: '272078', name: '高槻市', bbox: TAKATSUKI.bbox }
+      payload: { code: '272078', name: '高槻市', bbox: { ...TAKATSUKI.bbox, municipalityCode: '27207' } }
     })
     await waitFor(() => {
       expect(screen.queryByRole('listbox')).toBeNull()
@@ -313,7 +313,7 @@ describe('市区町村 テキスト入力＋サジェスト（モバイル varia
     await waitFor(() => expect(input.value).toBe('豊中市'), { timeout: 3000 })
     expect(dispatchMock).toHaveBeenCalledWith({
       type: 'SET_MUNICIPALITY',
-      payload: { code: '272035', name: '豊中市', bbox: MUNI_DATA.municipalities.find(m => m.code === '272035').bbox }
+      payload: { code: '272035', name: '豊中市', bbox: { ...MUNI_DATA.municipalities.find(m => m.code === '272035').bbox, municipalityCode: '27203' } }
     })
     await waitFor(() => {
       expect(screen.queryByRole('listbox')).toBeNull()
@@ -352,7 +352,7 @@ describe('代表点（center）の付与（距離計算の基準点）', () => {
         payload: {
           code: '272078',
           name: '高槻市',
-          bbox: { south: 34.88, west: 135.71, north: 34.98, east: 135.83, center: { lat: 34.93, lon: 135.77 } }
+          bbox: { south: 34.88, west: 135.71, north: 34.98, east: 135.83, municipalityCode: '27207', center: { lat: 34.93, lon: 135.77 } }
         }
       })
     }, { timeout: 3000 })

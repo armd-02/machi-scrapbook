@@ -206,6 +206,7 @@ describe('municipalityToCandidate', () => {
       prefecture: '京都府',
       city: '',
       kind: '自治体',
+      municipalityCode: '26204',
       lat: (34.85793 + 34.95709) / 2,
       lon: (135.75965 + 135.87992) / 2,
       boundingbox: UJI.bbox,

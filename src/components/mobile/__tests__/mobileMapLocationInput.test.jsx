@@ -7,12 +7,11 @@
  * 本テストはその統合挙動を検証する:
  *
  * - 地図モードの「どの街・エリアで探す？」セクションに場所入力欄＋検索範囲カード
- *   ＋「場所検索」ボタン
  * - 地名入力でサジェスト（自治体ローカル計算＋Overpass 周辺キャッシュの
  *   端末内照合。Nominatim は入力中に叩かない）→ 候補タップで検索エリアを設定
  *   （入力が緑＋候補の表示名（displayName）が入る＋ state.bbox に
  *    bboxSource: geocode で設定）
- * - 「場所検索」ボタン（または Enter）で Nominatim ジオコード → 単一候補で
+ * - 「さらに検索」または Enterで Nominatim ジオコード → 単一候補で
  *   エリアが設定される（viewbox 付き。現在位置 mock が有効なら）
  * - 自治体の完全一致名は source: municipality で設定される
  * - 複数候補はリストを提示し、タップで選択（1件を勝手に選ばない）
@@ -277,8 +276,8 @@ function setupFetchMock() {
           json: async () => ({ version: 0.6, generator: 'Overpass API', osm3s: {}, elements: nameSearchElements }),
         }
       }
-      // 周辺候補取得クエリ（around:5000 を含む）と施設検索クエリで返す要素を変える
-      const isNearby = q.includes('around:5000')
+      // 周辺候補取得クエリ（out bb; で終わる）と施設検索クエリで返す要素を変える
+      const isNearby = q.endsWith('out bb;')
       if (isNearby && nearbyDeferred) {
         // 周辺取得を Pending 状態に保つ（位置は取れているが Overpass 未完了の再現）
         return {
@@ -762,14 +761,13 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     // 含まれない。overpassCalls には周辺候補取得クエリ（around:5000）と、
     // 地名検索の補完（Overpass 全国名前検索 nwr["name"~）も混入するため、
     // 施設検索クエリ（半径1.0km・名前検索なし）だけを見る
-    const facilityCalls = overpassCalls.filter(
-      (q) => !q.includes('around:5000') && !q.includes('nwr["name"~')
-    )
-    await waitFor(() => {
-      expect(facilityCalls.length).toBeGreaterThanOrEqual(1)
+    const facilityQuery = await waitFor(() => {
+      const query = overpassCalls.find((q) => q.includes('around:1000') && !q.includes('nwr["name"~'))
+      expect(query).toBeDefined()
+      return query
     }, { timeout: 8000 })
-    expect(facilityCalls[0]).toContain('around:1000,34.700000,135.500000')
-    expect(facilityCalls[0]).not.toContain('34.800000,135.400000,34.900000,135.600000')
+    expect(facilityQuery).toContain('around:1000,34.700000,135.500000')
+    expect(facilityQuery).not.toContain('34.800000,135.400000,34.900000,135.600000')
 
     // 結果は確定範囲内の施設のみ（検索bboxでクライアントフィルタ）
     await waitFor(() => {
@@ -808,7 +806,7 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     selectPurposeTile('食べる')
     fireEvent.click(screen.getByRole('button', { name: 'この範囲で検索' }))
     await waitFor(() => {
-      expect(overpassCalls.some((q) => !q.includes('around:5000') &&
+      expect(overpassCalls.some((q) => !q.endsWith('out bb;') &&
         q.includes('34.800000,135.400000,34.900000,135.600000'))).toBe(true)
     }, { timeout: 8000 })
   }, 15000)
@@ -822,10 +820,10 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     const input = getLocationInput()
     fireEvent.change(input, { target: { value: '中野' } })
 
-    // 「場所検索」ボタンを押下 → geocodeCandidates が走り、
+    // 「さらに検索」を押下 → geocodeCandidates が走り、
     // リクエスト開始でスピナーが表示される
-    const section = screen.getByRole('region', { name: 'どこで探すか' })
-    fireEvent.click(within(section).getByRole('button', { name: '場所検索' }))
+    fireEvent.focus(getLocationInput())
+    fireEvent.click(screen.getByRole('button', { name: /をさらに検索$/ }))
 
     // スピナーが現れるまで待つ（率制限待ちを含む）
     await waitFor(() => {
@@ -836,8 +834,8 @@ describe('(#xx) 地図モードの場所入力（「どの街・エリアで探�
     expect(getLocationInput().disabled).toBe(false)
     // 右パディングが広がっている（スピナーと消去ボタンのスペースを確保）
     expect(getLocationInput().className).toContain('pr-16')
-    // 「場所検索」ボタン自身も実行中は無効化される
-    expect(within(section).getByRole('button', { name: '場所検索' }).disabled).toBe(true)
+    // 「さらに検索」も実行中は無効化される
+    expect(screen.getByRole('button', { name: /をさらに検索$/ }).disabled).toBe(true)
 
     // リクエスト完了（単一候補返却）→ スピナー消滅 ＋ エリア設定
     // （入力欄に候補の表示名が入る）
@@ -872,14 +870,12 @@ describe('「場所検索」の viewbox 付けと距離順再ソート', () => {
   // 周辺取得クエリ（around:5000）が発行されたのを待つ（位置取得完了の確証）
   async function awaitNearbyQuerySent() {
     await waitFor(() => {
-      expect(overpassCalls.some((q) => q.includes('around:5000'))).toBe(true)
+      expect(overpassCalls.some((q) => q.endsWith('out bb;'))).toBe(true)
     }, { timeout: 8000 })
   }
 
-  // 「場所検索」ボタンを押下する（トップ表示の場所入力欄）
-  function clickGeocode() {
-    const section = screen.getByRole('region', { name: 'どこで探すか' })
-    fireEvent.click(within(section).getByRole('button', { name: '場所検索' }))
+  function submitGeocode() {
+    fireEvent.keyDown(getLocationInput(), { key: 'Enter' })
   }
 
   it('位置取得に成功した直後（周辺 Overpass 取得が未完了）でも viewbox 付きで問い合わせされる', async () => {
@@ -892,7 +888,7 @@ describe('「場所検索」の viewbox 付けと距離順再ソート', () => {
     await awaitNearbyQuerySent()
 
     fireEvent.change(getLocationInput(), { target: { value: '中野' } })
-    clickGeocode()
+    submitGeocode()
 
     // Nominatim リクエストに viewbox・limit=40 が付いている
     await waitFor(() => {
@@ -917,7 +913,7 @@ describe('「場所検索」の viewbox 付けと距離順再ソート', () => {
     await awaitNearbyQuerySent()
 
     fireEvent.change(getLocationInput(), { target: { value: '中野' } })
-    clickGeocode()
+    submitGeocode()
 
     await waitFor(() => {
       expect(nominatimUrls.length).toBeGreaterThanOrEqual(1)
@@ -940,7 +936,7 @@ describe('「場所検索」の viewbox 付けと距離順再ソート', () => {
     }, { timeout: 8000 })
 
     fireEvent.change(input, { target: { value: '中野' } })
-    clickGeocode()
+    submitGeocode()
 
     // 位置取得が確定するまで Nominatim への問い合わせは送られない
     await new Promise((r) => setTimeout(r, 50))
@@ -979,7 +975,7 @@ describe('「場所検索」の viewbox 付けと距離順再ソート', () => {
     await awaitNearbyQuerySent()
 
     fireEvent.change(getLocationInput(), { target: { value: '上本町' } })
-    clickGeocode()
+    submitGeocode()
 
     await waitFor(() => {
       expect(screen.getByText('候補が複数あります。選んでください。')).toBeTruthy()
@@ -1016,7 +1012,7 @@ describe('「場所検索」の viewbox 付けと距離順再ソート', () => {
     await new Promise((r) => setTimeout(r, 50))
 
     fireEvent.change(input, { target: { value: '上本町' } })
-    clickGeocode()
+    submitGeocode()
 
     await waitFor(() => {
       expect(screen.getByText('候補が複数あります。選んでください。')).toBeTruthy()

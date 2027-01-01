@@ -272,8 +272,8 @@ function setupFetchMock() {
           json: async () => ({ version: 0.6, generator: 'Overpass API', osm3s: {}, elements: nameSearchElements }),
         }
       }
-      // 周辺候補取得クエリ（around:5000 を含む）と施設検索クエリで返す要素を変える
-      const isNearby = q.includes('around:5000')
+      // 周辺候補取得クエリ（out bb; で終わる）と施設検索クエリで返す要素を変える
+      const isNearby = q.endsWith('out bb;')
       if (isNearby && nearbyDeferred) {
         // (place) リクエストを実際に Pending 状態に保つ（通信中だった周辺
         // 結果が後から届いても候補リストが再表示されないことの検証用）
@@ -398,7 +398,7 @@ function getMapAreaSearchButton() {
 }
 
 // (#63) 「検索エリアが設定済み」状態をテスト上で再現する: 地名を入力して
-// 「場所検索」を押す（fetchモックが「梅田」のNominatim結果を返す → 検索エリアに
+// Enter を押す（fetchモックが「梅田」のNominatim結果を返す → 検索エリアに
 // 設定される）。成功（緑＋入力欄に候補の表示名が入る）を待って返す。
 // 後続でタイル選択+「指定した場所と種別で検索」で実際に検索するテストがこれを利用する。
 // （トップ画面には地図を描画しないため、旧「ユーザーが地図を動かした」の
@@ -411,7 +411,7 @@ async function chooseUmedaArea() {
 
 async function setAreaByGeocode() {
   fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
-  fireEvent.click(getGeocodeButton())
+  fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
   await chooseUmedaArea()
   await waitFor(() => {
     expect(getPlaceInput().className).toContain('border-green-500')
@@ -419,10 +419,10 @@ async function setAreaByGeocode() {
 }
 
 // (#63) 施設検索の Overpass クエリを集計する。地名検索（geocode）は常に全国名前検索
-// （nwr["name"~）を送るようになったため、それと周辺候補取得（around:5000）を除いた
+// （nwr["name"~）を送るようになったため、それと周辺候補取得（out bb;）を除いた
 // クエリだけが施設検索クエリになる。施設検索の件数・内容の検証でこれを使う
 const facilityOverpassCalls = () =>
-  overpassCalls.filter((q) => !q.includes('nwr["name"~') && !q.includes('around:5000'))
+  overpassCalls.filter((q) => !q.includes('nwr["name"~') && !q.endsWith('out bb;'))
 
 // (#63) タイル下の「指定した場所と種別で検索」ボタン（施設検索の実行入口）。
 // 「目的から探す」セクション内にスコープする: 下部ナビの「検索」タブや
@@ -430,13 +430,6 @@ const facilityOverpassCalls = () =>
 // タイルタップは選択のみのため、施設検索はこのボタンで実行される。
 function getTopSearchButton() {
   return within(screen.getByRole('region', { name: '目的から探す' })).getByRole('button', { name: '指定した場所と種別で検索' })
-}
-
-// (#63) 場所入力欄の右側の「場所検索」ボタン（ジオコードの入口）。
-// 「どこで探すか」セクション内にスコープする。押下（または入力欄でEnter）で
-// 入力テキストを Nominatim でジオコードし、検索エリアを設定する。
-function getGeocodeButton() {
-  return within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })
 }
 
 async function selectMunicipality(prefText, munText, prefLabel = '都道府県', munLabel = '市区町村') {
@@ -1286,8 +1279,6 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     // タイル下の「指定した場所と種別で検索」ボタン（施設検索の実行入口）が表示される
     expect(getTopSearchButton()).toBeTruthy()
     // 場所入力欄の右にあった旧「検索する」ボタン（ジオコード入口）は
-    // 「場所検索」ボタンに置き換わっている
-    expect(within(screen.getByRole('region', { name: 'どこで探すか' })).getByRole('button', { name: '場所検索' })).toBeTruthy()
     expect(within(screen.getByRole('region', { name: 'どこで探すか' })).queryByRole('button', { name: '検索する' })).toBeNull()
 
     // 従来フォーム固有の要素はトップでは表示されない
@@ -1380,12 +1371,12 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(overpassCalls).toHaveLength(0)
     fireEvent.click(within(templates).getByRole('button', { name: title }))
 
-    // around 検索は結果が上限以下（モックは1件）なら半径2.0kmの追加検索が
-    // 実行される（2段階検索）。自治体（bbox）は従来どおり1回
-    await waitFor(() => expect(overpassCalls).toHaveLength(isMuni ? 1 : 2), { timeout: 8000 })
+    // 結果が少ない地点検索は半径1km、2km、5kmの順に行う。自治体の検索は1回。
+    await waitFor(() => expect(overpassCalls).toHaveLength(isMuni ? 1 : 3), { timeout: 8000 })
     expect(overpassCalls[0]).toContain(bboxStr)
     if (!isMuni) {
       expect(overpassCalls[1]).toContain(`around:2000,${candidate.lat.toFixed(6)},${candidate.lon.toFixed(6)}`)
+      expect(overpassCalls[2]).toContain(`around:5000,${candidate.lat.toFixed(6)},${candidate.lon.toFixed(6)}`)
     }
     expect(overpassCalls[0]).toContain(categoryTag)
     expect(overpassCalls[0].includes('[wheelchair=yes]')).toBe(wheelchairOnly)
@@ -1418,8 +1409,8 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     expect(screen.queryByText(/適用中の条件/)).toBeNull()
     expect(screen.queryByText('選択を解除')).toBeNull()
     expect(screen.getByRole('textbox', { name: 'どこあたりの場所？' }).value).toBe(place)
-    // 自治体以外の候補は around 検索で結果が上限以下 → 半径2.0kmの追加検索あり
-    expect(overpassCalls).toHaveLength(isMuni ? 1 : 2)
+    // 地点検索では少数の結果に対して5kmまで拡張する
+    expect(overpassCalls).toHaveLength(isMuni ? 1 : 3)
   }, IT_TIMEOUT)
 
   it('目的タイル（食べる）を選択して「検索する」を押す: 初期ソースが自治体でも検索エリアで検索される（no_bboxにならない）', async () => {
@@ -1440,7 +1431,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
 
     // Overpassクエリがジオコード結果の範囲（梅田・自治体以外の地物 → around 半径1.0km）
     // で送出される（地名検索中の全国名前検索は除外して集計）
-    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(2), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(3), { timeout: 8000 })
     expect(facilityOverpassCalls()[0]).toContain('around:1000,34.700000,135.500000')
     // 「食べる」目的グループのunionがクエリに含まれる
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
@@ -1501,7 +1492,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     // 含む。名前検索補完（geocode-fb）は常に実行されるが、このテストでは空を
     // 返すため、Nominatim の巨大 bbox による「広すぎる」ガード単体の検証になる
     fireEvent.change(getPlaceInput(), { target: { value: '日本' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 検証エラー（統一エラー文）が表示され、検索エリアは設定されない
     await waitFor(() => {
@@ -1532,7 +1523,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
 
-    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(2), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(3), { timeout: 8000 })
     // 「食べる」目的グループ: 飲食系カテゴリのunionがクエリに反映される
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     expect(facilityOverpassCalls()[0]).toContain('amenity=restaurant')
@@ -1610,7 +1601,7 @@ describe('#63 一般向けトップ（QuickTop）: 初期表示とタイル検�
     fireEvent.click(screen.getByRole('button', { name: '公共・暮らし' }))
     fireEvent.click(getTopSearchButton())
 
-    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(2), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(3), { timeout: 8000 })
     // 目的タイル: グループ内カテゴリ（トイレ・公衆電話・水飲み場・AED・郵便ポスト・役所・公共機関）のunionで検索
     expect(facilityOverpassCalls()[0]).toContain('amenity=toilets')
     expect(facilityOverpassCalls()[0]).toContain('amenity=telephone')
@@ -1658,7 +1649,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     const lines = banner.textContent.split('\n')
     expect(lines).toHaveLength(3)
     expect(lines[0]).toBe('⚠️ 場所がまだ設定されていません。')
-    expect(lines[1]).toBe('地名・駅名を入力して「場所検索」を押すか、')
+    expect(lines[1]).toBe('地名・駅名を入力して候補を選ぶか「さらに検索」を押すか、')
     expect(lines[2]).toBe('「都道府県で探す」で自治体を選択してください。')
     expect(banner.className).toContain('whitespace-pre-line')
   }, IT_TIMEOUT)
@@ -1720,9 +1711,9 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     overpassElements = OVERPASS_ELEMENTS_UMEDA
     renderApp()
 
-    // 地名を入力して「場所検索」を押す（fetchモックがNominatim結果を返す → 検索エリア設定）
+    // 地名を入力してEnter を押す（fetchモックがNominatim結果を返す → 検索エリア設定）
     fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await chooseUmedaArea()
 
     // 検索エリアが設定される（緑＋入力欄に候補の表示名が入る）
@@ -1736,7 +1727,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
 
     // ガードを通過して検索が実行される
     //（地名検索中の全国名前検索は除外して集計）
-    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(2), { timeout: 8000 })
+    await waitFor(() => expect(facilityOverpassCalls()).toHaveLength(3), { timeout: 8000 })
     // 「食べる」目的グループのunion＋ジオコード結果の中心（梅田・around 半径1.0km）
     expect(facilityOverpassCalls()[0]).toContain('amenity=cafe')
     expect(facilityOverpassCalls()[0]).toContain('amenity=restaurant')
@@ -1754,7 +1745,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
     renderApp()
     fireEvent.change(getPlaceInput(), { target: { value: '梅田' } })
     expect(localStorage.getItem(PLACE_HISTORY_KEY)).toBeNull()
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await chooseUmedaArea()
     await waitFor(() => expect(getPlaceInput().value).toBe(UEDA_ROW.display_name))
     expect(nominatimCalls).toBe(1)
@@ -1863,7 +1854,7 @@ describe('(place) 検索エリア未設定ガード（state.bbox）: 「指定�
 
     // 事業者名付きテキストのまま「場所検索」を押しても検索を壊さない（設定済みで再geocodeしない）
     expect(geoCalls).toBe(0)
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await waitFor(() => expect(input.value).toBe('梅田駅（阪急電鉄・大阪府）'), { timeout: 3000 })
     expect(geoCalls).toBe(0)
 
@@ -2104,7 +2095,7 @@ describe('(place) 場所入力欄の緑色表示（検索エリア設定成功�
 
     // 場所が見つからない地名で「場所検索」
     fireEvent.change(getPlaceInput(), { target: { value: 'zzz見つからない' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // エラーが表示される
     await waitFor(() => {
@@ -2164,7 +2155,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     fireEvent.change(getPlaceInput(), { target: { value: '高槻 カフェ' } })
     expect(screen.getAllByRole('option').length).toBeGreaterThan(0)
     expect(getPlaceInput().className).not.toContain('border-green-500')
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     expect(getPlaceInput().value).toBe('高槻 カフェ')
     fireEvent.click(screen.getAllByRole('option')[0])
     expect(getPlaceInput().className).toContain('border-green-500')
@@ -2177,7 +2168,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     fireEvent.focus(getPlaceInput())
     fireEvent.change(getPlaceInput(), { target: { value: '高槻駅 カフェ' } })
     expect(screen.getByRole('option', { name: /高槻/ })).toBeTruthy()
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     expect(getPlaceInput().value).toBe('高槻駅 カフェ')
     fireEvent.click(screen.getByRole('option', { name: /高槻/ }))
 
@@ -2203,7 +2194,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     renderApp()
     await loadLocalData()
     fireEvent.change(getPlaceInput(), { target: { value: 'スターバックス　高槻駅' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     fireEvent.click(screen.getByRole('option', { name: /高槻/ }))
     expect(getPlaceInput().className).toContain('border-green-500')
     expect(facilityOverpassCalls()).toHaveLength(0)
@@ -2225,7 +2216,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     renderApp()
     await loadLocalData()
     fireEvent.change(getPlaceInput(), { target: { value: 'JR高槻駅周辺' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 駅の完全一致は Nominatim・名前検索と統合される（打ち切らない）ため、
     // Nominatim は問い合わせる。他に候補が無ければ単一候補として自動確定
@@ -2244,7 +2235,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     renderApp()
     await loadLocalData()
     fireEvent.change(getPlaceInput(), { target: { value: '高槻' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await waitFor(() => {
       expect(screen.getByRole('option', { name: '高槻（駅）' })).toBeTruthy()
     }, { timeout: 8000 })
@@ -2266,7 +2257,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     await loadLocalData()
     // 「上本町」は駅・自治体のどちらにも一致しない
     fireEvent.change(getPlaceInput(), { target: { value: '上本町' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     await waitFor(() => {
       expect(screen.getByText(/候補が複数あります/)).toBeTruthy()
@@ -2284,7 +2275,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     // 「上野公園」は駅（「上野」）と完全一致しないため Nominatim 経路に進む。
     // 部分一致（旧挙動）では「上野」に引っ掛かり、公園の候補に到達できなかった
     fireEvent.change(getPlaceInput(), { target: { value: '上野公園' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 公園候補（単一）が自動確定される（入力欄に候補の表示名が入る）
     await waitFor(() => {
@@ -2302,7 +2293,7 @@ describe('(place) 地名検索のローカル候補優先（駅名・自治体�
     await loadLocalData()
     // 「東山区」は自治体の完全一致（fixture に東山区あり）
     fireEvent.change(getPlaceInput(), { target: { value: '東山区' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
 
     // 完全一致が1つだけ → 自動確定（候補リストは出ない）。Nominatim は行かない
     await waitFor(() => {
@@ -2436,15 +2427,15 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     expect(getPlaceInput().value).toBe('梅田駅（駅・大阪府）')
     // リストは閉じる
     expect(screen.queryByRole('listbox')).toBeNull()
-    // 施設検索はまだ実行されていない（around:5000 の周辺取得クエリは別物）
-    expect(overpassCalls.filter((q) => !q.includes('around:5000'))).toHaveLength(0)
+    // 施設検索はまだ実行されていない（周辺候補取得を除く）
+    expect(overpassCalls.filter((q) => !q.endsWith('out bb;'))).toHaveLength(0)
     expect(tabIsCurrent('検索結果')).toBe(false)
 
     // タイル選択+「指定した場所と種別で検索」→ 設定済み範囲で検索が実行される
     overpassElements = OVERPASS_ELEMENTS_UMEDA
     fireEvent.click(screen.getByRole('button', { name: '食べる' }))
     fireEvent.click(getTopSearchButton())
-    const facilityCall = overpassCalls.find((q) => !q.includes('around:5000'))
+    const facilityCall = overpassCalls.find((q) => !q.endsWith('out bb;'))
     // 梅田駅（34.7/135.5）中心の around 半径1.0km
     expect(facilityCall).toContain('around:1000,34.700000,135.500000')
     expect(facilityCall).toContain('amenity=cafe')
@@ -2472,7 +2463,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     expect(nominatimCalls).toBe(0)
 
     // 「場所検索」: 1件目を勝手に選ばず、複数候補の提示にする
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await waitFor(() => {
       expect(screen.getByText(/候補が複数あります/)).toBeTruthy()
     }, { timeout: 8000 })
@@ -2517,7 +2508,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     expect(nominatimCalls).toBe(0)
 
     // 「場所検索」: Nominatim（1件）と名前検索（2件）を統合して複数候補を提示する
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await waitFor(() => {
       expect(screen.getByText(/候補が複数あります/)).toBeTruthy()
     }, { timeout: 8000 })
@@ -2537,7 +2528,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     fireEvent.change(getPlaceInput(), { target: { value: '上本町' } })
 
     // 「場所検索」→ 複数候補の提示 → 鹿児島市側の候補をタップ
-    fireEvent.click(getGeocodeButton())
+    fireEvent.keyDown(getPlaceInput(), { key: 'Enter' })
     await waitFor(() => {
       expect(screen.getByText(/候補が複数あります/)).toBeTruthy()
     }, { timeout: 8000 })
@@ -2570,8 +2561,9 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
 
     const input = getPlaceInput()
     // 地名を入力して「場所検索」を押す → Nominatim リクエスト開始でスピナー表示
+    fireEvent.focus(input)
     fireEvent.change(input, { target: { value: '梅田' } })
-    fireEvent.click(getGeocodeButton())
+    fireEvent.click(screen.getByRole('button', { name: '「梅田」をさらに検索' }))
 
     // スピナーが現れるまで待つ
     await waitFor(() => {
@@ -2584,7 +2576,7 @@ describe('(place) 地名入力のローカルサジェスト（自治体＋周�
     // 右パディングが広がっている（スピナーと消去ボタンのスペースを確保）
     expect(inputDuring.className).toContain('pr-16')
     // 「場所検索」ボタン自体は問い合わせ中なので無効化される
-    expect(getGeocodeButton().disabled).toBe(true)
+    expect(screen.getByRole('button', { name: '「梅田」をさらに検索' }).disabled).toBe(true)
 
     // リクエスト完了 → スピナー消滅。駅と地名の候補から範囲を選ぶ。
     nominatimDeferred.resolve([UEDA_ROW])
